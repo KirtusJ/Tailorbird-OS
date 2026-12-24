@@ -1,7 +1,7 @@
 # ---- Messages. What a process gets lies in its heap: 96 bytes, and behind them what was sent
 #    0 token: the process | its serial << 8, or -1    8 what    16 24 32 the values    40 41 42 their kinds
 #    48 the folders the process can use, if server 1 is asked    56 its rights    64 its stall | the term << 8
-#    72 1 if the stall is halted    80 the process that started it    88 0
+#    72 1 if the stall is halted    80 the process that started it    88 which part of the system it is, and 1 more, or 0: something else
 # A value that is bytes is its place in the message, and its length << 32.
 const HEAD = 96
 const SCOPES = 128
@@ -212,7 +212,8 @@ fn headed(k: write u64[K], p, files) -> u64 needs p < P
     k[SCRATCH + 9] = z
     x = k[r + PARENT]
     k[SCRATCH + 10] = x
-    k[SCRATCH + 11] = 0
+    x = k[r + PARTOF]
+    k[SCRATCH + 11] = x
     k[SCRATCH + 6] = 0
     if files != 0 -> folders
     return HEAD

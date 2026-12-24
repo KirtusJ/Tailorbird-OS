@@ -156,7 +156,7 @@ class Model:
             if k == 2: words.append(n | v >> 32 << 32); n += up8(v >> 32)
             else: words.append(v if k == 1 else 0)
         s = self.stalls[a.stall]
-        m = struct.pack('<12Q', self.token(p), a.args[0] >> 16, *words, a.kinds[1] | a.kinds[2] << 8 | a.kinds[3] << 16, (96 | 128 << 32) if tail else 0, a.rights, a.stall | a.term << 8, int(s.term != a.term), a.parent, 0) + tail
+        m = struct.pack('<12Q', self.token(p), a.args[0] >> 16, *words, a.kinds[1] | a.kinds[2] << 8 | a.kinds[3] << 16, (96 | 128 << 32) if tail else 0, a.rights, a.stall | a.term << 8, int(s.term != a.term), a.parent, a.o['part'] + 1 if 'part' in a.o else 0) + tail
         at = self.room(q, n)
         if at is None: self.answer(p, 0, 0); return 0
         for v, k in zip(a.args[1:4], a.kinds[1:4]):

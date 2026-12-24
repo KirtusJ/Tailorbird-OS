@@ -148,6 +148,7 @@ const STEPS = PROCS + 25
 const BUSY = PROCS + 26        # nanoseconds it ran since it last waited for a message
 const STALL = PROCS + 27       # the stall it works in
 const ON = PROCS + 28          # the core it runs on, and 1 more. 0: none
+const PARTOF = PROCS + 56       # the part of the system it was started from, and 1 more. 0: its program came from somewhere else
 const WASON = PROCS + 55       # the core it ran on last, and 1 more
 const ROOT = PROCS + 29        # its second table, by number. 0: it has no memory
 const TOP = PROCS + 30         # its first table, by number

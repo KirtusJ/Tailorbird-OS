@@ -608,6 +608,10 @@ fn prepared(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P giv
     if x == 0 -> back
     r = q << 7
     k[r + STATE] = LOADED
+    x = k[LOADSPART]
+    x += 1
+    x = x if x < 129 else 0
+    k[r + PARTOF] = x
     k[JUDGING] = q
     ahead(k, JUDGE)
     return q

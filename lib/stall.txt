@@ -1,0 +1,58 @@
+# Stalls, grants and the journal: what the kernel offers from number 27 on, and what the checkweighman (programs/weigh.txt) can be asked
+use os
+const WEIGH = 10        # servers
+const MODELS = 11
+const TAILOR = 12
+# What can be allowed (kernel/layout.txt)
+const A_WRITE = 1
+const A_REMOVE = 2
+const A_RENAME = 3
+const A_MAKE = 4        # a folder
+const A_START = 5
+const A_CONNECT = 16
+const A_SEND = 17
+const A_MODEL = 32
+# A server asks whether it may do this for whoever sent message m. Above 0: yes, and it stands in the journal under this number. 0: whoever
+# asks is part of the system itself and needs no grant. Below 0: no: -1 nobody allowed it, -2 halted, -3 the purse is empty, -4 the
+# journal is full, -5 it does not wait any more. what: the act | how much << 8, sum: the checksum of the contents or "", thing: at most 64 bytes
+fn commit(m, what, sum, thing) {
+    if len(thing) > 64 { return -1 }
+    o = bytes(128)
+    set8(o, 0, what & 255)
+    set8(o, 8, what >> 8)
+    paste(o, 32, sum)
+    paste(o, 64, thing)
+    return host(5, 29, get8(m, 0), o)
+}
+fn stall_of(m) { return get8(m, 64) & 255 }
+# Is its stall still what it was when it asked? Always, for the system itself
+fn still(m) {
+    if stall_of(m) == 0 { return 1 }
+    r = host(5, 36, stall_of(m))
+    if kind(r) != 2 { return 0 }
+    return get8(r, 0) == 1 and get8(r, 8) == get8(m, 64) >> 8
+}
+# Opens a stall. w: how many programs | how many pages << 16. purse: 4 numbers of 8 bytes: acts, bytes written, bytes sent, words of a model
+fn open_stall(name, w, purse) {
+    o = bytes(96)
+    set8(o, 0, w & 0xffff)
+    set8(o, 8, w >> 16)
+    set8(o, 16, 1)
+    paste(o, 32, name[0 : least_in(len(name), 31)])
+    paste(o, 64, purse)
+    return host(5, 27, o)
+}
+fn least_in(a, b) { if a < b { return a } return b }
+fn halt(stall) { return host(5, 30, stall) }
+# g: 144 bytes: stall | term << 8, act, 1 exactly this or 2 what lies in this folder, how often, until when, how much at once, checksum
+# (32 bytes), thing (64 bytes). Only the checkweighman can give one, and only after a person said yes
+fn give_grant(g) { return host(5, 28, g) }
+# What the checkweighman can be asked: ask(WEIGH | ... << 8, ...)
+const W_WRITE = 1       # may file a get the contents b? The answer, once a person has decided: the number of the grant, or nil
+const W_INSTALL = 2     # may what lies in folder a (of whoever asks) become an application? 1, or nil
+const W_MODEL = 3       # may model a be asked for up to b words? The number of the grant, or nil
+const W_CONNECT = 4     # may it connect to a, "name:port", and send up to b bytes?
+const W_WORK = 5        # open a stall with name a and start part b in it. stall | term << 8, or nil. For Tailorbird
+const W_STOP = 6        # halt stall a, or with 255 all. How many programs ended. For the desk, for Tailorbird, and for whoever works in it
+const W_RECORD = 7      # entries of the journal from number a on, as the kernel keeps them. For the desk and Tailorbird
+const W_REVIEW = 8      # the review b (text) of what lies in folder a is kept with it, when it is installed

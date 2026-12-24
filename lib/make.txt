@@ -84,10 +84,10 @@ fn line_of_offset(lines, n, t, more) {
     most = 0
     l = 0
     while at < len(lines) {
-        k = get2(lines, at)
+        k = get4(lines, at)
         l += 1
         if k <= n and k > most { most = k best = l }
-        at += 4 + get2(lines, at + 2)
+        at += 6 + get2(lines, at + 4)
     }
     if best == 0 { return "" }
     c = count(t, '\n') + 1
