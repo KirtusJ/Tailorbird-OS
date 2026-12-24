@@ -133,6 +133,7 @@ file starters.txt assets/starters.txt
 file lib/png.txt lib/png.txt
 file lib/screen.txt lib/screen.txt
 file lib/tls.txt lib/tls.txt
+file lib/trust.txt lib/trust.txt
 file lib/url.txt lib/url.txt
 file lib/usb.txt lib/usb.txt
 file lib/wall.txt lib/wall.txt

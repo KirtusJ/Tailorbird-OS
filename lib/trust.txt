@@ -1,0 +1,499 @@
+# Whom to believe at the other end of a connection: certificates, and the way from one to a root of this system. The rules are those of RFC 5280, section 6,
+# and what is not understood is refused. Not looked at: whether somebody took a certificate back, and whether a root itself is too old.
+use words, crypto
+
+# ---- A piece of DER: 1 kind, length, bytes. As a list: kind, its bytes, where the next one begins, and all of it. There is only one way to write a length
+fn der(b, at) {
+    if at + 2 > len(b) { return nil }
+    if b[at] & 31 == 31 { return nil }
+    n = b[at + 1]
+    i = at + 2
+    if n > 127 {
+        k = n & 127
+        if k == 0 or k > 4 or i + k > len(b) { return nil }
+        if b[i] == 0 { return nil }
+        n = 0
+        while k > 0 { n = n << 8 | b[i] i += 1 k -= 1 }
+        if n < 128 { return nil }
+    }
+    if i + n > len(b) { return nil }
+    l = list(4)
+    l[0] = b[at]
+    l[1] = b[i : i + n]
+    l[2] = i + n
+    l[3] = b[at : i + n]
+    return l
+}
+# The bytes of the piece at `at`, if it is of this kind, otherwise nil. all: 1 if nothing may follow it
+fn der_of(b, at, type, all) {
+    p = der(b, at)
+    if kind(p) == 0 { return nil }
+    if p[0] != type or all and p[2] != len(b) { return nil }
+    return p[1]
+}
+# A number above 0 or 0 itself, as bytes without zeros in front. It has to be written in the shortest way
+fn der_number(b, at, all) {
+    n = der_of(b, at, 2, all)
+    if kind(n) == 0 { return nil }
+    if len(n) == 0 { return nil }
+    if n[0] > 127 { return nil }
+    if n[0] == 0 and len(n) > 1 { if n[1] < 128 { return nil } return n[1 : len(n)] }
+    return n
+}
+
+# ---- What a certificate says: a list, or nil
+const X_SIGNED = 0      # the bytes that are signed
+const X_HOW = 1         # name of the kind of signature
+const X_SEAL = 2
+const X_ISSUER = 3
+const X_SUBJECT = 4
+const X_FROM = 5        # days and seconds as YYYYMMDDHHMMSS
+const X_TO = 6
+const X_KEY = 7
+const X_NAMES = 8       # the part with its names
+const X_CA = 9          # it may sign others
+const X_DEEP = 10       # so many of these may stand between it and the last one, or -1
+const X_KEYUSE = 11     # what its key is for, as bits, or -1 if it does not say: 128 to prove who one is, 4 to sign certificates
+const X_FOR = 12        # what it is for: 1 it says so, 2 for servers, 4 for anything
+const X_LIMITS = 13     # for which names it may sign, or nil
+const X_ODD = 14        # 1: there is something in it that has to be understood, and is not
+fn certificate(b) {
+    c = der_of(b, 0, 0x30, 1)
+    if kind(c) == 0 { return nil }
+    s = der(c, 0)
+    if kind(s) == 0 { return nil }
+    x = list(15)
+    x[X_SIGNED] = s[3]
+    h = der(c, s[2])
+    if kind(h) == 0 { return nil }
+    x[X_HOW] = h[1]
+    v = der_of(c, h[2], 3, 1)
+    if kind(v) == 0 { return nil }
+    if len(v) < 2 { return nil }
+    if v[0] != 0 { return nil }
+    x[X_SEAL] = v[1 : len(v)]
+    x[X_CA] = 0
+    x[X_DEEP] = -1
+    x[X_KEYUSE] = -1
+    x[X_FOR] = 0
+    x[X_ODD] = 0
+    # inside: version, number, kind of signature, issuer, time, subject, key, more
+    t = s[1]
+    p = der(t, 0)
+    if kind(p) == 0 { return nil }
+    at = 0
+    new = 0
+    if p[0] == 0xa0 { at = p[2] new = p[1] == "\x02\x01\x02" }
+    for i in 0 .. 6 {
+        p = der(t, at)
+        if kind(p) == 0 { return nil }
+        if i == 1 { if p[1] != h[1] { return nil } }
+        if i == 2 { x[X_ISSUER] = p[3] }
+        if i == 3 { if not times_of(x, p[1]) { return nil } }
+        if i == 4 { x[X_SUBJECT] = p[3] }
+        if i == 5 { x[X_KEY] = p[3] }
+        at = p[2]
+    }
+    if at == len(t) { return x }
+    q = der_of(t, at, 0xa3, 1)
+    if kind(q) == 2 { q = der_of(q, 0, 0x30, 1) }
+    if kind(q) == 0 or not new { x[X_ODD] = 1 return x }
+    x[X_ODD] = not more_of(x, q)
+    return x
+}
+fn times_of(x, b) {
+    at = 0
+    for i in 0 .. 2 {
+        p = der(b, at)
+        if kind(p) == 0 { return 0 }
+        d = p[1]
+        n = len(d) - 1
+        if not (p[0] == 23 and n == 12 or p[0] == 24 and n == 14) { return 0 }
+        if d[n] != 'Z' { return 0 }
+        for k in 0 .. n { if d[k] < '0' or d[k] > '9' { return 0 } }
+        y = number(d[0 : n])
+        if n == 12 { if d[0] >= '5' { y += 19000000000000 } else { y += 20000000000000 } }
+        x[X_FROM + i] = y
+        at = p[2]
+    }
+    return at == len(b)
+}
+# The extensions. 0 if one is written wrongly or comes twice, or if one is critical and not known here
+fn more_of(x, b) {
+    at = 0
+    n = 0
+    while at < len(b) {
+        e = der_of(b, at, 0x30, 0)
+        if kind(e) == 0 { return 0 }
+        k = der(e, 0)
+        if kind(k) == 0 { return 0 }
+        if k[0] != 6 or n == 64 or had(b, at, k[1]) { return 0 }
+        n += 1
+        c = der_of(e, k[2], 1, 0)
+        i = k[2]
+        must = 0
+        if kind(c) == 2 { if len(c) != 1 { return 0 } must = c[0] != 0 i += 3 }
+        v = der_of(e, i, 4, 1)
+        if kind(v) == 0 { return 0 }
+        r = 2
+        if len(k[1]) == 3 { if k[1][0] == 0x55 and k[1][1] == 0x1d { r = one_of(x, k[1][2], v) } }
+        if r == 0 or r == 2 and must { return 0 }
+        at = der(b, at)[2]
+    }
+    return 1
+}
+# Does this one stand in b before `end` already?
+fn had(b, end, name) {
+    at = 0
+    while at < end { p = der(b, at) if der(p[1], 0)[1] == name { return 1 } at = p[2] }
+    return 0
+}
+# 1 it is understood, 0 it is wrong, 2 it is not known here
+fn one_of(x, what, v) {
+    if what == 17 { x[X_NAMES] = der_of(v, 0, 0x30, 1) return kind(x[X_NAMES]) == 2 }
+    if what == 19 { return may_sign(x, der_of(v, 0, 0x30, 1)) }
+    if what == 15 {
+        q = der_of(v, 0, 3, 1)
+        if kind(q) == 0 { return 0 }
+        x[X_KEYUSE] = 0
+        if len(q) > 1 { x[X_KEYUSE] = q[1] }
+        return 1
+    }
+    if what == 37 {
+        q = der_of(v, 0, 0x30, 1)
+        x[X_FOR] = 1
+        if kind(q) == 0 { return 0 }
+        at = 0
+        while at < len(q) {
+            p = der(q, at)
+            if kind(p) == 0 { return 0 }
+            if p[3] == "\x06\x08\x2b\x06\x01\x05\x05\x07\x03\x01" { x[X_FOR] = x[X_FOR] | 2 }
+            if p[3] == "\x06\x04\x55\x1d\x25\0" { x[X_FOR] = x[X_FOR] | 4 }
+            at = p[2]
+        }
+        return 1
+    }
+    if what == 30 {
+        x[X_LIMITS] = der_of(v, 0, 0x30, 1)
+        if kind(x[X_LIMITS]) == 0 { return 0 }
+        return len(x[X_LIMITS]) > 0
+    }
+    # under which policy it was given: every one is good enough here
+    if what == 32 { return 1 }
+    return 2
+}
+fn may_sign(x, q) {
+    if kind(q) == 0 { return 0 }
+    at = 0
+    c = der_of(q, 0, 1, 0)
+    if kind(c) == 2 { if c != "\xff" { return 0 } x[X_CA] = 1 at = 3 }
+    if at == len(q) { return 1 }
+    n = der_number(q, at, 1)
+    if kind(n) == 0 or not x[X_CA] { return 0 }
+    x[X_DEEP] = 255
+    if len(n) == 1 { x[X_DEEP] = n[0] }
+    return 1
+}
+
+# ---- Names
+# The four bytes of an address like 10.0.2.2, or nil if n is none
+fn address_of(n) {
+    o = bytes(4)
+    at = 0
+    for i in 0 .. 4 {
+        e = find(n, '.', at)
+        if e == at or e > at + 3 or (e < len(n)) != (i < 3) { return nil }
+        for k in at .. e { if n[k] < '0' or n[k] > '9' { return nil } }
+        k = number(n[at : e])
+        if k > 255 { return nil }
+        o[i] = k
+        at = e + 1
+    }
+    return o
+}
+# Is this name among those of the certificate? *.name.name stands for one more part in front. An address has a place of its own there
+fn named(x, n) {
+    b = x[X_NAMES]
+    if kind(b) != 2 { return 0 }
+    a = address_of(n)
+    at = 0
+    while at < len(b) {
+        p = der(b, at)
+        if kind(p) == 0 { return 0 }
+        at = p[2]
+        d = p[1]
+        if kind(a) == 2 { if p[0] == 0x87 { if d == a { return 1 } } continue }
+        if p[0] != 0x82 { continue }
+        if alike(d, n) { return 1 }
+        if len(d) > 2 { if d[0] == '*' and d[1] == '.' and find(d, '.', 2) < len(d) { i = find(n, '.', 0) if i > 0 and i < len(n) { if alike(d[1 : len(d)], n[i : len(n)]) { return 1 } } } }
+    }
+    return 0
+}
+fn alike(a, b) { if len(a) != len(b) { return 0 } for i in 0 .. len(a) { if small_(a[i]) != small_(b[i]) { return 0 } } return 1 }
+
+# ---- Limits: a certificate can say for which names those below it may be. l: its limits, x: one below it
+fn inside(l, x) {
+    # that nobody can keep this machine busy with it
+    b = x[X_NAMES]
+    if kind(b) != 2 { b = "" }
+    if how_many(l) * how_many(b) > 100000 { return 0 }
+    at = 0
+    while at < len(l) {
+        p = der(l, at)
+        if kind(p) == 0 { return 0 }
+        if p[0] != 0xa0 and p[0] != 0xa1 or not trees_good(p[1]) { return 0 }
+        at = p[2]
+    }
+    at = 0
+    while at < len(b) {
+        p = der(b, at)
+        if kind(p) == 0 { return 0 }
+        if not free_to(l, p) { return 0 }
+        at = p[2]
+    }
+    # and who it is for. A subject counts like a name of the kind 4
+    if x[X_SUBJECT] == "\x30\0" { return 1 }
+    p = list(4)
+    p[0] = 0xa4
+    p[1] = x[X_SUBJECT]
+    return free_to(l, p)
+}
+# Pieces in b, and in those that are lists
+fn how_many(b) {
+    n = 1
+    at = 0
+    while at < len(b) { p = der(b, at) if kind(p) == 0 { return n } if p[0] == 0xa0 or p[0] == 0xa1 { n += len(p[1]) / 4 } n += 1 at = p[2] }
+    return n
+}
+# Each is a name and nothing else: how deep it goes was never used
+fn trees_good(b) {
+    at = 0
+    while at < len(b) {
+        t = der_of(b, at, 0x30, 0)
+        if kind(t) == 0 { return 0 }
+        p = der(t, 0)
+        if kind(p) == 0 { return 0 }
+        if p[2] != len(t) { return 0 }
+        # a name here begins with a letter, and there is no *
+        if p[0] == 0x82 and len(p[1]) > 0 { if p[1][0] == '.' or find(p[1], '*', 0) < len(p[1]) { return 0 } }
+        if p[0] == 0x87 and len(p[1]) != 8 and len(p[1]) != 32 { return 0 }
+        at = der(b, at)[2]
+    }
+    return len(b) > 0
+}
+# May name n stand below these limits? If some of its kind are allowed it has to be one of them, and never one that is not
+fn free_to(l, n) {
+    some = 0
+    good = 0
+    at = 0
+    while at < len(l) {
+        p = der(l, at)
+        at = p[2]
+        b = p[1]
+        i = 0
+        while i < len(b) {
+            t = der(b, i)
+            i = t[2]
+            t = der(t[1], 0)
+            if t[0] != n[0] { continue }
+            if p[0] == 0xa1 { if reaches(t, n[1], 1) { return 0 } } else { some = 1 if not good { good = reaches(t, n[1], 0) } }
+        }
+    }
+    return good or not some
+}
+# Does limit t reach name d? Of a kind that is not known here nobody can say: then it is as bad as it can be, which is what `out` says
+fn reaches(t, d, out) {
+    c = t[1]
+    if t[0] == 0x82 {
+        if len(c) == 0 or alike(c, d) { return 1 }
+        n = len(d) - len(c)
+        if n > 0 { if d[n - 1] == '.' and alike(d[n : len(d)], c) { return 1 } }
+        # *.example.com is also x.example.com
+        if out and len(d) > 1 { if d[0] == '*' { return alike(d[1 : len(d)], c[find(c, '.', 0) : len(c)]) } }
+        return 0
+    }
+    if t[0] == 0x87 {
+        n = len(d)
+        if len(c) != 2 * n { return 0 }
+        for i in 0 .. n { if (d[i] ^ c[i]) & c[n + i] != 0 { return 0 } }
+        return 1
+    }
+    if t[0] == 0xa4 and not out {
+        c = der_of(c, 0, 0x30, 1)
+        d = der_of(d, 0, 0x30, 1)
+        if kind(c) == 0 or kind(d) == 0 { return 0 }
+        if len(d) < len(c) { return 0 }
+        return d[0 : len(c)] == c
+    }
+    return out
+}
+
+# ---- Signatures
+# Is s the signature of m by the owner of key? k: the kind, as TLS numbers them
+fn signed_by(key, k, s, m) {
+    a = der_of(key, 0, 0x30, 1)
+    if kind(a) == 0 { return 0 }
+    h = der(a, 0)
+    if kind(h) == 0 { return 0 }
+    q = der_of(a, h[2], 3, 1)
+    if kind(q) == 0 { return 0 }
+    if len(q) < 60 { return 0 }
+    if q[0] != 0 { return 0 }
+    q = q[1 : len(q)]
+    bits_ = 256
+    if k >> 8 == 5 or k == 0x0805 { bits_ = 384 }
+    if k >> 8 == 6 or k == 0x0806 { bits_ = 512 }
+    if k & 255 == 3 {
+        # on a curve
+        if not (h[1] == "\x06\x07\x2a\x86\x48\xce\x3d\x02\x01\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07" and len(q) == 65 or h[1] == "\x06\x07\x2a\x86\x48\xce\x3d\x02\x01\x06\x05\x2b\x81\x04\0\x22" and len(q) == 97) { return 0 }
+        p = der_of(s, 0, 0x30, 1)
+        if kind(p) == 0 { return 0 }
+        r = der_number(p, 0, 0)
+        if kind(r) == 0 { return 0 }
+        v = der_number(p, der(p, 0)[2], 1)
+        if kind(v) == 0 { return 0 }
+        return ecdsa(q, r, v, hash_of(bits_, m))
+    }
+    o = der_of(h[1], 0, 6, 0)
+    if kind(o) == 0 { return 0 }
+    if o != "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01" { return 0 }
+    p = der_of(q, 0, 0x30, 1)
+    if kind(p) == 0 { return 0 }
+    n = der_number(p, 0, 0)
+    if kind(n) == 0 { return 0 }
+    e = der_number(p, der(p, 0)[2], 1)
+    if kind(e) == 0 { return 0 }
+    if k >> 8 == 8 { return rsa_pss(n, e, s, two(m, bits_)) }
+    return rsa_plain(n, e, s, two(m, bits_))
+}
+# The kind of signature in a certificate, as TLS numbers them, or 0
+fn kind_of(h) {
+    b = der_of(h, 0, 6, 0)
+    if kind(b) == 0 { return 0 }
+    if len(b) == 8 { if b[0 : 7] == "\x2a\x86\x48\xce\x3d\x04\x03" { if b[7] == 2 { return 0x0403 } if b[7] == 3 { return 0x0503 } if b[7] == 4 { return 0x0603 } } }
+    if len(b) == 9 { if b[0 : 8] == "\x2a\x86\x48\x86\xf7\x0d\x01\x01" { if b[8] == 11 { return 0x0401 } if b[8] == 12 { return 0x0501 } if b[8] == 13 { return 0x0601 } } }
+    return 0
+}
+fn time_now() {
+    d = date_of(host(0) / 86400000)
+    s = host(0) / 1000 % 86400
+    return d * 1000000 + s / 3600 * 10000 + s / 60 % 60 * 100 + s % 60
+}
+# Day n after 1970 as YYYYMMDD
+fn date_of(n) {
+    z = n + 719468
+    e = z / 146097
+    o = z % 146097
+    y = (o - o / 1460 + o / 36524 - o / 146096) / 365
+    d = o - (365 * y + y / 4 - y / 100)
+    p = (5 * d + 2) / 153
+    m = p + 3
+    y += e * 400
+    if m > 12 { m -= 12 y += 1 }
+    return y * 10000 + m * 100 + d - (153 * p + 2) / 5 + 1
+}
+
+# ---- The way from a certificate to a root. There can be more than one, and the first that keeps all rules is good
+const W_ALL = 0         # the certificates that were shown. The first is that of whoever showed them
+const W_MANY = 1
+const W_PATH = 2        # the way so far, as places in W_ALL
+const W_ROOTS = 3
+const W_TIME = 4
+const W_LEFT = 5        # so many signatures may still be looked at: with bad will there are very many ways
+const W_WHY = 6
+const FARTHEST = 8
+# 0 if the first of these n certificates is good for the name, or why it is not
+fn believed(l, n, name) {
+    x = l[0]
+    if not named(x, name) { return "the certificate is for another name" }
+    roots = host(5, 12, "roots", 0)
+    if kind(roots) != 2 { return "the system has no roots" }
+    w = list(7)
+    w[W_ALL] = l
+    w[W_MANY] = n
+    w[W_PATH] = bytes(FARTHEST + 1)
+    w[W_ROOTS] = roots
+    w[W_TIME] = time_now()
+    w[W_LEFT] = 40
+    w[W_WHY] = nil
+    if x[X_ODD] or kind(x[X_LIMITS]) != 0 { return "the certificate has something in it that is not known here" }
+    if x[X_FOR] & 3 == 1 or x[X_KEYUSE] & 128 == 0 { return "the certificate is not for servers" }
+    if in_time(w, x) and leads(w, 0) { return 0 }
+    if kind(w[W_WHY]) == 2 { return w[W_WHY] }
+    return "the certificate does not lead to anybody this system trusts"
+}
+fn because(w, why) { if kind(w[W_WHY]) == 0 { w[W_WHY] = why } return 0 }
+fn in_time(w, x) {
+    if w[W_TIME] < x[X_FROM] { return because(w, "the certificate is not valid yet. Is the clock right?") }
+    if w[W_TIME] > x[X_TO] { return because(w, "the certificate is not valid any more") }
+    return 1
+}
+# d: how far the way goes already
+fn leads(w, d) {
+    l = w[W_ALL]
+    x = l[w[W_PATH][d]]
+    k = kind_of(x[X_HOW])
+    if k == 0 { return because(w, "the certificate is signed in a way not known here") }
+    if by_root(w, x, k) { if limits_kept(w, d) { return 1 } }
+    if d == FARTHEST { return 0 }
+    for j in 1 .. w[W_MANY] {
+        y = l[j]
+        if y[X_SUBJECT] != x[X_ISSUER] or not signs_others(w, y) { continue }
+        if on_the_way(w, d, j) { continue }
+        if not looked_at(w, y[X_KEY], x, k) { continue }
+        w[W_PATH][d + 1] = j
+        if leads(w, d + 1) { return 1 }
+    }
+    return 0
+}
+fn on_the_way(w, d, j) { for i in 0 .. d + 1 { if w[W_PATH][i] == j { return 1 } } return 0 }
+# May y sign certificates of servers at all?
+fn signs_others(w, y) {
+    if not y[X_CA] or y[X_KEYUSE] & 4 == 0 { return 0 }
+    if y[X_FOR] == 1 { return because(w, "one of its certificates is not for servers") }
+    if y[X_ODD] or y[X_SUBJECT] == "\x30\0" { return because(w, "one of its certificates has something in it that is not known here") }
+    return in_time(w, y)
+}
+fn looked_at(w, key, x, k) {
+    if w[W_LEFT] == 0 { return 0 }
+    w[W_LEFT] = w[W_LEFT] - 1
+    return signed_by(key, k, x[X_SEAL], x[X_SIGNED])
+}
+fn by_root(w, x, k) {
+    a = 0
+    loop {
+        key = root_key(w[W_ROOTS], x[X_ISSUER], a)
+        if kind(key) == 0 { return 0 }
+        if looked_at(w, key, x, k) { return 1 }
+        a += 1
+    }
+}
+# From the root down: does each one stay inside of what those above it allow? Those that a CA gives to itself do not count, but for the last
+fn limits_kept(w, d) {
+    l = w[W_ALL]
+    p = w[W_PATH]
+    between = 0
+    for i in 1 .. d + 1 {
+        x = l[p[i]]
+        if x[X_DEEP] >= 0 and between > x[X_DEEP] { return because(w, "one of its certificates may not sign so far down") }
+        if x[X_SUBJECT] != x[X_ISSUER] { between += 1 }
+        if kind(x[X_LIMITS]) == 0 { continue }
+        for j in 0 .. i {
+            y = l[p[j]]
+            if j > 0 and y[X_SUBJECT] == y[X_ISSUER] { continue }
+            if not inside(x[X_LIMITS], y) { return because(w, "whoever signed the certificate may not do so for this name") }
+        }
+    }
+    return 1
+}
+# Roots: 2 bytes length of the name, 2 of the key, both. The one with this name after a others, or nil
+fn root_key(r, n, a) {
+    at = 0
+    while at + 4 <= len(r) {
+        i = get2(r, at)
+        k = get2(r, at + 2)
+        if r[at + 4 : at + 4 + i] == n { if a == 0 { return r[at + 4 + i : at + 4 + i + k] } a -= 1 }
+        at += 4 + i + k
+    }
+    return nil
+}

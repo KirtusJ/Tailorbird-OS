@@ -1,0 +1,44 @@
+# One question for each line of input: what, then up to five values as hexadecimal digits, "-" for nothing. For tests/outside/vectors.py
+use crypto, aes, tls
+fn main(line) {
+    l = list(6)
+    at = 0
+    n = 0
+    while at < len(line) and n < 6 { e = find(line, ' ', at) l[n] = line[at : e] if n > 0 { l[n] = plain_(l[n]) } n += 1 at = e + 1 }
+    k = l[0]
+    a = l[1]
+    b = l[2]
+    c = l[3]
+    if k == "sha256" { return shown(sha256(a)) }
+    if k == "sha384" { return shown(sha512(a, 1)) }
+    if k == "sha512" { return shown(sha512(a, 0)) }
+    if k == "hmac" { return shown(hmac(a, b)) }
+    if k == "x25519" { return shown(x25519(a, b)) }
+    if k == "p256" { return shown(p256(a, b)) }
+    if k == "poly" { return shown(poly1305(a, b)) }
+    # key, nonce, what is not secret, what came
+    if k == "chacha" { return shown(opened(a, b, c, l[4])) }
+    if k == "gcm" { return shown(gcm_opened(gcm_key(a), b, c, l[4])) }
+    if k == "chacha_seal" { return shown(sealed(a, b, c, l[4])) }
+    if k == "gcm_seal" { return shown(gcm_sealed(gcm_key(a), b, c, l[4])) }
+    # the key as it stands in a certificate, how (as TLS numbers it), the signature, the message
+    if k == "sign" { return shown(two_bytes(signed_by(a, get2b(b, 0), c, l[4]))) }
+    put("unknown")
+    return 0
+}
+fn two_bytes(n) { o = bytes(1) o[0] = n return o }
+fn digit_(c) { if c >= 'a' { return c - 87 } return c - 48 }
+fn plain_(h) {
+    if h == "-" { return "" }
+    o = bytes(len(h) / 2)
+    for i in 0 .. len(o) { o[i] = digit_(h[i * 2]) << 4 | digit_(h[i * 2 + 1]) }
+    return o
+}
+fn shown(b) {
+    if kind(b) != 2 { put("nil\n") return 0 }
+    o = bytes(len(b) * 2 + 1)
+    for i in 0 .. len(b) { d = b[i] >> 4 o[i * 2] = d + 48 + (d > 9) * 39 d = b[i] & 15 o[i * 2 + 1] = d + 48 + (d > 9) * 39 }
+    o[len(b) * 2] = '\n'
+    put("=", o)
+    return 0
+}

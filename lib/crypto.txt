@@ -521,7 +521,13 @@ fn rsa_pss(n, e, s, w) {
     h = hash_of(w[1], w[0])
     k = len(h)
     if v[len(v) - 1] != 0xbc { return 0 }
-    # the number has a bit less than its bytes, if its highest byte is small there is one byte less
+    # what is signed has one bit less than the number n. The bits above it are 0, and if they fill the first byte it does not belong to it
+    while n[0] == 0 { n = n[1 : len(n)] }
+    high = 255
+    while high >> 1 >= n[0] { high = high >> 1 }
+    high = high >> 1
+    if v[0] & (high ^ 255) != 0 { return 0 }
+    if high == 0 { v = v[1 : len(v)] high = 255 }
     m = len(v) - k - 1
     a = bytes(m)
     paste(a, 0, v[0 : m])
@@ -532,7 +538,7 @@ fn rsa_pss(n, e, s, w) {
     i = 0
     while i * k < m { set4b(g, k, i) paste(mask, i * k, hash_of(w[1], g)) i += 1 }
     for i in 0 .. m { a[i] = a[i] ^ mask[i] }
-    a[0] = a[0] & 127
+    a[0] = a[0] & high
     at = m - k - 1
     if at < 1 { return 0 }
     if count(a[0 : at], 0) != at or a[at] != 1 { return 0 }
@@ -550,7 +556,7 @@ fn ecdsa(q, r, s, h) {
     size = (len(q) - 1) / 2
     c = P256
     if size == 48 { c = P384 }
-    if size != 32 and size != 48 or q[0] != 4 { return 0 }
+    if size != 32 and size != 48 or q[0] != 4 or len(r) > size or len(s) > size { return 0 }
     k = (size * 8 + 27) / 28
     f = field_of(big_in(c[0 : size], k))
     o = field_of(big_in(c[size : size * 2], k))
