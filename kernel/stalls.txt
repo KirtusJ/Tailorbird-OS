@@ -132,6 +132,20 @@ fn asker(k: read u64[K], p, who) -> u64 needs p < P gives result < P
     if x != ASKS -> none
     x = k[r + TO]
     if x != p -> none
+    # whoever still stands in the line of p was not heard yet. An answer would tear the line
+    x = p << 7
+    x += FIRST
+    i = 0
+    y = k[x]
+  link more
+    if y == q -> none
+    if y == 0 -> heard
+    if y >= P -> heard
+    x = y << 7
+    y = k[x + NEXT]
+    i += 1
+    if i < P -> more
+  link heard
     return q
   link none
     return 0

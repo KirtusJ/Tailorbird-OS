@@ -11,6 +11,8 @@ FAULTS = [
  ('contents are not compared', 'stalls.txt', '    x = same_contents(k, i)\n    if x == 0 -> next\n', ''),
  ('a purse has no end', 'stalls.txt', '    if n > c -> no\n    b += 1', '    b += 1'),
  ('somebody else can answer', 'stalls.txt', '    x = k[r + TO]\n    if x != p -> none\n', ''),
+ ('somebody who was not heard yet gets an answer', 'stalls.txt', '    if y == q -> none\n', ''),
+ ('a short program is taken for a name', 'begin.txt', '    if x == 2 -> itself\n', ''),
  ('rights are not cut to those of the parent', 'begin.txt', '    y = k[y + RIGHTS]\n    x &= y\n', '    y = k[y + RIGHTS]\n'),
  ('a program in a stall can be a server', 'begin.txt', '    x &= 0x1ffffff\n', ''),
  ('out of a stall into another', 'begin.txt', '    if x != 0 -> no\n    y = k[r + RIGHTS]\n    y &= OPENS\n    if y == 0 -> no\n', ''),
@@ -46,7 +48,7 @@ for name, file, old, new in FAULTS:
     if not os.path.exists(d + '/k.canary'): refused += 1; print('refused by the checker:', name, '--', r.stdout.strip().splitlines()[0][:150])
     else:
         # chance decides what is tried, so one beginning is not enough
-        for seed in ('7', '8', '83', '90', '93', '72'):
+        for seed in ('7', '8', '83', '90', '93', '72', '3'):
             r = subprocess.run([sys.executable, HERE + '/model.py', CANARY, N, seed, '--module', d + '/k.canary'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); l = (r.stdout.strip().splitlines() or [f'signal {-r.returncode}'])[-1]
             if r.returncode: break
         if r.returncode: noticed += 1; print('noticed:', name, '--', l[:150])

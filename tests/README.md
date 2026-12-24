@@ -23,9 +23,11 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `hostile.sh HUMBOLDT KERNEL` | 66 ways out of a stall, and 15 to more than an ordinary program may ([`intruder.txt`](programs/intruder.txt)). It counts whether all of them were tried, and whether a part of the system stopped |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 61 questions, among them damaged ones, wrong tokens and names of files elsewhere |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
-| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 24 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Both interfaces, both voices |
+| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 26 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Both interfaces, both voices |
 | `greedy.sh HUMBOLDT KERNEL` | sixteen kinds of greedy programs, four of each at once, and the longest time others have to wait |
 | `hall.sh HUMBOLDT KERNEL` | the functions in Canary that all programs share: results, speed, and 22 wrong calls |
+| `twice.sh HUMBOLDT KERNEL` | a server that answers the same message twice: three who ask and two who have nothing to do with it all come to their end |
+| `image_with.sh HUMBOLDT KERNEL tests/programs/slow_disk.txt OUT`, then `slow_disk.py OUT [nvme, ahci or virtio]` | a disk that answers after the driver gave up. What is said to be done after that has to be true |
 | [`model_server.py`](model_server.py) | a stand-in for a model. It answers from files, breaks off, or never ends |
 
 ## Parts of it, without an emulator

@@ -651,6 +651,11 @@ fn load(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
     k[LOADSPART] = PARTMAX
     v = k[r + ASKED1]
     n = v >> 32
+    # with machine code beside it, it is a program, however short
+    x = k[r + KINDS]
+    x = x >> 16
+    x &= 0xff
+    if x == 2 -> itself
     if n > 31 -> itself
     x = named(k, t, g, p, v)
     if x == 0 -> no
