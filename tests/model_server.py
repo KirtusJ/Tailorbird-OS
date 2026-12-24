@@ -3,17 +3,18 @@
 from files. model_server.py PORT FILE...: the first question gets the first file, and so on; the last one again and again. FILE may be
 `=error`, `=cut` (the connection ends in the middle), or `=slow` (letters come slowly, without end). It writes each question to OUT/asked-N.json."""
 import http.server, json, os, sys, time
-OUT = os.environ.get('OUT', '/tmp') + '/'; files = sys.argv[2:]; n = 0
+OUT = os.environ.get('OUT', '/tmp') + '/'; files = sys.argv[2:]; n = 0; asked = []      # talk.py puts answers into `files` itself: text with a line end in it
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(s, *a): pass
     def do_POST(s):
         global n
         body = s.rfile.read(int(s.headers['Content-Length'])); f = files[min(n, len(files) - 1)]; n += 1
+        asked.append((s.path, dict(s.headers), json.loads(body)))
         json.dump({'path': s.path, 'headers': dict(s.headers), 'body': json.loads(body)}, open(f'{OUT}asked-{n}.json', 'w'), indent=1)
         if f == '=error':
             b = json.dumps({'error': {'type': 'overloaded', 'message': 'not today "quoted" \u00fc'}}).encode(); s.send_response(529); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
-        t = open(f).read() if f[0] != '=' else 'TITLE: Slow\nABOUT: x\n```humboldt\n' + '# and on it goes\n' * 100000
+        t = f if '\n' in f else open(f).read() if f[0] != '=' else 'TITLE: Slow\nABOUT: x\n```humboldt\n' + '# and on it goes\n' * 100000
         s.send_response(200); s.send_header('Content-Type', 'text/event-stream'); s.send_header('Transfer-Encoding', 'chunked'); s.end_headers()
         ant = s.path.endswith('/messages')
         def put(d, ev=None):
@@ -33,4 +34,4 @@ class H(http.server.BaseHTTPRequestHandler):
             s.wfile.write(b'0\r\n\r\n'); s.wfile.flush()
         except OSError: pass
         s.close_connection = True
-http.server.ThreadingHTTPServer(('0.0.0.0', int(sys.argv[1])), H).serve_forever()
+if __name__ == '__main__': http.server.ThreadingHTTPServer(('0.0.0.0', int(sys.argv[1])), H).serve_forever()

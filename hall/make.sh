@@ -1,5 +1,5 @@
 # make.sh CANARY HUMBOLDT OUT: the functions that all programs share, as one module, checked, and a humboldt command that has them. The
 # system takes them out of that command (build.txt), and their tests run in it without the system
 cd "$(dirname "$0")"
-F=""; for f in *.txt; do F="$F $f"; done
+F=""; for f in *.txt ../engine/*.txt; do F="$F $f"; done
 "$1" make $F -o "$3.canary" && "$1" humboldt "$3.canary" "$2" -o "$3" && chmod +x "$3" && "$3" functions

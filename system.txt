@@ -15,6 +15,8 @@ program web programs/web.txt
 program weigh programs/weigh.txt
 program models programs/models.txt
 program builder programs/builder.txt
+program kitmaker programs/kitmaker.txt
+program console programs/console.txt
 program open programs/open.txt
 program mcp programs/mcp.txt
 program tailorbird programs/tailorbird.txt
@@ -70,6 +72,8 @@ file kits/picker.txt kits/picker.txt
 file kits/timer.txt kits/timer.txt
 file kits/teach.txt kits/teach.txt
 file kits/general.txt kits/general.txt
+file kits/critic.txt kits/critic.txt
+file kits/method.txt kits/method.txt
 file ice.icon assets/icons/ice.icon
 file monitor.icon assets/icons/monitor.icon
 file pictures.icon assets/icons/pictures.icon
@@ -115,6 +119,11 @@ file lib/net.txt lib/net.txt
 file lib/os.txt lib/os.txt
 file lib/picture.txt lib/picture.txt
 file lib/pieces.txt lib/pieces.txt
+file lib/shapes.txt lib/shapes.txt
+file lib/tools.txt lib/tools.txt
+file lib/voice.txt lib/voice.txt
+file lib/talk.txt lib/talk.txt
+file voice.txt assets/voice.txt
 file lib/png.txt lib/png.txt
 file lib/screen.txt lib/screen.txt
 file lib/tls.txt lib/tls.txt

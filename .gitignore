@@ -5,3 +5,4 @@ __pycache__/
 kernel.canary
 target/
 hall.humboldt
+hall.humboldt.canary

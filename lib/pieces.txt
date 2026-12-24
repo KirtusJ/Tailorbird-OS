@@ -1,6 +1,6 @@
 # What can be made besides applications, without any model: tables, calendars, letters and pictures of simple things.
 # Each function gives the text of the piece. Dates are computed and pictures are put together from shapes.
-use words, desk
+use words, desk, shapes
 
 # ---- A table: the names of its columns, and rows to fill in. columns: one in each line
 fn csv_field(t) {
@@ -66,7 +66,6 @@ fn month_in(w, today) {
     }
     return y << 8 | m
 }
-fn digit_(c) { return c >= '0' and c <= '9' }
 
 # ---- A letter to fill in
 fn a_letter(who, about, today) {
@@ -76,28 +75,6 @@ fn a_letter(who, about, today) {
 }
 
 # ---- Pictures: shapes in a square of 1000 units, as lib/icon.txt paints them
-# What is wrong with the shape in line l, or "". Numbers from 0 to 1000, and only as many as belong to it
-fn wrong_shape(l) {
-    if len(l) < 12 { return "this is no colour and shape" }
-    if l[0] != '#' or l[7] != ' ' { return "a line begins with a colour like #a0b1c2 and a space" }
-    for i in 1 .. 7 { c = l[i] | 32 if (c < '0' or c > '9') and (c < 'a' or c > 'f') { return "this is no colour" } }
-    if l[8] != 'M' and l[8] != 'O' { return "a shape begins with M or O" }
-    n = 0
-    i = 9
-    while i < len(l) {
-        c = l[i]
-        if digit_(c) {
-            v = 0
-            while i < len(l) { if not digit_(l[i]) { break } v = v * 10 + l[i] - 48 i += 1 if v > 1000 { return "a number is larger than 1000" } }
-            n += 1
-            continue
-        }
-        if c != ' ' and c != ',' and (l[8] == 'O' or c != 'M' and c != 'L' and c != 'C' and c != 'Z') { return "only M L C Z O, whole numbers and spaces can be in a shape" }
-        i += 1
-    }
-    if l[8] == 'O' and n != 3 or l[8] == 'M' and (n < 6 or n & 1 == 1) { return "the numbers do not make a shape" }
-    return ""
-}
 data THINGS_ = "sun\0moon\0house\0tree\0mountain\0boat\0star\0heart\0flower\0bird\0"
 fn thing_name(i) { at = 0 while i > 0 { at = find(THINGS_, 0, at) + 1 i -= 1 } if at >= len(THINGS_) { return nil } return THINGS_[at : find(THINGS_, 0, at)] }
 fn is_in(w, t) { i = where_is(w, t, 0, 1) if i < 0 { return 0 } if i > 0 { if small_(w[i - 1]) >= 'a' and small_(w[i - 1]) <= 'z' { return 0 } } return 1 }

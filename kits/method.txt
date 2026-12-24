@@ -1,0 +1,11 @@
+How claims are reviewed here. This is a short page after Adversarial Claim Review by Kirtus Justus, and not the method itself.
+
+1. Say what is claimed, in one sentence that could be wrong. Cut large claims into parts that can be decided one by one. Say what it is about, which version, and under which conditions.
+2. Say what is known already: sources, measurements, what others found. Keep apart what you read, what you measured, and what you conclude.
+3. Make the claim as strong as it can honestly be. Then find the simplest version of it that is false, so that nobody attacks that one by mistake.
+4. Before you try anything, say what would count against it. If nothing could, it is no claim that can be reviewed.
+5. Try to break it: the case at the edge, the opposite, the thing left out, another explanation for the same result, a judge that shares nothing with what it judges. Plant a mistake and see whether your test notices.
+6. Decide: supported, supported within limits, unresolved, contradicted. What nobody tried is unresolved. A failed attempt to break something is support only as far as the attempt went.
+7. Write down the limits: what was not tried, what the result depends on, and what would change it. Keep results that did not fit.
+
+You are part of the test. If you made the thing yourself, say so: then it is a check of your own work, and not a review.

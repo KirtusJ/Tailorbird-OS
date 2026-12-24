@@ -25,12 +25,15 @@ const J_WHY = 8
 const J_IN = 9          # words of the question, as the other side counts them, and of the answer
 const J_OUT = 10
 const J_PURSE = 11      # the entry in the journal
+const J_STALL = 12      # the stall of who asked, with its term, until its words were counted
 const JOBS = 8
 const LONGEST = 1000000
 
 fn main(line, talk, words, key) {
     if kind(line) == 2 { return work(line, talk, number(words), key) }
-    s = list(JOBS)
+    s = list(JOBS + 1)
+    # for each stall that was given some: its number with its term, and how many words are left
+    s[JOBS] = bytes(64 * 16)
     serve(MODELS)
     loop {
         m = wait(next_end(s))
@@ -50,7 +53,7 @@ fn tired(s) { for i in 0 .. JOBS { if kind(s[i]) == 3 { j = s[i] if j[J_WAITS] !
 fn stopped_(s, m) {
     for i in 0 .. JOBS { if kind(s[i]) == 3 {
         j = s[i]
-        if j[J_WORKER] != 0 { if ended_in(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = "the part that talks to it stopped" } hand_over(j) } }
+        if j[J_WORKER] != 0 { if ended_in(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = "the part that talks to it stopped" words_used(s, j) } hand_over(j) } }
         if ended_in(m, j[J_WHO]) { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[i] = nil }
     } }
 }
@@ -70,6 +73,12 @@ fn answer(s, m, w) {
         return reply(m, write(join("/secret/models/", a), b))
     }
     if w == M_ASK { return reply(m, begun(s, m, a, b)) }
+    if w == M_BUDGET {
+        if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 or kind(a) != 1 or kind(b) != 1 { return reply(m, nil) }
+        set8(s[JOBS], (a & 63) * 16, a)
+        set8(s[JOBS], (a & 63) * 16 + 8, b)
+        return reply(m, 1)
+    }
     if w == M_PIECE or w == M_END { return reply(m, from_worker(s, m, w)) }
     # the rest is about a question that was asked before, by whoever asks now
     if kind(a) != 1 { return reply(m, nil) }
@@ -79,7 +88,7 @@ fn answer(s, m, w) {
     if j[J_WHO] != get8(m, 0) { return reply(m, nil) }
     if w == M_MORE { j[J_WAITS] = get8(m, 0) j[J_UNTIL] = int(m, 1) hand_over(j) return 0 }
     if w == M_HOW { return reply(m, join(j[J_WHY], "\n", decimal(j[J_IN]), "\n", decimal(j[J_OUT]))) }
-    if w == M_LEAVE { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[a] = nil return reply(m, 1) }
+    if w == M_LEAVE { words_used(s, j) if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[a] = nil return reply(m, 1) }
     return reply(m, nil)
 }
 fn plain_name(n) {
@@ -128,6 +137,11 @@ fn begun(s, m, name, talk) {
     words = int(m, 2)
     most = number(part_of(l, 4))
     if words <= 0 or words > most { words = most }
+    if stall_of(m) != 0 {
+        left_ = words_left(s, get8(m, 64))
+        if left_ < 100 { return "the words this work was given are used up" }
+        if words > left_ { words = left_ }
+    }
     n = commit(m, A_MODEL | words << 8, sha256(talk), name)
     if n < 0 { return join("not allowed: ", why_not(n)) }
     key = read(join("/secret/models/", name))
@@ -142,7 +156,8 @@ fn begun(s, m, name, talk) {
     paste(o, 128, "/-")
     p = begin("models", o)
     if p < 0 { return "it could not be asked: no room for another program" }
-    j = list(12)
+    j = list(13)
+    j[J_STALL] = get8(m, 64)
     j[J_WHO] = get8(m, 0)
     j[J_WORKER] = p
     j[J_TEXT] = bytes(65536)
@@ -153,6 +168,15 @@ fn begun(s, m, name, talk) {
     j[J_PURSE] = n
     s[i] = j
     return i
+}
+fn words_left(s, stall) { at = (stall & 63) * 16 if get8(s[JOBS], at) != stall { return 0 } return get8(s[JOBS], at + 8) }
+# So many words were written for it. If the other side counts wrongly, what came counts
+fn words_used(s, j) {
+    at = (j[J_STALL] & 63) * 16
+    if j[J_STALL] & 255 == 0 or get8(s[JOBS], at) != j[J_STALL] { return 0 }
+    n = larger_(j[J_OUT], j[J_LONG] / 6)
+    set8(s[JOBS], at + 8, larger_(get8(s[JOBS], at + 8) - n, 0))
+    j[J_STALL] = 0
 }
 fn why_not(n) {
     if n == -1 { return "nobody allowed it" }
@@ -165,7 +189,7 @@ fn from_worker(s, m, w) {
     for i in 0 .. JOBS { if kind(s[i]) == 3 { if s[i][J_WORKER] == get8(m, 0) {
         j = s[i]
         if kind(a) != 2 { return nil }
-        if w == M_END { j[J_OVER] = 1 j[J_WHY] = copied(a) j[J_IN] = int(m, 1) j[J_OUT] = int(m, 2) hand_over(j) return 1 }
+        if w == M_END { j[J_OVER] = 1 j[J_WHY] = copied(a) j[J_IN] = int(m, 1) j[J_OUT] = int(m, 2) words_used(s, j) hand_over(j) return 1 }
         if j[J_LONG] + len(a) > len(j[J_TEXT]) {
             if j[J_LONG] + len(a) > 4 * LONGEST { return nil }
             b = bytes(j[J_LONG] * 2 + len(a))

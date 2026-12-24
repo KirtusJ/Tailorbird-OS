@@ -1,7 +1,7 @@
 # Tailorbird. Server 12. The person says what they want, and Taylor shows how it is built: each step, and each line as it is written.
 # This window belongs to the system, the work does not: it happens in a stall, and what this window shows of it is what it was told by
 # whoever works there. Whether something goes into the system is asked by another program, the checkweighman (programs/weigh.txt).
-use os, gui, icon, stall, files, words, crypto, desk, plain, pieces
+use os, gui, icon, stall, files, words, crypto, desk, plain, shapes, voice
 const S_G = 0
 const S_TAB = 1         # 0 build, 1 applications, 2 models, 3 journal
 const S_WISH = 2        # the field
@@ -37,6 +37,9 @@ const S_TITLE = 31
 const S_TARGET = 32     # what the next wish is about, if it is about something that is there
 const S_KEEP = 33       # so often she looks at her work again
 const S_REMOVE = 34     # what was clicked once to be removed
+const S_QUESTION = 35   # a question of the model: who waits for the answer, or 0
+const S_NEXT = 36       # what comes when this is done, or ""
+const S_CARE = 37       # 1: somebody else reads it before it is weighed
 const TALKS = 200
 const MOST = 6000
 # The colours of the brand: ground, panel, text, quiet, teal, what needs attention, well, not well
@@ -56,18 +59,19 @@ const M_STOP = 4
 
 fn main(wish) {
     if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, "Tailorbird is open already", nil, nil) return 0 }
-    s = list(35)
-    for i in 0 .. 35 { s[i] = 0 }
+    s = list(38)
+    for i in 0 .. 38 { s[i] = 0 }
     s[S_LINES] = list(MOST)
     s[S_TALK] = list(TALKS)
     s[S_TIMES] = list(TALKS)
     s[S_HIGHS] = list(TALKS)
     for i in S_KIND .. 35 { s[i] = "" }
+    s[S_NEXT] = ""
     s[S_PAINTED] = 0 s[S_OUT] = 0 s[S_ASKED] = 0 s[S_KEEP] = 0
     s[S_FACTS] = ""
     s[S_BUILT] = ""
     s[S_AT] = -1
-    speak(s, "Tell me what you need. It can be a program, a text, a picture, a table, or anything else that fits into a file. I make it where you can watch, and nothing goes into your system before you say so.")
+    voice_(s, "hello", "")
     s[S_WISH] = line_of("", 2000)
     if kind(wish) == 2 { line_set(s[S_WISH], wish) }
     s[S_FIELDS] = list(6)
@@ -88,6 +92,8 @@ fn main(wish) {
         # What the person did was drawn already, and must not count twice
         g[G_EVENT] = 0
         if kind(m) == 0 { watch(s) }
+        # what was told while it worked comes now
+        if s[S_STALL] == 0 and len(s[S_NEXT]) > 0 { w = s[S_NEXT] s[S_NEXT] = "" begin_work(s, w) n = 1 }
         if now() - s[S_ASKED] > SECOND / 2 { s[S_ASKED] = now() t = ask(14 | 3 << 8, nil, nil, nil) s[S_OUT] = 0 if kind(t) == 2 { s[S_OUT] = t[0] == '1' } }
         if n { ahead(s) draw(s) }
     }
@@ -124,6 +130,8 @@ fn put_talk(s, who, t) {
     s[S_SAID] = n + 1
 }
 fn speak(s, t) { put_talk(s, "T", t) return 1 }
+# A sentence of her own: see lib/voice.txt. What a model says goes through `speak`, as it came
+fn voice_(s, name, a) { return speak(s, said_as(name, a, nil)) }
 
 # ---- The work
 # The person has said something: it is about the desk, about her, about what is there already, or something new
@@ -133,11 +141,11 @@ fn hear(s) {
     line_set(s[S_WISH], "")
     put_talk(s, "P", w)
     p = plain_(w)
-    if p == "stop" or p == "stop it" or p == "stop the work" or p == "enough" { if s[S_STALL] == 0 { return speak(s, "Nothing is being made now.") } return stop_work(s, 1) }
+    if p == "stop" or p == "stop it" or p == "stop the work" or p == "enough" { if s[S_STALL] == 0 { return voice_(s, "idle", "") } return stop_work(s, 1) }
     if about_her(s, p, w) { return 1 }
     if hands_on(s, 6, w) { return 1 }
-    if starts(p, "every ") { return speak(s, "Doing something again and again by myself is not built yet. What I can do is make rounds: see With you, above.") }
-    if len(p) < 3 { return speak(s, "Tell me a little more, for example: a shopping list with milk, bread and apples.") }
+    if starts(p, "every ") { return voice_(s, "every", "") }
+    if len(p) < 3 { return voice_(s, "short", "") }
     if len(s[S_TARGET]) == 0 and changes(p) and len(s[S_LAST]) > 0 { s[S_TARGET] = s[S_LAST] }
     begin_work(s, w)
 }
@@ -149,21 +157,21 @@ fn remembered() { d = read(MEMORY) if kind(d) != 2 { return "" } return d }
 # Questions about her, and what she should remember. She keeps nothing in secret: it is a text among the notes
 fn about_her(s, p, w) {
     if p == "help" or p == "what can you do" or p == "who are you" {
-        speak(s, "I am Taylor, a program. I make things: applications, scripts, texts, pictures, tables and pages. I can also use the desk for you: open files, put the clock to the right, files and text side by side, make it dark, show me around.")
-        if s[S_MODEL] == 0 { speak(s, "Without a model I have kits for lists, timers, counters, notes, pickers, converters, tables, calendars, letters and simple pictures. With a model, chosen beside the field, I can try anything.") }
+        voice_(s, "who", "")
+        if s[S_MODEL] == 0 { voice_(s, "kits", "") }
         return 1
     }
     if starts(p, "remember that ") or starts(p, "remember ") {
         i = where_is(w, "remember", 0, 1) + 8
         t = trim(w[i : len(w)])
         if starts(t, "that ") { t = trim(t[5 : len(t)]) }
-        if kind(write(MEMORY, join(remembered(), t, "\n"))) == 0 { return speak(s, "I could not write that down.") }
-        return speak(s, "Written down, in your notes under What Taylor should remember. You can change it there. If you use a model, I send it along.")
+        if kind(write(MEMORY, join(remembered(), t, "\n"))) == 0 { return voice_(s, "bad_noted", "") }
+        return voice_(s, "noted", "")
     }
-    if p == "what do you remember" or p == "what do you know about me" { t = remembered() if len(t) == 0 { t = "Nothing. Tell me: remember that ..." } return speak(s, t) }
-    if p == "forget everything" { ask(FILES | REMOVE << 8, MEMORY, nil, nil) return speak(s, "That text is gone, and I kept no copy of it.") }
-    if p == "make a round" or p == "look after everything" or p == "is everything all right" { ask(14 | 5 << 8, nil, nil, nil) return speak(s, "I am looking. What I find goes into your notes, under Taylors rounds.") }
-    if p == "thank you" or p == "thanks" { return speak(s, "Glad it helps.") }
+    if p == "what do you remember" or p == "what do you know about me" { t = remembered() if len(t) == 0 { return voice_(s, "nothing_known", "") } return speak(s, t) }
+    if p == "forget everything" { ask(FILES | REMOVE << 8, MEMORY, nil, nil) return voice_(s, "forgotten", "") }
+    if p == "make a round" or p == "look after everything" or p == "is everything all right" { ask(14 | 5 << 8, nil, nil, nil) return voice_(s, "round", "") }
+    if p == "thank you" or p == "thanks" { return voice_(s, "thanks", "") }
     return 0
 }
 # If this is about the desk, Taylor leaves this window and does it herself. See programs/taylor.txt
@@ -171,7 +179,7 @@ fn hands_on(s, k, t) {
     if kind(ask(14 | k << 8, t, her_place(s), join(s[S_LAST], "|", s[S_TITLE]))) != 1 { return 0 }
     s[S_OUT] = 1
     s[S_ASKED] = now()
-    return speak(s, "I am on it.")
+    return voice_(s, "on_it", "")
 }
 # Where her feet are on the screen while she sits on her branch
 fn her_place(s) {
@@ -190,16 +198,35 @@ fn begin_work(s, w) {
     s[S_KIND] = ""
     s[S_AT] = -1
     s[S_END] = 0
-    if s[S_MODEL] > 0 { m = remembered() if len(m) > 0 { w = join(w, "\n\nWhat I asked you to remember:\n", m) } }
+    if s[S_MODEL] > 0 {
+        b = said_before(s)
+        m = remembered()
+        if len(m) > 0 { w = join(w, "\n\nWhat I asked you to remember:\n", m) }
+        if len(b) > 0 { w = join(w, "\n\nWhat was said before this, for you to know what I mean:\n", b) }
+    }
     if len(s[S_TARGET]) > 0 { w = join("=change ", s[S_TARGET], "\n", w) }
     s[S_TARGET] = ""
-    r = ask(WEIGH | W_WORK << 8, w, model_name(s), 48000 + s[S_KEEP] * 16000 | s[S_KEEP] << 32)
+    r = ask(WEIGH | W_WORK << 8, w, model_name(s), 48000 + s[S_KEEP] * 16000 + s[S_CARE] * 8000 | s[S_KEEP] << 32 | 24 << 40 | s[S_CARE] << 48)
     if kind(r) == 1 { s[S_STALL] = r return mood(s, M_WORK) }
-    t = "The work could not begin."
-    if kind(r) == 2 { t = join("The work could not begin: ", r, ".") }
-    speak(s, t)
+    if kind(r) == 2 { voice_(s, "bad_begin_why", r) } else { voice_(s, "bad_begin", "") }
     mood(s, M_WAIT)
 }
+# The last things that were said, without the steps of the work, and without what was said just now
+fn said_before(s) {
+    o = ""
+    i = s[S_SAID] - 2
+    n = 0
+    while i >= 0 and n < 8 and len(o) < 6000 {
+        t = s[S_TALK][i]
+        if t[0] == 'P' { o = join("The person: ", t[1 : len(t)], "\n", o) n += 1 }
+        if t[0] == 'T' and s[S_TIMES][i] > 0 and is_model_talk(s, i) { o = join("You: ", talked(t), "\n", o) n += 1 }
+        i -= 1
+    }
+    return o
+}
+# Sentences of the system between them are no part of the conversation with a model: what a model said is marked with a zero behind it
+fn talked(t) { return t[1 : len(t) - (t[len(t) - 1] == 0)] }
+fn is_model_talk(s, i) { t = s[S_TALK][i] return t[len(t) - 1] == 0 }
 fn stop_work(s, say_) {
     if s[S_STALL] == 0 { return 0 }
     n = ask(WEIGH | W_STOP << 8, s[S_STALL], nil, nil)
@@ -207,8 +234,8 @@ fn stop_work(s, say_) {
     s[S_END] = now()
     if not say_ { return 0 }
     mood(s, M_STOP)
-    if kind(n) == 1 { return speak(s, join("Stopped. ", decimal(n), " programs in the stall were ended, and nothing they were allowed is worth anything any more.")) }
-    speak(s, "I could not find out whether everything stopped. Look at the program System.")
+    if kind(n) == 1 { return voice_(s, "stopped", decimal(n)) }
+    voice_(s, "bad_stopped", "")
 }
 # Is anybody still at work there? A builder that was ended by a fault says nothing any more
 fn watch(s) {
@@ -218,7 +245,7 @@ fn watch(s) {
     s[S_STALL] = 0
     s[S_END] = now()
     mood(s, M_STOP)
-    speak(s, "The work ended before it was done, and nobody said why. Nothing went into your system.")
+    voice_(s, "bad_ended", "")
 }
 # 1 if something is to be drawn now
 fn told(s, m) {
@@ -226,6 +253,8 @@ fn told(s, m) {
     k = int(m, 0)
     t = arg(m, 1)
     if kind(t) != 2 { t = "" }
+    # it waits until the person has said something
+    if k == B_ASK { s[S_QUESTION] = get8(m, 0) mood(s, M_WAIT) speak(s, copied(t[0 : smaller(len(t), 2000)])) return 1 }
     if k == B_ANSWER { t = copied(t[0 : smaller(len(t), 4000)]) } else { t = plain_text(t) }
     reply(m, 1)
     if k == B_LINE {
@@ -240,20 +269,21 @@ fn told(s, m) {
         if starts(t, "The checkweighman") { mood(s, M_WAIT) }
     }
     if k == B_NOTE { speak(s, t) }
-    if k == B_FAULT { speak(s, join("Something was wrong, and I am repairing it: ", t)) }
+    if k == B_SAY { i = find(arg(m, 1), 9, 0) voice_(s, t[0 : smaller(i, len(t))], t[smaller(i + 1, len(t)) : len(t)]) }
+    if k == B_FAULT { voice_(s, "repair", t) }
     if k == B_FACT { s[S_FACTS] = join(s[S_FACTS], t, "\n") }
-    if k == B_ANSWER { ended_work(s, M_REST) speak(s, t) }
+    if k == B_ANSWER { ended_work(s, M_REST) put_talk(s, "T", join(t, "\0")) }
     if k == B_DONE { finished(s, t) }
-    if k == B_FAILED { ended_work(s, M_WAIT) speak(s, join("Nothing went into your system. ", sentence(t))) }
+    if k == B_FAILED { ended_work(s, M_WAIT) voice_(s, "bad_done", sentence(t)) }
     return 1
 }
-fn ended_work(s, k) { s[S_STALL] = 0 s[S_END] = now() mood(s, k) }
+fn ended_work(s, k) { s[S_STALL] = 0 s[S_QUESTION] = 0 s[S_END] = now() mood(s, k) }
 fn finished(s, t) {
     ended_work(s, M_DONE)
     s[S_LAST] = t
     s[S_TITLE] = title_at(t)
-    if starts(t, "/apps/") { return speak(s, "It is in your list of programs now, with a stall and a folder of its own. Say: open it. Or tell me what should be different.") }
-    speak(s, join("It lies in ", t, " now. Say: open it. Or tell me what should be different."))
+    if starts(t, "/apps/") { return voice_(s, "app_done", "") }
+    voice_(s, "file_done", t)
 }
 # What the thing at p is called, from the list of all that was let in
 fn title_at(p) {
@@ -348,10 +378,11 @@ fn building(s) {
     if len(s[S_TARGET]) > 0 { hint = join("What should be different about ", title_at(s[S_TARGET]), "?") }
     go = entry(s, box(24, h - 62, w - 416, 38), s[S_WISH], hint)
     pen(s, SANS, 14)
-    if press(s, box(w - 384, h - 62, 130, 38), model_label(s), 0x24486a | WHITE << 32) { s[S_MODEL] = (s[S_MODEL] + 1) % (model_count(s) + 1) if s[S_MODEL] == 0 { s[S_KEEP] = 0 } again(g) }
+    if press(s, box(w - 384, h - 62, 130, 38), model_label(s), 0x24486a | WHITE << 32) { s[S_MODEL] = (s[S_MODEL] + 1) % (model_count(s) + 1) if s[S_MODEL] == 0 { s[S_KEEP] = 0 s[S_CARE] = 0 } again(g) }
     k = QUIET
     t = "Once"
-    if s[S_KEEP] > 0 { t = join("Again, ", decimal(s[S_KEEP]), "x") k = 0xf2c230 }
+    if s[S_CARE] { t = "Checked" k = 0xf2c230 }
+    if s[S_KEEP] > 0 { t = join("Again, ", decimal(s[S_KEEP]), "x") }
     if press(s, box(w - 246, h - 62, 82, 38), t, 0x24486a | k << 32) { keep_at_it(s) again(g) }
     if s[S_STALL] == 0 { if press(s, box(w - 156, h - 62, 132, 38), "Tell Taylor", 0xf2c230 | 0x2b2410 << 32) or go { hear(s) again(g) } }
     else {
@@ -366,14 +397,20 @@ fn hear_beside(s) {
     if starts(p, "stop") or p == "enough" { return hear(s) }
     line_set(s[S_WISH], "")
     put_talk(s, "P", w)
+    # the model has asked something, and this is the answer
+    if s[S_QUESTION] != 0 { host(5, 3, s[S_QUESTION], w) s[S_QUESTION] = 0 return mood(s, M_WORK) }
     if about_her(s, p, w) { return 1 }
     if hands_on(s, 6, w) { return 1 }
-    speak(s, "I am still at the last thing. Stop it, or tell me again when it is done.")
+    if len(s[S_NEXT]) > 0 { return voice_(s, "next_full", "") }
+    s[S_NEXT] = w
+    voice_(s, "next", "")
 }
 fn keep_at_it(s) {
-    if s[S_MODEL] == 0 { return speak(s, "Going over my work again needs a model. Choose one first.") }
+    if s[S_MODEL] == 0 { return voice_(s, "no_model", "") }
     k = s[S_KEEP]
-    if k == 0 { k = 1 } else if k == 1 { k = 3 } else if k == 3 { k = 8 } else { k = 0 }
+    # once; read by somebody else before it is weighed; that, and so often looked at again
+    if s[S_CARE] == 0 { s[S_CARE] = 1 return 0 }
+    if k == 0 { k = 2 } else if k == 2 { k = 6 } else { k = 0 s[S_CARE] = 0 }
     s[S_KEEP] = k
 }
 # What was said, the newest at the bottom. Steps stand small between it, with their time
@@ -400,7 +437,7 @@ fn said_high(s, i, w) {
     if h > 0 { return h }
     t = s[S_TALK][i]
     h = 22
-    if t[0] != 'S' { pen(s, SANS, 14) h = lines_in(s[S_G][G_C], t[1 : len(t)], w - 20 - (t[0] == 'P') * 24) * 19 + 16 }
+    if t[0] != 'S' { pen(s, SANS, 14) h = lines_in(s[S_G][G_C], talked(t), w - 20 - (t[0] == 'P') * 24) * 19 + 16 }
     s[S_HIGHS][i] = h
     return h
 }
@@ -426,7 +463,7 @@ fn said(s, i, b) {
     w = bw(b)
     if t[0] == 'P' { x += 24 w -= 24 pill(c, box(x, y + 3, w, h - 6), 0x24486a, 9) }
     pen(s, SANS, 14)
-    flowing(s[S_G], box(x + 10, y + 8, w - 20, h), t[1 : len(t)], k | 19 << 32)
+    flowing(s[S_G], box(x + 10, y + 8, w - 20, h), talked(t), k | 19 << 32)
 }
 fn a_step(s, i, y) {
     c = s[S_G][G_C]

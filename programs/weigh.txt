@@ -4,7 +4,7 @@
 # This one stands between what works in a stall and everything outside of it. It opens stalls, asks the person, gives grants, puts finished
 # programs into the system, stops work, and takes the journal of the kernel to the disk. What it shows was computed here, from the bytes:
 # it compiles the program itself, and never repeats a claim of a builder without saying whose claim it is. No model has a part in this program.
-use os, gui, stall, files, words, make, crypto, icon, png, pieces
+use os, gui, stall, files, words, make, crypto, icon, png, shapes
 const S_ROOMS = 0
 const S_ASK = 1         # what is being decided, or nil. One thing at a time
 const S_SEEN = 2        # the last entry of the journal that is on the disk
@@ -39,6 +39,10 @@ const A_KIND = 16       # app, script, text, picture, table or page
 const A_PATH = 17       # where it would go
 const A_NEW = 18        # lines that are new, and lines that are gone, if it takes the place of something
 const A_GONE = 19
+const A_WHAT = 20       # for a question whether it may do something: W_LOOK or W_CONNECT
+const A_MUCH = 21       # b of that
+const R_ALLOWED = 9     # what the person allowed this work, in lines. Nothing is asked twice
+const R_MODEL = 8       # the model that works in it, or ""
 const PAGE = 512        # entries in one file
 
 fn main() {
@@ -142,6 +146,8 @@ fn answer(s, m, w) {
     here = stall_of(m)
     if w == W_STOP { return reply(m, stop_(s, here, a)) }
     if w == W_INSTALL { return install(s, m, here) }
+    if w == W_LOOK or w == W_CONNECT { return may(s, m, w, two(a, b)) }
+    if w == W_ANSWER { return reply(m, from_console(s, m, a)) }
     if w == W_PROPOSE { if here != 0 { return reply(m, nil) } return reply(m, propose(s, a, b)) }
     # The rest is for the system itself
     if here != 0 or get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
@@ -203,7 +209,7 @@ fn free_name(folder, t) {
 }
 # Work on a new application begins. a: the wish of the person, b: name of a model or "", words: how many it may answer in all.
 # The person pressed the button for that in Tailorbird's window, which belongs to the system
-# words: tokens | how often it should look at its work again << 32
+# words: see in_stall
 fn work(s, a, b, words) {
     if kind(a) != 2 { return nil }
     if kind(b) != 2 { b = "" }
@@ -264,29 +270,35 @@ fn in_stall(s, a, b, w) {
     x[0] = a
     x[1] = b
     x[2] = w
-    if kind(w) == 1 { x[2] = join(decimal(w & 0xffffffff), " ", decimal(w >> 32)) w = w & 0xffffffff }
-    o = options("builder", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + MAKER | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + TAILOR, 1 << 28, x)
+    # words | how often it looks for something to improve << 32 | how many tools << 40 | how many critics << 48
+    if kind(w) == 1 { x[2] = join(decimal(w & 0xffffffff), " ", decimal(w >> 32 & 255), " ", decimal(w >> 40 & 255), " ", decimal(w >> 48 & 255)) w = w & 0xffffffff }
+    o = options("builder", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + MAKER | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + TAILOR | 1 << 8 + NET, 1 << 28, x)
     paste(o, 64, f)
     paste(o, 128, f)
-    r = list(8)
+    r = list(10)
+    r[R_ALLOWED] = ""
+    r[R_MODEL] = ""
     r[R_TARGET] = ""
     r[R_KIND] = 1
     if kind(w) == 2 { r[R_KIND] = 3 }
     r[R_NAME] = n
     r[R_FOLDER] = f
     r[R_TARGET] = s[S_TARGET]
+    if b != "=given" { r[R_MODEL] = copied(b) }
     words = 0
     if kind(w) == 1 { words = w }
-    r[R_PURSE] = purse(1000, 1 << 26, 0, words)
+    r[R_PURSE] = purse(1000, 1 << 26, 1 << 26, words * 80)
     k = room(s, r, "builder", o)
     if kind(k) == 1 and words > 0 and len(b) > 0 {
-        # exactly this model, at most 40 questions, for an hour
+        # how many words it can have written is counted by who asks the model, as they come. The kernel counts before, with the longest answer there can be
+        ask(MODELS | M_BUDGET << 8, k, words, nil)
+        # exactly this model, at most 80 questions, for two hours
         g = bytes(144)
         set8(g, 0, k)
         set8(g, 8, A_MODEL)
         set8(g, 16, 1)
-        set8(g, 24, 40)
-        set8(g, 32, now() + 3600 * SECOND)
+        set8(g, 24, 80)
+        set8(g, 32, now() + 7200 * SECOND)
         set8(g, 40, words)
         paste(g, 80, b)
         give_grant(g)
@@ -310,7 +322,9 @@ fn run(s, a) {
     o = options(a, SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, 1 << 28, none())
     paste(o, 64, join(f, "/files"))
     paste(o, 128, join(f, "/files"))
-    r = list(8)
+    r = list(10)
+    r[R_ALLOWED] = ""
+    r[R_MODEL] = ""
     r[R_TARGET] = ""
     r[R_KIND] = 2
     r[R_NAME] = a
@@ -341,7 +355,7 @@ fn install(s, m, here) {
     if kind(t) != 2 or kind(d) != 2 { return reply(m, "there has to be piece and app.txt") }
     if len(t) > 400000 { return reply(m, "the program is too long") }
     k = trim(d[third_line(d) : len(d)])
-    if where_is(" app script text picture table page ", join(" ", k, " "), 0, 0) < 0 { return reply(m, "this is no kind of thing that can go into the system") }
+    if where_is(" app script text picture table page review ", join(" ", k, " "), 0, 0) < 0 { return reply(m, "this is no kind of thing that can go into the system") }
     if k != "app" and k != "script" { if not only_text(t) { return reply(m, "there are signs in it that no text has") } }
     if k == "picture" { if not only_shapes(t) { return reply(m, "there is something in it that is no shape") } }
     miss = list(1)
@@ -351,7 +365,7 @@ fn install(s, m, here) {
     if kind(more) != 2 { return reply(m, join("this library is not one of the system: ", miss[0])) }
     # A script runs beside other files. If one of them is called like a library it uses, it would get that one, and what is weighed here is not what runs
     if k == "script" { if libraries(t, "/programs", miss) != more { return reply(m, "a file in /programs is called like a library this script uses, and would be taken instead. It has to do without that library") } }
-    a = list(20)
+    a = list(22)
     a[A_KIND] = copied(k)
     a[A_CHILD] = 0
     a[A_TOKEN] = get8(m, 0)
@@ -471,9 +485,13 @@ fn made(s) {
 }
 fn question(s) {
     a = s[S_ASK]
+    # without a desk the console asks
+    if not host(5, 26, DESK) { return 0 }
     # always at the same place, in the middle
     z = ask(SCREEN | WIDTH << 8, nil, nil, nil)
-    a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(68, ((z >> 16) - 520) / 2 + 17), 640, 520), FIXED | ABOVE)
+    h = 520
+    if a[A_KIND] == "may" { h = 300 }
+    a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(68, ((z >> 16) - h) / 2 + 17), 640, h), FIXED | ABOVE)
     a[A_SINCE] = now()
     attend(a[A_WINDOW])
     paint(s)
@@ -487,6 +505,161 @@ fn drop_it(s, v) {
     host(5, 3, a[A_TOKEN], v)
 }
 
+# ---- May it do that?
+# Work in a stall wants something that lies outside: a file, a folder, or another computer. The person is asked, once for each thing
+fn may(s, m, w, ab) {
+    a = ab[0]
+    r = room_of(s, stall_of(m))
+    if kind(r) != 3 or not still(m) or kind(a) != 2 { return reply(m, nil) }
+    if r[R_KIND] != 1 { return reply(m, "only what Tailorbird works on can ask for that") }
+    if len(a) == 0 or len(a) > 250 or not only_text(a) { return reply(m, "that is no name") }
+    if w == W_LOOK { if a[0] != '/' { return reply(m, "the name of a file begins with /") } if starts(a, "/secret") { return reply(m, "nobody can allow that") } }
+    if is_allowed(r, line_of_may(w, a)) { return reply(m, allowed_result(s, get8(m, 64), three_of(w, a, ab[1]))) }
+    if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }
+    q = list(22)
+    q[A_KIND] = "may"
+    q[A_CHILD] = 0
+    q[A_TOKEN] = get8(m, 0)
+    q[A_ROOM] = r
+    q[A_WINDOW] = nil
+    q[A_STAGE] = 3
+    q[A_WHAT] = w
+    q[A_PATH] = copied(a)
+    q[A_MUCH] = ab[1]
+    q[A_NAME] = folder_of(q[A_PATH])
+    if w == W_CONNECT { q[A_NAME] = "" }
+    may_text(q, r[R_MODEL])
+    s[S_ASK] = q
+    question(s)
+}
+fn three_of(w, a, b) { l = list(3) l[0] = w l[1] = a l[2] = b return l }
+fn may_text(q, model) {
+    w = q[A_WHAT]
+    to = "It stays on this computer."
+    if len(model) > 0 { to = join("What is in it goes to the model \"", model, "\".") }
+    q[A_TITLE] = "May Tailorbird read this file?"
+    f = ask(FILES | FACTS << 8, q[A_PATH], nil, nil)
+    q[A_ABOUT] = to
+    if kind(f) == 2 { if f[0] == 1 { q[A_ABOUT] = join(decimal(get8(f, 1)), " bytes. ", to) } } else { q[A_ABOUT] = "There is nothing with this name." }
+    if w == W_LOOK and q[A_MUCH] == 2 { q[A_TITLE] = "May Tailorbird see what lies in this folder?" q[A_ABOUT] = "Only the names, and how large everything is." q[A_NAME] = copied(q[A_PATH]) if len(model) > 0 { q[A_ABOUT] = join("Only the names, and how large everything is. They go to the model \"", model, "\".") } }
+    if w == W_CONNECT { q[A_TITLE] = "May Tailorbird talk to this computer?" q[A_ABOUT] = "It can ask it for something, and send" if kind(q[A_MUCH]) == 1 { q[A_ABOUT] = join("It can ask it for something, and send it up to ", decimal(larger(q[A_MUCH], 0)), " bytes.") } }
+}
+# What stands in the list of what was allowed
+fn line_of_may(w, a) { if w == W_CONNECT { return join("net ", a) } return join("read ", a) }
+fn is_allowed(r, l) {
+    t = r[R_ALLOWED]
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        x = t[at : e]
+        at = e + 1
+        if x == l { return 1 }
+        # a whole folder: its line ends with /
+        if len(x) > 0 and len(l) >= len(x) { if x[len(x) - 1] == '/' { if l[0 : len(x)] == x { return 1 } } }
+        if join(l, "/") == x { return 1 }
+    }
+    return 0
+}
+# how: 0 no, 1 yes, 2 yes and for everything in the same folder
+fn decided(s, how) {
+    q = s[S_ASK]
+    if how == 0 { return drop_it(s, "the person said no") }
+    r = q[A_ROOM]
+    if get8(record(r[R_STALL] & 255), 0) != 1 { return drop_it(s, "its work was stopped") }
+    l = line_of_may(q[A_WHAT], q[A_PATH])
+    if how == 2 { l = join("read ", q[A_NAME], "/") }
+    r[R_ALLOWED] = join(r[R_ALLOWED], l, "\n")
+    host(5, 33, 67, r[R_STALL] & 255, l[0 : smaller(len(l), 63)])
+    v = allowed_result(s, r[R_STALL], three_of(q[A_WHAT], q[A_PATH], q[A_MUCH]))
+    return drop_it(s, v)
+}
+# It was allowed: now it is done. stall: with its term
+fn allowed_result(s, stall, q) {
+    if q[0] == W_CONNECT {
+        n = 1000
+        if kind(q[2]) == 1 { n = smaller(larger(q[2], 0), 1 << 26) + 1000 }
+        for act in A_CONNECT .. A_SEND + 1 {
+            g = bytes(144)
+            set8(g, 0, stall)
+            set8(g, 8, act)
+            set8(g, 16, 1)
+            set8(g, 24, 1000)
+            set8(g, 32, now() + 3600 * SECOND)
+            set8(g, 40, n)
+            if len(q[1]) > 63 { return "this name is too long" }
+            paste(g, 80, q[1])
+            if give_grant(g) == 0 { return "its work was stopped" }
+        }
+        return "+"
+    }
+    if q[2] == 2 {
+        d = ask(FILES | LIST << 8, q[1], nil, nil)
+        if kind(d) != 2 { return "there is no such folder" }
+        o = "+"
+        at = 0
+        while at < len(d) { n = get2(d, at) o = join(o, d[at + 19 : at + 19 + n]) if d[at + 2] == 2 { o = join(o, "/\n") } else { o = join(o, "  ", decimal(get8(d, at + 3)), " bytes\n") } at += 19 + n }
+        return o
+    }
+    d = read(q[1])
+    if kind(d) != 2 { return "there is no such file" }
+    if len(d) > 1000000 { return "this file is too large to be read here" }
+    return join("+", d)
+}
+fn paint_may(s, a, g) {
+    c = g[G_C]
+    clear(g)
+    ink_ = tint(g, T_INK)
+    scales(c, 52, 52, ink_)
+    face(g, SERIF | 24 << 8)
+    left(c, box(104, 18, 500, 36), fitting(c, a[A_TITLE], 510), ink_)
+    face(g, SANS | 13 << 8)
+    left(c, box(104, 54, 516, 22), join("It works in stall ", decimal(a[A_ROOM][R_STALL] & 255), ", and nobody has allowed this yet."), tint(g, T_FAINT))
+    card(g, box(20, 96, 600, 92))
+    face(g, MONO | 14 << 8)
+    flowing(g, box(36, 106, 568, 40), clean(a[A_PATH], 250), ink_ | 20 << 32)
+    face(g, SANS | 14 << 8)
+    flowing(g, box(36, 152, 568, 24), a[A_ABOUT], ink_ | 20 << 32)
+    left(c, box(24, 200, 590, 20), "It counts for this piece of work, and ends with it.", tint(g, T_FAINT))
+    face(g, SANS | 15 << 8)
+    y = 250
+    no = button(g, box(20, y, 110, 34), "No")
+    ready = now() - a[A_SINCE] > SECOND * 9 / 10
+    all = 0
+    if len(a[A_NAME]) > 1 { t = join("Yes, all in ", a[A_NAME]) all = button(g, box(240, y, 230, 34), fitting(c, t, 210)) }
+    yes = 0
+    if ready { yes = main_button(g, box(480, y, 140, 34), "Yes, this") } else { button(g, box(480, y, 140, 34), "Yes, this") }
+    show(g)
+    if no { return decided(s, 0) }
+    if all and ready { return decided(s, 2) }
+    if yes { return decided(s, 1) }
+}
+# ---- Without a desk: the console shows the question, and gives the answer. Nobody else can: it is asked who it is, and the kernel says that
+fn from_console(s, m, a) {
+    if stall_of(m) != 0 or not is_part(m, "console") { return nil }
+    q = s[S_ASK]
+    if kind(q) != 3 { return nil }
+    if q[A_STAGE] != 3 or kind(q[A_WINDOW]) == 3 { return nil }
+    if kind(a) == 1 {
+        if q[A_KIND] == "may" { decided(s, a) return 1 }
+        if a == 0 { drop_it(s, "the person said: not now") return 1 }
+        put_in(s)
+        return 1
+    }
+    if q[A_KIND] == "may" { return join(q[A_TITLE], "\n  ", clean(q[A_PATH], 250), "\n  ", q[A_ABOUT], "\n") }
+    t = join("Put \"", q[A_TITLE], "\" into your system?")
+    if q[A_NEW] >= 0 { t = join("Change \"", q[A_TITLE], "\"?") }
+    return join(t, "\n  ", q[A_ABOUT], "\n  ", q[A_KIND], ", ", text_fact(q, ""), "\n  It goes to ", q[A_PATH], "\n  Checksum ", hex_of(q[A_SUM]), "\n")
+}
+# Was message m sent by the part of the system with this name?
+fn is_part(m, name) {
+    p = host(5, 13)
+    n = get8(m, 88)
+    at = 0
+    while n > 1 { at = find(p, 0, at) + 1 if at >= len(p) { return 0 } n -= 1 }
+    if n != 1 { return 0 }
+    return p[at : find(p, 0, at)] == name
+}
+
 # ---- The question
 fn asked_person(s) {
     loop {
@@ -496,13 +669,14 @@ fn asked_person(s) {
         if kind(g) != 3 { return 0 }
         r = next_event(g)
         if r < 0 { return 0 }
-        if r == 0 { return drop_it(s, "the person said: not now") }
+        if r == 0 { if a[A_KIND] == "may" { return decided(s, 0) } return drop_it(s, "the person said: not now") }
         paint(s)
     }
 }
 fn paint(s) {
     a = s[S_ASK]
     g = a[A_WINDOW]
+    if a[A_KIND] == "may" { return paint_may(s, a, g) }
     c = g[G_C]
     clear(g)
     ink_ = tint(g, T_INK)
