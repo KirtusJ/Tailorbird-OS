@@ -1,4 +1,5 @@
-# Drawing into a picture: 4 bytes for each point, 0xRRGGBB. A picture is a list, made by `canvas`.
+# Drawing into a picture: 4 bytes for each point, 0xRRGGBB. A picture is a list, made by `canvas`. The loops over points are in Canary
+# (hall/draw.txt); here is decided where.
 const C_BUF = 0         # its bytes
 const C_WIDE = 1        # points from one row to the next
 const C_CLIP = 2        # the box that can change
@@ -6,6 +7,8 @@ const C_FONTS = 3       # a list of fonts, see font.txt
 const C_FONT = 4        # the one in use: its place there
 const C_SIZE = 5        # the box of all of it
 const C_MORE = 6        # for `missing`
+const C_WHERE = 7       # what the functions in Canary are told: 8 numbers
+const C_DISCS = 8       # discs of the radii up to 32, for round corners
 
 # A box in one number: x and y, which can be below 0, width and height below 32768
 fn box(x, y, w, h) { if w < 0 { w = 0 } if h < 0 { h = 0 } return (x & 0xffff) | (y & 0xffff) << 16 | w << 32 | h << 48 }
@@ -37,13 +40,15 @@ fn around(a, b) {
 }
 
 fn canvas(b, wide, w, h) {
-    c = list(7)
+    c = list(9)
+    c[C_DISCS] = list(33)
     c[C_BUF] = b
     c[C_WIDE] = wide
     c[C_CLIP] = box(0, 0, w, h)
     c[C_SIZE] = c[C_CLIP]
     c[C_FONTS] = list(32)
     c[C_FONT] = 0
+    c[C_WHERE] = bytes(64)
     return c
 }
 # Between two colours. a: 0 the first, 256 the second
@@ -54,27 +59,25 @@ fn mix(d, s, a) {
 fn fill(c, b, colour) {
     b = common(b, c[C_CLIP])
     if b == 0 { return 0 }
-    p = c[C_BUF]
-    row = c[C_WIDE] * 4
-    at = by(b) * row + bx(b) * 4
-    n = bw(b) * 4
-    # eight points, then twice as many each time
-    k = smaller(n, 32)
-    i = 0
-    while i < k { set4(p, at + i, colour) i += 4 }
-    while k < n { i = smaller(k, n - k) paste(p, at + k, p[at : at + i]) k += i }
-    for y in 1 .. bh(b) { paste(p, at + y * row, p[at : at + n]) }
+    host(5, "draw_fill", c[C_BUF], for_hall(c, b, colour))
+}
+# Box b of the picture for a function in Canary, and a colour
+fn for_hall(c, b, colour) {
+    g = c[C_WHERE]
+    set8(g, 0, by(b) * c[C_WIDE] + bx(b))
+    set8(g, 8, c[C_WIDE])
+    set8(g, 32, bw(b))
+    set8(g, 40, bh(b))
+    set8(g, 48, colour)
+    return g
 }
 # The colour over what is there. a: 0 to 256
 fn veil(c, b, colour, a) {
     b = common(b, c[C_CLIP])
     if b == 0 { return 0 }
-    p = c[C_BUF]
-    for y in by(b) .. by(b) + bh(b) {
-        at = (y * c[C_WIDE] + bx(b)) * 4
-        end = at + bw(b) * 4
-        while at < end { set4(p, at, mix(get4(p, at), colour, a)) at += 4 }
-    }
+    g = for_hall(c, b, colour)
+    set8(g, 56, a)
+    host(5, "draw_veil", c[C_BUF], g)
 }
 fn dot(c, x, y, w) {
     # w: colour | how much, 0 to 256, << 32
@@ -111,21 +114,44 @@ fn pill(c, b, colour, r) {
     fill(c, box(bx(b), by(b) + r, bw(b), bh(b) - 2 * r), colour)
     fill(c, box(bx(b) + r, by(b), bw(b) - 2 * r, r), colour)
     fill(c, box(bx(b) + r, by(b) + bh(b) - r, bw(b) - 2 * r, r), colour)
+    if r < 1 { return 0 }
+    # The four corners are the four quarters of a disc, worked out once for each radius
+    m = disc_mask(c, r)
+    x = bx(b) + bw(b) - r
+    y = by(b) + bh(b) - r
+    round_corner(c, box(bx(b), by(b), r, r), m, colour | r << 32)
+    round_corner(c, box(x, by(b), r, r), m, colour | r << 32 | 1 << 48)
+    round_corner(c, box(bx(b), y, r, r), m, colour | r << 32 | 2 << 48)
+    round_corner(c, box(x, y, r, r), m, colour | r << 32 | 3 << 48)
+}
+# A disc of radius r as bytes, 2 * r wide and high: how much of each point is covered
+fn disc_mask(c, r) {
+    l = c[C_DISCS]
+    if r < len(l) { if kind(l[r]) == 2 { return l[r] } }
+    m = bytes(4 * r * r)
     for y in 0 .. r { for x in 0 .. r {
         a = cover_disc(2 * (r - x) - 1, 2 * (r - y) - 1, 2 * r)
-        if a > 0 { four(c, b, x | y << 16, colour | a << 32) }
+        a -= a >> 7 & 1 | a >> 8
+        n = 2 * r - 1
+        m[y * 2 * r + x] = a
+        m[y * 2 * r + n - x] = a
+        m[(n - y) * 2 * r + x] = a
+        m[(n - y) * 2 * r + n - x] = a
     } }
+    if r < len(l) { l[r] = m }
+    return m
 }
-# The same point in all four corners
-fn four(c, b, xy, w) {
-    x = xy & 0xffff
-    y = xy >> 16
-    r = bx(b) + bw(b) - 1 - x
-    d = by(b) + bh(b) - 1 - y
-    dot(c, bx(b) + x, by(b) + y, w)
-    dot(c, r, by(b) + y, w)
-    dot(c, bx(b) + x, d, w)
-    dot(c, r, d, w)
+# w: colour | r << 32 | which quarter << 48: 1 on the right, 2 below
+fn round_corner(c, b, m, w) {
+    t = common(b, c[C_CLIP])
+    if t == 0 { return 0 }
+    r = w >> 32 & 0xffff
+    x = bx(t) - bx(b) + (w >> 48 & 1) * r
+    y = by(t) - by(b) + (w >> 49) * r
+    g = for_hall(c, t, w & 0xffffff)
+    set8(g, 16, y * 2 * r + x)
+    set8(g, 24, 2 * r)
+    host(5, "draw_ink", c[C_BUF], m, g)
 }
 # The line around such a box, `colour` outside and `within_` inside
 fn plate(c, b, colours, r) {
@@ -244,30 +270,10 @@ fn ink(c, at, g, colour) {
     if t == 0 { return 0 }
     w = bw(b)
     g += 10 + (by(t) - by(b)) * w + bx(t) - bx(b)
-    at = (by(t) * c[C_WIDE] + bx(t)) * 4
-    row = c[C_WIDE] * 4
-    p = c[C_BUF]
-    for y in 0 .. bh(t) {
-        inked(p, at, f[g : g + bw(t)], colour)
-        g += w
-        at += row
-    }
-}
-fn inked(p, at, s, colour) {
-    rb = colour & 0xff00ff
-    gg = colour & 0xff00
-    for i in 0 .. len(s) {
-        a = s[i]
-        if a > 0 {
-            if a == 255 { set4(p, at, colour) } else {
-                a += a >> 7
-                d = get4(p, at)
-                n = 256 - a
-                set4(p, at, (rb * a + (d & 0xff00ff) * n >> 8 & 0xff00ff) | (gg * a + (d & 0xff00) * n >> 8 & 0xff00))
-            }
-        }
-        at += 4
-    }
+    t = for_hall(c, t, colour)
+    set8(t, 16, g)
+    set8(t, 24, w)
+    host(5, "draw_ink", c[C_BUF], f, t)
 }
 fn up(c) { return get4(c[C_FONTS][c[C_FONT]], 4) }
 fn line_height(c) { return get4(c[C_FONTS][c[C_FONT]], 8) }

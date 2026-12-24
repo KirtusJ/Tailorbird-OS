@@ -18,6 +18,7 @@ const S_CLIP = 14       # what was copied: a list of sheet, length
 const S_LAYOUT = 15     # characters of the keys
 const S_WAITERS = 16    # tokens that wait until all is to be seen
 const S_FACES = 17      # font files
+const S_ROW = 20        # what draw_dark is told
 
 const WIN = 128
 const W_USED = 0
@@ -72,7 +73,8 @@ data DE = "\0\0\x31234567890\xdf\xb4\0\0qwertzuiop\xfc+\0\0asdfghjkl\xf6\xe4^\0#
 data DEUP = "\0\0!\"\xa7$%&/()=?`\0\0QWERTZUIOP\xdc*\0\0ASDFGHJKL\xd6\xc4\xb0\0'YXCVBNM;:_\0*\0 "
 
 fn main() {
-    s = list(20)
+    s = list(21)
+    s[S_ROW] = bytes(24)
     begin_screen(s)
     serve(SCREEN)
     loop { turn(s) }
@@ -941,19 +943,10 @@ fn draw_window(s, c, i) {
 fn ghost(c, p, wide, b) {
     t = common(b, c[C_CLIP])
     if t == 0 { return 0 }
-    o = c[C_BUF]
-    for y in by(t) .. by(t) + bh(t) {
-        at = (y * c[C_WIDE] + bx(t)) * 4
-        i = ((y - by(b)) * wide + bx(t) - bx(b)) * 4
-        end = at + bw(t) * 4
-        while at < end {
-            v = get4(p, i)
-            a = v >> 24
-            if a > 0 { set4(o, at, mix(get4(o, at), v & 0xffffff, a + (a >> 7))) }
-            at += 4
-            i += 4
-        }
-    }
+    g = for_hall(c, t, 0)
+    set8(g, 16, (by(t) - by(b)) * wide + bx(t) - bx(b))
+    set8(g, 24, wide)
+    host(5, "draw_ghost", c[C_BUF], p, g)
 }
 # A window without a title, round at all corners
 fn draw_round(s, c, d, b) {
@@ -1058,25 +1051,14 @@ fn dark(s, c, w, b) {
     y = w & 0xffff
     x = w >> 16 & 0xffff
     end = w >> 32
+    if x >= end { return 0 }
     dy = 0
     if y < by(b) { dy = by(b) - y } else if y >= by(b) + bh(b) { dy = y - by(b) - bh(b) + 1 }
-    dy = dy * dy
-    t = s[S_SHADOW]
-    p = c[C_BUF]
-    l = bx(b)
-    r = l + bw(b) - 1
-    at = (y * c[C_WIDE] + x) * 4
-    while x < end {
-        d = 0
-        if x < l { d = l - x } else if x > r { d = x - r }
-        d = d * d + dy
-        if d < 1100 {
-            a = 256 - t[d]
-            if a < 256 { d = get4(p, at) set4(p, at, ((d & 0xff00ff) * a >> 8 & 0xff00ff) | ((d & 0xff00) * a >> 8 & 0xff00)) }
-        }
-        x += 1
-        at += 4
-    }
+    g = s[S_ROW]
+    set8(g, 0, y * c[C_WIDE] + x)
+    set8(g, 8, x - bx(b) + 65536 | end - x << 32)
+    set8(g, 16, bw(b) - 1 | dy * dy << 32)
+    host(5, "draw_dark", c[C_BUF], s[S_SHADOW], g)
 }
 
 # ---- From there to the screen, with the pointer on top
@@ -1089,13 +1071,11 @@ fn present(s, b) {
     if common(p, b) != 0 { draw_pointer(s, b, p) }
 }
 fn swapped(s, b) {
-    p = s[S_CANVAS][C_BUF]
-    o = s[S_FRONT][C_BUF]
-    for y in by(b) .. by(b) + bh(b) {
-        i = (y * num(s, N_WIDE) + bx(b)) * 4
-        k = (y * s[S_FRONT][C_WIDE] + bx(b)) * 4
-        for x in 0 .. bw(b) { v = get4(p, i) set4(o, k, v >> 16 & 255 | v & 0xff00 | (v & 255) << 16) i += 4 k += 4 }
-    }
+    f = s[S_FRONT]
+    g = for_hall(f, b, 0)
+    set8(g, 16, by(b) * num(s, N_WIDE) + bx(b))
+    set8(g, 24, num(s, N_WIDE))
+    host(5, "draw_swapped", f[C_BUF], s[S_CANVAS][C_BUF], g)
 }
 fn draw_pointer(s, b, p) {
     m = s[S_POINTERS][num(s, N_SHAPE)]

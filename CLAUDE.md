@@ -21,6 +21,8 @@ The wider story of the Emperor's realm is still an experiment and stays off `mai
 
 Later on the same day he added: work towards a full 1.0.0, with a broad focus. Tailorbird is not only for building: it can review, audit and talk, with whatever model is plugged in, and send what it makes elsewhere. Speed, cores and writing to the disk are hard problems to be solved. Taylor comes alive and leaves her window. **The engine of Tailorbird is written in Canary (and Emperor where useful), Humboldt is the glue and does the scripting, and the windows are Humboldt and Canary.** There is a way without windows. She has a voice of her own, chipper and practical, with plain speech as a setting. It never speaks over the model and costs no time. Quality assurance runs on the system and on the windows become important later. The review of the language family is closed; the languages are worked on where this system needs it. His judgement on how to get there: "Your judgement wins out here, not my rigid instructions."
 
+Still later: "by the end, Tailorbirds branding should match the rest of the Emperor family in style and quality", and "Generally, Tailorbirds quality should be compared to other MCP services, OpenAI services, Anthropic services, and other enterprise services. Not to look like a toy". Both count for the release.
+
 Reviews by others come as issues in this repository. They are checked against the system here before anything is repaired, and written into [the findings](acr/03_Findings.md) with who found them. Their programs are never run.
 
 ## Rules that he set, and that still count

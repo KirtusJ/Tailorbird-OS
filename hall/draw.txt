@@ -1,0 +1,359 @@
+# Drawing: whole boxes of points, 0xRRGGBB in 32 bits. For lib/draw.txt, the font and the screen.
+#
+# g says which box: 0 where it begins in the picture (counted in points), 1 how many points it is to the next row there, 2 and 3 the same in what it
+# is made from, 4 how wide, 5 how high, 6 a colour, 7 how much of it, 0 to 256. The first row that does not lie in the pictures ends it.
+# How many rows were drawn is the answer.
+
+# The colour s over d, a of 256 parts of it
+fn over(d: u32, s: u32, a: u32) -> u32
+    b: u32 = 256 - a
+    x: u32 = s & 0xff00ff
+    x = x * a
+    y: u32 = d & 0xff00ff
+    y = y * b
+    x += y
+    x = x >> 8
+    x &= 0xff00ff
+    y = s & 0xff00
+    y = y * a
+    z: u32 = d & 0xff00
+    z = z * b
+    y += z
+    y = y >> 8
+    y &= 0xff00
+    x |= y
+    return x
+
+fn fill_row(t: write u32[n], n, p, w, c: u32) -> u64 gives result <= 1
+    if p > n -> no
+    x = n - p
+    if w > x -> no
+    i = p
+    v: u32x4 = splat c
+  link four
+    if w < 4 -> one
+    if i >= n -> no
+    x = n - i
+    if x < 4 -> no
+    t[i] = v
+    i += 4
+    w -= 4
+    -> four
+  link one
+    if w == 0 -> yes
+    if i >= n -> no
+    t[i] = c
+    i += 1
+    w -= 1
+    -> one
+  link yes
+    return 1
+  link no
+    return 0
+
+# A box in one colour
+fn draw_fill(keep t: write u32[n], keep n, keep g: read u64[8]) -> u64
+    keep p = g[0]
+    keep h = g[5]
+    keep k = 0
+  link more
+    if h == 0 -> done
+    h -= 1
+    w = g[4]
+    c: u32 = g[6]
+    x = fill_row(t, n, p, w, c)
+    if x == 0 -> done
+    k += 1
+    x = g[1]
+    p += x
+    -> more
+  link done
+    return k
+
+fn veil_row(t: write u32[n], n, p, w, c: u32, a: u32) -> u64 gives result <= 1
+    if p > n -> no
+    x = n - p
+    if w > x -> no
+    e = p + w
+    # both parts of the colour are the same for all points
+    rb: u32 = c & 0xff00ff
+    rb = rb * a
+    gg: u32 = c & 0xff00
+    gg = gg * a
+    b: u32 = 256 - a
+    i = p
+  link more
+    if i >= e -> yes
+    if i >= n -> no
+    d: u32 = t[i]
+    x2: u32 = d & 0xff00ff
+    x2 = x2 * b
+    x2 += rb
+    x2 = x2 >> 8
+    x2 &= 0xff00ff
+    d &= 0xff00
+    d = d * b
+    d += gg
+    d = d >> 8
+    d &= 0xff00
+    d |= x2
+    t[i] = d
+    i += 1
+    -> more
+  link yes
+    return 1
+  link no
+    return 0
+
+# A colour over what is there: g[7] of 256 parts of it
+fn draw_veil(keep t: write u32[n], keep n, keep g: read u64[8]) -> u64
+    keep p = g[0]
+    keep h = g[5]
+    keep k = 0
+    x = g[7]
+    if x > 256 -> done
+  link more
+    if h == 0 -> done
+    h -= 1
+    w = g[4]
+    c: u32 = g[6]
+    a: u32 = g[7]
+    x = veil_row(t, n, p, w, c, a)
+    if x == 0 -> done
+    k += 1
+    x = g[1]
+    p += x
+    -> more
+  link done
+    return k
+
+# One row of a letter: s says for each point how much of the colour it gets, 0 to 255
+fn ink_row(t: write u32[n], n, s: read u8[m], m, g: read u64[8], y) -> u64 gives result <= 1
+    x = g[1]
+    x = x * y
+    p = g[0]
+    p += x
+    x = g[3]
+    x = x * y
+    q = g[2]
+    q += x
+    w = g[4]
+    c: u32 = g[6]
+  link more
+    if w == 0 -> yes
+    if p >= n -> no
+    if q >= m -> no
+    a: u32 = s[q]
+    if a == 0 -> next
+    if a == 255 -> all
+    b: u32 = a >> 7
+    a += b
+    b = 256 - a
+    d: u32 = t[p]
+    r: u32 = d & 0xff00ff
+    r = r * b
+    e: u32 = c & 0xff00ff
+    e = e * a
+    r += e
+    r = r >> 8
+    r &= 0xff00ff
+    d &= 0xff00
+    d = d * b
+    e = c & 0xff00
+    e = e * a
+    d += e
+    d = d >> 8
+    d &= 0xff00
+    d |= r
+    t[p] = d
+    -> next
+  link all
+    t[p] = c
+  link next
+    p += 1
+    q += 1
+    w -= 1
+    -> more
+  link yes
+    return 1
+  link no
+    return 0
+
+# A letter in a colour
+fn draw_ink(keep t: write u32[n], keep n, keep s: read u8[m], keep m, keep g: read u64[8]) -> u64
+    keep y = 0
+  link more
+    h = g[5]
+    if y >= h -> done
+    if y > 65536 -> done
+    x = ink_row(t, n, s, m, g, y)
+    if x == 0 -> done
+    y += 1
+    -> more
+  link done
+    return y
+
+# One row of a picture whose highest byte says how much of each point is seen
+fn ghost_row(t: write u32[n], n, s: read u32[m], m, g: read u64[8], y) -> u64 gives result <= 1
+    x = g[1]
+    x = x * y
+    p = g[0]
+    p += x
+    x = g[3]
+    x = x * y
+    q = g[2]
+    q += x
+    w = g[4]
+  link more
+    if w == 0 -> yes
+    if p >= n -> no
+    if q >= m -> no
+    c: u32 = s[q]
+    a: u32 = c >> 24
+    if a == 0 -> next
+    b: u32 = a >> 7
+    a += b
+    b = 256 - a
+    d: u32 = t[p]
+    r: u32 = d & 0xff00ff
+    r = r * b
+    e: u32 = c & 0xff00ff
+    e = e * a
+    r += e
+    r = r >> 8
+    r &= 0xff00ff
+    d &= 0xff00
+    d = d * b
+    e = c & 0xff00
+    e = e * a
+    d += e
+    d = d >> 8
+    d &= 0xff00
+    d |= r
+    t[p] = d
+  link next
+    p += 1
+    q += 1
+    w -= 1
+    -> more
+  link yes
+    return 1
+  link no
+    return 0
+
+fn draw_ghost(keep t: write u32[n], keep n, keep s: read u32[m], keep m, keep g: read u64[8]) -> u64
+    keep y = 0
+  link more
+    h = g[5]
+    if y >= h -> done
+    if y > 65536 -> done
+    x = ghost_row(t, n, s, m, g, y)
+    if x == 0 -> done
+    y += 1
+    -> more
+  link done
+    return y
+
+# One row of a picture, with red and blue changed over
+fn swap_row(t: write u32[n], n, s: read u32[m], m, g: read u64[8], y) -> u64 gives result <= 1
+    x = g[1]
+    x = x * y
+    p = g[0]
+    p += x
+    x = g[3]
+    x = x * y
+    q = g[2]
+    q += x
+    w = g[4]
+  link more
+    if w == 0 -> yes
+    if p >= n -> no
+    if q >= m -> no
+    c: u32 = s[q]
+    a: u32 = c >> 16
+    a &= 255
+    b: u32 = c & 0xff00
+    a |= b
+    b = c & 255
+    b = b << 16
+    a |= b
+    t[p] = a
+    p += 1
+    q += 1
+    w -= 1
+    -> more
+  link yes
+    return 1
+  link no
+    return 0
+
+fn draw_swapped(keep t: write u32[n], keep n, keep s: read u32[m], keep m, keep g: read u64[8]) -> u64
+    keep y = 0
+  link more
+    h = g[5]
+    if y >= h -> done
+    if y > 65536 -> done
+    x = swap_row(t, n, s, m, g, y)
+    if x == 0 -> done
+    y += 1
+    -> more
+  link done
+    return y
+
+# A row of a shadow. x: where the row begins, seen from the left edge of what throws it (65536 more, so that nothing is below 0), v: how far above
+# or below it the row lies, squared. s: how dark it is at a distance, by its square
+fn dark_row(t: write u32[n], n, s: read u8[1100], p, xw, rv) -> u64 gives result <= 1
+    # xw: x | how many points << 32, rv: its right edge, seen from the left one | v << 32
+    x = xw & 0xffffffff
+    w = xw >> 32
+    r = rv & 0xffffffff
+    r += 65536
+    v = rv >> 32
+  link more
+    if w == 0 -> yes
+    w -= 1
+    if p >= n -> no
+    d = 0
+    if x < 65536 -> left
+    if x > r -> right
+    -> far
+  link left
+    d = 65536 - x
+    -> far
+  link right
+    d = x - r
+  link far
+    x += 1
+    if d > 40 -> next
+    d = d * d
+    d += v
+    if d >= 1100 -> next
+    a: u32 = s[d]
+    b: u32 = 256 - a
+    if a == 0 -> next
+    c: u32 = t[p]
+    e: u32 = c & 0xff00ff
+    e = e * b
+    e = e >> 8
+    e &= 0xff00ff
+    c &= 0xff00
+    c = c * b
+    c = c >> 8
+    c &= 0xff00
+    c |= e
+    t[p] = c
+  link next
+    p += 1
+    -> more
+  link yes
+    return 1
+  link no
+    return 0
+
+# g: 0 where the row begins in the picture, 1 x | how many points << 32, 2 the right edge | v << 32
+fn draw_dark(t: write u32[n], n, s: read u8[1100], g: read u64[3]) -> u64
+    p = g[0]
+    a = g[1]
+    b = g[2]
+    x = dark_row(t, n, s, p, a, b)
+    return x

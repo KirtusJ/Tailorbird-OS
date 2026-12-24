@@ -22,6 +22,8 @@ The review of the language family is closed as a review of its own. Its open poi
 | R10 | The image comes out the same from its sources, also when the system builds itself | two builds, and one inside | a different byte |
 | R11 | A reader who did not see the reasoning finds no serious mistake that was not known | separate readers, each with one part, asked to break it | a serious finding that is not repaired or named |
 | R12 | What is missing is said where people look first | the README beside the list of what people expect | a gap that only the notes know |
+| R13 | It holds beside what professionals use | [the comparison](05_Quality.md), line by line, and pictures of every window | a line that is neither reached nor named as missing |
+| R14 | Taylor and the wordmark match the Emperor family | the family's own program for measuring, and the emblems side by side | one difference that it names |
 
 ## What people need from a system for the day
 
