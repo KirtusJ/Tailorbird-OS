@@ -47,3 +47,4 @@ There is no real computer in this workshop, only an emulator, and no person exce
 ## Stages
 
 1. [Grounding](01_Grounding.md): what others found, and what follows from it
+2. [What 1.0.0 has to be](02_Release.md): a fresh look after the first complete system ran

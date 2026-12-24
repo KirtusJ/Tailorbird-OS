@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""The tests of Humboldt OS. usage: tests/run.py TEST [ARGUMENTS], or tests/run.py list
+"""The tests of the whole system. usage: tests/run.py TEST [ARGUMENTS], or tests/run.py list
 
 They build the system with small changes, start it in QEMU, and look at it from outside. What each one needs is in README.md.
-HUMBOLDT is the command that builds, the one in this repository if nothing else is said."""
+HUMBOLDT is the command that builds, otherwise the one in a clone of Humboldt beside this repository. kernel.canary has to be there."""
 import os, random, re, subprocess, sys, threading, time, http.server, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); os.chdir(ROOT); sys.path.insert(0, HERE)
 if not __debug__: sys.exit('Run Python without -O.')
 from vm import *
-HUMBOLDT = os.path.abspath(os.environ.get('HUMBOLDT', ROOT + '/humboldt')); TMP = 'tests/tmp/'; os.makedirs(TMP, exist_ok=True); PY = sys.executable
+HUMBOLDT = os.path.abspath(os.environ.get('HUMBOLDT', ROOT + '/../humboldt/humboldt')); TMP = 'tests/tmp/'; os.makedirs(TMP, exist_ok=True); PY = sys.executable
 def image(name, desk=None, instead={}, add=(), kind=None):
     """Builds the system. desk: a program of tests/programs that runs in place of the desk; instead: other files for parts."""
     out = []
