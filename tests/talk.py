@@ -133,8 +133,19 @@ def the_voice(t=None):
     for how in ('taylor', 'plain'):
         t = Talk('voice ' + how, [piece('text', 'V', 'x')]); t.say('write /settings/voice ' + how); t.see('written'); t.say('forty two words'); t.asks('Put '); t.say('yes'); m = t.see(r'^(.*)\n\+ /notes/v'); got[how] = json.dumps(Q(0)[2]), m and m.group(1)
     a, b = (re.sub(r'What was said before[\s\S]*?(?="\})', '', got[h][0]) for h in ('taylor', 'plain')); t.check(a == b and len(a) > 3000, 'the model got something else'); t.check('All done!' in (got['taylor'][1] or '') and (got['plain'][1] or '').startswith('It lies in'), [g[1] for g in got.values()]); t.say('remove /settings/voice'); t.see('removed')
+def app(title, body): return f'TITLE: {title}\nABOUT: A test.\n```humboldt\n# {title}\nuse os, gui, words\nfn main() {{\n{body}\n}}\n```\n'
+@case
+def a_trial_that_fails(t=None):
+    'it compiles, and stops when it runs. The person must not hear that it ran without a fault'
+    for name, body, why in (('a place outside', 'b = bytes(4)\nn = now() & 0 | 9\nlog(decimal(b[n]))', 'outside its limits'), ('division by zero', 'n = now() & 0\nlog(decimal(5 / n))', 'division by zero'), ('it ends', 'log(decimal(now()))', 'ended at once'),
+                            ('in its window', 'g = ui("Crash", 320, 260, FIXED)\nb = bytes(4)\nwhile step(g, EVER) { clear(g) n = now() & 0 | 9 b[n] = 1 show(g) }', 'outside its limits')):
+        t = Talk('a trial that fails: ' + name, [app('Crash', body), good]); t.say('make an app'); t.asks('Put '); t.check(len(M.asked) == 2 and why in talks(Q(1))[-1], 'the fault did not go back'); t.say('no'); t.see('^! '); time.sleep(.5)
+@case
+def a_short_script(t=None):
+    'a program of 31 bytes or less is a program, and not the name of one'
+    t = Talk('a short script', [piece('script', 'Hello', 'fn main() { put("hello") }')]); t.say('a script that says hello'); t.see('wrote: hello'); t.asks('Put '); t.check(len(M.asked) == 1, 'it was asked again'); t.say('no'); t.see('^! ')
 for f in ALL:
     if only and not any(w in f.__name__ for w in only): continue
     a = time.time(); n = len(bad); f(); print('good ' if len(bad) == n else 'WRONG', f.__name__.replace('_', ' '), f'{time.time() - a:.1f} s', flush=True)
-s = [l for l in v.log().splitlines() if 'stopped:' in l and not re.search('stopped: 4[34]', l)]      # 43 and 44: ended on purpose
+s = [l for l in v.log().splitlines() if 'stopped:' in l and not re.search('stopped: 4[34]|trial: Crash stopped', l)]      # 43 and 44: ended on purpose
 print('parts that stopped:', s); v.end(); print(f'{len(bad)} wrong'); sys.exit(bool(bad or s))
