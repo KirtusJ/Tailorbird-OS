@@ -111,6 +111,10 @@ fn bodied(k: write u64[K], t: write u64[T], q) -> u64 needs q < P gives result <
     t[i + 256] = x
     x = k[UPPER + 1]
     t[i + 511] = x
+    # what all share
+    x = k[HALL]
+    i = n << 9
+    t[i + 14] = x
     x = a << 12
     x += y
     i = q << 9

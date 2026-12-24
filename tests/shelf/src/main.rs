@@ -19,7 +19,7 @@ enum Order { Write(String, Vec<u8>), Read(String), Remove(String, bool), Rename(
 #[derive(Clone, Debug, PartialEq)]
 enum Answer { Nil, Int(i64), Bytes(Vec<u8>) }
 
-struct World { r: Random, disk: Vec<u8>, doubt: Vec<(usize, Vec<u8>)>, orders: Vec<Order>, at: usize, answers: BTreeMap<usize, Answer>, cut: Option<usize>, sick: Option<usize>, told: BTreeMap<usize, usize>, end: usize, clock: i64, writes: usize, said: Vec<u8>, walks: bool }
+struct World { r: Random, disk: Vec<u8>, doubt: Vec<(usize, Vec<u8>)>, orders: Vec<Order>, at: usize, answers: BTreeMap<usize, Answer>, cut: Option<usize>, sick: Option<usize>, told: BTreeMap<usize, usize>, end: usize, crc: Vec<u32>, clock: i64, writes: usize, said: Vec<u8>, walks: bool }
 fn folders(name: &str) -> Vec<String> { name.match_indices('/').skip(1).map(|(i, _)| name[..i].to_string()).collect() }
 
 impl World {
@@ -66,6 +66,11 @@ impl Host for World {
     fn power(&mut self, n: u8, a: [Arg; 4], room: &mut [u8]) -> Reply {
         let int = |i: usize| if let Arg::Int(v) = a[i] { v } else { 0 };
         let give = |room: &mut [u8], b: &[u8]| { room[..b.len()].copy_from_slice(b); Reply::Bytes(b.len()) };
+        // What all programs share is Canary in the system, and here a second one, a byte at a time
+        if let (5, Arg::Bytes(b"crc32")) = (n, &a[0]) {
+            let (Arg::Bytes(b), Arg::Int(c)) = (&a[2], &a[3]) else { panic!("crc32 is asked wrongly") };
+            return Reply::Int(b.iter().fold(*c as u32, |c, x| self.crc[((c ^ *x as u32) & 255) as usize] ^ c >> 8) as i64)
+        }
         if n == 0 { self.clock += 1000; return Reply::Int(self.clock) }
         if n == 2 { if let Arg::Bytes(b) = a[0] { self.said.extend(b) } return Reply::Nil }
         match int(0) & 255 {
@@ -217,7 +222,7 @@ fn main() {
     for i in a.get(3).map_or(0, |s| s.parse::<u64>().unwrap())..rounds {
         let mut r = Random((seed << 32 | i).wrapping_mul(0x9e3779b97f4a7c15) | 1);
         let blocks = if i % 3 == 0 { 420 + r.below(80) } else { 1100 + r.below(1200) };
-        let mut w = World { r: Random(r.next() | 1), disk: vec![0; blocks * BLOCK], doubt: vec![], orders: vec![], at: 0, answers: BTreeMap::new(), cut: None, sick: None, told: BTreeMap::new(), end: usize::MAX, clock: 1_700_000_000_000, writes: 0, said: vec![], walks: false };
+        let mut w = World { r: Random(r.next() | 1), disk: vec![0; blocks * BLOCK], doubt: vec![], orders: vec![], at: 0, answers: BTreeMap::new(), cut: None, sick: None, told: BTreeMap::new(), end: usize::MAX, crc: (0..256u32).map(|i| (0..8).fold(i, |c, _| c >> 1 ^ (c & 1) * 0xedb88320)).collect(), clock: 1_700_000_000_000, writes: 0, said: vec![], walks: false };
         let mut f = Files::new();
         for n in ["/notes", "/programs", "/pictures", "/settings"] { f.insert(n.into(), None); }
         for part in 0..6 {

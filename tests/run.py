@@ -132,7 +132,7 @@ def itself():
     v = VM(disk(i), name='itself'); again = v.until('ready after'); v.end(); done(g == want and again and not bad, f'{len(g):,} bytes, {"the same" if g == want else "different"}, and it starts {bad or ""}')
 def library():
     """The parts that calculate, on this computer, against OpenSSL, Pillow and zlib"""
-    done(not subprocess.run([PY, 'tests/library/compare.py', HUMBOLDT]).returncode, 'the library')
+    done(not subprocess.run([PY, 'tests/library/compare.py', 'hall.humboldt']).returncode, 'the library')
 if __name__ == '__main__':
     T = {f.__name__: f for f in (start, machines, desk, attack, stuck, late, wheel, pages, shelf, fat, library, tls, lossy, damaged, itself)}
     if len(sys.argv) < 2 or sys.argv[1] not in T: print(__doc__ + '\n\n' + '\n'.join(f'{k:10}{" ".join(f"[{a}]" for a in f.__code__.co_varnames[:f.__code__.co_argcount]):28}{f.__doc__}' for k, f in T.items())); sys.exit(len(sys.argv) > 1 and sys.argv[1] != 'list')

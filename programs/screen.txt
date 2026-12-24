@@ -131,7 +131,8 @@ fn colour(s, i) { return get4(s[S_COLOURS], i * 4) }
 # ---- One message, or time to show what has changed
 fn turn(s) {
     # Whoever asks without end does not keep the picture from being shown: it is, 60 times a second, whatever else there is to do
-    t = now()
+    t = 0
+    if num(s, N_DAMAGED) > 0 or num(s, N_WAITERS) > 0 { t = now() }
     if num(s, N_DAMAGED) > 0 and t - num(s, N_DREW) > FRAME { flush(s) return late(s) }
     until = 0
     if num(s, N_DAMAGED) == 0 {

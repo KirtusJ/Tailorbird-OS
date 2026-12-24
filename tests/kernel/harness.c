@@ -45,7 +45,8 @@ uint64_t pages(uint64_t top, uint64_t *out, uint64_t max) {
   uint64_t base = k[25], n = 0;
   uint64_t *a = t + (top - base) / 8;
   for (uint64_t i = 0; i < 256; i++) if (a[i] & 1) { uint64_t *b = t + ((a[i] & 0xffffffffff000ull) - base) / 8;
-    for (uint64_t j = 0; j < 512; j++) if (b[j] & 1) { uint64_t *c = t + ((b[j] & 0xffffffffff000ull) - base) / 8;
+    for (uint64_t j = 0; j < 512; j++) if (j != 14 && b[j] & 1) {   // 14: what all share, looked at by the model
+      uint64_t *c = t + ((b[j] & 0xffffffffff000ull) - base) / 8;
       for (uint64_t l = 0; l < 512; l++) if (c[l] & 1) { uint64_t *d = t + ((c[l] & 0xffffffffff000ull) - base) / 8;
         for (uint64_t o = 0; o < 512; o++) if (d[o] & 1) { if (n < max) { out[2 * n] = i << 39 | j << 30 | l << 21 | o << 12; out[2 * n + 1] = d[o]; } n++; } } } }
   return n;
@@ -55,6 +56,7 @@ void tables(uint64_t top, uint8_t *used) {
   uint64_t base = k[25], x = (top - base) >> 12; used[x]++;
   uint64_t *a = t + x * 512;
   for (uint64_t i = 0; i < 256; i++) if (a[i] & 1) { x = ((a[i] & 0xffffffffff000ull) - base) >> 12; used[x]++; uint64_t *b = t + x * 512;
-    for (uint64_t j = 0; j < 512; j++) if (b[j] & 1) { x = ((b[j] & 0xffffffffff000ull) - base) >> 12; used[x]++; uint64_t *c = t + x * 512;
+    for (uint64_t j = 0; j < 512; j++) if (j != 14 && b[j] & 1) {   // 14: what all share, looked at by the model
+      x = ((b[j] & 0xffffffffff000ull) - base) >> 12; used[x]++; uint64_t *c = t + x * 512;
       for (uint64_t l = 0; l < 512; l++) if (c[l] & 1) { x = ((c[l] & 0xffffffffff000ull) - base) >> 12; used[x]++; } } }
 }

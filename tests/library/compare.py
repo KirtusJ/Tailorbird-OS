@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares the libraries of Humboldt OS that calculate with others, on this computer. usage: compare.py HUMBOLDT
+"""Compares the libraries of Humboldt OS that calculate with others, on this computer. usage: compare.py COMMAND, a humboldt with the shared functions: hall/make.sh
 Hashes, encryption, signatures and secrets with OpenSSL (package cryptography), pictures with Pillow, packed data with zlib."""
 import glob, gzip, hashlib, hmac, io, os, random, shutil, subprocess, sys, tempfile, time, zlib
 if not __debug__: sys.exit('Run Python without -O.')
@@ -15,7 +15,7 @@ for t in ('aes', 'crypto', 'deflate', 'inflate', 'picture'):
 def go(program, *a):
     for i, x in enumerate(a):
         if isinstance(x, bytes): open(f'i{i}', 'wb').write(x)
-    r = subprocess.run([H, 'run', program + '.hb', *[f'i{i}' if isinstance(x, bytes) else '=' + str(x) for i, x in enumerate(a)], '--memory', '1000000000'], capture_output=True); assert not r.stderr, (program, a[0], r.stderr); return r.stdout
+    r = subprocess.run([H, 'run', program + '.hb', *[f'i{i}' if isinstance(x, bytes) else '=' + str(x) for i, x in enumerate(a)], '--memory', '1000000000', '--allow', 'functions'], capture_output=True); assert not r.stderr, (program, a[0], r.stderr); return r.stdout
 R = random.Random(4); n = 0
 for l in list(range(0, 140)) + [1000, 65537]:
     d = R.randbytes(l)

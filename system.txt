@@ -1,4 +1,5 @@
 own receiver 0
+hall hall hall.humboldt
 program start programs/start.txt
 program screen programs/screen.txt
 program keys programs/keys.txt

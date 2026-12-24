@@ -1,0 +1,36 @@
+# Test: one wrong call of a function that all share. Its input is the number of the try. See hall.txt
+use os, words
+data FIXED = "0123456789012345678901234567890123456789012345678901234567890123"
+fn main(n, given) {
+    n = number(n)
+    t = bytes(4096)
+    s = bytes(32)
+    b = bytes(256)
+    x = 0
+    if n == 0 { x = host(5, "crc32", t, b, 0) }
+    if n == 1 { x = host(5, "no such function", t, b, 0) }
+    if n == 2 { x = host(5, "", t, b, 0) }
+    if n == 3 { x = host(5, "crc32", t, b, 1 << 32) }
+    if n == 4 { x = host(5, "crc32", t, b, -1) }
+    if n == 5 { x = host(5, "crc32", t[0 : 4092], b, 0) }
+    if n == 6 { x = host(5, "crc32", bytes(4100)[2 : 4098], b, 0) }
+    if n == 7 { x = host(5, "crc32", t, 5, 0) }
+    if n == 8 { x = host(5, "crc32", t, b, b) }
+    if n == 9 { x = host(5, "crc32", t, b, nil) }
+    if n == 10 { x = host(5, "crc32", t, nil, 0) }
+    if n == 11 { x = host(5, "sha256_blocks", FIXED[0 : 32], b, nil) }
+    if n == 12 { x = host(5, "sha256_blocks", given[0 : 32], b, nil) }
+    if n == 13 { x = host(5, "sha256_blocks", b[0 : 32], b, nil) }
+    if n == 14 { x = host(5, "sha256_blocks", b[224 : 256], b, nil) }
+    if n == 15 { x = host(5, "sha256_blocks", s, b, 7) }
+    if n == 16 { x = host(5, "sha256_blocks", s[0 : 28], b, nil) }
+    if n == 17 { x = host(5, "sha256_blocks", b[0 : 32], b[32 : 256], nil) }
+    if n == 18 { x = host(5, "sha256_blocks", s, b, nil) }
+    if n == 19 { x = below(3800, s, b) }
+    if n == 20 { x = host(5, "crc32crc32crc32crc32crc32crc32crc32crc32crc32crc32crc32crc32crc32crc32crc32", t, b, 0) }
+    # what all share cannot be changed through a function either: there is no way to name it, but its place as a number is only a number
+    if n == 21 { x = host(5, "sha256_blocks", 0x180000000, b, nil) }
+    return x
+}
+# Many calls inside each other, and then one that needs some of the stack
+fn below(n, s, b) { if n == 0 { return host(5, "sha256_blocks", s, b, nil) } return below(n - 1, s, b) + 1 }

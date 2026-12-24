@@ -28,6 +28,8 @@ FAULTS = [
  ('one waiter is forgotten when time is over', 'process.txt', '    soon = soon if', '    soon = soon if'),
  ('signs keep questions away', 'power.txt', '    k[r + TURN] = 1\n', ''),
  ('stalls wait for ever', 'power.txt', '    if x >= WAITEDMAX -> front\n', ''),
+ ('what all share is taken apart with the first process that ends', 'end.txt', '    t[i + 14] = 0\n', ''),
+ ('what all share can be changed', 'boot.txt', '    x |= USERS\n    x |= PRESENT\n    t[j] = x', '    x |= 7\n    t[j] = x'),
  ('one in a stall can have all sheets', 'sheets.txt', '    if x >= HELDSTALL -> none\n', ''),
  ('stalls can take the last sheets', 'sheets.txt', '    if x >= LEAFSTALLS -> none\n', ''),
  ('a sheet given back still counts', 'sheets.txt', '    x -= 1\n    k[r + HELD] = x', '    k[r + HELD] = x'),

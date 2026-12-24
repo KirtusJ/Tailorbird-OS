@@ -302,6 +302,8 @@ fn elsewhere(k: write u64[K], g: gate, p)
 # A piece of the memory of p is given back: at most one page table. 1 if there is more to do
 fn piecemeal(keep k: write u64[K], keep t: write u64[T], root) -> u64 needs root < 4096 gives result <= 1
     i = root << 9
+    # what all share stays
+    t[i + 14] = 0
     i += 8
     e = i + 8
     i = leads(t, i, e)

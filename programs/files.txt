@@ -96,7 +96,7 @@ fn main() {
     loop { turn(s) }
 }
 
-# ---- Checksums: CRC-32, four bytes at a time
+# ---- Checksums: CRC-32, by a function in Canary that all programs share (hall/check.txt). Its tables
 fn crc_table() {
     t = bytes(4096)
     for i in 0 .. 256 {
@@ -107,17 +107,7 @@ fn crc_table() {
     for i in 256 .. 1024 { c = get4(t, i * 4 - 1024) set4(t, i * 4, get4(t, (c & 255) * 4) ^ c >> 8) }
     return t
 }
-fn crc_more(t, c, b) {
-    n = len(b) & -4
-    i = 0
-    while i < n {
-        c = c ^ get4(b, i)
-        c = get4(t, 3072 + (c & 255) * 4) ^ get4(t, 2048 + (c >> 8 & 255) * 4) ^ get4(t, 1024 + (c >> 16 & 255) * 4) ^ get4(t, (c >> 24) * 4)
-        i += 4
-    }
-    while i < len(b) { c = get4(t, ((c ^ b[i]) & 255) * 4) ^ c >> 8 i += 1 }
-    return c
-}
+fn crc_more(t, c, b) { return host(5, "crc32", t, b, c) }
 fn crc(s, b) { return crc_more(s[S_CRC], 0xffffffff, b) ^ 0xffffffff }
 
 # ---- Blocks. how: READ or WRITE. at: the first block | how many << 40. The bytes are in the buffer, from `from` on.

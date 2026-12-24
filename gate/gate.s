@@ -1670,7 +1670,14 @@ EXITS:
     syscall
     ud2
     .balign 8, 0xcc
-    movq  xmm5, r11                     # syscall uses r11 and rcx
+    # host(5, NAME, ...) is a function in Canary that all programs share, and no business of the kernel: hall/hall.s
+    cmp   edx, 5
+    jne   1f
+    cmp   byte ptr [r15 + rbx + 216], 2 # the kind of the first value: see `power` in the gate of Humboldt
+    jne   1f
+    .byte 0xe9                          # jmp, from where this lies in a program (0x1c0010000) to HALLS (0x180000000)
+    .long -0x40010000 - (1f - EXITS)
+1:  movq  xmm5, r11                     # syscall uses r11 and rcx
     syscall
     movq  r11, xmm5
     pxor  xmm5, xmm5

@@ -1,15 +1,12 @@
 # Secret and signed messages: SHA-2, HMAC, HKDF, ChaCha20-Poly1305, X25519, RSA and ECDSA (only to check signatures).
 
 # ---- SHA-256
-data K256 = 98 2f 8a 42 91 44 37 71 cf fb c0 b5 a5 db b5 e9 5b c2 56 39 f1 11 f1 59 a4 82 3f 92 d5 5e 1c ab 98 aa 07 d8 01 5b 83 12 be 85 31 24 c3 7d 0c 55 74 5d be 72 fe b1 de 80 a7 06 dc 9b 74 f1 9b c1 c1 69 9b e4 86 47 be ef c6 9d c1 0f cc a1 0c 24 6f 2c e9 2d aa 84 74 4a dc a9 b0 5c da 88 f9 76 52 51 3e 98 6d c6 31 a8 c8 27 03 b0 c7 7f 59 bf f3 0b e0 c6 47 91 a7 d5 51 63 ca 06 67 29 29 14 85 0a b7 27 38 21 1b 2e fc 6d 2c 4d 13 0d 38 53 54 73 0a 65 bb 0a 6a 76 2e c9 c2 81 85 2c 72 92 a1 e8 bf a2 4b 66 1a a8 70 8b 4b c2 a3 51 6c c7 19 e8 92 d1 24 06 99 d6 85 35 0e f4 70 a0 6a 10 16 c1 a4 19 08 6c 37 1e 4c 77 48 27 b5 bc b0 34 b3 0c 1c 39 4a aa d8 4e 4f ca 9c 5b f3 6f 2e 68 ee 82 8f 74 6f 63 a5 78 14 78 c8 84 08 02 c7 8c fa ff be 90 eb 6c 50 a4 f7 a3 f9 be f2 78 71 c6
+# The work is done by a function in Canary that all programs share: hall/check.txt
 fn sha256(m) {
     h = bytes(32)
     paste(h, 0, "\x67\xe6\x09\x6a\x85\xae\x67\xbb\x72\xf3\x6e\x3c\x3a\xf5\x4f\xa5\x7f\x52\x0e\x51\x8c\x68\x05\x9b\xab\xd9\x83\x1f\x19\xcd\xe0\x5b")
     n = len(m)
-    whole = n & -64
-    w = bytes(256)
-    i = 0
-    while i < whole { sha256_block(h, m[i : i + 64], w) i += 64 }
+    whole = host(5, "sha256_blocks", h, m, nil)
     t = bytes(128)
     paste(t, 0, m[whole : n])
     t[n - whole] = 0x80
@@ -17,34 +14,10 @@ fn sha256(m) {
     if n - whole > 55 { k = 128 }
     set4b(t, k - 8, n >> 29)
     set4b(t, k - 4, n << 3 & 0xffffffff)
-    i = 0
-    while i < k { sha256_block(h, t[i : i + 64], w) i += 64 }
+    host(5, "sha256_blocks", h, t[0 : k], nil)
     o = bytes(32)
     for i in 0 .. 8 { set4b(o, i * 4, get4(h, i * 4)) }
     return o
-}
-fn sha256_block(h, m, w) {
-    for i in 0 .. 16 { set4(w, i * 4, get4b(m, i * 4)) }
-    for i in 16 .. 64 {
-        a = get4(w, i * 4 - 60)
-        b = get4(w, i * 4 - 8)
-        a = ror(a, 7) ^ ror(a, 18) ^ a >> 3
-        b = ror(b, 17) ^ ror(b, 19) ^ b >> 10
-        set4(w, i * 4, a + b + get4(w, i * 4 - 64) + get4(w, i * 4 - 28) & 0xffffffff)
-    }
-    a = get4(h, 0) b = get4(h, 4) c = get4(h, 8) d = get4(h, 12)
-    e = get4(h, 16) f = get4(h, 20) g = get4(h, 24) k = get4(h, 28)
-    for i in 0 .. 64 {
-        t = k + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + (e & f ^ (e ^ 0xffffffff) & g) + get4(K256, i * 4) + get4(w, i * 4)
-        k = g g = f f = e
-        e = d + t & 0xffffffff
-        d = c
-        t += (ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + (a & b ^ a & c ^ b & c)
-        c = b b = a
-        a = t & 0xffffffff
-    }
-    set4(h, 0, wadd(get4(h, 0), a)) set4(h, 4, wadd(get4(h, 4), b)) set4(h, 8, wadd(get4(h, 8), c)) set4(h, 12, wadd(get4(h, 12), d))
-    set4(h, 16, wadd(get4(h, 16), e)) set4(h, 20, wadd(get4(h, 20), f)) set4(h, 24, wadd(get4(h, 24), g)) set4(h, 28, wadd(get4(h, 28), k))
 }
 
 # ---- SHA-512 and SHA-384. Numbers have 64 bits, and sums lose what does not fit.

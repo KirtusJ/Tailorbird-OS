@@ -196,6 +196,7 @@ const AFTER = LEAVES + 6       # the next sheet of this process. They stand in t
 const KIDS = LEAVES + 7        # the first sheet that this one was lent to, and its next brother
 const BROTHER = LEAVES + 8
 const FREELEAF = 372             # the first free one, linked by AFTER
+const HALL = 374                 # the entry of the page tables that leads to the functions all programs share, or 0. See gate/hall.s
 const LEAFN = 373                # how many are in use
 # There are only so many of them for everybody, and an empty one costs its owner nothing. So nobody can have all, and stalls leave half for the others
 const HELDMAX = 1024
@@ -276,6 +277,8 @@ const INPUT = 0x10000000
 const OUTPUT = 0x60000000
 const PAPER = 0x80000000        # sheets
 const HEAP = 0xa0000000
+const HALLS = 0x180000000       # functions in Canary that every program can call, the same pages for all of them
+const HALLMAX = 0x200000
 const CODE = 0x1c0010000        # its machine code
 const STACK = 0x1e0000000
 const STACKS = 0x100000

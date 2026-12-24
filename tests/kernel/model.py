@@ -52,6 +52,7 @@ class Real:
         head = bytearray(15936); body = b''; at_ = 15936
         head[0:8] = b'TAIRBOS1'; head[8:16] = struct.pack('<Q', len(parts))
         for i, (name, program, code) in enumerate(parts):
+            if name == 'hall': body += bytes(-(at_ + len(body)) % 4096); self.hall = at_ + len(body), len(program)      # it begins with a page
             struct.pack_into('<32sQQQQ', head, 64 + 64 * i, name.encode(), at_ + len(body), len(program), at_ + len(body) + len(program), len(code)); body += program + code
         self.parcel = self.region - (15936 + len(body) + 4095 >> 12); at_ = self.parcel << 12; self.m[at_:at_ + 15936 + len(body)] = bytes(head) + body
         k[29], k[30] = at_, 15936 + len(body)
@@ -252,7 +253,7 @@ class Test:
     def __init__(self, so, seed):
         r = self.r = random.Random(seed); self.seed = seed
         blob = lambda n: r.randbytes(n)
-        self.parts = [('receiver', blob(1432), blob(9000)), ('start', blob(3000), blob(70000)), ('app', blob(100), blob(4032)), ('desk', blob(5000), blob(4033)), ('a name with thirty-one letters.', blob(1), blob(1)), ('empty', b'', b'')]
+        self.parts = [('receiver', blob(1432), blob(9000)), ('start', blob(3000), blob(70000)), ('hall', blob(38000), b''), ('app', blob(100), blob(4032)), ('desk', blob(5000), blob(4033)), ('a name with thirty-one letters.', blob(1), blob(1)), ('empty', b'', b'')]
         self.real = Real(so, self.parts); self.m = Model(self.real, r); self.events = 0
         real, m = self.real, self.m
         x = real.l.do_boot(); check(x == 0, 'boot says', x)
@@ -363,6 +364,7 @@ class Test:
             state = k[PROCS + i * 128]; root = k[PROCS + i * 128 + 29]
             if state == 0 and i != JUDGE or not root: continue
             if not self.events and i == JUDGE and not root: continue
+            if state != GOES: check(real.t[root * 512 + 14] == k[374], 'process', i, 'does not see what all share')
             top = k[25] + (k[PROCS + i * 128 + 30] << 12); real.l.tables(top, tables); n = real.l.pages(top, out, 70000); check(n < 70000, 'too many pages'); own = 0
             for j in range(n):
                 a, e = out[2 * j], out[2 * j + 1]; f = (e & 0xffffffffff000) >> 12
@@ -398,6 +400,9 @@ class Test:
             for kind, f, n in real.map:
                 if kind in (1, 2, 3, 4, 7): ours.update(range(f, f + n))
             check(mine == ours, 'what belongs to the system')
+        h = (k[374] - k[25]) >> 12; tables[h] += 1; l = (real.t[h * 512] - k[25]) >> 12; tables[l] += 1; check(k[374] & 7 == 7 and all(real.t[h * 512 + i] == 0 for i in range(1, 512)), 'the way to what all share')
+        for i in range(512):
+            want = (k[29] + real.hall[0] + i * 4096 | 0x205) if i * 4096 < real.hall[1] else 0; check(real.t[l * 512 + i] == want, 'page', i, 'of what all share', hex(real.t[l * 512 + i]), 'and not', hex(want))
         used = [i for i in range(4096) if tables[i] and i]; check(all(tables[i] == 1 for i in used), 'a table is used twice')
         for i in range(4096):
             isfree = k[512 + (i >> 6)] >> (i & 63) & 1; check(isfree == (not tables[i] and not self.common[i]), 'table', i, 'is', 'free' if isfree else 'taken', 'and', tables[i], self.common[i])

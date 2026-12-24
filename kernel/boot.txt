@@ -355,6 +355,70 @@ fn parts_read(k: write u64[K], g: gate) -> u64 gives result <= 1
   link no
     return 0
 
+# The part called "hall" holds functions that programs call without the kernel. It lies there once, and every process sees the same pages:
+# it can run what is in them, and not change it. Without such a part, or if it does not begin with a page, nobody sees anything there
+fn hall_ready(keep k: write u64[K], keep t: write u64[T])
+    n = k[PARTN]
+    n = n << 3
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= 1984 -> done
+    x = k[i + PARTS]
+    if x != 0x6c6c6168 -> next
+    x = k[i + PARTS + 1]
+    if x == 0 -> found
+  link next
+    i += 8
+    -> more
+  link found
+    a = k[i + PARTS + 4]
+    m = k[i + PARTS + 5]
+    x = k[PARCEL]
+    a += x
+    x = a & 4095
+    if x != 0 -> done
+    if m > HALLMAX -> done
+    if m == 0 -> done
+    keep a1 = a
+    keep m1 = m
+    x = table(k, t)
+    if x == 0 -> done
+    keep h = x
+    x = table(k, t)
+    if x == 0 -> done
+    keep l = x
+    y = k[TABLES]
+    x = l << 12
+    x += y
+    x |= 7
+    j = h << 9
+    t[j] = x
+    j = l << 9
+    e = j + 512
+    a = a1
+    m = m1
+  link page
+    if j >= e -> mapped
+    # to be read and run, and it belongs to somebody else: not free when a process ends
+    x = a | LENT
+    x |= USERS
+    x |= PRESENT
+    t[j] = x
+    j += 1
+    a += 4096
+    if m <= 4096 -> mapped
+    m -= 4096
+    -> page
+  link mapped
+    y = k[TABLES]
+    x = h << 12
+    x += y
+    x |= 7
+    k[HALL] = x
+  link done
+    return
+
 # 0, or what is missing: 1 a map of memory, 2 a large piece of it, 3 tables, 4 parts, 5 the receiver or the first program
 fn boot(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
     k[SOON] = NEVER
@@ -394,6 +458,7 @@ fn boot(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
     k[UPPER + 1] = x
     x = parts_read(k, g)
     if x == 0 -> parts
+    hall_ready(k, t)
     stirred(k, g)
     x = k[MACHINE + 12]
     k[RANDOM] = x

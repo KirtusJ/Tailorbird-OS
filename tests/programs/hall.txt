@@ -1,0 +1,68 @@
+# Test: functions in Canary that all programs share: the same results as the library in Humboldt has, how fast, and what happens to a program that
+# calls them wrongly
+use os, crypto, words
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    sleep(3 * SECOND)
+    r = random(5000)
+    t = crc_table()
+    bad = 0
+    for i in 0 .. 700 {
+        b = r[i * 3 & 7 : i * 7]
+        if host(5, "crc32", t, b, 0xffffffff) ^ 0xffffffff != slow_crc(b) { bad += 1 }
+        if new_sha(b) != sha256(b) { bad += 1 }
+    }
+    log(join("\nhall 1400 results, ", decimal(bad), " wrong\n"))
+    # what a program has must be there after a call: many of them in the middle of a calculation
+    x = 1
+    k = 0
+    for i in 0 .. 2000 { y = i * 3 z = host(5, "crc32", t, r[0 : 16], i) x = (x * 31 + y) % 1000003 if y != i * 3 { k += 1 } if kind(z) != 1 { k += 1 } }
+    log(join("hall after 2000 calls ", decimal(k), " wrong\n"))
+    b = bytes(8 << 20)
+    a = now()
+    host(5, "crc32", t, b, 0)
+    log(join("hall crc32 ", decimal((8 << 20) * 1000 / (now() - a)), " MB/s\n"))
+    a = now()
+    new_sha(b)
+    log(join("hall SHA-256 ", decimal((8 << 20) * 1000 / (now() - a)), " MB/s\n"))
+    a = now()
+    sha256(b[0 : 1 << 20])
+    log(join("hall SHA-256 in Humboldt ", decimal((1 << 20) * 1000000 / (now() - a)), " KB/s\n"))
+    a = now()
+    for i in 0 .. 100000 { host(5, "crc32", t, r[0 : 0], 0) }
+    log(join("hall one call ", decimal((now() - a) / 100000), " ns\n"))
+    for i in 0 .. 22 { try(i) }
+    log("\nHALL DONE\n")
+    loop { wait(-1) }
+}
+fn try(i) {
+    o = options("hall_try", SYSTEM, 1 << 26, two(decimal(i), "012345678901234567890123456789012345678901234567890123456789"))
+    set4(o, 28, 1)
+    p = begin("hall_try", o)
+    d = nil
+    until = now() + 20 * SECOND
+    loop { d = host(5, 9, p) if kind(d) == 2 or now() > until { break } sleep(2000000) }
+    if kind(d) != 2 { log(join("hall try ", decimal(i), ": it does not end\n")) return 0 }
+    log(join("hall try ", decimal(i), ": reason ", decimal(get8(d, 0)), " value ", decimal(get8(d, 8)), "\n"))
+}
+fn crc_table() {
+    t = bytes(4096)
+    for i in 0 .. 256 { c = i for k in 0 .. 8 { c = c >> 1 ^ (c & 1) * 0xedb88320 } set4(t, i * 4, c) }
+    for i in 256 .. 1024 { c = get4(t, i * 4 - 1024) set4(t, i * 4, get4(t, (c & 255) * 4) ^ c >> 8) }
+    return t
+}
+fn slow_crc(b) { c = 0xffffffff for i in 0 .. len(b) { c = c ^ b[i] for k in 0 .. 8 { c = c >> 1 ^ (c & 1) * 0xedb88320 } } return c ^ 0xffffffff }
+fn new_sha(b) {
+    s = bytes(32)
+    h = "\x67\xe6\x09\x6a\x85\xae\x67\xbb\x72\xf3\x6e\x3c\x3a\xf5\x4f\xa5\x7f\x52\x0e\x51\x8c\x68\x05\x9b\xab\xd9\x83\x1f\x19\xcd\xe0\x5b"
+    paste(s, 0, h)
+    n = host(5, "sha256_blocks", s, b, nil)
+    e = bytes((len(b) - n + 9 + 63) / 64 * 64)
+    paste(e, 0, b[n : len(b)])
+    e[len(b) - n] = 0x80
+    for i in 0 .. 8 { e[len(e) - 1 - i] = len(b) * 8 >> i * 8 & 255 }
+    host(5, "sha256_blocks", s, e, nil)
+    o = bytes(32)
+    for i in 0 .. 32 { o[i] = s[i ^ 3] }
+    return o
+}

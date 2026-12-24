@@ -6,6 +6,7 @@
 #   file NAME FILE        as it is
 #   own NAME NUMBER       a part of the humboldt command: 0 the receiver, 4 the translator, 6 the compiler, 8 the page about the language
 #   tool NAME PROGRAM     a finished program, only translated
+#   hall NAME COMMAND     the functions in Canary that all programs share, taken out of a humboldt command: see hall/README.md
 # The gate is made from gate/gate.s by Humboldt's assembler, with the kernel inside. No other tool is needed.
 const FILE = 5
 const FRESH = 6
@@ -57,6 +58,12 @@ fn line(s, l) {
     # on the system itself these files lie under the names of the parts
     d = read(f)
     if kind(d) == 0 { d = need(name) }
+    if how == "hall" {
+        if d[0 : 4] == "\x7fELF" { d = hall(d) if kind(d) == 0 { return 1 } }
+        # it is shown to all programs as it lies there, so it begins with a page
+        s[1] = s[1] + 4095 & -4096
+        return part(s, name, d, "")
+    }
     if how == "tool" { return part(s, name, d, translated(d, "\xff\x84\0")) }
     return part(s, name, d, "")
 }
@@ -101,26 +108,42 @@ fn gate(k) {
         w = join(w, join(" O_", CALLED[at : e], join("=", decimal(i))))
         at = e + 1
     }
+    o = assembled("gate/gate", w)
+    if kind(o) == 0 { return nil }
+    paste(o, 4096, k[code : code + n])
+    return o
+}
+# NAME.s, put together as NAME.ld says. w: values for names
+fn assembled(name, w) {
     a = need("tools/as.hb")
     c = translated(a, "\x08\x84\0")
     fresh()
     host(6, FILE, a)
-    t = need("gate/gate.s")
-    f = need("gate/gate.ld")
+    t = need(join(name, ".s"))
+    f = need(join(name, ".ld"))
     h = bytes(5)
     set4(h, 1, len(t))
-    m = join("gate.s", h, t)
+    m = join("a.s", h, t)
     h = bytes(5)
     set4(h, 1, len(f))
-    host(6, 0, join("gate.s\0", m, join("gate.ld", h, f)))
-    host(6, 1, "gate.ld")
+    host(6, 0, join("a.s\0", m, join("a.ld", h, f)))
+    host(6, 1, "a.ld")
     host(6, 2, w)
-    if host(6, START, c) != 0 { fail("the assembler stopped", "gate/gate.s") return nil }
+    if host(6, START, c) != 0 { fail("the assembler stopped", name) return nil }
     o = host(6, OUTPUT)
     if host(6, ANSWER) != 0 { fail("the assembler says", o) return nil }
-    o = join(o, "")
-    paste(o, 4096, k[code : code + n])
-    return o
+    return join(o, "")
+}
+# The border, and behind it the list and the code of the functions, which stand in the last part of the archive of the command
+fn hall(c) {
+    at = get8(c, 184) + 4
+    if get4(c, at - 4) != 11 { fail("this is no humboldt command", "hall") return nil }
+    for i in 0 .. 10 { at += 4 + get4(c, at) }
+    if get4(c, at) == 0 { fail("this command has no functions", "hall") return nil }
+    o = assembled("hall/hall", "")
+    if kind(o) == 0 { return nil }
+    if len(o) & 63 != 0 { fail("the list has to begin at a multiple of 64", "hall") return nil }
+    return join(o, c[at + 4 : at + 4 + get4(c, at)])
 }
 fn round64(n) { return (n + 63) / 64 * 64 }
 # The place in the code of the function with this name, or -1
