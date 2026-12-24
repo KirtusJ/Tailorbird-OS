@@ -13,11 +13,21 @@ V = [('a point need not be on its curve', 'crypto.txt', 'if not on_curve(f, x, y
      ('the old padding: only the end counts', 'crypto.txt', 'return x == v', 'return x[at : len(x)] == v[at : len(v)]', 'rsa_signature_2048_sha256'),
      ('the new padding: its zeros are not looked at', 'crypto.txt', 'if count(a[0 : at], 0) != at or a[at] != 1 { return 0 }', '', 'rsa_pss_2048_sha256'),
      ('a carry of X25519 gets lost', 'crypto.txt', 'set8(f, 8, get8(f, 8) + c)', 'set8(f, 8, get8(f, 8))', 'x25519')]
-C = [('whoever has a certificate can sign others', 'tls.txt', 'and y[X_CA] and', 'and', ''),
-     ('names are not compared', 'tls.txt', 'if not named(l[0], t[T_NAME])', 'if 0', ''),
-     ('nothing is too old', 'tls.txt', 'if when > x[X_TO]', 'if 0', ''),
-     ('signatures of shown certificates are not looked at', 'tls.txt', 'if signed_by(y[X_KEY], k, x[X_SEAL], x[X_SIGNED]) { return j }', 'return j', ''),
-     ('*.name stands for any number of parts', 'tls.txt', 'if alike(d[1 : len(d)], n[i : len(n)]) { return 1 }', 'if len(n) >= len(d) { if alike(d[1 : len(d)], n[len(n) - len(d) + 1 : len(n)]) { return 1 } }', '')]
+C = [('whoever has a certificate can sign others', 'trust.txt', 'if not y[X_CA] or', 'if', ''),
+     ('names are not compared', 'trust.txt', 'if not named(x, name)', 'if 0', ''),
+     ('nothing is too old', 'trust.txt', 'if w[W_TIME] > x[X_TO]', 'if 0', ''),
+     ('signatures of shown certificates are not looked at', 'trust.txt', 'if not looked_at(w, y[X_KEY], x, k) { continue }', '', ''),
+     ('*.name stands for any number of parts', 'trust.txt', 'if alike(d[1 : len(d)], n[i : len(n)]) { return 1 }', 'if len(n) >= len(d) { if alike(d[1 : len(d)], n[len(n) - len(d) + 1 : len(n)]) { return 1 } }', ''),
+     ('limits of a CA are not looked at', 'trust.txt', 'if not inside(x[X_LIMITS], y) {', 'if 0 {', ''),
+     ('what is forbidden is not', 'trust.txt', 'if reaches(t, n[1], 1) { return 0 }', '', ''),
+     ('*.name does not count as each of its names', 'trust.txt', "if out and len(d) > 1 {", "if 0 {", ''),
+     ('the last bit of an address does not count', 'trust.txt', 'if (d[i] ^ c[i]) & c[n + i] != 0', 'if (d[i] ^ c[i]) & c[n + i] & 254 != 0', ''),
+     ('one step more than allowed', 'trust.txt', 'between > x[X_DEEP]', 'between > x[X_DEEP] + 1', ''),
+     ('critical and unknown is ignored', 'trust.txt', 'if r == 0 or r == 2 and must', 'if r == 0', ''),
+     ('the first way has to be right', 'trust.txt', 'if leads(w, d + 1) { return 1 }', 'return leads(w, d + 1)', ''),
+     ('a CA may be for persons only', 'trust.txt', 'if y[X_FOR] == 1 {', 'if 0 {', ''),
+     ('any use of a certificate is good', 'trust.txt', 'if x[X_FOR] & 3 == 1 or x[X_KEYUSE] & 128 == 0 {', 'if 0 {', ''),
+     ('a CA need not have a key for signing', 'trust.txt', ' or y[X_KEYUSE] & 4 == 0', '', '')]
 def said(judge, d, data, only):
     r = subprocess.run([sys.executable, f'{HERE}/{judge}', H, data, d, only], capture_output=True, text=True, env={**os.environ, 'SHOW': '99999'}); return r.stdout + r.stderr
 seen = 0; first = {}

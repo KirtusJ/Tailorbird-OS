@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Whom does the system believe? `trusted` in lib/tls.txt against x509-limbo: chains of certificates, and for each the right answer.
+"""Whom does the system believe? `trusted` in lib/tls.txt, with lib/trust.txt, against x509-limbo: chains of certificates, and for each the right answer.
 usage: chains.py HUMBOLDT LIMBO [LIB] [NAMES]
 LIMBO is a clone of github.com/C2SP/x509-limbo. The library is judged as it is, but for two places in which it asks the kernel: the clock and the roots.
 Roots become a name and a key, as tests/library/roots.py makes them. That is all that the system keeps of a root, so chains whose fault lies in the root
@@ -8,13 +8,15 @@ import collections, datetime, json, os, re, struct, sys, warnings
 warnings.filterwarnings('ignore')
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization as S
-from vectors import program, answers, H
+from vectors import program, answers
 L = json.load(open(sys.argv[2] + '/limbo.json'))['testcases']; ONLY = sys.argv[4] if len(sys.argv) > 4 else ''; NOW = int(os.environ.get('NOW', '1798146000')) * 1000    # 24 December 2026
 def ours(name, t):
-    if name != 'tls.txt': return t
-    for a, b in (('when = time_now()', 'when = time_now(t[24])'), ('fn time_now() {', 'fn time_now(clock_) {'), ('roots = host(5, 12, "roots", 0)', 'roots = t[25]')):
-        assert t.count(a) == 1, a; t = t.replace(a, b)
-    assert t.count('host(0)') == 2; return t.replace('host(0)', 'clock_')
+    """The clock and the roots come from the question, and not from the kernel. Nothing else is changed"""
+    C = {'tls.txt': [('believed(l, n, t[T_NAME])', 'believed(l, n, t)')],
+         'trust.txt': [('fn believed(l, n, name) {', 'fn believed(l, n, t) {\n    name = t[T_NAME]'), ('w[W_TIME] = time_now()', 'w[W_TIME] = time_now(t[24])'), ('fn time_now() {', 'fn time_now(clock_) {'), ('roots = host(5, 12, "roots", 0)', 'roots = t[25]'),
+                       ('d = date_of(host(0) / 86400000)', 'd = date_of(clock_ / 86400000)'), ('s = host(0) / 1000 % 86400', 's = clock_ / 1000 % 86400')]}
+    for a, b in C.get(name, []): assert t.count(a) == 1, a; t = t.replace(a, b)
+    return t
 def der(b, i):
     n = b[i + 1]; j = i + 2
     if n > 127: k = n & 127; n = int.from_bytes(b[j:j + k], 'big'); j += k

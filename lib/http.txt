@@ -54,22 +54,25 @@ fn one_fetch(o, u, way, form) {
     if kind(o[H_JAR]) == 2 { cookies_in(o, b, u) }
     return understood(o, b)
 }
-fn some_from(c, until) { if c[0] { return hear_(c[1]) } return receive(c[1], until) }
-# Everything that comes: the head and what follows it, as far as the head says
+fn some_from(c, until) { if c[0] { c[1][T_UNTIL] = until return hear_(c[1]) } return receive(c[1], until) }
+# Everything that comes: the head and what follows it, as far as the head says. Nil if it did not come to its end: it is over when the length is reached that
+# the head gives, or behind the last piece, or without any of these when the other side says so. With TLS nobody else can say it
 fn all_of(c, o) {
     b = bytes(262144)
     n = 0
     head = -1
     want = -1
-    while n < MOST {
+    # the place of the next piece, if it comes in pieces
+    next = -1
+    loop {
         p = some_from(c, now() + 30 * SECOND)
         if kind(p) == 0 {
-            if c[0] and head > 0 and want < 0 { break }
             o[H_TYPE] = "the answer did not come to its end"
-            if c[0] { if kind(c[1][T_WHY]) == 2 { o[H_TYPE] = c[1][T_WHY] } }
+            if c[0] { if kind(c[1][T_WHY]) == 2 { o[H_TYPE] = join3(o[H_TYPE], ": ", c[1][T_WHY]) } }
             return nil
         }
         if len(p) == 0 { break }
+        if n + len(p) > MOST { o[H_TYPE] = "the answer is too large" return nil }
         if n + len(p) > len(b) { x = bytes(len(b) * 2 + len(p)) paste(x, 0, b[0 : n]) b = x }
         paste(b, n, p)
         n += len(p)
@@ -77,19 +80,48 @@ fn all_of(c, o) {
             head = where_is(b[0 : n], "\r\n\r\n", 0, 0)
             if head >= 0 {
                 head += 4
-                v = header(b[0 : head], "content-length")
-                if kind(v) == 2 { want = head + number(v) }
-                s = b[9 : smaller_(12, head)]
-                if number(s) == 204 or number(s) == 304 { break }
+                s = number(b[9 : smaller_(12, head)])
+                if s == 204 or s == 304 { return b[0 : head] }
+                want = length_said(b[0 : head], head)
+                if want == -2 { next = head want = -1 }
+                if want == -3 { o[H_TYPE] = "the answer makes no sense" return nil }
             }
         }
-        if want >= 0 and n >= want { break }
-        # the end of pieces
-        if head > 0 and want < 0 and n > head + 5 { if b[n - 5 : n] == "0\r\n\r\n" { if kind(header(b[0 : head], "transfer-encoding")) == 2 { break } } }
+        if next >= 0 { next = behind(b[0 : n], next) if next == -1 { return b[0 : n] } if next == -2 { o[H_TYPE] = "the answer makes no sense" return nil } }
+        if want >= 0 and n >= want { return b[0 : want] }
     }
     if head < 0 { o[H_TYPE] = "the answer makes no sense" return nil }
-    if n < want { o[H_TYPE] = "the answer did not come to its end" return nil }
+    if want >= 0 or next >= 0 { o[H_TYPE] = "the answer did not come to its end" return nil }
     return b[0 : n]
+}
+# Where the answer ends. -1 the head does not say it, -2 it comes in pieces, -3 it makes no sense. Pieces count more than a length
+fn length_said(h, head) {
+    v = header(h, "transfer-encoding")
+    if kind(v) == 2 { if where_is(v, "chunked", 0, 1) >= 0 { return -2 } }
+    v = header(h, "content-length")
+    if kind(v) == 0 { return -1 }
+    if len(v) == 0 or len(v) > 15 { return -3 }
+    for i in 0 .. len(v) { if v[i] < '0' or v[i] > '9' { return -3 } }
+    return head + number(v)
+}
+# Goes over all pieces of b that are complete, beginning at `at`. The place of the next one, or -1 behind the last, -2 if this is no piece
+fn behind(b, at) {
+    loop {
+        e = find(b, '\n', at)
+        if e == len(b) { if e - at > 4096 { return -2 } return at }
+        k = 0
+        i = at
+        while i < e { d = b[i] | 32 if d >= '0' and d <= '9' { k = k << 4 | d - 48 } else if d >= 'a' and d <= 'f' { k = k << 4 | d - 87 } else { break } if k > MOST { return -2 } i += 1 }
+        if i == at { return -2 }
+        if k == 0 {
+            # lines can follow the last piece. An empty one ends all
+            i = e + 1
+            loop { e = find(b, '\n', i) if e == len(b) { return at } if e - i < 2 { return -1 } i = e + 1 }
+        }
+        if e + 1 + k + 2 > len(b) { return at }
+        if b[e + 1 + k] != 13 or b[e + 2 + k] != 10 { return -2 }
+        at = e + 3 + k
+    }
 }
 # The value of a line in the head, or nil
 fn header(h, name) {

@@ -59,7 +59,7 @@ def talk(c, how, who):
     if 'retry' in how:                                          # again, with P-256
         s.log = msg(254, H(s.log)); times = 2 if 'twice' in how else 1
         for _ in range(times):
-            r = hello(RETRY, 0x1301 if 'other suite' in how else 0x1303, ver + X(51, b'\0\x17')); s.plain(22, r); s.log += r; ch = s.get(22); s.log += ch
+            r = hello(RETRY, 0x1301 if 'other suite' in how else 0x1303, ver + X(51, b'\0\x17') + (X(44, u16(bytes(30000))) if 'large cookie' in how else X(44, u16(b'please')) if 'cookie' in how else b'')); [s.plain(22, r[i:i + 16000]) for i in range(0, len(r), 16000)]; s.log += r; ch = s.get(22); s.log += ch
         j = ch.index(b'\0\x17\0\x41\4') + 4; mine = ec.generate_private_key(ec.SECP256R1()); shared = mine.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ch[j:j + 65])); share = b'\0\x17' + u16(mine.public_key().public_bytes(S.Encoding.X962, S.PublicFormat.UncompressedPoint))
     else:
         q = ext[51][2:]; theirs = None
@@ -81,6 +81,8 @@ def talk(c, how, who):
     elif 'extensions in the open' in how: s.log += ee; s.plain(22, ee)
     elif 'long record' in how: s.log += ee; s.c.sendall(s.seal(s.out, ee + bytes([22]) + bytes(16500 - len(ee))))      # ours says how long it may be, with its zeros
     elif 'no extensions' not in how: say(ee)
+    if 'flood' in how:
+        for _ in range(9): m = msg(8, u16(X(16, bytes(60000)))); s.log += m; [s.send(22, m[i:i + 16000]) for i in range(0, len(m), 16000)]
     if 'extensions again' in how: say(ee)
     if 'nothing in a record' in how: s.send(22, b'')
     if 'only zeros' in how: s.c.sendall(s.seal(s.out, bytes(20)))
@@ -106,7 +108,9 @@ def talk(c, how, who):
     if 'new keys' in how: s.send(22, b'\x18\0\0\1\0'); s.out = s.keys(EXP(sa, 'traffic upd', b'', 32), suite)
     if 'ticket' in how: s.send(22, msg(4, bytes(8) + u8(b'n') + u16(b'ticket') + u16(b'')))
     if 'who are you, late' in how: s.send(22, msg(13, u8(b'ctx') + u16(X(13, u16(b'\4\3')))))
-    s.send(23, a); s.send(21, b'\1\0')
+    if 'slow' in how: a = b'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n'; s.send(23, a); [(time.sleep(3), s.send(23, BODY[i * 120:i * 120 + 120])) for i in range(12)]; a = b''
+    if a: s.send(23, a)
+    s.send(21, b'\1\0')
 # ---- The man in the middle: an honest server behind him, which sends 12 pieces. After piece 4 he does something, and then nothing comes any more
 PIECE = lambda i: b'piece %02d of 12. ' % i + b'x' * 84 + b'\n'
 def honest(ctx, port, chunked):
@@ -149,12 +153,13 @@ def cases():
     """number of the port, what is wrong, what has to happen: 1 the answer is taken, 0 it is not, and where that is written"""
     R = rsa.generate_private_key(65537, 2048); L = [(1, 'nothing', '', set(), GOOD), (1, 'nothing, with another curve', '', {'retry'}, GOOD), (1, 'nothing, with a ticket and new keys', '', {'ticket', 'new keys'}, GOOD), (1, 'nothing, with an RSA key', '', set(), chain(key=R))]
     L += [(1, 'nothing: a CA that may only sign for .test', '', set(), chain((SAN('a.test'),), [CA(0), NC(['test'], [])])), (1, 'nothing: a certificate for servers', '', set(), chain((SAN('a.test'), EKU(E.SERVER_AUTH)), [CA(1)], [CA(0)]))]
+    L += [(1, 'nothing, but slow: 12 pieces in 36 seconds', '', {'slow'}, GOOD), (1, 'nothing, but wants something repeated', '4.3.2', {'retry', 'cookie'}, GOOD)]
     A = '5280 4.2.1.10'
     L += [(0, 'a CA that may only sign for corp.example', A, set(), chain((SAN('a.test'),), [CA(0), NC(['corp.example'], [])])), (0, 'a CA that may not sign for .test', A, set(), chain((SAN('a.test'),), [CA(0), NC([], ['test'])]))]
     L += [(0, 'a CA that may sign no other CA, and did', '5280 4.2.1.9', set(), chain((SAN('a.test'),), [CA(0)], [CA(0)])), (0, 'a certificate for persons, not for servers', '5280 4.2.1.12', set(), chain((SAN('a.test'), EKU(E.CLIENT_AUTH, E.EMAIL_PROTECTION)))), (0, 'something critical that nobody knows', '5280 4.2', set(), chain((SAN('a.test'), UNKNOWN)))]
     ku = x509.KeyUsage(True, False, False, False, False, False, False, False, False); L += [(0, 'a CA whose key is not for signing certificates', '5280 4.2.1.3', set(), chain((SAN('a.test'),), [CA(0), (ku, True)]))]
     for want, what, sec, how in ((0, 'another number of the session', '4.2.3', 'other session'), (0, 'packed', '4.2.3', 'packed'), (0, 'a cipher that was not offered', '4.2.3', 'suite not offered'), (0, 'no version 1.3', '4.3.1', 'old version'), (0, 'an extension in the hello that nobody asked for', '4.3', 'unasked in hello'), (0, 'the same extension twice', '4.3', 'twice in hello'),
-        (0, 'another cipher after beginning again', '4.2.4', 'retry other suite'), (0, 'begins again twice', '4.2.4', 'retry twice'), (0, 'a secret of zeros', '7.4.2', 'zero share'), (0, 'a message over the border of the keys', '5.1', 'over the border'), (0, 'extensions in the open, behind the keys', '5', 'extensions in the open'), (0, 'no extensions', '4.4.1', 'no extensions'), (0, 'extensions twice', '4.4.1', 'extensions again'), (0, 'extensions behind the proof', '4.4.1', 'extensions late'),
+        (0, 'another cipher after beginning again', '4.2.4', 'retry other suite'), (0, 'begins again twice', '4.2.4', 'retry twice'), (0, 'wants 30,000 bytes repeated', '', 'retry large cookie'), (0, 'half a megabyte of extensions', '4.4.1', 'flood'), (0, 'a secret of zeros', '7.4.2', 'zero share'), (0, 'a message over the border of the keys', '5.1', 'over the border'), (0, 'extensions in the open, behind the keys', '5', 'extensions in the open'), (0, 'no extensions', '4.4.1', 'no extensions'), (0, 'extensions twice', '4.4.1', 'extensions again'), (0, 'extensions behind the proof', '4.4.1', 'extensions late'),
         (0, 'an extension nobody asked for', '4.3', 'unasked in extensions'), (0, 'an extension that may not stand there', '4.4.1', 'forbidden in extensions'), (0, 'a protocol that was not offered', '7301 3.2', 'other protocol'), (0, 'an empty certificate message first', '4.5.1', 'no certificate'), (0, 'the certificate twice', '4.5.2', 'certificate again'), (0, 'an extension at the certificate that nobody asked for', '4.5.1', 'unasked in certificate'), (0, 'no proof', '4.5.2', 'no proof'), (0, 'a wrong end', '4.5.3', 'wrong end'),
         (0, 'a record with nothing in it', '5.4', 'nothing in a record'), (0, 'a record of zeros only', '5.4', 'only zeros'), (0, 'a change of ciphers that says 2', '5', 'other change'), (0, 'a record that is too long inside', '5.2', 'long record'), (0, 'a change of ciphers after the end', '5', 'change late'), (0, 'a record of a kind that does not exist', '5', 'odd kind'), (0, 'a message in the open among the data', '5', 'data in the open'), (0, 'new keys, asked for with a 7', '4.7.3', 'new keys, odd'), (0, 'asks later who is there', '4.7.2', 'who are you, late')):
         L.append((want, what, sec, {how} if not how.startswith('retry ') else {'retry', how[6:]}, GOOD))

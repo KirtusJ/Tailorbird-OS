@@ -1,5 +1,5 @@
 # One chain for each line: the name that is asked for, the time in milliseconds since 1970, the message with the certificates, the roots. All as
-# hexadecimal digits, but for the time. Answers "=" if it is taken, or why not. For tests/outside/chains.py, which puts CLOCK and ROOTS into tls.txt
+# hexadecimal digits, but for the time. Answers "=" if it is taken, or why not. For tests/outside/chains.py, which gives it the clock and the roots
 use words, tls
 fn main(line) {
     a = find(line, ' ', 0)
