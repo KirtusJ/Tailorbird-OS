@@ -1,0 +1,12 @@
+# Test: draws the picture behind the windows at size a[0] and gives it out as PPM
+use wallpaper
+fn main(a) {
+    w = 1280 h = 800
+    b = bytes(w * h * 4)
+    c = canvas(b, w, w, h)
+    wallpaper(c, a[0] == "1"[0])
+    put("P6\n1280 800\n255\n")
+    o = bytes(w * h * 3)
+    for i in 0 .. w * h { v = get4(b, i * 4) o[i * 3] = v >> 16 o[i * 3 + 1] = v >> 8 & 255 o[i * 3 + 2] = v & 255 }
+    put(o)
+}

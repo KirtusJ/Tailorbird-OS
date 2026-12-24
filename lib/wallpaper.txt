@@ -1,109 +1,276 @@
-# A map that does not exist: mountains with lines of equal height, as Alexander von Humboldt drew lines of equal warmth.
+# What lies behind the windows: a valley in the morning or at night, a mine with its headframe, and below it the ground in layers.
+# In the coal there are stalls, rooms with pillars of coal left standing between them, and in each a lamp. A canary sits in one of them.
+# Everything is drawn here, from a few numbers.
 use draw
-const EDGE = 8          # points between two known heights
 
-data DAY = 38 26 10 44 32 16 52 40 1e 58 5a 32 5c 68 3e 62 74 50 6a 7e 66 74 88 7e 86 96 96 9c a8 ae b6 bc c4 d4 d8 dc f0 f2 f2 fa fb fb
-data NIGHT = 1e 14 0c 24 1a 10 2c 20 14 30 30 1c 32 38 22 34 3e 2a 38 44 34 3e 48 42 46 50 50 54 5c 60 64 6a 70 7a 80 84 98 9c 9e b0 b4 b6
-
+# A line of hills or of a layer: 0 to 1000 at place x, from four waves of chance, each half as high and less than half as long as the one before
+fn hill(x, seed, wide) {
+    v = 0
+    a = 530
+    for i in 0 .. 4 {
+        k = x / wide
+        t = x % wide * 256 / wide
+        t = t * t * (768 - 2 * t) >> 16
+        v += (lump(k, seed + i) * (256 - t) + lump(k + 1, seed + i) * t >> 8) * a / 1000
+        a = a / 2
+        wide = larger(wide * 43 / 100, 4)
+    }
+    return smaller(v, 1000)
+}
+fn lump(k, seed) {
+    h = k * 374761 + seed * 668265 & 0xffffffff
+    h = (h ^ h >> 13) * 1274126 & 0xffffffff
+    return (h ^ h >> 16) % 1000
+}
 fn wallpaper(c, night) {
-    w = bw(c[C_SIZE]) / EDGE + 3
-    h = bh(c[C_SIZE]) / EDGE + 3
-    m = bytes(w * h * 8)
-    for y in 0 .. h { for x in 0 .. w { set4(m, (y * w + x) * 8, height(x * EDGE, y * EDGE, c[C_SIZE]) + 0x100000) } }
-    # how much light falls on it, from above left
-    for y in 1 .. h { for x in 1 .. w {
-        i = (y * w + x) * 8
-        d = (get4(m, i) * 2 - get4(m, i - 8) - get4(m, i - w * 8)) / 5
-        set4(m, i + 4, larger(20, smaller(236, 128 + d)))
-        if x == 1 { set4(m, i - 4, get4(m, i + 4)) }
-        if y == 1 { set4(m, i + 4 - w * 8, get4(m, i + 4)) }
+    w = bw(c[C_SIZE])
+    h = bh(c[C_SIZE])
+    ground = h * 55 / 100
+    sky(c, night, ground)
+    # three rows of mountains, the last one with trees
+    a = 0xc3cfc6 b = 0x9db3a0 d = 0x6d8f66
+    if night { a = 0x34414f b = 0x26343d d = 0x1a2929 }
+    ridge(c, 11 | w * 38 / 100 << 16, ground - h * 13 / 100 | h * 26 / 100 << 16, a)
+    ridge(c, 23 | w * 25 / 100 << 16, ground - h * 6 / 100 | h * 17 / 100 << 16, b)
+    ridge(c, 37 | w * 17 / 100 << 16, ground | h * 9 / 100 << 16, d | 1 << 32)
+    earth(c, night, ground)
+    x = w * 77 / 100
+    stalls(c, night, x)
+    works(c, night, x)
+}
+# Where the surface of the ground lies at x
+fn surface(c, x) { return bh(c[C_SIZE]) * 55 / 100 + (hill(x, 51, bw(c[C_SIZE]) * 30 / 100) - 500) * bh(c[C_SIZE]) / 26000 }
+# Where the seam begins at x, and how thick it is
+fn seam(c, x) { return bh(c[C_SIZE]) * 74 / 100 + (hill(x, 71, bw(c[C_SIZE]) * 60 / 100) - 500) * bh(c[C_SIZE]) / 16000 }
+fn thick(c) { return bh(c[C_SIZE]) * 11 / 100 }
+
+fn sky(c, night, ground) {
+    w = bw(c[C_SIZE])
+    a = 0xdce7e4 b = 0xf6e9c8
+    if night { a = 0x0f1823 b = 0x33424f }
+    for y in 0 .. ground + 40 { fill(c, box(0, y, w, 1), mix(a, b, smaller(256, y * 256 / ground))) }
+    x = w * 24 / 100
+    y = ground * 42 / 100
+    r = ground / 11
+    if night {
+        for i in 0 .. w / 14 { dot(c, lump(i, 5) * w / 1000, lump(i, 6) * ground / 1300, 0xdfe6ea | lump(i, 7) / 6 + 20 << 32) }
+        glow(c, x | y << 16, r * 4, 0x8fa3b0 | 70 << 32)
+        disc(c, x * 2, y * 2, 0xe9e6d2 | r * 13 / 10 << 32)
+        return 0
+    }
+    glow(c, x | y << 16, r * 7, 0xfff3cf | 200 << 32)
+    disc(c, x * 2, y * 2, 0xfdf6dc | r * 2 << 32)
+}
+# Light around a place. w: colour | how much in the middle, 0 to 256, << 32
+fn glow(c, xy, r, w) {
+    x = xy & 0xffff
+    y = xy >> 16
+    b = common(box(x - r, y - r, 2 * r, 2 * r), c[C_CLIP])
+    if b == 0 { return 0 }
+    for j in by(b) .. by(b) + bh(b) { for i in bx(b) .. bx(b) + bw(b) {
+        d = (i - x) * (i - x) + (j - y) * (j - y)
+        if d < r * r { a = 256 - d * 256 / (r * r) dot(c, i, j, w & 0xffffff | (a * a >> 8) * (w >> 32) >> 8 << 32) }
     } }
-    colours_ = DAY
-    if night { colours_ = NIGHT }
-    t = bytes(4096 * 4)
-    for i in 0 .. 4096 { set4(t, i * 4, shade_of(colours_, i)) }
-    for y in 0 .. bh(c[C_SIZE]) { map_row(c, m, y | w << 32, t) }
 }
-# Colour of height band i >> 8, in light i & 255
-fn shade_of(p, i) {
-    b = smaller(i >> 8, len(p) / 3 - 1) * 3
-    v = p[b] | p[b + 1] << 8 | p[b + 2] << 16
-    l = i & 255
-    if l < 128 { return mix(v, 0, (128 - l) * 3 / 2) }
-    return mix(v, 0xffffff, (l - 128) * 3 / 4)
+# From y down to the end, with a soft edge. y in 1/16 points
+fn column(c, x, y, w) {
+    end = w >> 32
+    k = sar(y, 4)
+    if k < 0 { k = 0 y = 0 }
+    if k >= end { return 0 }
+    dot(c, x, k, w & 0xffffff | (16 - (y & 15)) * 16 << 32)
+    p = c[C_BUF]
+    step = c[C_WIDE] * 4
+    at = (k + 1) * step + x * 4
+    end = end * step
+    w = w & 0xffffff
+    while at < end { set4(p, at, w) at += step }
 }
-fn map_row(c, m, w, t) {
-    y = w & 0xffffffff
-    w = w >> 32
-    i = y / EDGE * w * 8
-    k = y % EDGE
-    at = y * c[C_WIDE] * 4
-    n = 0
-    while n < bw(c[C_SIZE]) {
-        a = (get4(m, i) * (EDGE - k) + get4(m, i + w * 8) * k) / EDGE
-        b = (get4(m, i + 8) * (EDGE - k) + get4(m, i + 8 + w * 8) * k) / EDGE
-        d = get4(m, i + w * 8) - get4(m, i)
-        l = (get4(m, i + 4) * (EDGE - k) + get4(m, i + 4 + w * 8) * k)
-        r = (get4(m, i + 12) * (EDGE - k) + get4(m, i + 12 + w * 8) * k)
-        map_cell(c[C_BUF], at, list4_(a, b - a, l | r << 32, d), t)
-        i += 8
-        at += EDGE * 4
-        n += EDGE
+# w: seed | how wide << 16, h: foot | how high << 16, colour | with trees << 32
+fn ridge(c, w, h, colour) {
+    foot = h & 0xffff
+    high = h >> 16
+    trees = colour >> 32
+    end = smaller(bh(c[C_SIZE]), foot + bh(c[C_SIZE]) / 12)
+    colour = colour & 0xffffff
+    for x in 0 .. bw(c[C_SIZE]) {
+        y = foot * 16 - hill(x, w & 0xffff, w >> 16) * high * 16 / 1000 + high * 4
+        # a tree is a narrow triangle, eleven points wide or less
+        if trees { t = x / 9 n = lump(t, 91) if n > 330 { d = x % 9 - 4 if d < 0 { d = 0 - d } y -= larger(0, (n * high / 5000 + 5) * (5 - d) * 16 / 5) } }
+        column(c, x, y, colour | end << 32)
     }
 }
-fn list4_(a, b, c, d) { l = list(4) l[0] = a l[1] = b l[2] = c l[3] = d return l }
-const STEP = 160        # height between two lines
-fn map_cell(p, at, q, t) {
-    h = q[0] * EDGE
-    dx = q[1]
-    l = (q[2] & 0xffffffff) * EDGE
-    dl = (q[2] >> 32) - (q[2] & 0xffffffff)
-    g = larger(dx, 0 - dx) + larger(q[3], 0 - q[3]) + 1
-    end = smaller(at + EDGE * 4, len(p))
-    while at < end {
-        v = h - 0x100000 * EDGE
-        b = 0
-        if v > 0 { b = v / (STEP * EDGE) + 3 } else { b = larger(0, 2 - (0 - v) / (STEP * 2 * EDGE)) }
-        x = get4(t, (smaller(b, 15) << 8 | l / (EDGE * EDGE)) * 4)
-        # how far is the next line?
-        d = v % (STEP * EDGE)
-        if d < 0 { d += STEP * EDGE }
-        d = smaller(d, STEP * EDGE - d)
-        if d < g and v > 0 - STEP * EDGE { a = (g - d) * 110 / g if v < g and v > 0 - g { a = a * 2 } x = mix(x, 0xf5f2ea, a) }
-        set4(p, at, x)
-        h += dx
-        l += dl
-        at += 4
+# Grass, soil, and rock in layers, down to the end of the picture
+fn earth(c, night, ground) {
+    w = bw(c[C_SIZE])
+    h = bh(c[C_SIZE])
+    k = list(8)
+    k[0] = 0x55794a k[1] = 0x8b6a48 k[2] = 0xb79a6c k[3] = 0x9a8a72 k[4] = 0x7d766a k[5] = 0x20242a k[6] = 0x6b6a66 k[7] = 0x595c5e
+    if night { for i in 0 .. 8 { k[i] = mix(k[i], 0x0c1118, 150) } k[5] = 0x0b0e12 }
+    for x in 0 .. w {
+        s = surface(c, x)
+        m = seam(c, x)
+        layer(c, x, s, k[0] | h << 32)
+        layer(c, x, s + 4 + h / 200, k[1] | h << 32)
+        layer(c, x, s + h * 3 / 100, k[2] | h << 32)
+        layer(c, x, s + (m - s) * 48 / 100 + hill(x, 61, w / 5) * h / 40000, k[3] | h << 32)
+        layer(c, x, m - h * 3 / 100 + hill(x, 65, w / 7) * h / 60000, k[4] | h << 32)
+        layer(c, x, m, k[5] | h << 32)
+        layer(c, x, m + thick(c), k[6] | h << 32)
+        layer(c, x, m + thick(c) + h * 6 / 100 + hill(x, 67, w / 4) * h / 30000, k[7] | h << 32)
+    }
+    # thin beds in the rock, and glints in the coal
+    b = 0xffffff
+    if night { b = 0x9db0bd }
+    for i in 0 .. w * h / 9000 {
+        x = lump(i, 101) * w / 1000 + lump(i, 103) % 7
+        y = ground + lump(i, 102) * (h - ground) / 1000
+        n = 6 + lump(i, 104) / 30
+        if y > surface(c, x) + h * 4 / 100 { veil(c, box(x, y, n, 1), b * (i & 1), 22) }
+        y = seam(c, x) + 4 + lump(i, 105) * (thick(c) - 8) / 1000
+        if i & 3 == 0 { veil(c, box(x, y, 2 + n / 8, 1), 0xb9c6d2, 60) }
     }
 }
-# Height at a place, below 0 under water
-fn height(x, y, size) {
-    w = bw(size)
-    h = bh(size)
-    a = hill(x - w * 70 / 100, y - h * 44 / 100, h * 26 / 100, 1750)
-    a += hill(x - w * 88 / 100, y - h * 80 / 100, h * 20 / 100, 900)
-    a += hill(x - w * 47 / 100, y - h * 16 / 100, h * 16 / 100, 700)
-    a += hill(x - w * 14 / 100, y - h * 86 / 100, h * 15 / 100, 760)
-    return a - 620 + noise(x, y, 190) * 700 / 4096 + noise(x + 999, y + 333, 83) * 330 / 4096 + noise(x, y + 777, 37) * 120 / 4096
+fn layer(c, x, y, w) { column(c, x, y * 16, w) }
+
+# The way down, and the rooms in the coal on both sides of it
+fn stalls(c, night, x) {
+    w = bw(c[C_SIZE])
+    h = bh(c[C_SIZE])
+    dark = 0x2b2723
+    if night { dark = 0x171513 }
+    s = w / 110
+    top = surface(c, x)
+    fill(c, box(x - s, top, 2 * s, seam(c, x) + thick(c) - top - 3), dark)
+    # its lining, and the cage that hangs in it
+    for y in 0 .. (seam(c, x) - top) / 14 { fill(c, box(x - s, top + y * 14, 2 * s, 2), mix(dark, 0x8a6a45, 110)) }
+    fill(c, box(x - 1, top, 2, (seam(c, x) - top) * 6 / 10), 0x9aa4ab)
+    plate(c, box(x - s + 3, top + (seam(c, x) - top) * 6 / 10, 2 * s - 6, s * 2), 0x1a1d21 | 0xd9a93a << 32, 2)
+    # rooms with pillars between them. Each has a lamp of its own
+    n = w * 78 / 1000
+    for i in 0 .. 12 {
+        a = x - n * 2 / 5 - i * n
+        if a < 0 - n { break }
+        room(c, box(a, seam(c, larger(a, 0)) + thick(c) / 6, n * 4 / 5, thick(c) * 5 / 6 - 3), i)
+    }
+    for i in 0 .. 3 { a = x + n * 6 / 10 + i * n if a < w { room(c, box(a, seam(c, a) + thick(c) / 6, n * 4 / 5, thick(c) * 5 / 6 - 3), i + 20) } }
 }
-fn hill(x, y, r, top) {
-    d = x * x + y * y
-    r = r * r
-    return top * r / (r + d)
+fn room(c, b, i) {
+    pill(c, b, 0x3a3029, bh(b) / 5)
+    x = bx(b) + bw(b) / 2
+    y = by(b) + bh(b) * 38 / 100
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, inner(b, 1))
+    if c[C_CLIP] == 0 { c[C_CLIP] = old return 0 }
+    if x > 0 { glow(c, x | y << 16, bw(b) * 6 / 10, 0xf2c230 | 150 + lump(i, 3) / 12 << 32) }
+    c[C_CLIP] = old
+    # props on both sides, a beam above
+    m = larger(3, bw(b) / 22)
+    fill(c, box(bx(b) + m, by(b) + m, bw(b) - 2 * m, m), 0x7a5634)
+    fill(c, box(bx(b) + 2 * m, by(b) + m, m, bh(b) - m), 0x8c6540)
+    fill(c, box(bx(b) + bw(b) - 3 * m, by(b) + m, m, bh(b) - m), 0x8c6540)
+    lamp(c, x, y, larger(2, bh(b) / 16))
+    y = by(b) + bh(b)
+    if i == 2 { cage(c, x + bw(b) / 4, by(b) + 2 * m, bh(b) * 4 / 9) }
+    # a tub with coal, on its rails
+    if i & 1 == 1 { tub(c, x - bw(b) / 9, y - 2, bh(b) / 4) }
+    fill(c, box(bx(b) + 3 * m, y - 2, bw(b) - 6 * m, 2), 0x8e9aa3)
 }
-# Between -2048 and 2048, smooth over s points
-fn noise(x, y, s) {
-    i = x / s
-    j = y / s
-    u = soft((x % s) * 4096 / s)
-    v = soft((y % s) * 4096 / s)
-    a = chance(i, j) * (4096 - u) + chance(i + 1, j) * u
-    b = chance(i, j + 1) * (4096 - u) + chance(i + 1, j + 1) * u
-    return ((a >> 12) * (4096 - v) + (b >> 12) * v >> 12) - 2048
+# A safety lamp: a hook, a cap, glass with a flame, a foot
+fn lamp(c, x, y, s) {
+    fill(c, box(x, y - 5 * s, 1, 3 * s), 0xc9d2d8)
+    pill(c, box(x - s, y - 2 * s - s / 2, 2 * s, s + s / 2), 0xb98b32, 1)
+    fill(c, box(x - s + 1, y - s, 2 * s - 2, 2 * s), 0xfff0b8)
+    disc(c, x * 2, y * 2, 0xffffff | s << 32)
+    pill(c, box(x - s, y + s, 2 * s, s), 0xb98b32, 1)
 }
-fn soft(t) { return t * t / 4096 * (12288 - 2 * t) / 4096 }
-fn chance(i, j) {
-    v = wadd(wmul(i + 7, 374761393), wmul(j + 13, 668265263))
-    v = wmul(v ^ v >> 13, 1274126177)
-    return (v ^ v >> 16) & 4095
+fn tub(c, x, y, s) {
+    for i in 0 .. 5 { disc(c, (x + s / 3 + i * s * 2 / 5) * 2, (y - s - s / 5 - lump(i, 9) * s / 5000) * 2, 0x14171b | s * 6 / 10 << 32) }
+    fill(c, box(x, y - s - s / 6, s * 2 + s / 4, s * 8 / 10), 0x7f8b94)
+    fill(c, box(x, y - s - s / 6, s * 2 + s / 4, 2), 0xa9b5bd)
+    disc(c, (x + s / 2) * 2, (y - s / 5 - 1) * 2, 0x2a2f34 | s / 2 << 32)
+    disc(c, (x + s * 7 / 4) * 2, (y - s / 5 - 1) * 2, 0x2a2f34 | s / 2 << 32)
+}
+# The canary, who was taken down because he noticed bad air before anybody else did. x, y: where the cage hangs
+fn cage(c, x, y, s) {
+    w = s * 3 / 4
+    fill(c, box(x, y, 1, s / 4), 0xc9d2d8)
+    y += s / 4
+    for i in 0 .. 5 { fill(c, box(x - w / 2 + i * w / 4, y + 2, 1, s), 0xe6d7ad) }
+    fill(c, box(x - w / 2, y, w + 1, 2), 0xb98b32)
+    fill(c, box(x - w / 2 - 1, y + s, w + 3, 2), 0xb98b32)
+    fill(c, box(x - w / 2, y + s * 3 / 4, w, 1), 0x8c6540)
+    k = y + s * 3 / 4 - s / 5
+    stroke(c, at16(x * 16 + s * 2, k * 16), at16(x * 16 + s * 6, k * 16 + s * 3), 0xd9a312 | s * 2 << 32)
+    disc(c, x * 2, k * 2, 0xf7d23e | s * 4 / 10 << 32)
+    disc(c, x * 2 - s / 4, (k - s / 5) * 2, 0xf7d23e | s * 3 / 10 << 32)
+    fill(c, box(x - s / 4 - s / 12, k - s / 5, s / 9, larger(1, s / 14)), 0xe8792b)
+}
+# Above ground: the headframe with its two wheels, the winding house, and a light on top
+fn works(c, night, x) {
+    y = surface(c, x) + 2
+    s = bh(c[C_SIZE]) * 22 / 100
+    k = 0x3a4148
+    if night { k = 0x10161b }
+    # the winding house stands on the right, and its rope goes up to the wheel
+    a = x + s * 62 / 100
+    g = surface(c, a) + 3
+    house(c, a, g, s | night << 32)
+    top = y - s
+    stroke(c, at16(x * 16, (top + s / 14) * 16), at16((a + s / 20) * 16, (g - s * 24 / 100) * 16), k | 20 << 32)
+    legs(c, x | y << 16, s, k)
+    wheel(c, x - s / 26 | top + s / 14 << 16, s / 13, k)
+    wheel(c, x + s / 22 | top + s / 11 << 16, s / 13, k)
+    if night { glow(c, x | top + s / 14 << 16, s / 3, 0xf2c230 | 90 << 32) }
+}
+fn house(c, a, g, s) {
+    roof = 0x9c4f3a wall = 0xb98a68 pane = 0xf6e3a2
+    if s >> 32 { roof = 0x3c2623 wall = 0x3d3330 pane = 0xf2c230 }
+    night = s >> 32
+    s = s & 0xffff
+    fill(c, box(a + s * 38 / 100, g - s * 62 / 100, s * 6 / 100, s * 34 / 100), roof)
+    fill(c, box(a, g - s * 30 / 100, s * 48 / 100, s * 32 / 100), wall)
+    for i in 0 .. s * 12 / 100 { fill(c, box(a - 4 + i * 2, g - s * 30 / 100 - i, s * 48 / 100 + 8 - i * 4, 1), roof) }
+    for i in 0 .. 3 {
+        x = a + s * (6 + i * 14) / 100
+        if night { glow(c, x + s / 25 | g - s * 14 / 100 << 16, s / 5, pane | 70 << 32) }
+        fill(c, box(x, g - s * 20 / 100, s * 8 / 100, s * 11 / 100), pane)
+    }
+}
+# Three legs, the long one leans towards the house, with bars and crosses between the two others
+fn legs(c, xy, s, k) {
+    x = xy & 0xffff
+    y = xy >> 16
+    j = (y - s + s / 8) * 16
+    t = k | larger(3, s / 60) * 16 << 32
+    y = y * 16
+    stroke(c, at16((x - s / 8) * 16, y), at16((x - s / 14) * 16, j), t)
+    stroke(c, at16((x + s / 8) * 16, y), at16((x + s / 14) * 16, j), t)
+    stroke(c, at16((x + s / 2) * 16, y), at16((x + s / 14) * 16, j), t)
+    fill(c, box(x - s / 9, j / 16 - 2, s * 2 / 9, larger(3, s / 50)), k)
+    for i in 0 .. 4 { bars(c, x * 16 | j + i * s * 21 / 100 * 16 << 32, (s / 14 + (s / 8 - s / 14) * i * 24 / 100) * 16 | s * 21 * 16 / 100 << 32, k) }
+}
+fn bars(c, xy, w, k) {
+    x = xy & 0xffffffff
+    y = xy >> 32
+    d = w & 0xffffffff
+    h = w >> 32
+    stroke(c, at16(x - d, y), at16(x + d, y), k | 32 << 32)
+    stroke(c, at16(x - d, y), at16(x + d, y + h), k | 22 << 32)
+    stroke(c, at16(x + d, y), at16(x - d, y + h), k | 22 << 32)
+}
+fn wheel(c, xy, r, k) {
+    x = xy & 0xffff
+    y = xy >> 16
+    for j in 0 - r - 1 .. r + 2 { for i in 0 - r - 1 .. r + 2 {
+        d = root((i * i + j * j) * 256)
+        a = 24 - larger(d - r * 16, r * 16 - d) + r / 2
+        if a > 0 { dot(c, x + i, y + j, k | smaller(256, a * 11) << 32) }
+    } }
+    r = r * 16
+    w = k | 14 << 32
+    stroke(c, at16(x * 16 - r, y * 16), at16(x * 16 + r, y * 16), w)
+    stroke(c, at16(x * 16, y * 16 - r), at16(x * 16, y * 16 + r), w)
+    stroke(c, at16(x * 16 - r * 7 / 10, y * 16 - r * 7 / 10), at16(x * 16 + r * 7 / 10, y * 16 + r * 7 / 10), w)
+    stroke(c, at16(x * 16 + r * 7 / 10, y * 16 - r * 7 / 10), at16(x * 16 - r * 7 / 10, y * 16 + r * 7 / 10), w)
 }
