@@ -17,6 +17,7 @@ program weigh programs/weigh.txt
 program models programs/models.txt
 program builder programs/builder.txt
 program open programs/open.txt
+program mcp programs/mcp.txt
 program tailorbird programs/tailorbird.txt
 program desk programs/desk.txt
 program terminal programs/terminal.txt
@@ -36,6 +37,7 @@ own page.txt 8
 file pages/1.txt guide/1.txt
 file pages/2.txt guide/2.txt
 file apps.txt assets/apps.txt
+file mcp.json assets/mcp.json
 file calculator.icon assets/icons/calculator.icon
 file chat.icon assets/icons/chat.icon
 file clock.icon assets/icons/clock.icon
@@ -113,6 +115,7 @@ file lib/screen.txt lib/screen.txt
 file lib/tls.txt lib/tls.txt
 file lib/url.txt lib/url.txt
 file lib/usb.txt lib/usb.txt
+file lib/wall.txt lib/wall.txt
 file lib/wallpaper.txt lib/wallpaper.txt
 file lib/words.txt lib/words.txt
 file programs/calculator.txt programs/calculator.txt
@@ -142,6 +145,7 @@ file programs/weigh.txt programs/weigh.txt
 file programs/models.txt programs/models.txt
 file programs/builder.txt programs/builder.txt
 file programs/open.txt programs/open.txt
+file programs/mcp.txt programs/mcp.txt
 file programs/tailorbird.txt programs/tailorbird.txt
 file programs/web.txt programs/web.txt
 file gate/gate.s gate/gate.s

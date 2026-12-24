@@ -21,7 +21,7 @@ def ask(method, params=None, meta=META, drop=(), legacy=False, raw=None, **head)
 def is_(what, ok, got=''):
     global bad, n; n += 1
     if not ok: bad += 1; print('WRONG:', what, str(got)[:300])
-def tool(name, **a): s, r = ask('tools/call', {'name': name, 'arguments': a}); return r['result']['isError'], r['result']['content'][0]['text']
+def tool(tool_, **a): s, r = ask('tools/call', {'name': tool_, 'arguments': a}); return r['result']['isError'], r['result']['content'][0]['text']
 code = lambda r: r[1] and r[1].get('error', {}).get('code')
 # who asks
 is_('no token', ask('tools/list', drop=['Authorization'])[0] == 401); is_('a wrong token', ask('tools/list', Authorization='Bearer ' + '0' * 48)[0] == 401); is_('a token that is too short', ask('tools/list', Authorization='Bearer ' + token[:47])[0] == 401)
