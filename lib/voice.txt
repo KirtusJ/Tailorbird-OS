@@ -1,0 +1,20 @@
+# The voice of Taylor: assets/voice.txt has each sentence twice. said_as(name, a, b) gives the one that is wished for:
+# hers, unless /settings/voice says "plain". Only sentences of the system itself go through here, never what a model says.
+use os, files, words
+fn said_as(name, a, b) {
+    d = host(5, 12, "voice.txt", 0)
+    if kind(d) != 2 { return name }
+    i = where_is(d, join("\n", name, "|"), 0, 0)
+    if i < 0 { return name }
+    i += len(name) + 2
+    e = find(d, '|', i)
+    v = read("/settings/voice")
+    if kind(v) == 2 { if starts(v, "plain") { i = e + 1 e = find(d, '\n', i) } }
+    return filled_in(filled_in(copied(d[i : e]), "{a}", a), "{b}", b)
+}
+fn filled_in(t, m, x) {
+    if kind(x) != 2 { return t }
+    i = where_is(t, m, 0, 0)
+    if i < 0 { return t }
+    return join(t[0 : i], x, t[i + len(m) : len(t)])
+}

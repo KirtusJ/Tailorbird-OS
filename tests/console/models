@@ -1,0 +1,2 @@
+home|openai|http://10.0.2.2:8080/v1/chat/completions|test|8000
+claude|anthropic|http://10.0.2.2:8080/v1/messages|test|8000

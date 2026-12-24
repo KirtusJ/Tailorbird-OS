@@ -26,6 +26,8 @@ const N_PARTS = 22      # the names of all parts of the system
 const N_LOG = 23        # what was refused last: a list of 64 lines, then how many there were in all
 const N_SAID = 24       # when the journal was told last
 const N_PINGS = 20      # 8 x 32 bytes: token, until, number, when
+const N_CALLED = 25     # 64 bytes for each connection: what a stall called the other side, name:port. That is what it was allowed
+const N_GOAL = 26       # the same for the connection that begins now, or ""
 
 # A connection
 const C_STATE = 0
@@ -83,7 +85,9 @@ const F_PSH = 8
 const F_ACK = 16
 
 fn main() {
-    s = list(25)
+    s = list(27)
+    s[N_CALLED] = bytes(64 * 64)
+    s[N_GOAL] = ""
     s[N_PARTS] = host(5, 13)
     s[N_LOG] = list(65)
     s[N_LOG][64] = 0
@@ -432,6 +436,8 @@ fn resolved(s, i, ip) {
         if not passes(s, "out", who, three(address_text(ip), p, 1)) { return host(5, 3, token, nil) }
     }
     if port == 1 << 20 { return ping_start(s, token, ip, get8(t, r + 8)) }
+    s[N_GOAL] = ""
+    if get8(t, r + 496) != 0 { s[N_GOAL] = join(t[r + 64 : r + 64 + get8(t, r + 56)], ":", decimal(port)) }
     if port > 0 { return tcp_connect(s, token, ip | port << 32, get8(t, r + 8)) }
     b = bytes(4)
     set4b(b, 0, ip)
@@ -501,13 +507,13 @@ fn look_up(s, m, n, w) {
     set8(t, r + 40, w[0])
     set8(t, r + 488, get8(m, 88))
     set8(t, r + 496, stall_of(m))
+    set8(t, r + 56, len(n))
+    paste(t, r + 64, n)
     if ip >= 0 { return resolved(s, i, ip) }
     q = random(4)
     set8(t, r + 24, get2(q, 0))
     set8(t, r + 32, 20000 + get2(q, 2) % 40000)
     set8(t, r + 48, 0)
-    set8(t, r + 56, len(n))
-    paste(t, r + 64, n)
     if s[N_NAMES] != 0 { return name_question(s, i) }
     set8(t, r + 16, now() + 300000000)
 }
@@ -557,7 +563,8 @@ fn three(a, b, c) { l = list(3) l[0] = a l[1] = b l[2] = c return l }
 # May whoever sent m talk to n at this port? Programs of the system may unless a rule says no. In a stall a person has to have allowed exactly that
 fn goes_out(s, m, n, port) {
     if stall_of(m) == 0 { return passes(s, "out", program_of(s, m), three(n, port, 1)) }
-    if not still(m) or port == 0 { return 0 }
+    # whether its stall was halted is asked by the kernel, together with whether it may
+    if port == 0 { return 0 }
     if not passes(s, "out", "stall", three(n, port, 1)) { return 0 }
     return commit(m, A_CONNECT, "", join(n, ":", decimal(port))) > 0
 }
@@ -604,7 +611,7 @@ fn answer(s, m, w) {
         if stall_of(m) != 0 {
             b = arg(m, 1)
             if kind(b) != 2 { return reply(m, nil) }
-            if commit(m, A_SEND | len(b) << 8, "", join(address_text(get8(t, r + C_IP)), ":", decimal(get8(t, r + C_THEIRS)))) <= 0 { return reply(m, nil) }
+            if commit(m, A_SEND | len(b) << 8, "", s[N_CALLED][a * 64 : find(s[N_CALLED], 0, a * 64)]) <= 0 { return reply(m, nil) }
         }
         return give_out(s, m, a)
     }
@@ -726,6 +733,8 @@ fn tcp_connect(s, token, w, until) {
     set8(t, r + C_READER, token)
     set8(t, r + C_READTIME, until)
     set8(t, r, ASKING)
+    paste(s[N_CALLED], c * 64, bytes(64))
+    paste(s[N_CALLED], c * 64, s[N_GOAL][0 : smaller_(len(s[N_GOAL]), 63)])
     segment(s, c, F_SYN, 0)
     set8(t, r + C_NXT, get8(t, r + C_NXT) + 1 & 0xffffffff)
     set8(t, r + C_TIMER, now() + SECOND)

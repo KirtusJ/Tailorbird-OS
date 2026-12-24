@@ -51,7 +51,7 @@ fn give_grant(g) { return host(5, 28, g) }
 const W_WRITE = 1       # may file a get the contents b? The answer, once a person has decided: the number of the grant, or nil
 const W_INSTALL = 2     # may what lies in folder a (of whoever asks) become an application? 1, or nil
 const W_MODEL = 3       # may model a be asked for up to b words? The number of the grant, or nil
-const W_CONNECT = 4     # may it connect to a, "name:port", and send up to b bytes?
+const W_CONNECT = 4     # may it connect to a, "name:port", and send up to b bytes? "+", or text: why not
 const W_WORK = 5        # open a stall with name a and start part b in it. stall | term << 8, or nil. For Tailorbird
 const W_STOP = 6        # halt stall a, or with 255 all. How many programs ended. For the desk, for Tailorbird, and for whoever works in it
 const W_RECORD = 7      # entries of the journal from number a on, as the kernel keeps them. For the desk and Tailorbird
@@ -61,6 +61,9 @@ const W_REMOVE = 10     # the application a goes, with its files. For the desk
 const W_OPENED = 11     # all stalls that are open: for each a line: number, tab, term, tab, name, tab, kind, tab, programs in it
 const W_PROPOSE = 12    # a program from elsewhere: a its title and what it is about in two lines, b its text. It is tried in a stall, and then
                         # the person is asked. Its stall, or text: why not. For whoever in the system may ask the checkweighman
+const W_LOOK = 13       # may it read the file a (b 1), or see what lies in the folder a (b 2)? "+" and the contents, or text: why not
+const W_ANSWER = 14     # for the system without a desk (programs/console.txt), and nobody else: what is asked, as text, or nil. a 1 yes, 2 yes and for
+                        # the whole folder, 0 no: that is the answer of the person to it
 # What models can be asked: see programs/models.txt
 const M_ASK = 1
 const M_MORE = 2
@@ -70,6 +73,7 @@ const M_LIST = 5
 const M_KEY = 6
 const M_PIECE = 7
 const M_END = 8
+const M_BUDGET = 9      # only for the checkweighman: stall a (with its term) can have b words written in all, counted as they come
 # What the builder tells Tailorbird: ask(TAILOR | T_TELL << 8, what, text)
 const T_TELL = 1
 const B_STEP = 1        # a new step of the work begins
@@ -80,5 +84,7 @@ const B_DONE = 5
 const B_FAILED = 6
 const B_AGAIN = 7       # the program is written anew: the lines so far are gone
 const B_KIND = 9        # what it is: app, script, text, picture, table, page or answer
+const B_SAY = 12         # a sentence of the system itself: its name in assets/voice.txt, and behind a tab what is filled in
+const B_ASK = 11         # a question of the model to the person. The answer comes back as text
 const B_ANSWER = 10     # what was to be said. Nothing else comes
 const B_FACT = 8        # NAME=NUMBER: something measured

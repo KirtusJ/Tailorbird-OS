@@ -1,0 +1,328 @@
+# What changed between two texts, line by line: the longest row of lines that both have in the same order stays, and the rest of one is gone and
+# the rest of the other new. For the checkweighman, who shows a person what would be different.
+#
+# Lines are compared by a number made from them and from w[0], which has to be a random one below 2^61 - 1. Nobody who does not know it can
+# write two different lines that look the same here (the chance is the length of a line in 2^61).
+#
+# w before: the random number. w after: how many lines a has, how many b has, how many are new, how many are gone, where the numbers of the
+# lines of a begin and where those of b, 1 if there was not enough room for the middle part, which then counts as changed altogether.
+# A number with 2^62 added belongs to a line that stays.
+
+const PRIME = 0x1fffffffffffffff
+const STAYS = 1 << 62
+const FIRST = 8
+
+# x * y modulo 2^61 - 1, for numbers below 2^61
+fn times(x, y) -> u64
+    p q = x * y
+    r = p >> 61
+    q = q << 3
+    r |= q
+    p &= PRIME
+    p += r
+    q = p - PRIME
+    p = q if p >= PRIME else p
+    return p
+
+# A number for each line of t goes to w from `at` on. How many, or k if there is no room
+fn numbered(keep t: read u8[n], keep n, keep w: write u64[k], keep k, keep at) -> u64
+    keep i = 0
+    h = 1
+    c = at
+    # the key and the count lie in w, there are not enough registers
+    if k < FIRST -> full
+    w[6] = at
+  link more
+    if i >= n -> last
+    c = t[i]
+    if c == 10 -> line
+    y = w[0]
+    h = times(h, y)
+    x = t[i]
+    h += x
+    h += 1
+    i += 1
+    -> more
+  link line
+    c = w[6]
+    if c >= k -> full
+    h &= PRIME
+    w[c] = h
+    c += 1
+    w[6] = c
+    h = 1
+    i += 1
+    -> more
+  link last
+    # what stands behind the last end of a line is a line too, if it is not empty
+    c = w[6]
+    if h == 1 -> done
+    if c >= k -> full
+    h &= PRIME
+    w[c] = h
+    c += 1
+  link done
+    c -= at
+    return c
+  link full
+    return k
+
+# The lines that are the same at the beginning (step 1) or at the end (step -1, from the last ones on): how many, all of them marked
+fn alike(w: write u64[k], k, a, b, most, step) -> u64
+    i = 0
+  link more
+    if i >= most -> done
+    if a >= k -> done
+    if b >= k -> done
+    x = w[a]
+    y = w[b]
+    if x != y -> done
+    x |= STAYS
+    w[a] = x
+    w[b] = x
+    a += step
+    b += step
+    i += 1
+    -> more
+  link done
+    return i
+
+# One row of the table: for each j the most lines that a from i on and b from j on have in common. at: where the row begins, m: its length less
+# one, x: the number of line i, b: where the numbers of b begin
+fn row(w: write u64[k], k, at, m, x, b)
+    if at >= k -> done
+    if m >= k -> done
+    if b >= k -> done
+    j = m
+    e = at + m
+    # the last one of a row is 0
+    if e >= k -> done
+    w[e] = 0
+    r = 0
+  link more
+    if j == 0 -> done
+    j -= 1
+    o = at + j
+    d = o + m
+    d += 2
+    # what stands below and to the right of it, in the row for i + 1
+    if d >= k -> done
+    if o >= k -> done
+    q = b + j
+    if q >= k -> done
+    y = w[q]
+    if y == x -> same
+    d2 = d - 1
+    if d2 >= k -> done
+    s = w[d2]
+    r = s if s > r else r
+    w[o] = r
+    -> more
+  link same
+    r = w[d]
+    r += 1
+    w[o] = r
+    -> more
+  link done
+    return
+
+# Goes through the table and marks what stays
+fn mark(w: write u64[k], k, u, v, p, o)
+    # u: the next line of a, v: of b, o: where the table is about both. p: how many lines of a | how many of b << 32
+    x = p & 0xffffffff
+    row = p >> 32
+    s = x + row
+    e = u + x
+    f = v + row
+    row += 1
+  link more
+    if s == 0 -> done
+    s -= 1
+    if u >= e -> done
+    if v >= f -> done
+    if u >= k -> done
+    if v >= k -> done
+    x = w[u]
+    y = w[v]
+    if x == y -> same
+    # to the right: without this line of b. Below: without this line of a
+    if o >= k -> done
+    if row >= k -> done
+    q = o + 1
+    if q >= k -> done
+    x = w[q]
+    q = o + row
+    if q >= k -> done
+    y = w[q]
+    if y >= x -> below
+    v += 1
+    o += 1
+    -> more
+  link below
+    u += 1
+    o = q
+    -> more
+  link same
+    x |= STAYS
+    w[u] = x
+    w[v] = x
+    u += 1
+    v += 1
+    o += row
+    o += 1
+    -> more
+  link done
+    return
+
+# How many of the m numbers from `at` on are marked
+fn marked(w: read u64[k], k, at, m) -> u64
+    i = 0
+    s = 0
+    if at >= k -> done
+    if m > k -> done
+  link more
+    if i >= m -> done
+    o = at + i
+    if o >= k -> done
+    x = w[o]
+    x = x >> 62
+    s += x
+    i += 1
+    -> more
+  link done
+    return s
+
+# Number i of w, or 0 if there is none
+fn number_at(w: read u64[k], k, i) -> u64
+    if i >= k -> none
+    x = w[i]
+    return x
+  link none
+    return 0
+
+fn zeros(w: write u64[k], k, o, m)
+  link more
+    if m == 0 -> done
+    m -= 1
+    if o >= k -> done
+    w[o] = 0
+    o += 1
+    -> more
+  link done
+    return
+
+# All rows of the table, from the last line of a to the first
+fn rows(keep w: write u64[k], keep k, keep i, keep nb)
+    if k < FIRST -> done
+  link more
+    if i == 0 -> done
+    i -= 1
+    p = w[2]
+    a = p + FIRST
+    a += i
+    x = number_at(w, k, a)
+    p = w[2]
+    b = w[5]
+    b += p
+    o = nb + 1
+    o = o * i
+    y = w[7]
+    o += y
+    row(w, k, o, nb, x, b)
+    -> more
+  link done
+    return
+
+# The part in the middle, where something differs. w has: 2 how many lines are the same at the beginning, 3 at the end. 1 if there was room
+fn middle(keep w: write u64[k], keep k, keep na, keep nb) -> u64
+    if k < FIRST -> no
+    p = w[2]
+    q = w[3]
+    na -= p
+    na -= q
+    nb -= p
+    nb -= q
+    if na == 0 -> yes
+    if nb == 0 -> yes
+    if na > 100000 -> no
+    if nb > 100000 -> no
+    x = nb + 1
+    y = na + 1
+    x = x * y
+    c = w[7]
+    x += c
+    if x > k -> no
+    # the last row, for the end of a, is all zeros
+    o = nb + 1
+    o = o * na
+    o += c
+    m = nb + 1
+    zeros(w, k, o, m)
+    rows(w, k, na, nb)
+    p = w[2]
+    a = p + FIRST
+    b = w[5]
+    b += p
+    x = nb << 32
+    x |= na
+    c = w[7]
+    mark(w, k, a, b, x, c)
+  link yes
+    return 1
+  link no
+    return 0
+
+# Both rows of numbers are there. Marks what stays, and puts together what `compare` says
+fn compared(keep w: write u64[k], keep k) -> u64
+    if k < FIRST -> none
+    keep na = w[1]
+    keep nb = w[4]
+    keep b = w[5]
+    m = na if na < nb else nb
+    x = alike(w, k, FIRST, b, m, 1)
+    w[2] = x
+    m = na if na < nb else nb
+    m -= x
+    a = FIRST - 1
+    a += na
+    c = b + nb
+    c -= 1
+    x = alike(w, k, a, c, m, 0xffffffffffffffff)
+    w[3] = x
+    x = middle(w, k, na, nb)
+    x ^= 1
+    w[6] = x
+    x = marked(w, k, FIRST, na)
+    x = na - x
+    w[3] = x
+    x = marked(w, k, b, nb)
+    x = nb - x
+    w[2] = x
+    w[0] = na
+    w[1] = nb
+    w[4] = FIRST
+    w[5] = b
+    y = w[3]
+    x += y
+    return x
+  link none
+    return 0
+
+# Compares a with b. How many lines are different: new ones and gone ones. What stands in w then is described above
+fn compare(keep a: read u8[n], keep n, keep b: read u8[m], keep m, keep w: write u64[k], keep k) -> u64
+    if k < FIRST -> none
+    x = numbered(a, n, w, k, FIRST)
+    if x >= k -> none
+    w[1] = x
+    y = x + FIRST
+    w[5] = y
+    x = numbered(b, m, w, k, y)
+    if x >= k -> none
+    w[4] = x
+    y = w[5]
+    y += x
+    w[7] = y
+    x = compared(w, k)
+    return x
+  link none
+    return 0xffffffffffffffff

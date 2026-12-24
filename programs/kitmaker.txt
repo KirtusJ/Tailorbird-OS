@@ -1,0 +1,179 @@
+# Makes things without a model: from the kits (kits/), and with lib/pieces.txt. Its input is a wish, its output what became of it: "1", its kind,
+# title, what it is, the name of the kit, in five lines, and then all of it. Or "0" and why not. It has no rights at all.
+use words, pieces, files, os
+const S_WISH = 0
+const S_TITLE = 1
+const S_ABOUT = 2
+const S_TEXT = 3
+const S_WHY = 4
+const S_KIND = 5
+const S_NOTE = 6
+fn main(wish) {
+    s = list(7)
+    s[S_WISH] = trim(wish)
+    s[S_WHY] = ""
+    s[S_KIND] = "app"
+    s[S_NOTE] = ""
+    s[S_ABOUT] = ""
+    if with_kit(s) { put("1\n", s[S_KIND], "\n", s[S_TITLE], "\n") put(s[S_ABOUT], "\n", s[S_NOTE], "\n", s[S_TEXT]) return 0 }
+    put("0\n", s[S_WHY])
+    return 0
+}
+# ---- From a kit
+data KITS = "timer|timer countdown pomodoro egg minutes stopwatch\0converter|convert converter units inches fahrenheit celsius metres miles pounds\0picker|pick picker random dice choose decide chance draw lots lottery coin\0counter|count counter tally score points habit\0notes|note notes journal diary notebook write pages\0list|list todo to-do checklist shopping groceries tasks packing chores bucket\0"
+fn with_kit(s) {
+    w = s[S_WISH]
+    if has_word(w, "picture drawing draw paint sketch") { t = after_word(w, " of ", ".") if t != "..." { s[S_TITLE] = title_for(t, "Picture") } return piece_(s, "picture", a_picture(w), "I can draw a sun, moon, stars, house, tree, mountain, boat, heart, flower and bird without a model, and nothing else. Name some of these, or choose a model.") }
+    if has_word(w, "calendar") { k = month_in(w, date(host(0))) s[S_TITLE] = join(name_of_month(k & 255), " ", decimal(k >> 8)) return piece_(s, "page", a_calendar(k >> 8, k & 255), "") }
+    if has_word(w, "table spreadsheet csv") {
+        c = put_in(things(w, ""), "\\n", "\n")
+        return piece_(s, "table", a_table(c, 12), "Which columns should it have? For example: a table with name, phone and birthday.")
+    }
+    if has_word(w, "letter") { return piece_(s, "text", a_letter(after_word(w, " to ", " about "), after_word(w, " about ", "."), date(host(0))), "") }
+    k = kit_for(s[S_WISH])
+    if kind(k) != 2 {
+        s[S_WHY] = "Without a model I know these: lists, timers, counters, notes, pickers and converters, and also tables, calendars, letters and simple pictures. Your wish sounds like none of them. Name one of these, or choose a model."
+        return 0
+    }
+    t = host(5, 12, join("kits/", k, ".txt"), 0)
+    if kind(t) != 2 { t = read(join("/system/kits/", k, ".txt")) }
+    if kind(t) != 2 { s[S_WHY] = "the kit is not in this system" return 0 }
+    s[S_TITLE] = title_for(s[S_WISH], k)
+    s[S_ABOUT] = join("Made from the kit \"", k, "\" for the wish: ", s[S_WISH])
+    s[S_NOTE] = k
+    t = filled(s, copied(t), k)
+    s[S_TEXT] = t
+    return 1
+}
+fn has_word(t, l) { at = 0 while at < len(l) { e = find(l, ' ', at) if word_in(t, l[at : e]) { return 1 } at = e + 1 } return 0 }
+# What stands behind a, up to b
+fn after_word(w, a, b) {
+    i = where_is(w, a, 0, 1)
+    if i < 0 { return "..." }
+    i += len(a)
+    e = where_is(w, b, i, 1)
+    if e < 0 { e = len(w) }
+    return trim(w[i : e])
+}
+# Something that is no program. t is all of it, or without a line in it: why not says what is missing
+fn piece_(s, k, t, why) {
+    if len(t) < 3 { s[S_WHY] = why return 0 }
+    s[S_KIND] = k
+    if kind(s[S_TITLE]) != 2 { s[S_TITLE] = title_for(s[S_WISH], k) }
+    s[S_ABOUT] = join("Made without a model for the wish: ", s[S_WISH])
+    s[S_TEXT] = t
+    return 1
+}
+fn word_in(t, w) {
+    i = where_is(t, w, 0, 1)
+    while i >= 0 {
+        a = 1
+        if i > 0 { a = not letter_(t[i - 1]) }
+        e = i + len(w)
+        if e < len(t) { if t[e] == 's' { e += 1 } }
+        if e < len(t) { a = a and not letter_(t[e]) }
+        if a { return 1 }
+        i = where_is(t, w, i + 1, 1)
+    }
+    return 0
+}
+fn letter_(c) { c = c | 32 return c >= 'a' and c <= 'z' or c >= 0xc0 }
+# The kit with the most words in the wish
+fn kit_for(t) {
+    best = nil
+    most = 0
+    at = 0
+    while at < len(KITS) {
+        e = find(KITS, 0, at)
+        i = find(KITS, '|', at)
+        n = 0
+        k = i + 1
+        while k < e { j = smaller_(find(KITS, ' ', k), e) n += word_in(t, KITS[k : j]) k = j + 1 }
+        if n > most { most = n best = KITS[at : i] }
+        at = e + 1
+    }
+    return best
+}
+data PLAIN = "a \0an \0the \0my \0me \0i want \0i need \0i would like \0please \0build \0make \0create \0write \0give \0app \0application \0program \0simple \0small \0for \0that \0to \0"
+# "Please make me a shopping list with milk, eggs" becomes "Shopping list"
+fn title_for(w, k) {
+    loop {
+        w = trim(w)
+        at = 0
+        n = 0
+        while at < len(PLAIN) { e = find(PLAIN, 0, at) if where_is(w[0 : smaller_(len(w), e - at)], PLAIN[at : e], 0, 1) == 0 { n = e - at break } at = e + 1 }
+        if n == 0 { break }
+        w = w[n : len(w)]
+    }
+    e = 0
+    while e < len(w) and e < 32 {
+        if w[e] == ',' or w[e] == ':' or w[e] == '.' or w[e] == ';' or w[e] == '\n' or w[e] == '"' { break }
+        if starts(w[e : len(w)], " with ") or starts(w[e : len(w)], " that ") or starts(w[e : len(w)], " which ") or starts(w[e : len(w)], " to ") or starts(w[e : len(w)], " of ") { break }
+        e += 1
+    }
+    # no half words
+    if e == 32 { while e > 0 { if w[e] == ' ' { break } e -= 1 } }
+    w = safe(trim(w[0 : e]))
+    if len(w) == 0 { w = copied(k) }
+    if w[0] >= 'a' and w[0] <= 'z' { w[0] = w[0] - 32 }
+    return w
+}
+# Nothing in a wish may end a text in the program
+fn safe(t) { t = copied(t) for i in 0 .. len(t) { if t[i] < 32 or t[i] == '"' or t[i] == '\\' or t[i] == '{' or t[i] == '}' { t[i] = ' ' } } return t }
+# What stands behind "with", "of", "for" or a colon, one thing between two commas
+fn things(w, mark) {
+    i = find(w, ':', 0) + 1
+    if i > len(w) { i = where_is(w, " with ", 0, 1) if i >= 0 { i += 6 } }
+    if i < 0 { i = where_is(w, " between ", 0, 1) if i >= 0 { i += 9 } }
+    if i < 0 { i = where_is(w, " of ", 0, 1) if i >= 0 { i += 4 } }
+    if i < 0 { return "" }
+    w = safe(w[i : len(w)])
+    if find(w, ',', 0) == len(w) and where_is(w, " and ", 0, 1) < 0 and where_is(w, " or ", 0, 1) < 0 { return "" }
+    o = ""
+    at = 0
+    while at < len(w) {
+        e = find(w, ',', at)
+        k = where_is(w[at : e], " and ", 0, 1)
+        n = 5
+        if k < 0 { k = where_is(w[at : e], " or ", 0, 1) n = 4 }
+        if k >= 0 { e = at + k n = n } else { n = 1 }
+        x = trim(w[at : e])
+        if starts(x, "and ") { x = x[4 : len(x)] }
+        if starts(x, "or ") { x = x[3 : len(x)] }
+        if len(x) > 0 { if x[len(x) - 1] == '.' { x = x[0 : len(x) - 1] } }
+        if len(x) > 0 { o = join(o, mark, x, "\\n") }
+        at = e + n
+    }
+    return o
+}
+fn a_number(w, other) {
+    for i in 0 .. len(w) { if w[i] >= '0' and w[i] <= '9' { v = number(w[i : len(w)]) if v > 0 and v < 100 { return v } return other } }
+    return other
+}
+fn filled(s, t, k) {
+    w = s[S_WISH]
+    t = put_in(t, "{{TITLE}}", s[S_TITLE])
+    if k == "list" { t = put_in(t, "{{ITEMS}}", things(w, "-")) t = put_in(t, "{{HINT}}", "What else?") }
+    if k == "picker" {
+        i = things(w, "")
+        if len(i) == 0 { if word_in(w, "coin") { i = "Heads\\nTails\\n" } else if word_in(w, "dice") { i = "1\\n2\\n3\\n4\\n5\\n6\\n" } else { i = "Yes\\nNo\\n" } }
+        t = put_in(t, "{{ITEMS}}", i)
+    }
+    if k == "timer" { t = put_in(t, "{{MINUTES}}", decimal(a_number(w, 25))) }
+    if k == "counter" { t = put_in(t, "{{STEP}}", "1") t = put_in(t, "{{WHAT}}", s[S_TITLE]) }
+    if k == "converter" {
+        n = "0"
+        if word_in(w, "pound") or word_in(w, "weight") or word_in(w, "kilogram") { n = "1" }
+        if word_in(w, "litre") or word_in(w, "gallon") or word_in(w, "cup") { n = "2" }
+        if word_in(w, "fahrenheit") or word_in(w, "celsius") or word_in(w, "temperature") { n = "3" }
+        t = put_in(t, "{{SORT}}", n)
+    }
+    return t
+}
+fn put_in(t, a, b) {
+    loop {
+        i = where_is(t, a, 0, 0)
+        if i < 0 { return t }
+        t = join(t[0 : i], b, t[i + len(a) : len(t)])
+    }
+}

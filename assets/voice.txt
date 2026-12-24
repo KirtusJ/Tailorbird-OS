@@ -1,0 +1,35 @@
+# What Taylor says: name | as she says it | plainly. {a} and {b} are filled in. Names that begin with "bad" are about something that went
+# wrong: no exclamation marks there. See acr/04_Voice.md, and tests/voice.py, which compares both sides
+hello|Hard hat on, tools ready. What are we making? A program, a text, a picture, a table, or anything else that fits into a file. You can watch while I work, and nothing goes into your system before you say so.|Tell me what you need. It can be a program, a text, a picture, a table, or anything else that fits into a file. You can watch while it is made, and nothing goes into your system before you say so.
+idle|All quiet on the site: nothing is being made right now.|Nothing is being made now.
+short|Give me a bit more to work with, for example: a shopping list with milk, bread and apples.|Tell me a little more, for example: a shopping list with milk, bread and apples.
+who|I'm Taylor, a program with a hard hat. I make things: applications, scripts, texts, pictures, tables, pages and reviews. I can also use the desk for you: open files, put the clock to the right, files and text side by side, make it dark, show me around.|I am Taylor, a program. I make things: applications, scripts, texts, pictures, tables, pages and reviews. I can also use the desk for you: open files, put the clock to the right, files and text side by side, make it dark, show me around.
+kits|Without a model I build from kits: lists, timers, counters, notes, pickers, converters, tables, calendars, letters and simple pictures. Pick a model beside the field and I can have a go at anything.|Without a model there are kits for lists, timers, counters, notes, pickers, converters, tables, calendars, letters and simple pictures. With a model, chosen beside the field, anything can be tried.
+noted|Written down! It's in your notes under What Taylor should remember, and you can change it there. If you use a model, I send it along.|Written down, in your notes under What Taylor should remember. You can change it there. If you use a model, it is sent along.
+bad_noted|That didn't get written down. The file would not take it.|That could not be written down. The file did not take it.
+nothing_known|Nothing so far. Tell me: remember that ...|Nothing. Tell me: remember that ...
+forgotten|Gone, the whole text, and I kept no copy.|That text is gone, and no copy of it was kept.
+round|Off on my round. What I find goes into your notes, under Taylors rounds.|I am looking. What I find goes into your notes, under Taylors rounds.
+thanks|Happy to help. What's next?|Glad it helps.
+on_it|On it!|I am on it.
+bad_begin|The work could not begin.|The work could not begin.
+bad_begin_why|The work could not begin: {a}.|The work could not begin: {a}.
+stopped|Tools down. {a} programs in the stall were ended, and nothing they were allowed is worth anything any more.|Stopped. {a} programs in the stall were ended, and nothing they were allowed is worth anything any more.
+bad_stopped|I could not find out whether everything stopped. Look at the program System.|It could not be found out whether everything stopped. Look at the program System.
+bad_ended|The work ended before it was done, and nobody said why. Nothing went into your system.|The work ended before it was done, and nobody said why. Nothing went into your system.
+repair|Not right yet, so I'm putting it right: {a}|Something was wrong, and it is being repaired: {a}
+app_done|Up and standing! It's in your list of programs now, with a stall and a folder of its own. Say: open it. Or tell me what should be different.|It is in your list of programs now, with a stall and a folder of its own. Say: open it. Or tell me what should be different.
+file_done|All done! It's in {a} now. Say: open it. Or tell me what should be different.|It lies in {a} now. Say: open it. Or tell me what should be different.
+bad_done|Nothing went into your system this time. {a}|Nothing went into your system. {a}
+next|Noted, that comes next. I'll start on it as soon as this is done.|Noted. That comes next, as soon as this is done.
+next_full|I already have one job waiting. Let me finish that first, or say: stop.|One thing is waiting already. It comes first, or say: stop.
+every|Doing something again and again by myself isn't built yet. What I can do is make rounds: see With you, above.|Doing something again and again is not built yet. What there is are rounds: see With you, above.
+no_model|Going over my work again needs a model. Choose one first.|Going over the work again needs a model. Choose one first.
+trial|It's been running for two seconds without a fault. Its window is open: give it a try.|It has run for two seconds without a fault. Its window is open: try it.
+kept|I'm keeping the one that worked.|The one that worked is kept.
+goes_to|Your wish and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.|Your wish and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.
+goes_to_too|Your wish, what is to be changed, and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.|Your wish, what is to be changed, and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.
+kit|The kit "{a}" fits this nicely. No model is used, and nothing leaves this computer.|This fits the kit "{a}". No model is used, and nothing leaves this computer.
+bad_critic|Nobody else could read it, so I go on without that.|Nobody else could read it. The work goes on without that.
+critic|A second pair of eyes found nothing serious. {a}|Somebody else has read it and found nothing serious. {a}
+ran|It ran right through without inputs, and wrote: {a}|It ran to its end without inputs, and wrote: {a}

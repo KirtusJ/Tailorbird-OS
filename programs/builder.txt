@@ -1,10 +1,12 @@
 # The builder. It works in a stall, in a folder of its own, and makes something from a wish: an application, a script, a text, a picture, a
-# table or a page. With a model if one was chosen, and otherwise from the kits that lie in the system (kits/, lib/pieces.txt). It tells Tailorbird each step and each line as it is written.
+# table, a page, a review, or just an answer. What comes next is decided by the engine, in Canary (engine/course.txt), and how an answer of a
+# model is read, too (engine/answer.txt). This program does what the engine says: it asks, compiles, tries, uses tools, and tells
+# Tailorbird each step and each line as it is written.
 # Nothing here is trusted by anybody: what it says about its work is shown as its words, and what leaves the stall is decided elsewhere.
-use os, stall, files, words, make, crypto, pieces
+use os, stall, files, words, make, shapes, tools
 const S_WISH = 0
 const S_MODEL = 1
-const S_WORDS = 2       # how many the model may still write
+const S_COURSE = 2      # the 16 numbers of the engine
 const S_TITLE = 3
 const S_ABOUT = 4
 const S_TEXT = 5        # the program
@@ -15,58 +17,144 @@ const S_SINCE = 9
 const S_STEPS = 10      # for the review
 const S_FOLDER = 11     # the one this stall was given
 const S_KIND = 12
-const S_KEEP = 14       # so often it looks at its own work again and makes it better, if the person asked for that
 const S_BEFORE = 13     # what is to be changed: its kind, its title and all of it, or nil
-const TURNS = 6         # so often a model may try
+const S_KEPT = 14       # the earlier version: kind, title, about, text
+const S_READY = 15      # what was compiled: program, code, places of its lines, libraries
+const S_USES = 16       # the tools the model wants to use now, a list, nil behind the last one
+const S_USED = 17       # what was written in the last question or answer
+const S_PAGE = 18       # what a model is told at the beginning
+const S_GIVEN = 19      # the program that somebody else sent, or nil
+# What the engine says and is told: engine/course.txt
+const DO_ASK = 1 const DO_REPAIR = 2 const DO_IMPROVE = 3 const DO_GO_ON = 4 const DO_LOOK = 5 const DO_TRY = 6 const DO_CRITICISE = 7 const DO_WEIGH = 8
+const DO_TELL = 9 const DO_TOOLS = 10 const DO_BACK = 11 const DO_MAKE = 12 const DO_DONE = 13 const DO_FAILED = 14
+const E_BEGIN = 1 const E_ANSWERED = 2 const E_BROKE = 3 const E_LOOKED = 4 const E_TRIED = 5 const E_READ = 6 const E_WEIGHED = 7 const E_USED = 8
+data KINDS = "\0app\0script\0text\0picture\0table\0page\0answer\0review\0"
 
+# most: how many words the model may write, how often it should look for something to improve, how many tools it can use, how many critics read
+# it; or with the model "=given" the program itself
 fn main(wish, model, most, folder) {
-    s = list(15)
-    s[S_KEEP] = 0
-    i = find(most, ' ', 0)
-    if model != "=given" and i < len(most) { s[S_KEEP] = smaller_(number(most[i + 1 : len(most)]), 20) }
+    s = list(20)
     s[S_KIND] = "app"
     s[S_BEFORE] = read("before.txt")
     s[S_FOLDER] = folder
     s[S_WISH] = trim(wish)
     s[S_MODEL] = model
-    s[S_WORDS] = number(most)
     s[S_WHY] = ""
     s[S_TRIAL] = 0
     s[S_SINCE] = now()
     s[S_STEPS] = ""
+    s[S_USED] = 0
+    s[S_COURSE] = bytes(128)
     ask(FILES | FOLDER << 8, "files", nil, nil)
-    if model == "=given" { ok = with_given(s, most) } else if len(model) > 0 { ok = with_model(s) } else { ok = with_kit(s) }
-    if not ok { step_(s, "") tell(B_FAILED, s[S_WHY]) return 1 }
+    if model == "=given" { s[S_GIVEN] = most do_ = course(s, E_BEGIN, 3, two(0, 0)) }
+    else if len(model) == 0 { do_ = course(s, E_BEGIN, 2, two(0, 0)) }
+    else { do_ = course(s, E_BEGIN, 1, two(6 | least(word_no(most, 1), 20) << 8 | least(word_no(most, 2), 60) << 16 | least(word_no(most, 3), 4) << 24, word_no(most, 0))) }
+    while do_ > 0 and do_ < DO_DONE { do_ = done_(s, do_) }
+    if do_ == DO_DONE { return 0 }
+    step_(s, "")
+    tell(B_FAILED, s[S_WHY])
+    return 1
+}
+fn word_no(t, n) { at = 0 while n > 0 and at < len(t) { at = find(t, ' ', at) + 1 n -= 1 } if at >= len(t) { return 0 } return larger_(number(t[at : len(t)]), 0) }
+fn least(a, b) { if a < b { return a } return b }
+# Tells the engine what happened, and gets what is to be done now
+fn course(s, what_, a, bc) {
+    e = bytes(32)
+    set8(e, 0, what_)
+    set8(e, 8, a)
+    set8(e, 16, bc[0])
+    set8(e, 24, bc[1])
+    return host(5, "course", s[S_COURSE], e, nil)
+}
+fn words_left(s) { return get8(s[S_COURSE], 32) }
+fn yes_no(s, what_, ok) { return course(s, what_, ok != 0, two(0, 0)) }
+# Does it, and gets the next
+fn done_(s, x) {
+    if x == DO_LOOK { return yes_no(s, E_LOOKED, looked(s)) }
+    if x == DO_TRY { return yes_no(s, E_TRIED, trial(s)) }
+    if x == DO_WEIGH { return yes_no(s, E_WEIGHED, weighed(s)) }
+    if x == DO_TOOLS { use_tools(s) return yes_no(s, E_USED, 1) }
+    if x == DO_TELL { step_(s, "") tell(B_ANSWER, s[S_TEXT]) return yes_no(s, E_WEIGHED, 1) }
+    if x == DO_CRITICISE { return criticised(s) }
+    if x == DO_BACK { taken_back(s) return yes_no(s, E_LOOKED, 1) }
+    if x == DO_MAKE {
+        if kind(s[S_GIVEN]) == 2 { ok = with_given(s) } else { ok = with_kit(s) }
+        return course(s, E_ANSWERED, ok != 0, two(0, kind_no(s[S_KIND])))
+    }
+    # the rest are questions to the model
+    if x == DO_ASK { first_talk(s) }
+    if x == DO_REPAIR { tell(B_FAULT, s[S_WHY]) s[S_TALK] = join(s[S_TALK], "That does not work yet: ", s[S_WHY], "\nRepair it and give the whole answer again, in the same form.\x1e") }
+    if x == DO_IMPROVE { keep_it(s) s[S_TALK] = join(s[S_TALK], "It works. Now look at it as the person who asked for it. Find the one thing that is most worth improving, do it, and give all of it back in the same form, with ABOUT saying what you improved. If nothing is worth it, answer only: DONE\x1e") }
+    return asked(s)
+}
+fn kind_no(k) { n = 0 at = 0 while at < len(KINDS) { e = find(KINDS, 0, at) if KINDS[at : e] == k { return n } at = e + 1 n += 1 } return 0 }
+fn kind_named(n) { at = 0 while n > 0 { at = find(KINDS, 0, at) + 1 n -= 1 } return KINDS[at : find(KINDS, 0, at)] }
+fn weighed(s) {
     fact("lines", count(s[S_TEXT], '\n'))
     fact("ready", (now() - s[S_SINCE]) / 1000000)
-    if s[S_KIND] == "answer" { step_(s, "") tell(B_ANSWER, s[S_TEXT]) return 0 }
     write("piece", s[S_TEXT])
     write("app.txt", join(s[S_TITLE], "\n", s[S_ABOUT], "\n", s[S_KIND], "\n"))
     step_(s, "The checkweighman weighs it, and asks you")
     r = ask(WEIGH | W_INSTALL << 8, nil, s[S_STEPS], nil)
-    if kind(r) != 2 { tell(B_FAILED, "nobody answered") return 1 }
-    if starts(r, "+") { tell(B_DONE, r[1 : len(r)]) return 0 }
-    tell(B_FAILED, r)
-    return 1
+    if kind(r) != 2 { s[S_WHY] = "nobody answered" return 0 }
+    if starts(r, "+") { tell(B_DONE, r[1 : len(r)]) return 1 }
+    s[S_WHY] = copied(r)
+    return 0
 }
 fn tell(k, t) { return ask(TAILOR | T_TELL << 8, k, t, nil) }
 fn step_(s, t) { s[S_STEPS] = join(s[S_STEPS], decimal((now() - s[S_SINCE]) / 1000000), " ms  ", t, "\n") return tell(B_STEP, t) }
 fn fact(n, v) { return tell(B_FACT, join(n, "=", decimal(v))) }
+# The version that worked is kept while the model looks for something better
+fn keep_it(s) { l = list(4) for i in 0 .. 3 { l[i] = s[S_TITLE + i] } l[3] = s[S_KIND] s[S_KEPT] = l }
+fn taken_back(s) {
+    l = s[S_KEPT]
+    if kind(l) != 3 { return 0 }
+    for i in 0 .. 3 { s[S_TITLE + i] = l[i] }
+    s[S_KIND] = l[3]
+    tell(B_SAY, "kept")
+    tell(B_AGAIN, "")
+    lines_told(s)
+    # it was tried before, and its window opens once more
+    if s[S_KIND] == "app" or s[S_KIND] == "script" { if looked(s) { trial(s) } }
+}
+fn lines_told(s) { t = s[S_TEXT] tell(B_KIND, s[S_KIND]) at = 0 while at < len(t) { e = find(t, '\n', at) tell(B_LINE, t[at : e]) at = e + 1 } }
 
-# ---- Compiling and trying, for both ways
-# 1 if it is what it should be: a program compiles and runs, a picture has shapes, a table has columns. Otherwise S_WHY says what is wrong,
-# in words that a model can use too
-fn tried(s) {
+# ---- Looking at it
+# 1 if it is what it should be: a program compiles, a picture has shapes, a table has columns. Otherwise S_WHY says what is wrong, in words
+# that a model can use too
+fn looked(s) {
     k = s[S_KIND]
     if len(trim(s[S_TEXT])) == 0 { s[S_WHY] = "there was nothing between the marks" return 0 }
-    if k == "app" or k == "script" { return tried_program(s) }
-    if k == "answer" or k == "text" { return 1 }
+    if k == "app" or k == "script" { return compiled(s) }
+    if k == "text" { return 1 }
     step_(s, "Looking it over")
     if k == "picture" { return right_shapes(s) }
     if k == "table" { return right_table(s) }
+    if k == "review" { return right_review(s) }
     if k == "page" { if find(s[S_TEXT], '<', 0) == len(s[S_TEXT]) { s[S_WHY] = "this is no page: there is no < in it" return 0 } return 1 }
-    s[S_WHY] = join("there is no kind called ", k)
+    s[S_WHY] = "there is no kind with this name"
     return 0
+}
+# A review has claims, and each of them says what would count against it, what was done, and how it stands
+data PARTS_ = "AGAINST:\0TRIED:\0FOUND:\0LIMITS:\0"
+fn right_review(s) {
+    t = s[S_TEXT]
+    n = 0
+    at = where_is(t, "CLAIM:", 0, 0)
+    if at < 0 { s[S_WHY] = "a review has at least one line that begins with CLAIM:" return 0 }
+    while at >= 0 {
+        n += 1
+        e = where_is(t, "CLAIM:", at + 6, 0)
+        c = t[at : len(t)]
+        if e > 0 { c = t[at : e] }
+        i = 0
+        while i < len(PARTS_) { j = find(PARTS_, 0, i) if where_is(c, PARTS_[i : j], 0, 0) < 0 { s[S_WHY] = join("claim ", decimal(n), " has no line ", PARTS_[i : j]) return 0 } i = j + 1 }
+        i = where_is(c, "FOUND:", 0, 0) + 6
+        f = trim(c[i : find(c, '\n', i)])
+        if not (starts(f, "supported") or starts(f, "unresolved") or starts(f, "contradicted")) { s[S_WHY] = join("claim ", decimal(n), ": behind FOUND: stands supported, supported within limits, unresolved or contradicted") return 0 }
+        at = e
+    }
+    return 1
 }
 # Each line a colour and a shape, numbers from 0 to 1000
 fn right_shapes(s) {
@@ -89,7 +177,12 @@ fn right_shapes(s) {
     return good > 0
 }
 fn right_table(s) {
+    # empty lines at the end are no rows
     t = s[S_TEXT]
+    e = len(t)
+    while e > 1 { if t[e - 1] != '\n' or t[e - 2] != '\n' { break } e -= 1 }
+    t = t[0 : e]
+    s[S_TEXT] = copied(t)
     want = -1
     row = 1
     n = 1
@@ -108,7 +201,8 @@ fn right_table(s) {
     if t[len(t) - 1] != '\n' and n != want and want > 0 { s[S_WHY] = "the last line has another number of fields" return 0 }
     return 1
 }
-fn tried_program(s) {
+# ---- A program is compiled
+fn compiled(s) {
     step_(s, "Compiling")
     t = s[S_TEXT]
     write("piece", t)
@@ -136,7 +230,10 @@ fn tried_program(s) {
     code = room_for(r[32 : len(r)])
     fact("compiling", (now() - a) / 1000000)
     fact("bytes", len(p) + len(code))
-    return trial(s, two(p, code), lines, more)
+    l = list(4)
+    l[0] = p l[1] = code l[2] = lines l[3] = more
+    s[S_READY] = l
+    return 1
 }
 fn line_(t, n) { at = 0 while n > 1 { at = find(t, '\n', at) + 1 n -= 1 } if at > len(t) { return "" } return t[at : find(t, '\n', at)] }
 fn room_for(b) { x = sheet(len(b) + 1) paste(x, 0, b) return x[0 : len(b)] }
@@ -150,7 +247,12 @@ fn done(p, most) {
         if what(m) == -2 { if ended_in(m, p) { return host(5, 9, p) } }
     }
 }
-fn trial(s, x, lines, more) {
+# ---- Trying it
+fn trial(s) {
+    l = s[S_READY]
+    x = two(l[0], l[1])
+    lines = l[2]
+    more = l[3]
     step_(s, "A trial in the stall")
     if s[S_KIND] == "script" { return trial_script(s, x, lines, more) }
     if s[S_TRIAL] > 0 { host(5, 8, s[S_TRIAL]) s[S_TRIAL] = 0 }
@@ -167,7 +269,7 @@ fn trial(s, x, lines, more) {
         if kind(m) == 0 { break }
         if what(m) == -2 { if ended_in(m, p) { r = host(5, 9, p) break } }
     }
-    if kind(r) == 0 { s[S_TRIAL] = p tell(B_NOTE, "It has run for two seconds without a fault. Its window is open: try it.") return 1 }
+    if kind(r) == 0 { s[S_TRIAL] = p tell(B_SAY, "trial") return 1 }
     if get8(r, 0) == 0 { s[S_WHY] = "the program ended at once, without waiting for the person" return 0 }
     s[S_WHY] = join("it stopped in ", line_of_offset(lines, get8(r, 8) >> 8, s[S_TEXT], more), ": ", reason_text(get8(r, 0)))
     return 0
@@ -182,171 +284,38 @@ fn trial_script(s, x, lines, more) {
     if get8(r, 0) != 0 { s[S_WHY] = join("it stopped in ", line_of_offset(lines, get8(r, 8) >> 8, s[S_TEXT], more), ": ", reason_text(get8(r, 0))) return 0 }
     t = r[32 : len(r)]
     if len(t) == 0 { t = "nothing" }
-    tell(B_NOTE, join("It ran to its end without inputs, and wrote: ", t[0 : smaller_(len(t), 300)]))
+    tell(B_SAY, join("ran\t", t[0 : smaller_(len(t), 300)]))
     return 1
 }
 
-# ---- From a kit
-data KITS = "timer|timer countdown pomodoro egg minutes stopwatch\0converter|convert converter units inches fahrenheit celsius metres miles pounds\0picker|pick picker random dice choose decide chance draw lots lottery coin\0counter|count counter tally score points habit\0notes|note notes journal diary notebook write pages\0list|list todo to-do checklist shopping groceries tasks packing chores bucket\0"
+# ---- From a kit: another program makes it (programs/kitmaker.txt)
 fn with_kit(s) {
     step_(s, "Reading your wish")
     if kind(s[S_BEFORE]) == 2 { s[S_WHY] = "Without a model I can make new things from my kits, but I cannot change what is there. Choose a model for that." return 0 }
-    w = s[S_WISH]
-    if has_word(w, "picture drawing draw paint sketch") { t = after_word(w, " of ", ".") if t != "..." { s[S_TITLE] = title_for(t, "Picture") } return piece_(s, "picture", a_picture(w), "I can draw a sun, moon, stars, house, tree, mountain, boat, heart, flower and bird without a model, and nothing else. Name some of these, or choose a model.") }
-    if has_word(w, "calendar") { k = month_in(w, date(host(0))) s[S_TITLE] = join(name_of_month(k & 255), " ", decimal(k >> 8)) return piece_(s, "page", a_calendar(k >> 8, k & 255), "") }
-    if has_word(w, "table spreadsheet csv") {
-        c = put_in(things(w, ""), "\\n", "\n")
-        return piece_(s, "table", a_table(c, 12), "Which columns should it have? For example: a table with name, phone and birthday.")
-    }
-    if has_word(w, "letter") { return piece_(s, "text", a_letter(after_word(w, " to ", " about "), after_word(w, " about ", "."), date(host(0))), "") }
-    k = kit_for(s[S_WISH])
-    if kind(k) != 2 {
-        s[S_WHY] = "Without a model I know these: lists, timers, counters, notes, pickers and converters, and also tables, calendars, letters and simple pictures. Your wish sounds like none of them. Name one of these, or choose a model."
-        return 0
-    }
-    tell(B_KIND, "app")
-    t = host(5, 12, join("kits/", k, ".txt"), 0)
-    if kind(t) != 2 { t = read(join("/system/kits/", k, ".txt")) }
-    if kind(t) != 2 { s[S_WHY] = "the kit is not in this system" return 0 }
-    s[S_TITLE] = title_for(s[S_WISH], k)
-    s[S_ABOUT] = join("Made from the kit \"", k, "\" for the wish: ", s[S_WISH])
-    tell(B_NOTE, join("This fits the kit \"", k, "\". No model is used, and nothing leaves this computer."))
-    step_(s, "Writing the program")
-    t = filled(s, copied(t), k)
-    s[S_TEXT] = t
-    at = 0
-    while at < len(t) { e = find(t, '\n', at) tell(B_LINE, t[at : e]) at = e + 1 }
-    return tried(s)
-}
-fn has_word(t, l) { at = 0 while at < len(l) { e = find(l, ' ', at) if word_in(t, l[at : e]) { return 1 } at = e + 1 } return 0 }
-# What stands behind a, up to b
-fn after_word(w, a, b) {
-    i = where_is(w, a, 0, 1)
-    if i < 0 { return "..." }
-    i += len(a)
-    e = where_is(w, b, i, 1)
-    if e < 0 { e = len(w) }
-    return trim(w[i : e])
-}
-# Something that is no program. t is all of it, or without a line in it: why not says what is missing
-fn piece_(s, k, t, why) {
-    if len(t) < 3 { s[S_WHY] = why return 0 }
-    s[S_KIND] = k
-    if kind(s[S_TITLE]) != 2 { s[S_TITLE] = title_for(s[S_WISH], k) }
-    s[S_ABOUT] = join("Made without a model for the wish: ", s[S_WISH])
-    tell(B_KIND, k)
-    step_(s, "Making it")
-    s[S_TEXT] = t
-    at = 0
-    while at < len(t) { e = find(t, '\n', at) tell(B_LINE, t[at : e]) at = e + 1 }
-    return tried(s)
-}
-fn word_in(t, w) {
-    i = where_is(t, w, 0, 1)
-    while i >= 0 {
-        a = 1
-        if i > 0 { a = not letter_(t[i - 1]) }
-        e = i + len(w)
-        if e < len(t) { if t[e] == 's' { e += 1 } }
-        if e < len(t) { a = a and not letter_(t[e]) }
-        if a { return 1 }
-        i = where_is(t, w, i + 1, 1)
-    }
-    return 0
-}
-fn letter_(c) { c = c | 32 return c >= 'a' and c <= 'z' or c >= 0xc0 }
-# The kit with the most words in the wish
-fn kit_for(t) {
-    best = nil
-    most = 0
-    at = 0
-    while at < len(KITS) {
-        e = find(KITS, 0, at)
-        i = find(KITS, '|', at)
-        n = 0
-        k = i + 1
-        while k < e { j = smaller_(find(KITS, ' ', k), e) n += word_in(t, KITS[k : j]) k = j + 1 }
-        if n > most { most = n best = KITS[at : i] }
+    o = options("kitmaker", SYSTEM, 1 << 27, one(s[S_WISH]))
+    set4(o, 28, 1)
+    r = done(begin("kitmaker", o), 20)
+    if kind(r) != 2 { s[S_WHY] = "the program with the kits did not finish" return 0 }
+    if get8(r, 0) != 0 { s[S_WHY] = "the program with the kits stopped" return 0 }
+    t = copied(r[32 : len(r)])
+    if not starts(t, "1\n") { s[S_WHY] = t[smaller_(2, len(t)) : len(t)] return 0 }
+    at = 2
+    for i in 0 .. 4 {
+        e = find(t, '\n', at)
+        x = t[at : e]
         at = e + 1
+        if i == 0 { s[S_KIND] = x }
+        if i == 1 { s[S_TITLE] = x }
+        if i == 2 { s[S_ABOUT] = x }
+        if i == 3 { if len(x) > 0 { tell(B_SAY, join("kit\t", x)) } }
     }
-    return best
-}
-data PLAIN = "a \0an \0the \0my \0me \0i want \0i need \0i would like \0please \0build \0make \0create \0write \0give \0app \0application \0program \0simple \0small \0for \0that \0to \0"
-# "Please make me a shopping list with milk, eggs" becomes "Shopping list"
-fn title_for(w, k) {
-    loop {
-        w = trim(w)
-        at = 0
-        n = 0
-        while at < len(PLAIN) { e = find(PLAIN, 0, at) if where_is(w[0 : smaller_(len(w), e - at)], PLAIN[at : e], 0, 1) == 0 { n = e - at break } at = e + 1 }
-        if n == 0 { break }
-        w = w[n : len(w)]
-    }
-    e = 0
-    while e < len(w) and e < 32 {
-        if w[e] == ',' or w[e] == ':' or w[e] == '.' or w[e] == ';' or w[e] == '\n' or w[e] == '"' { break }
-        if starts(w[e : len(w)], " with ") or starts(w[e : len(w)], " that ") or starts(w[e : len(w)], " which ") or starts(w[e : len(w)], " to ") or starts(w[e : len(w)], " of ") { break }
-        e += 1
-    }
-    # no half words
-    if e == 32 { while e > 0 { if w[e] == ' ' { break } e -= 1 } }
-    w = safe(trim(w[0 : e]))
-    if len(w) == 0 { w = copied(k) }
-    if w[0] >= 'a' and w[0] <= 'z' { w[0] = w[0] - 32 }
-    return w
+    s[S_TEXT] = t[at : len(t)]
+    step_(s, "Writing it")
+    lines_told(s)
+    return 1
 }
 # Nothing in a wish may end a text in the program
 fn safe(t) { t = copied(t) for i in 0 .. len(t) { if t[i] < 32 or t[i] == '"' or t[i] == '\\' or t[i] == '{' or t[i] == '}' { t[i] = ' ' } } return t }
-# What stands behind "with", "of", "for" or a colon, one thing between two commas
-fn things(w, mark) {
-    i = find(w, ':', 0) + 1
-    if i > len(w) { i = where_is(w, " with ", 0, 1) if i >= 0 { i += 6 } }
-    if i < 0 { i = where_is(w, " between ", 0, 1) if i >= 0 { i += 9 } }
-    if i < 0 { i = where_is(w, " of ", 0, 1) if i >= 0 { i += 4 } }
-    if i < 0 { return "" }
-    w = safe(w[i : len(w)])
-    if find(w, ',', 0) == len(w) and where_is(w, " and ", 0, 1) < 0 and where_is(w, " or ", 0, 1) < 0 { return "" }
-    o = ""
-    at = 0
-    while at < len(w) {
-        e = find(w, ',', at)
-        k = where_is(w[at : e], " and ", 0, 1)
-        n = 5
-        if k < 0 { k = where_is(w[at : e], " or ", 0, 1) n = 4 }
-        if k >= 0 { e = at + k n = n } else { n = 1 }
-        x = trim(w[at : e])
-        if starts(x, "and ") { x = x[4 : len(x)] }
-        if starts(x, "or ") { x = x[3 : len(x)] }
-        if len(x) > 0 { if x[len(x) - 1] == '.' { x = x[0 : len(x) - 1] } }
-        if len(x) > 0 { o = join(o, mark, x, "\\n") }
-        at = e + n
-    }
-    return o
-}
-fn a_number(w, other) {
-    for i in 0 .. len(w) { if w[i] >= '0' and w[i] <= '9' { v = number(w[i : len(w)]) if v > 0 and v < 100 { return v } return other } }
-    return other
-}
-fn filled(s, t, k) {
-    w = s[S_WISH]
-    t = put_in(t, "{{TITLE}}", s[S_TITLE])
-    if k == "list" { t = put_in(t, "{{ITEMS}}", things(w, "-")) t = put_in(t, "{{HINT}}", "What else?") }
-    if k == "picker" {
-        i = things(w, "")
-        if len(i) == 0 { if word_in(w, "coin") { i = "Heads\\nTails\\n" } else if word_in(w, "dice") { i = "1\\n2\\n3\\n4\\n5\\n6\\n" } else { i = "Yes\\nNo\\n" } }
-        t = put_in(t, "{{ITEMS}}", i)
-    }
-    if k == "timer" { t = put_in(t, "{{MINUTES}}", decimal(a_number(w, 25))) }
-    if k == "counter" { t = put_in(t, "{{STEP}}", "1") t = put_in(t, "{{WHAT}}", s[S_TITLE]) }
-    if k == "converter" {
-        n = "0"
-        if word_in(w, "pound") or word_in(w, "weight") or word_in(w, "kilogram") { n = "1" }
-        if word_in(w, "litre") or word_in(w, "gallon") or word_in(w, "cup") { n = "2" }
-        if word_in(w, "fahrenheit") or word_in(w, "celsius") or word_in(w, "temperature") { n = "3" }
-        t = put_in(t, "{{SORT}}", n)
-    }
-    return t
-}
 fn put_in(t, a, b) {
     loop {
         i = where_is(t, a, 0, 0)
@@ -356,125 +325,132 @@ fn put_in(t, a, b) {
 }
 
 # ---- From somebody elsewhere: the program is finished, and only tried here
-fn with_given(s, t) {
+fn with_given(s) {
     tell(B_KIND, "app")
     w = s[S_WISH]
     e = find(w, '\n', 0)
     s[S_TITLE] = safe(trim(w[0 : e]))
     s[S_ABOUT] = safe(trim(w[smaller_(e + 1, len(w)) : len(w)]))
-    s[S_TEXT] = copied(t)
-    return tried(s)
+    s[S_TEXT] = copied(s[S_GIVEN])
+    return 1
 }
 
 # ---- With a model
-fn with_model(s) {
+fn page_of(n) { d = host(5, 12, join("kits/", n), 0) if kind(d) != 2 { d = read(join("/system/kits/", n)) } if kind(d) != 2 { return "" } return d }
+fn first_talk(s) {
     step_(s, "Reading your wish")
-    a = host(5, 12, "kits/teach.txt", 0)
-    b = host(5, 12, "kits/list.txt", 0)
-    if kind(a) != 2 { a = read("/system/kits/teach.txt") }
-    if kind(b) != 2 { b = read("/system/kits/list.txt") }
-    g = host(5, 12, "kits/general.txt", 0)
-    if kind(g) != 2 { g = read("/system/kits/general.txt") }
-    if kind(a) != 2 or kind(b) != 2 or kind(g) != 2 { s[S_WHY] = "the page for models is not in this system" return 0 }
-    b = put_in(put_in(put_in(copied(b), "{{TITLE}}", "Shopping"), "{{ITEMS}}", "-milk\\n-bread\\n"), "{{HINT}}", "What else?")
+    b = put_in(put_in(put_in(copied(page_of("list.txt")), "{{TITLE}}", "Shopping"), "{{ITEMS}}", "-milk\\n-bread\\n"), "{{HINT}}", "What else?")
     w = s[S_WISH]
     if kind(s[S_BEFORE]) == 2 { w = join(w, "\n\nThis is there already:\n\n", s[S_BEFORE]) }
-    s[S_TALK] = join(g, a, "KIND: app\nTITLE: Shopping\nABOUT: A list of things to buy, with boxes to tick.\n```\n", b, "```\n\x1e", put_in(copied(w), "\x1e", " "), "\x1e")
-    t = "Your wish and the page about how things are made go to the model \""
-    if kind(s[S_BEFORE]) == 2 { t = "Your wish, what is to be changed, and the page about how things are made go to the model \"" }
-    tell(B_NOTE, join(t, s[S_MODEL], "\". Nothing else of yours does."))
-    for turns in 0 .. TURNS {
-        if turns > 0 { tell(B_FAULT, s[S_WHY]) }
-        if not asked(s) { return 0 }
-        if tried(s) { return better(s) }
-        if s[S_WORDS] < 500 { s[S_WHY] = join("the words you allowed are used up. The last fault: ", s[S_WHY]) return 0 }
-        s[S_TALK] = join(s[S_TALK], "That does not work yet: ", s[S_WHY], "\nRepair it and give the whole answer again, in the same form.\x1e")
-    }
-    s[S_WHY] = join("after ", decimal(TURNS), " tries it still does not work: ", s[S_WHY])
-    return 0
+    s[S_PAGE] = join(page_of("general.txt"), page_of("teach.txt"), "KIND: app\nTITLE: Shopping\nABOUT: A list of things to buy, with boxes to tick.\n```\n", b, "```\n")
+    s[S_TALK] = join(put_in(copied(w), "\x1e", " "), "\x1e")
+    if kind(s[S_BEFORE]) == 2 { tell(B_SAY, join("goes_to_too\t", s[S_MODEL])) } else { tell(B_SAY, join("goes_to\t", s[S_MODEL])) }
 }
-# Once more, and again, as long as the person wanted: the model looks at what it made. What worked last is kept if the new one does not
-fn better(s) {
-    while s[S_KEEP] > 0 and s[S_KIND] != "answer" and s[S_WORDS] > 1500 {
-        s[S_KEEP] = s[S_KEEP] - 1
-        l = list(4)
-        for i in 0 .. 4 { l[i] = s[S_TITLE + i] }
-        k = s[S_KIND]
-        t = s[S_TEXT]
-        s[S_TALK] = join(s[S_TALK], "It works. Now look at it as the person who asked for it. Find the one thing that is most worth improving, do it, and give all of it back in the same form, with ABOUT saying what you improved. If nothing is worth it, answer only: DONE\x1e")
-        ok = asked(s)
-        if s[S_KIND] == "answer" { ok = 0 s[S_KEEP] = 0 }
-        if ok { ok = tried(s) }
-        if not ok { s[S_KIND] = k for i in 0 .. 3 { s[S_TITLE + i] = l[i] } s[S_TEXT] = t show_again(s) if s[S_KEEP] > 0 { tell(B_NOTE, "That was no improvement, and I keep what worked.") } return tried(s) }
-    }
-    return 1
-}
-fn show_again(s) { t = s[S_TEXT] tell(B_AGAIN, "") at = 0 while at < len(t) { e = find(t, '\n', at) tell(B_LINE, t[at : e]) at = e + 1 } }
-# One question to the model. The lines of the program are told as they come. 1 if there is a program at the end
+# One question to the model. The lines of the piece are told as they come
 fn asked(s) {
     step_(s, "The model writes")
     tell(B_AGAIN, "")
+    s[S_TEXT] = "" s[S_TITLE] = "" s[S_ABOUT] = "Its builder said nothing about it." s[S_KIND] = "app"
+    o = bytes(256)
+    all = said_by(s, s[S_PAGE], s[S_TALK], o)
+    if kind(all) != 2 { return course(s, E_BROKE, 0, two(s[S_USED], 0)) }
+    s[S_TALK] = join(s[S_TALK], put_in(copied(all), "\x1e", " "), "\x1e")
+    has = host(5, "answer", all, o, 1)
+    k = get8(o, 16)
+    if has & 1 {
+        if k == 0 { k = 1 }
+        if k < 9 { s[S_KIND] = copied(kind_named(k)) }
+        s[S_TEXT] = copied(range_of(all, get8(o, 40)))
+        if get8(o, 8) == 1 { s[S_WHY] = "the answer ended in the middle of the piece" }
+    }
+    else { s[S_KIND] = "answer" s[S_TEXT] = trim(copied(all)) }
+    if k == 99 { s[S_WHY] = "KIND has to be one of app, script, text, picture, table, page, answer, review" }
+    else if has == 0 { s[S_WHY] = "the answer was empty" }
+    else if has == 8 { s[S_WHY] = "DONE is no answer to that" }
+    t = safe(range_of(all, get8(o, 24)))
+    s[S_TITLE] = t[0 : smaller_(len(t), 32)]
+    t = safe(range_of(all, get8(o, 32)))
+    if len(t) > 0 { s[S_ABOUT] = t[0 : smaller_(len(t), 300)] }
+    if len(s[S_TITLE]) == 0 { s[S_TITLE] = "Something new" }
+    if has & 2 {
+        l = list(9)
+        for i in 0 .. get8(o, 56) { l[i] = copied(range_of(all, get8(o, 64 + i * 8))) }
+        s[S_USES] = l
+    }
+    return course(s, E_ANSWERED, has, two(s[S_USED], k))
+}
+fn range_of(t, r) { return t[r & 0xffffffff : r >> 32] }
+# All that the model says to this, or nil: then S_WHY says why not. o: 256 bytes for the engine if lines are to be shown, or nil
+fn said_by(s, page, talk, o) {
     a = now()
-    j = ask(MODELS | M_ASK << 8, s[S_MODEL], s[S_TALK], s[S_WORDS])
-    if kind(j) != 1 { s[S_WHY] = "the model was not asked" if kind(j) == 2 { s[S_WHY] = copied(j) } return 0 }
-    all = ""
-    at = 0
-    inside = 0
-    s[S_TEXT] = ""
-    s[S_TITLE] = ""
-    s[S_ABOUT] = "Its builder said nothing about it."
-    s[S_KIND] = "app"
-    p = list(8000)
+    s[S_USED] = 0
+    j = ask(MODELS | M_ASK << 8, s[S_MODEL], join(page, "\x1e", talk), words_left(s))
+    if kind(j) != 1 { s[S_WHY] = "the model was not asked" if kind(j) == 2 { s[S_WHY] = copied(j) } return nil }
+    all = bytes(65536)
     n = 0
+    shown = 0
+    named = 0
     first = 0
     loop {
         d = ask(MODELS | M_MORE << 8, j, now() + 300 * SECOND, nil)
         if kind(d) != 2 or len(d) == 0 { break }
         if first == 0 { first = now() }
-        all = join(all, d)
-        while at < len(all) {
-            e = find(all, '\n', at)
-            if e == len(all) { break }
-            inside = a_line(s, all[at : e], inside)
-            at = e + 1
-        }
+        if n + len(d) > len(all) { b = bytes((n + len(d)) * 2) paste(b, 0, all[0 : n]) all = b }
+        paste(all, n, d)
+        n += len(d)
+        if kind(o) == 2 { host(5, "answer", all[0 : n], o, 0) x = show_lines(all[0 : n], o, two(shown, named)) shown = x[0] named = x[1] }
     }
-    if at < len(all) { inside = a_line(s, all[at : len(all)], inside) }
     h = ask(MODELS | M_HOW << 8, j, nil, nil)
     ask(MODELS | M_LEAVE << 8, j, nil, nil)
-    return heard(s, h, all, (first - a) / 1000000)
+    return heard(s, h, all[0 : n], (first - a) / 1000000)
+}
+# The lines of the piece that came since the last time. at: how far they were shown, and whether its kind was
+fn show_lines(all, o, at) {
+    if at[1] == 0 and get8(o, 8) > 0 { k = get8(o, 16) if k > 0 and k < 9 { tell(B_KIND, kind_named(k)) } at[1] = 1 at[0] = get8(o, 40) & 0xffffffff }
+    if at[1] == 0 { return at }
+    end = get8(o, 40) >> 32
+    while at[0] < end { e = find(all, '\n', at[0]) tell(B_LINE, all[at[0] : e]) at[0] = e + 1 }
+    return at
 }
 fn heard(s, h, all, ms) {
-    if kind(h) != 2 { s[S_WHY] = "the model gave no answer" return 0 }
+    if kind(h) != 2 { s[S_WHY] = "the model gave no answer" return nil }
     e = find(h, '\n', 0)
     i = find(h, '\n', e + 1)
     words = number(h[i + 1 : len(h)])
     fact("asked", number(h[e + 1 : i]))
     fact("written", words)
     fact("first", ms)
-    s[S_WORDS] = s[S_WORDS] - larger_(words, len(all) / 5)
-    if e > 0 { s[S_WHY] = copied(h[0 : e]) return 0 }
-    s[S_TALK] = join(s[S_TALK], put_in(copied(all), "\x1e", " "), "\x1e")
-    # one that only talks has answered
-    if len(s[S_TEXT]) == 0 { s[S_KIND] = "answer" s[S_TEXT] = trim(copied(all)) }
-    if len(s[S_TEXT]) == 0 { s[S_WHY] = "the answer was empty" return 0 }
-    if len(s[S_TITLE]) == 0 { s[S_TITLE] = title_for(s[S_WISH], "Application") }
-    return 1
+    s[S_USED] = larger_(words, len(all) / 5)
+    if e > 0 { s[S_WHY] = copied(h[0 : e]) return nil }
+    return copied(all)
 }
-fn lower_word(t) { t = copied(t[0 : smaller_(len(t), 12)]) for i in 0 .. len(t) { t[i] = small_(t[i]) } return t }
-# inside: 0 before the program, 1 in it, 2 behind it
-fn a_line(s, l, inside) {
-    if inside == 1 {
-        if starts(l, "```") { return 2 }
-        s[S_TEXT] = join(s[S_TEXT], l, "\n")
-        tell(B_LINE, l)
-        return 1
+# Somebody who did not see how it came about reads it, and says what is wrong with it. The same model, without the talk
+fn criticised(s) {
+    step_(s, "Somebody else reads it")
+    q = join("Somebody asked for this:\n\n", s[S_WISH], "\n\nThis is what was made (", s[S_KIND], ", \"", s[S_TITLE], "\"):\n\n```\n", s[S_TEXT], "\n```\n\x1e")
+    t = said_by(s, page_of("critic.txt"), put_in(q, "\x1e\x1e", "\x1e"), nil)
+    if kind(t) != 2 { tell(B_SAY, "bad_critic") return course(s, E_BROKE, 0, two(s[S_USED], 0)) }
+    l = trim(t[0 : find(t, '\n', 0)])
+    bad = where_is(l, "SERIOUS", 0, 1) >= 0
+    rest = trim(t[smaller_(find(t, '\n', 0) + 1, len(t)) : len(t)])
+    if bad { s[S_WHY] = join("somebody else has read it, and found something serious: ", rest[0 : smaller_(len(rest), 3000)]) }
+    else { tell(B_SAY, join("critic\t", rest[0 : smaller_(len(rest), 400)])) }
+    s[S_STEPS] = join(s[S_STEPS], "The critic: ", rest[0 : smaller_(len(rest), 1000)], "\n")
+    return course(s, E_READ, bad, two(s[S_USED], 0))
+}
+# What the model wants to have done, one after the other. The answers go to it
+fn use_tools(s) {
+    o = ""
+    l = s[S_USES]
+    i = 0
+    while i < 8 {
+        if kind(l[i]) != 2 { break }
+        u = l[i]
+        step_(s, join("Using a tool: ", u[0 : smaller_(len(u), 80)]))
+        r = tool(u, s[S_MODEL])
+        if len(r) > 60000 { r = join(r[0 : 60000], "\n(and more, which was cut off)") }
+        o = join(o, "RESULT of ", u, ":\n", r, "\n\n")
+        i += 1
     }
-    if inside == 0 {
-        if starts(l, "```") { return 1 }
-        if starts(l, "KIND:") { s[S_KIND] = lower_word(trim(l[5 : len(l)])) tell(B_KIND, s[S_KIND]) }
-        if starts(l, "TITLE:") { t = safe(trim(l[6 : len(l)])) s[S_TITLE] = t[0 : smaller_(len(t), 32)] }
-        if starts(l, "ABOUT:") { t = safe(trim(l[6 : len(l)])) s[S_ABOUT] = t[0 : smaller_(len(t), 300)] }
-    }
-    return inside
+    s[S_TALK] = join(s[S_TALK], put_in(copied(o), "\x1e", " "), "\x1e")
 }

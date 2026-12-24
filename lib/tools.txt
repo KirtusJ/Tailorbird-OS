@@ -1,0 +1,98 @@
+# The tools a model can use while Tailorbird works for somebody: tool(use, model) gives the answer as text. They are part of the builder, so they
+# run in the stall and can do only what a stall can. What lies outside of it is asked for, one thing at a time, and the person decides.
+use os, stall, files, words, url
+fn tool(u, model) {
+    e = find(u, ' ', 0)
+    k = lower_(u[0 : e])
+    x = trim(u[smaller_(e + 1, len(u)) : len(u)])
+    if k == "read" { return seen_(x, 1) }
+    if k == "list" { return seen_(x, 2) }
+    if k == "find" { return found_(x) }
+    if k == "fetch" { return fetched_(x, "GET", "") }
+    if k == "send" { e = find(x, ' ', 0) return fetched_(x[0 : e], "POST", read_mine(trim(x[smaller_(e + 1, len(x)) : len(x)]))) }
+    if k == "ask" { return asked_(x) }
+    if k == "method" { return method_(x) }
+    return "There is no such tool. There are: read, list, find, fetch, send, ask, method."
+}
+fn lower_(t) { t = copied(t) for i in 0 .. len(t) { t[i] = small_(t[i]) } return t }
+# A file or a folder. What the system consists of can be read by everybody
+fn seen_(x, how) {
+    if starts(x, "/system") {
+        if how == 1 { d = read(x) if kind(d) != 2 { return "There is no such file." } if not is_text(d) { return "This is no text." } return d }
+        return names_of(x)
+    }
+    r = ask(WEIGH | W_LOOK << 8, x, how, nil)
+    if kind(r) != 2 { return "That was not possible." }
+    if not starts(r, "+") { return join("Not allowed: ", r) }
+    d = r[1 : len(r)]
+    if not is_text(d) { return "This is no text." }
+    return d
+}
+fn is_text(d) { for i in 0 .. smaller_(len(d), 4000) { if d[i] == 0 { return 0 } } return 1 }
+fn names_of(x) {
+    d = ask(FILES | LIST << 8, x, nil, nil)
+    if kind(d) != 2 { return "There is no such folder." }
+    o = ""
+    at = 0
+    while at < len(d) { n = get2(d, at) o = join(o, d[at + 19 : at + 19 + n]) if d[at + 2] == 2 { o = join(o, "/\n") } else { o = join(o, "\n") } at += 19 + n }
+    return o
+}
+# "WORD in FILE": the lines that have it, with their numbers
+fn found_(x) {
+    i = where_is(x, " in ", 0, 0)
+    if i < 0 { return "Say what to find, and in which file: find WORDS in /system/lib/gui.txt" }
+    w = trim(x[0 : i])
+    d = seen_(trim(x[i + 4 : len(x)]), 1)
+    if len(w) == 0 { return "Say what to find." }
+    o = ""
+    at = 0
+    n = 1
+    while at < len(d) and len(o) < 20000 { e = find(d, '\n', at) if where_is(d[at : e], w, 0, 1) >= 0 { o = join(o, decimal(n), ": ", d[at : e], "\n") } at = e + 1 n += 1 }
+    if len(o) == 0 { return "No line has it." }
+    return o
+}
+# Something this work has made, or a text
+fn read_mine(x) { if x == "piece" { d = read("piece") if kind(d) == 2 { return d } } return x }
+fn fetched_(x, way, body) {
+    u = parts_of(x)
+    if kind(u) == 0 { return "This address makes no sense. It has to begin with http:// or https://" }
+    r = ask(WEIGH | W_CONNECT << 8, join(u[1], ":", decimal(u[2])), len(body) + 20000, nil)
+    if kind(r) != 2 { return "That was not possible." }
+    if r != "+" { return join("Not allowed: ", r) }
+    # another program does it, which can use the network and nothing else
+    l = list(4)
+    l[0] = x l[1] = way l[2] = body l[3] = ""
+    o = options("fetch", SYSTEM | TIMES | RANDOMS | LOGS | 1 << 8 + NET, 1 << 28, l)
+    paste(o, 64, "/-")
+    paste(o, 128, "/-")
+    set4(o, 28, 1)
+    p = begin("fetch", o)
+    if p < 0 { return "It could not be started." }
+    until = now() + 60 * SECOND
+    loop {
+        m = wait(until)
+        if kind(m) == 0 { host(5, 8, p) return "Nothing came within a minute." }
+        if what(m) == -2 { if ended_in(m, p) { break } }
+    }
+    d = host(5, 9, p)
+    if kind(d) != 2 { return "Nothing came." }
+    if get8(d, 0) != 0 { return "The program that fetches stopped." }
+    a = answer_of(d[32 : len(d)])
+    if kind(a) != 3 { return "Nothing came." }
+    if a[F_STATUS] == 0 { return join("It did not work: ", a[F_TYPE]) }
+    t = join("The other side answered ", decimal(a[F_STATUS]), ", ", a[F_TYPE], ".\n")
+    if not is_text(a[F_BODY]) { return join(t, "It is no text.") }
+    return join(t, a[F_BODY])
+}
+# A question to the person, in the conversation
+fn asked_(x) {
+    r = ask(TAILOR | T_TELL << 8, B_ASK, x, nil)
+    if kind(r) != 2 { return "Nobody answered." }
+    return copied(r)
+}
+fn method_(x) {
+    d = read(join("/system/kits/method-", trim(lower_(x)), ".txt"))
+    if kind(d) != 2 { d = read("/system/kits/method.txt") }
+    if kind(d) != 2 { return "The page about the method is not here." }
+    return d
+}

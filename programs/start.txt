@@ -27,7 +27,13 @@ fn main() {
     l[12] = service("mcp", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | SERVES | 1 << 8 + FILES | 1 << 8 + NET | 1 << 8 + WEIGH, 1 << 28, 2)
     l[13] = service("taylor", ALLRIGHTS - DEVICES, 1 << 27, 1)
     l[11] = service("desk", ALLRIGHTS - DEVICES, 1 << 28, 1)
-    for i in 0 .. 14 { launch(l[i]) }
+    for i in 0 .. 11 { launch(l[i]) }
+    # a desk, or only lines of text? That is a setting, so the files have to be there first
+    n = 0
+    while not host(5, 26, FILES) and n < 500 { sleep(10000000) n += 1 }
+    d = read("/settings/start")
+    if kind(d) == 2 { if starts(d, "console") { l[11] = service("console", ALLRIGHTS, 1 << 27, 1) l[13] = service("none", 0, 1 << 20, 1) } }
+    for i in 11 .. 14 { if l[i][NAME_] != "none" { launch(l[i]) } }
     loop {
         m = wait(now() + 5 * SECOND)
         if kind(m) == 0 { hung(l) continue }
@@ -47,6 +53,7 @@ fn service(name, rights, memory, level) {
     s[MEMORY_] = memory
     s[LEVEL_] = level
     s[TIMES_] = 0
+    s[NUMBER_] = 0
     return s
 }
 fn launch(s) {

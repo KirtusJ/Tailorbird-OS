@@ -1,0 +1,297 @@
+# What a model answered, read while it comes. Its form is plain text, so that every model can write it:
+#
+#   USE: read /notes/plan.txt       a wish for a tool, one in each line. Nothing else counts then
+#   KIND: app                       app, script, text, picture, table, page, answer or review
+#   TITLE: Shopping
+#   ABOUT: one sentence
+#   ```                             three or more of these, and then all of it, up to a line with at least as many
+#   ...
+#   ```
+#   DONE                            alone: there is nothing to improve
+#
+# Models put marks around such words (**KIND:**), write them small, or leave a space. All of that is understood. Whatever else stands before,
+# between and behind is talk. Lines inside of the marks are never read as anything but the piece.
+
+const A_NEXT = 0          # where the next line begins that was not read yet
+const A_PART = 1          # 0 before the piece, 1 in it, 2 behind it
+const A_SORT = 2          # its kind: 1 to 8 in the order above. 0: none was named, 99: one that does not exist
+const A_TITLE = 3         # where it stands: from | up to << 32
+const A_ABOUT = 4
+const A_PIECE = 5
+const A_MARKS = 6         # how many ` stand at its beginning
+const A_USED = 7          # how many tools it wants, and from 8 on the places of up to eight of them
+const A_TOLD = 16         # 1: DONE
+const A_TALKED = 17       # 1: there is something else
+const A_FINAL = 19        # 1: nothing more will come
+const A_LINES = 18        # how many lines the piece has so far
+
+# Up to eight letters from place i on as one number, small, the first one lowest. Stops where there is no letter
+fn letters(t: read u8[n], n, i) -> u64
+    x = 0
+    s = 0
+  link more
+    if i >= n -> done
+    if s >= 64 -> done
+    c = t[i]
+    c |= 32
+    d = c - 97
+    if d > 25 -> done
+    c = c << s
+    x |= c
+    s += 8
+    i += 1
+    -> more
+  link done
+    return x
+
+# The first place from i on, at most e, where something else stands than spaces and the marks that models like
+fn plain(t: read u8[n], n, i, e) -> u64
+  link more
+    if i >= e -> done
+    if i >= n -> done
+    c = t[i]
+    if c == 32 -> next
+    if c == 9 -> next
+    if c == 13 -> next
+    if c == 42 -> next
+    if c == 95 -> next
+    if c == 35 -> next
+    if c == 62 -> next
+    return i
+  link next
+    i += 1
+    -> more
+  link done
+    return e
+
+# The last place behind which, up to e, only such signs stand
+fn cut(t: read u8[n], n, i, e) -> u64
+    e = e if e <= n else n
+  link more
+    if e <= i -> done
+    j = e - 1
+    if j >= n -> done
+    c = t[j]
+    if c == 32 -> next
+    if c == 9 -> next
+    if c == 13 -> next
+    if c == 42 -> next
+    if c == 95 -> next
+    return e
+  link next
+    e -= 1
+    -> more
+  link done
+    return e
+
+# How many ` stand from i on
+fn ticks(t: read u8[n], n, i) -> u64
+    k = 0
+  link more
+    if i >= n -> done
+    c = t[i]
+    if c != 96 -> done
+    i += 1
+    k += 1
+    -> more
+  link done
+    return k
+
+# The end of the line that begins at i: the place of its 10, or n
+fn line_end(t: read u8[n], n, i) -> u64 needs i <= n gives result <= n, result >= i
+  link more
+    if i >= n -> done
+    c = t[i]
+    if c == 10 -> found
+    i += 1
+    -> more
+  link found
+    return i
+  link done
+    return n
+
+fn kind_of(x) -> u64 gives result <= 99
+    if x == 0x707061 -> app
+    if x == 0x747069726373 -> script
+    if x == 0x74786574 -> text
+    if x == 0x65727574636970 -> picture
+    if x == 0x656c626174 -> table
+    if x == 0x65676170 -> page
+    if x == 0x726577736e61 -> answer
+    if x == 0x776569766572 -> review
+    if x == 0x746163696c707061 -> app
+    return 99
+  link app
+    return 1
+  link script
+    return 2
+  link text
+    return 3
+  link picture
+    return 4
+  link table
+    return 5
+  link page
+    return 6
+  link answer
+    return 7
+  link review
+    return 8
+
+# A line before or behind the piece, from i to e
+fn outside(keep t: read u8[n], keep n, keep o: write u64[32], i, keep e)
+    i = plain(t, n, i, e)
+    if i >= e -> done
+    keep i1 = i
+    x = letters(t, n, i)
+    keep w = x
+    # how long the word is
+    i = i1
+  link letter
+    if i >= e -> ended
+    if i >= n -> ended
+    c = t[i]
+    c |= 32
+    d = c - 97
+    if d > 25 -> ended
+    i += 1
+    -> letter
+  link ended
+    i = plain(t, n, i, e)
+    # DONE has to stand alone, with no more than one sign behind it
+    if w != 0x656e6f64 -> named
+    x = e - i
+    if x > 1 -> talk
+    o[A_TOLD] = 1
+    return
+  link named
+    if i >= n -> talk
+    if i >= e -> talk
+    c = t[i]
+    if c != 58 -> talk
+    i += 1
+    i = plain(t, n, i, e)
+    keep a = i
+    if w == 0x657375 -> use
+    x = o[A_PART]
+    if x != 0 -> talk
+    if w == 0x646e696b -> kind
+    x = cut(t, n, a, e)
+    y = x << 32
+    a = a & 0xffffffff
+    y |= a
+    if w == 0x656c746974 -> title
+    if w == 0x74756f6261 -> about
+  link talk
+    o[A_TALKED] = 1
+  link done
+    return
+  link kind
+    x = letters(t, n, a)
+    x = kind_of(x)
+    o[A_SORT] = x
+    return
+  link title
+    o[A_TITLE] = y
+    return
+  link about
+    o[A_ABOUT] = y
+    return
+  link use
+    x = cut(t, n, a, e)
+    if x <= a -> talk
+    y = x << 32
+    a = a & 0xffffffff
+    y |= a
+    k = o[A_USED]
+    if k >= 8 -> done
+    o[k + 8] = y
+    k += 1
+    o[A_USED] = k
+    return
+
+# One line, from b to e
+fn one_line(keep t: read u8[n], keep n, keep o: write u64[32], keep b, keep e)
+    x = o[A_PART]
+    if x == 1 -> inside
+    # the beginning of a piece? Spaces may stand before it
+    i = plain(t, n, b, e)
+    x = ticks(t, n, i)
+    if x < 3 -> other
+    y = o[A_PART]
+    if y != 0 -> done
+    o[A_MARKS] = x
+    o[A_PART] = 1
+    x = e + 1
+    y = x << 32
+    x = x & 0xffffffff
+    y |= x
+    o[A_PIECE] = y
+    return
+  link other
+    outside(t, n, o, b, e)
+    return
+  link inside
+    x = ticks(t, n, b)
+    y = o[A_MARKS]
+    if x < y -> content
+    # only these signs in the line, otherwise it belongs to the piece
+    j = b + x
+    x = plain(t, n, j, e)
+    if x < e -> content
+    o[A_PART] = 2
+    return
+  link content
+    x = o[A_PIECE]
+    x = x & 0xffffffff
+    y = e + 1
+    y = y if y <= n else n
+    y = y << 32
+    x |= y
+    o[A_PIECE] = x
+    x = o[A_LINES]
+    x += 1
+    o[A_LINES] = x
+  link done
+    return
+
+# What `course` wants to know of what was read so far
+fn has(o: read u64[32]) -> u64 gives result <= 15
+    r = 0
+    x = o[A_LINES]
+    r = 1 if x != 0 else 0
+    x = o[A_USED]
+    y = r + 2
+    r = y if x != 0 else r
+    if r != 0 -> known
+    x = o[A_TOLD]
+    r = 8 if x != 0 else 0
+    if r != 0 -> known
+    x = o[A_TALKED]
+    r = 4 if x != 0 else 0
+  link known
+    return r
+
+# Reads on from where it stopped, up to the last line that is complete; with last 1 up to the end. o has to be all zeros before the first time.
+# What is in it so far, as `course` wants to have it: 1 a piece, 2 a wish for tools, 4 only talk, 8 DONE
+fn answer(keep t: read u8[n], keep n, keep o: write u64[32], last) -> u64 gives result <= 15
+    o[A_FINAL] = last
+    keep i = o[A_NEXT]
+    # there cannot be more lines than bytes
+    keep k = 0
+  link more
+    if i >= n -> done
+    e = line_end(t, n, i)
+    keep e1 = e
+    if e < n -> whole
+    x = o[A_FINAL]
+    if x == 0 -> done
+  link whole
+    one_line(t, n, o, i, e1)
+    i = e1 + 1
+    o[A_NEXT] = i
+    k += 1
+    if k < n -> more
+  link done
+    x = has(o)
+    return x

@@ -1,0 +1,329 @@
+# The course of a piece of work: what Tailorbird does next. One function, `course`, and nothing else decides it.
+#
+# It knows nothing about models, windows or files. Whoever works (programs/builder.txt) tells it what happened, and gets what is to be done.
+# All it remembers are 16 numbers in s. Every question to a model, every look, trial and use of a tool costs something that was given at the
+# beginning, so the work ends, whatever the model answers. Nothing is offered to the person that was not looked at and tried as it is.
+
+const PHASE = 0         # what was asked for last: one of the acts below, 0 before the beginning, 20 when all is over
+const TRIES = 1         # so often a fault can still be repaired
+const ROUNDS = 2        # so often it can still look for something to improve
+const USES = 3          # so many tools the model can still use
+const WORDS = 4         # so many words it can still write
+const SORT = 5          # what is being made: 1 app, 2 script, 3 text, 4 picture, 5 table, 6 page, 7 answer, 8 review
+const GOOD = 6          # 1: an earlier version was looked at and tried, and is kept in case the new one is worse
+const NEW = 7           # 1: the one that was tried is the one that is there now
+const CRITIC = 8        # so often somebody else reads it before it is weighed
+const WHERE = 9         # where it comes from: 1 a model, 2 a kit, 3 somebody elsewhere
+const ASKS = 10         # how often the model was asked
+const WHY = 11          # why it ended without a result: see the ends below
+const PEOPLE = 12       # so often the person can still be asked something
+
+# What happened, in e: number, and up to three numbers with it
+const BEGIN = 1         # where it comes from; tries | rounds << 8 | uses << 16 | critics << 24 | people << 32; words
+const ANSWERED = 2      # what is in it: 1 a piece, 2 a wish for tools, 4 only talk, 8 "done"; how many words it had; which kind
+const BROKE = 3         # there was no answer
+const LOOKED = 4        # 1 it is what it should be, 0 not
+const TRIED = 5         # 1 it ran, 0 it did not
+const READ = 6          # the critic: 1 something serious, 0 nothing
+const WEIGHED = 7       # the person: 1 put in, 0 not now
+const USED = 8          # the tools have answered
+const STOP = 9          # the person said stop
+
+# What is to be done
+const ASK = 1           # ask the model with the wish
+const REPAIR = 2        # ask it again, with what was wrong
+const IMPROVE = 3       # ask it for the one thing that is most worth improving
+const GO_ON = 4         # ask it again, with what the tools said
+const LOOK = 5          # is it what it should be? compile a program, count the fields of a table
+const TRY = 6           # let it run in the stall
+const CRITICISE = 7     # let it be read by somebody who did not see how it came about
+const WEIGH = 8         # the checkweighman looks at it, and asks the person
+const TELL = 9          # it is an answer: say it
+const TOOLS = 10        # do what the model wants to have done
+const BACK = 11         # take the earlier version, and then weigh that
+const MAKE = 12         # make it from a kit
+const DONE = 13
+const FAILED = 14
+const STOPPED = 15
+const OVER = 20
+const FEWEST = 500      # with fewer words than this no model is asked
+
+# Why there is no result
+const NO_ANSWER = 1
+const NO_WORDS = 2
+const NO_TRIES = 3
+const NOT_WANTED = 4
+const NO_TOOLS = 5
+const NOTHING_IN_IT = 6
+
+# x becomes what was asked for last, and is the answer
+fn next(s: write u64[16], x) -> u64 gives result <= 20
+    x = x if x <= OVER else OVER
+    s[PHASE] = x
+    return x
+
+# It ends without a result. If there is an earlier version that worked, that one is taken instead
+fn ends(s: write u64[16], why) -> u64 gives result <= 20
+    s[WHY] = why
+    x = s[GOOD]
+    if x == 0 -> none
+    s[GOOD] = 0
+    s[ROUNDS] = 0
+    s[NEW] = 1
+    x = next(s, BACK)
+    return x
+  link none
+    x = next(s, FAILED)
+    return x
+
+# The model is asked with question x, if there are enough words left
+fn asks(s: write u64[16], x) -> u64 gives result <= 20
+    n = s[WORDS]
+    if n < FEWEST -> dry
+    n = s[ASKS]
+    n += 1
+    s[ASKS] = n
+    s[NEW] = 0
+    x = next(s, x)
+    return x
+  link dry
+    x = ends(s, NO_WORDS)
+    return x
+
+# Something was wrong: once more, as long as there are tries
+fn again(s: write u64[16]) -> u64 gives result <= 20
+    x = s[WHERE]
+    if x != 1 -> none
+    n = s[TRIES]
+    if n == 0 -> none
+    n -= 1
+    s[TRIES] = n
+    x = asks(s, REPAIR)
+    return x
+  link none
+    x = ends(s, NO_TRIES)
+    return x
+
+# Nothing speaks against it. Is there something to improve, or is it weighed?
+fn better(s: write u64[16]) -> u64 gives result <= 20
+    x = s[WHERE]
+    if x != 1 -> weigh
+    n = s[ROUNDS]
+    if n == 0 -> weigh
+    x = s[WORDS]
+    if x < 1500 -> weigh
+    n -= 1
+    s[ROUNDS] = n
+    s[GOOD] = 1
+    x = asks(s, IMPROVE)
+    return x
+  link weigh
+    x = next(s, WEIGH)
+    return x
+
+# It is what it should be, and ran. What now? Somebody else reads it first, as often as was agreed
+fn works(s: write u64[16]) -> u64 gives result <= 20
+    s[NEW] = 1
+    x = s[WHERE]
+    if x != 1 -> on
+    n = s[CRITIC]
+    if n == 0 -> on
+    x = s[WORDS]
+    if x < FEWEST -> on
+    n -= 1
+    s[CRITIC] = n
+    n = s[ASKS]
+    n += 1
+    s[ASKS] = n
+    x = next(s, CRITICISE)
+    return x
+  link on
+    x = better(s)
+    return x
+
+# So many words were used
+fn used(s: write u64[16], n)
+    x = s[WORDS]
+    y = x - n
+    x = y if n < x else 0
+    s[WORDS] = x
+    return
+
+# An answer of the model. has: what is in it, sort: which kind of thing
+fn answered(s: write u64[16], has, sort) -> u64 gives result <= 20
+    x = has & 2
+    if x != 0 -> tools
+    x = has & 8
+    if x != 0 -> content
+    x = has & 1
+    if x != 0 -> piece
+    x = has & 4
+    if x != 0 -> talk
+    x = again(s)
+    return x
+  link piece
+    s[SORT] = sort
+    if sort == 7 -> talk
+    if sort > 8 -> what
+    if sort == 0 -> what
+    x = next(s, LOOK)
+    return x
+  link what
+    x = again(s)
+    return x
+  link talk
+    # only talk in the middle of improving something is no improvement
+    x = s[GOOD]
+    if x != 0 -> content
+    s[SORT] = 7
+    x = next(s, TELL)
+    return x
+  link content
+    x = s[GOOD]
+    if x == 0 -> odd
+    s[GOOD] = 0
+    s[ROUNDS] = 0
+    s[NEW] = 1
+    x = next(s, BACK)
+    return x
+  link odd
+    x = again(s)
+    return x
+  link tools
+    n = s[USES]
+    if n == 0 -> enough
+    n -= 1
+    s[USES] = n
+    x = next(s, TOOLS)
+    return x
+  link enough
+    x = ends(s, NO_TOOLS)
+    return x
+
+# What happened, e, and what is to be done now. 0: that cannot have happened now, and nothing has changed
+fn course(s: write u64[16], e: read u64[4]) -> u64 gives result <= 20
+    what = e[0]
+    a = e[1]
+    b = e[2]
+    c = e[3]
+    p = s[PHASE]
+    if what == STOP -> stop
+    if what == BEGIN -> begin
+    if p == ASK -> model
+    if p == REPAIR -> model
+    if p == IMPROVE -> model
+    if p == GO_ON -> model
+    if p == LOOK -> look
+    if p == TRY -> try
+    if p == CRITICISE -> critic
+    if p == WEIGH -> weigh
+    if p == TELL -> told
+    if p == TOOLS -> tools
+    if p == BACK -> back
+    if p == MAKE -> made
+  link no
+    return 0
+  link stop
+    if p >= DONE -> no
+    if p == 0 -> no
+    x = next(s, STOPPED)
+    return x
+  link begin
+    if p != 0 -> no
+    if a == 0 -> no
+    if a > 3 -> no
+    s[WHERE] = a
+    x = b & 255
+    s[TRIES] = x
+    x = b >> 8
+    x &= 255
+    s[ROUNDS] = x
+    x = b >> 16
+    x &= 255
+    s[USES] = x
+    x = b >> 24
+    x &= 255
+    s[CRITIC] = x
+    x = b >> 32
+    x &= 255
+    s[PEOPLE] = x
+    s[WORDS] = c
+    s[SORT] = 0
+    s[GOOD] = 0
+    s[NEW] = 0
+    s[ASKS] = 0
+    s[WHY] = 0
+    if a == 1 -> first
+    x = next(s, MAKE)
+    return x
+  link first
+    x = asks(s, ASK)
+    return x
+  link model
+    if what == BROKE -> broke
+    if what != ANSWERED -> no
+    used(s, b)
+    x = answered(s, a, c)
+    return x
+  link broke
+    used(s, b)
+    x = ends(s, NO_ANSWER)
+    return x
+  link look
+    if what != LOOKED -> no
+    if a != 1 -> bad
+    x = s[SORT]
+    if x > 2 -> good
+    x = next(s, TRY)
+    return x
+  link try
+    if what != TRIED -> no
+    if a != 1 -> bad
+  link good
+    x = works(s)
+    return x
+  link bad
+    x = again(s)
+    return x
+  link critic
+    # without an answer it is weighed as it is, and the record says that nobody else has read it
+    if what == BROKE -> pass
+    if what != READ -> no
+    used(s, b)
+    if a == 1 -> bad
+  link pass
+    x = better(s)
+    return x
+  link weigh
+    if what != WEIGHED -> no
+    if a != 1 -> unwanted
+    x = next(s, DONE)
+    return x
+  link unwanted
+    s[WHY] = NOT_WANTED
+    x = next(s, FAILED)
+    return x
+  link told
+    if what != WEIGHED -> no
+    x = next(s, DONE)
+    return x
+  link tools
+    if what != USED -> no
+    x = asks(s, GO_ON)
+    return x
+  link back
+    if what != LOOKED -> no
+    x = next(s, WEIGH)
+    return x
+  link made
+    if what != ANSWERED -> no
+    x = a & 1
+    if x == 0 -> nothing
+    if c == 0 -> nothing
+    if c > 8 -> nothing
+    s[SORT] = c
+    x = next(s, LOOK)
+    return x
+  link nothing
+    x = ends(s, NOTHING_IN_IT)
+    return x
