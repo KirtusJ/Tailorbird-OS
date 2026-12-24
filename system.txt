@@ -80,7 +80,7 @@ file web.icon assets/icons/web.icon
 file new/notes/Welcome.txt new/Welcome.txt
 file new/programs/primes.txt new/primes.txt
 file new/programs/hello.txt new/hello.txt
-file new/programs/words.txt new/words.txt
+file new/programs/count.txt new/count.txt
 file roots assets/roots
 file sans assets/fonts/IBMPlexSans-Regular.ttf
 file bold assets/fonts/IBMPlexSans-SemiBold.ttf

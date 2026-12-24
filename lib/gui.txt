@@ -413,6 +413,11 @@ fn flowing(g, b, s, w) {
     while at < len(s) and y + high <= by(b) + bh(b) {
         e = find(s, '\n', at)
         n = line_fits(c, s[at : e], bw(b))
+        # nobody should think that this was all
+        if y + high * 2 > by(b) + bh(b) and at + n < len(s) {
+            left(c, box(bx(b), y, 10, high), fitting(c, join(s[at : e], " ..."), bw(b)), w & 0xffffff)
+            return y + high
+        }
         left(c, box(bx(b), y, 10, high), s[at : at + n], w & 0xffffff)
         y += high
         at += n

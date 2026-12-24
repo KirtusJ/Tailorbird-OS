@@ -2,7 +2,7 @@
 
 Everything that was found wrong with the system since it first ran as a whole, who found it, and what became of it. A finding counts as confirmed when it was seen to happen **here**, with a test of our own, before anything was repaired. The test stays.
 
-Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github.com/KirtusJ/Tailorbird-OS/issues/1) on 24 December 2026, made on commit `7dbe6b2` with a system built from its sources on Windows. **R2** is a second set of notes from the same source, given on the same day. Of R2 there were only notes: no code of it was seen, and none was taken over. **C1** is Claude 1, who built the system, so what C1 found is a self-check.
+Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github.com/KirtusJ/Tailorbird-OS/issues/1) on 24 December 2026, made on commit `7dbe6b2` with a system built from its sources on Windows. **R2** is a second set of notes from the same source, given on the same day. Of R2 there were only notes: no code of it was seen, and none was taken over. **R3** is [issue 2](https://github.com/KirtusJ/Tailorbird-OS/issues/2): somebody used the system for an hour, with a model behind it, and made five things with it. The things and the pictures were looked at here as data. **C1** is Claude 1, who built the system, so what C1 found is a self-check.
 
 "Serious" means: something gets out of its bounds, or something the person was told is not true.
 
@@ -15,11 +15,24 @@ Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github
 | F5 | After a name was looked up, the rule for the address behind it was not asked for a ping | R1 | by reading | `resolved` in `programs/net.txt`. **No test yet** |
 | F6 | What had just been installed could not be opened by name until somebody had opened the menu | R1 | by reading | The desk looks again before it says no. **No test yet** |
 | F7 | A checkout on Windows changes the ends of lines, and then the kernel is refused | R1 | not here, there is no Windows | `.gitattributes` |
-| F8 | A line in the window of the checkweighman and the place of windows of fixed size side by side | R1 | open | open |
+| F8 | A line in the window of the checkweighman was cut off, and a window of fixed size stood beside the middle of its half | R1 | in the pictures of R1 | Shorter, and in the middle. Seen by eye |
 | F9 | `tests/hostile.sh` read only the last 3,000 letters of the log. With more tries than before it would have been content with the last ones | C1 | yes: 50 tries counted of 80 | The program says how many there were, and the test compares |
 | F10 | **Serious. Behind the end of a file larger than 256 KiB lay bytes of whatever was read or written before**, which can be a key | R2 | yes: `tests/shelf` found them on the second disk | Zeros. The judge now looks behind the end of every file |
 | F11 | Writing: two waits for the disk for each file, and one file at a time | C1 | 609 files in a second with four programs, no more than with one | Everybody who waits is served together, with one wait: 1,381. A changed folder is one record now, so all of it moves or nothing |
 | F12 | First version of F11: a file written and replaced in the same go could take everything promised with it that was in the same go | C1 | yes, `tests/shelf` found it after it was made to cut the power more often | Whoever touches such a file ends the go first |
+| F13 | **One program in a stall could take all sheets of memory there are**, at no cost to itself, and then nobody could open a window | R2 | yes: 15 of 15 windows refused | The kernel counts: 1,024 for one program, 128 for one in a stall, and stalls leave half. Model, three planted faults, and `tests/greedy.sh` |
+| F14 | One program could take all places for fonts, and others got another font in another size | R2 | yes | Stalls leave 13 of 31, and whoever comes too late gets the nearest size of the same font |
+| F15 | **Four programs that open and close windows stopped the picture for everybody, for good.** The screen drew only when nobody asked it for anything | C1 | yes: nothing more happened after 7 minutes | It draws after 16 ms whatever else there is to do. The longest wait for a window is 112 ms under that load |
+| F16 | **The same load kept the desk from answering anybody.** It worked through its events until there were none, and the kernel gives out signs before questions, so there was never a question | C1 | yes | 32 events in one go; in the kernel a question follows a sign if somebody asks. Model and planted fault |
+| F17 | What the system itself asked stood in line behind everything that stalls asked: 2.3 s for the desk | C1 | yes | Who works in a stall lets the system go first, up to eight times in a row. 0.37 s in the worst case now |
+| F18 | A stall could fill the table of all files with empty ones, and write past the eighth of the disk that is to stay free | R2 | by reading | A quarter of the table and an eighth of the disk stay free, counted with what is being written |
+| F19 | A program in a stall could push away messages of the desk with its own | R2 | by reading | It cannot replace one that is still to be read |
+| F20 | **"It compiles" was said of a script that did not compile where it went.** An example in `/programs` had the name of a library and was taken instead of it | R3 | yes, by reading and from the picture | The example has another name, and the checkweighman compares with the place where a script goes |
+| F21 | What a builder says about his work was cut off without a sign of it | R3 | in the pictures | "..." at the end. "Read the text" shows the rest |
+
+**Not confirmed:** in the file with what Taylor should remember (R3) a sentence is scrambled, as if the mark for typing had jumped. A sentence of 270 letters, typed here with the pointer over the field, arrived as it was. A click in the middle of typing does what is seen there, and is no fault.
+
+What R3 shows, as somebody else's observation and not ours: the way of Anthropic with a model behind it, a table, a picture, a script, an application of 644 lines, a repair after a mistake the compiler found, and a change of something that was there. None of it was watched here.
 
 From before: what was found while the system was first put together stands in [the notes](../NOTES.md#mistakes-of-mine-that-others-should-know-of).
 
@@ -32,5 +45,7 @@ A test that has never failed says little. What was planted, and whether it was n
 | `tests/shelf` | contents not compared after a power cut; blocks free at once; answers before it is safe (two ways); no chain between records; everything believed that the disk holds; reading before writing is done; "done" although the disk refused; going on after a refusal; bytes behind the end | 10 of 10. "Going on after a refusal" with one of two starting numbers only |
 | `tests/wall.py` | 13 not understood | yes |
 | `tests/hostile.sh` | the system as it was: F1 and F3 | yes |
+| `tests/kernel/model.py` | 27 faults in copies of the kernel | 27, once each is tried with several beginnings. With one beginning and 60,000 events six were missed |
+| `tests/greedy.sh` | the system as it was: F13, F15, F16 | yes |
 
 What `tests/shelf` cannot find: anything between the files and the real disk, that is the drivers. It plays the disk itself.

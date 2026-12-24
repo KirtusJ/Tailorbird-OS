@@ -349,6 +349,8 @@ fn install(s, m, here) {
     more = ""
     if k == "app" or k == "script" { more = libraries(t, "/system/lib", miss) }
     if kind(more) != 2 { return reply(m, join("this library is not one of the system: ", miss[0])) }
+    # A script runs beside other files. If one of them is called like a library it uses, it would get that one, and what is weighed here is not what runs
+    if k == "script" { if libraries(t, "/programs", miss) != more { return reply(m, "a file in /programs is called like a library this script uses, and would be taken instead. It has to do without that library") } }
     a = list(20)
     a[A_KIND] = copied(k)
     a[A_CHILD] = 0
