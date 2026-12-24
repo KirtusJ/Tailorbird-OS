@@ -1,0 +1,55 @@
+# {{TITLE}}: pages of text that stay. Made from the kit "notes"
+use os, gui, words
+const PAGES = 40
+fn main() {
+    g = ui("{{TITLE}}", 620, 460, 0)
+    s = list(4)
+    # the pages, how many there are, which one is open, and the line that is typed
+    s[0] = list(PAGES)
+    s[1] = 0
+    s[2] = 0
+    s[3] = line_of("", 300)
+    d = read("pages.txt")
+    if kind(d) == 2 { at = 0 while at < len(d) and s[1] < PAGES { e = find(d, 12, at) s[0][s[1]] = copied(d[at : e]) s[1] = s[1] + 1 at = e + 1 } }
+    if s[1] == 0 { s[0][0] = "" s[1] = 1 }
+    g[G_FIELD] = s[3]
+    while step(g, EVER) { draw(g, s) }
+}
+fn save(s) { o = "" for i in 0 .. s[1] { o = join(o, s[0][i], "\x0c") } write("pages.txt", o) }
+fn name_of(t) { n = t[0 : find(t, '\n', 0)] if len(n) == 0 { return "Empty page" } return n }
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    h = g[G_HIGH]
+    w = g[G_WIDE]
+    fill(c, box(0, 0, 180, h), tint(g, T_SHADE))
+    face(g, SANS | 14 << 8)
+    open_ = s[2]
+    for i in 0 .. s[1] {
+        b = box(8, 8 + i * 32, 164, 30)
+        if by(b) > h - 80 { break }
+        if i == s[2] { pill(c, b, tint(g, T_CHOSEN), 6) } else { if hot(g, b) { pill(c, b, tint(g, T_LINE), 6) } }
+        left(c, box(18, by(b), 10, 30), fitting(c, name_of(s[0][i]), 144), tint(g, T_INK))
+        if clicked(g, b) { open_ = i }
+    }
+    if button(g, box(8, h - 42, 80, 32), "New") and s[1] < PAGES { s[0][s[1]] = "" open_ = s[1] s[1] = s[1] + 1 save(s) }
+    if button(g, box(94, h - 42, 78, 32), "Throw") { throw(s) open_ = s[2] save(s) }
+    face(g, SANS | 15 << 8)
+    flowing(g, box(200, 18, w - 220, h - 80), s[0][s[2]], tint(g, T_INK) | 24 << 32)
+    if field(g, box(196, h - 46, w - 212, 34), s[3], "Write a line, and press Enter") {
+        t = s[0][s[2]]
+        if len(t) > 0 { t = join(t, "\n") }
+        s[0][s[2]] = join(t, line_text(s[3]))
+        line_set(s[3], "")
+        save(s)
+        again(g)
+    }
+    show(g)
+    if open_ != s[2] { s[2] = open_ again(g) }
+}
+fn throw(s) {
+    for k in s[2] .. s[1] - 1 { s[0][k] = s[0][k + 1] }
+    s[1] = s[1] - 1
+    if s[1] == 0 { s[0][0] = "" s[1] = 1 }
+    if s[2] >= s[1] { s[2] = s[1] - 1 }
+}

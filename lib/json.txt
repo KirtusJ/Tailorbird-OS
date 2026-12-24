@@ -1,0 +1,203 @@
+# JSON (RFC 8259), read without building anything: a value stays the piece of the text where it stands.
+#   json_at(t, "choices.0.delta.content")   the piece, or nil if there is none
+#   json_text(p)                            a piece that is text, as bytes, or nil
+#   json_number(p, other)                   a piece that is a whole number
+#   json_quote(b)                           bytes as text in JSON, with its quotes
+const DEEP = 64         # so many values inside each other are followed, no more
+
+fn json_space(t, i) { while i < len(t) { if t[i] > ' ' or t[i] != ' ' and t[i] != 10 and t[i] != 13 and t[i] != 9 { break } i += 1 } return i }
+# Behind the text that begins with the quote at i, or -1
+fn json_string(t, i) {
+    i += 1
+    while i < len(t) {
+        if t[i] == '"' { return i + 1 }
+        if t[i] < 32 { return -1 }
+        if t[i] == '\\' { i += 1 }
+        i += 1
+    }
+    return -1
+}
+# Behind the value that begins at i, or -1 if it is none
+fn json_skip(t, i) {
+    # one bit for each value that is open: 1 an object, 0 a list
+    kinds = 0
+    deep = 0
+    loop {
+        i = json_space(t, i)
+        if i >= len(t) { return -1 }
+        c = t[i]
+        if c == '{' or c == '[' {
+            if deep == DEEP - 2 { return -1 }
+            kinds = kinds << 1 | (c == '{')
+            deep += 1
+            i = json_space(t, i + 1)
+            if i >= len(t) { return -1 }
+            # an empty one ends at once
+            if t[i] == ']' and c == '[' or t[i] == '}' and c == '{' { i = json_ends(t, i, kinds, deep) if i < 0 { return -1 } }
+            else { if c == '{' { i = json_name(t, i) if i < 0 { return -1 } } continue }
+        } else {
+            i = json_plain(t, i)
+            if i < 0 { return -1 }
+            if deep == 0 { return i }
+            i = json_ends(t, i, kinds, deep)
+            if i < 0 { return -1 }
+        }
+        # where it goes on, and how many are still open: see json_ends
+        d = i >> 40
+        i = i & 0xffffffffff
+        kinds = kinds >> deep - d
+        deep = d
+        if deep == 0 { return i }
+        if kinds & 1 { i = json_name(t, i) if i < 0 { return -1 } }
+    }
+}
+# After a value: all that ends here, and a comma. Where the next one begins | how many are still open << 40
+fn json_ends(t, i, kinds, deep) {
+    loop {
+        i = json_space(t, i)
+        if i >= len(t) { return -1 }
+        if t[i] == ',' { return i + 1 | deep << 40 }
+        if t[i] != ']' + (kinds & 1) * ('}' - ']') { return -1 }
+        i += 1
+        deep -= 1
+        kinds = kinds >> 1
+        if deep == 0 { return i }
+    }
+}
+# A name and its colon. Where its value begins, or -1
+fn json_name(t, i) {
+    i = json_space(t, i)
+    if i >= len(t) { return -1 }
+    if t[i] != '"' { return -1 }
+    i = json_string(t, i)
+    if i < 0 { return -1 }
+    i = json_space(t, i)
+    if i >= len(t) { return -1 }
+    if t[i] != ':' { return -1 }
+    return i + 1
+}
+fn json_plain(t, i) {
+    c = t[i]
+    if c == '"' { return json_string(t, i) }
+    if starts_at(t, i, "true") or starts_at(t, i, "null") { return i + 4 }
+    if starts_at(t, i, "false") { return i + 5 }
+    a = i
+    if c == '-' { i += 1 }
+    n = i
+    while i < len(t) { c = t[i] if (c < '0' or c > '9') and (i == n or c != '.' and c != 'e' and c != 'E' and c != '+' and c != '-') { break } i += 1 }
+    if i == n { return -1 }
+    return i
+}
+fn starts_at(t, i, w) { if i + len(w) > len(t) { return 0 } return t[i : i + len(w)] == w }
+# One step: the value called `name` in the object t, or with a number in the list t
+fn json_in(t, name) {
+    i = json_space(t, 0)
+    if i >= len(t) { return nil }
+    c = t[i]
+    if c != '{' and c != '[' { return nil }
+    if json_skip(t, i) < 0 { return nil }
+    i = json_space(t, i + 1)
+    if t[i] == '}' or t[i] == ']' { return nil }
+    n = 0
+    loop {
+        hit = 0
+        if c == '{' {
+            i = json_space(t, i)
+            e = json_string(t, i)
+            hit = t[i + 1 : e - 1] == name
+            i = json_space(t, e) + 1
+        } else { hit = decimal(n) == name }
+        i = json_space(t, i)
+        e = json_skip(t, i)
+        if hit { return t[i : e] }
+        i = json_space(t, e)
+        if t[i] != ',' { return nil }
+        i += 1
+        n += 1
+    }
+}
+fn json_at(t, path) {
+    at = 0
+    while at < len(path) {
+        e = find(path, '.', at)
+        t = json_in(t, path[at : e])
+        if kind(t) != 2 { return nil }
+        at = e + 1
+    }
+    return t
+}
+fn json_hex(t, i) {
+    v = 0
+    for k in i .. i + 4 {
+        if k >= len(t) { return -1 }
+        c = t[k] | 32
+        if c >= '0' and c <= '9' { v = v << 4 | c - 48 } else if c >= 'a' and c <= 'f' { v = v << 4 | c - 87 } else { return -1 }
+    }
+    return v
+}
+fn json_text(p) {
+    if kind(p) != 2 { return nil }
+    if len(p) < 2 { return nil }
+    if p[0] != '"' { return nil }
+    o = bytes(len(p))
+    n = 0
+    i = 1
+    while i < len(p) - 1 {
+        c = p[i]
+        i += 1
+        if c != '\\' { o[n] = c n += 1 continue }
+        c = p[i]
+        i += 1
+        if c == 'u' {
+            v = json_hex(p, i)
+            i += 4
+            if v < 0 { return nil }
+            if v >> 10 == 0x36 {
+                # the first half of one that needs two
+                w = -1
+                if i + 6 < len(p) { if p[i] == '\\' and p[i + 1] == 'u' { w = json_hex(p, i + 2) } }
+                if w >> 10 == 0x37 { v = 0x10000 + ((v & 1023) << 10) + (w & 1023) i += 6 } else { v = 0xfffd }
+            } else if v >> 10 == 0x37 { v = 0xfffd }
+            n = json_put(o, n, v)
+            continue
+        }
+        if c == 'n' { c = 10 } else if c == 't' { c = 9 } else if c == 'r' { c = 13 } else if c == 'b' { c = 8 } else if c == 'f' { c = 12 }
+        o[n] = c
+        n += 1
+    }
+    return o[0 : n]
+}
+# Character v in UTF-8. It never needs more room than \uXXXX did
+fn json_put(o, n, v) {
+    if v < 0x80 { o[n] = v return n + 1 }
+    if v < 0x800 { o[n] = 0xc0 | v >> 6 o[n + 1] = 0x80 | v & 63 return n + 2 }
+    if v < 0x10000 { o[n] = 0xe0 | v >> 12 o[n + 1] = 0x80 | v >> 6 & 63 o[n + 2] = 0x80 | v & 63 return n + 3 }
+    o[n] = 0xf0 | v >> 18
+    o[n + 1] = 0x80 | v >> 12 & 63
+    o[n + 2] = 0x80 | v >> 6 & 63
+    o[n + 3] = 0x80 | v & 63
+    return n + 4
+}
+fn json_number(p, other) {
+    if kind(p) != 2 { return other }
+    if len(p) == 0 or len(p) > 18 { return other }
+    for i in 0 .. len(p) { if (p[i] < '0' or p[i] > '9') and (i > 0 or p[i] != '-') { return other } }
+    if p[0] == '-' { return 0 - number(p[1 : len(p)]) }
+    return number(p)
+}
+fn json_quote(b) {
+    n = 2
+    for i in 0 .. len(b) { n += 1 if b[i] == '"' or b[i] == '\\' { n += 1 } if b[i] < 32 { n += 5 } }
+    o = bytes(n)
+    o[0] = '"'
+    n = 1
+    for i in 0 .. len(b) {
+        c = b[i]
+        if c == '"' or c == '\\' { o[n] = '\\' n += 1 }
+        if c < 32 { paste(o, n, "\\u00") o[n + 4] = '0' + (c >> 4) o[n + 5] = "0123456789abcdef"[c & 15] n += 6 continue }
+        o[n] = c
+        n += 1
+    }
+    o[n] = '"'
+    return o
+}

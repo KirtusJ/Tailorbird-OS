@@ -219,8 +219,8 @@ fn works(c, night, x) {
     top = y - s
     stroke(c, at16(x * 16, (top + s / 14) * 16), at16((a + s / 20) * 16, (g - s * 24 / 100) * 16), k | 20 << 32)
     legs(c, x | y << 16, s, k)
-    wheel(c, x - s / 26 | top + s / 14 << 16, s / 13, k)
-    wheel(c, x + s / 22 | top + s / 11 << 16, s / 13, k)
+    sheave(c, x - s / 26 | top + s / 14 << 16, s / 13, k)
+    sheave(c, x + s / 22 | top + s / 11 << 16, s / 13, k)
     if night { glow(c, x | top + s / 14 << 16, s / 3, 0xf2c230 | 90 << 32) }
 }
 fn house(c, a, g, s) {
@@ -259,7 +259,7 @@ fn bars(c, xy, w, k) {
     stroke(c, at16(x - d, y), at16(x + d, y + h), k | 22 << 32)
     stroke(c, at16(x + d, y), at16(x - d, y + h), k | 22 << 32)
 }
-fn wheel(c, xy, r, k) {
+fn sheave(c, xy, r, k) {
     x = xy & 0xffff
     y = xy >> 16
     for j in 0 - r - 1 .. r + 2 { for i in 0 - r - 1 .. r + 2 {

@@ -403,10 +403,32 @@ fn utf8(v) {
     b[3] = 0x80 | v & 63
     return b
 }
-fn join(a, b, c) {
-    o = bytes(len(a) + len(b) + len(c))
-    paste(o, 0, a)
-    paste(o, len(a), b)
-    paste(o, len(a) + len(b), c)
-    return o
+# Text in lines that fit into box b, `high` points each, no more than fit into it. Where the next line would be
+fn flowing(g, b, s, w) {
+    # w: colour | high << 32
+    c = g[G_C]
+    high = w >> 32
+    y = by(b)
+    at = 0
+    while at < len(s) and y + high <= by(b) + bh(b) {
+        e = find(s, '\n', at)
+        n = line_fits(c, s[at : e], bw(b))
+        left(c, box(bx(b), y, 10, high), s[at : at + n], w & 0xffffff)
+        y += high
+        at += n
+        if at < len(s) { if s[at] == ' ' or s[at] == '\n' { at += 1 } }
+    }
+    return y
+}
+# How much of s fits into a line, up to the end of a word if there is one
+fn line_fits(c, s, wide) {
+    if width(c, s) <= wide { return len(s) }
+    # by halves: never more letters than fit
+    a = 0
+    b = len(s)
+    while b - a > 1 { m = (a + b) / 2 if width(c, s[0 : m]) <= wide { a = m } else { b = m } }
+    while a > 0 { if s[a] & 0xc0 != 0x80 { break } a -= 1 }
+    n = a
+    while n > 0 { if s[n] == ' ' { return n } n -= 1 }
+    return larger(a, 1)
 }

@@ -5,7 +5,7 @@
 # safe, one block in the log says that it exists. Before that block is safe nothing has changed, and after it everything
 # has. When the log is full, the table is written to the older of its two places, and block 0 or 1 says so. All that is
 # needed to remove or rename something is there from the start, so a full disk can always be emptied again.
-use os, disk, files
+use os, disk, files, stall, crypto
 const S_DISK = 0        # number, or -1: everything is in memory
 const S_FIRST = 1       # sector where our part starts
 const S_BLOCKS = 2      # how many it has
@@ -618,6 +618,8 @@ fn whole(m, n, which) {
     }
     if k > 255 { return nil }
     o = o[0 : k]
+    # what the system was started with is no secret, whatever folder somebody has
+    if which == 0 and ours(o) { return o }
     # in its folder?
     if k < len(f) { return nil }
     if o[0 : len(f)] != f { return nil }
@@ -626,6 +628,36 @@ fn whole(m, n, which) {
 }
 fn ours(n) { if len(n) < 7 { return 0 } if n[0 : 7] != "/system" { return 0 } if len(n) == 7 { return 1 } return n[7] == '/' }
 fn stick(n) { if len(n) < 6 { return 0 } if n[0 : 6] != "/disks" { return 0 } if len(n) == 6 { return 1 } return n[6] == '/' }
+# What lies here is only for whoever talks to models and keeps the keys for that, and nobody else sees that it is there.
+# (A program of the system with the right to use disks directly could still find it. There is no such program beside the drivers.)
+fn secret(n) { if len(n) < 7 { return 0 } if n[0 : 7] != "/secret" { return 0 } if len(n) == 7 { return 1 } return n[7] == '/' }
+# Does message m come from the program that keeps the keys?
+fn keeper(s, m) {
+    if stall_of(m) != 0 { return 0 }
+    p = s[S_PARTS]
+    n = get8(m, 88)
+    at = 0
+    while n > 1 { at = find(p, 0, at) + 1 if at >= len(p) { return 0 } n -= 1 }
+    return n == 1 and p[at : find(p, 0, at)] == "models"
+}
+# Something in a stall wants to change files. In the folder it was given it may, as long as its stall was not halted and the disk is not
+# nearly full. Without a folder of its own every single change needs a grant, for exactly these bytes
+fn from_stall(s, m, w, n) {
+    if not still(m) { return 0 }
+    if w == 2 and s[S_FREE] < s[S_BLOCKS] / 8 { return 0 }
+    a = (get8(m, 48) & 0xffffffff) + 64
+    if m[a] != 0 { return 1 }
+    d = arg(m, 1)
+    if w == RENAME {
+        # what it is called afterwards is what is allowed, and what it was called before stands in the checksum
+        if kind(d) != 2 { return 0 }
+        return commit(m, A_RENAME, sha256(n), d) > 0
+    }
+    if w == REMOVE { return commit(m, A_REMOVE, "", n) > 0 }
+    if w == FOLDER { return commit(m, A_MAKE, "", n) > 0 }
+    if kind(d) != 2 { return 0 }
+    return commit(m, A_WRITE | len(d) << 8, sha256(d), n) > 0
+}
 fn turn(s) {
     m = wait(-1)
     w = what(m)
@@ -640,7 +672,9 @@ fn turn(s) {
     }
     n = whole(m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER)
     if kind(n) == 0 { return reply(m, nil) }
+    if secret(n) and not keeper(s, m) { return reply(m, nil) }
     if ours(n) { return reply(m, system(s, m, w, n)) }
+    if stall_of(m) != 0 { if w == 2 or w == REMOVE or w == RENAME or w == FOLDER { if not from_stall(s, m, w, n) { return reply(m, nil) } } }
     if stick(n) {
         # on a disk of another system: see fat.txt
         b = arg(m, 1)

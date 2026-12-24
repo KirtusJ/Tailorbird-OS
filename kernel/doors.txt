@@ -71,7 +71,7 @@ fn carry_bytes(m: write u8[n], n, from, to, c) -> u64 gives result <= 1
     return 0
 
 fn bring_bytes(m: read u8[n], n, s: write u8[REACH], from, at, c) -> u64 gives result <= 1
-    if c > 8256 -> no
+    if c > 15936 -> no
     if c > n -> no
     x = n - c
     if from > x -> no

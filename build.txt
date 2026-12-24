@@ -16,9 +16,9 @@ const PART = 13
 const TRANSLATOR = 4
 const COMPILER = 6
 
-const PARTS = 128
+const PARTS = 248
 const RECORDS = 64
-const FIRSTPART = 8256
+const FIRSTPART = 15936
 
 fn main(system, what, offset) {
     if kind(offset) == 2 { return where_is(what, number(offset)) }

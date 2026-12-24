@@ -27,6 +27,7 @@ const W_BOX = 24        # of what the program draws
 const W_STATE = 32      # 1 hidden, 2 large
 const W_OLD = 40        # its box before that
 const W_POINTER = 48
+const W_STALL = 56      # the stall its program works in, 0 for the system
 const BAR = 34          # height of a title
 const ROUND = 9
 
@@ -54,6 +55,8 @@ const N_HIGH = 160
 const N_SWAP = 168      # red comes first on this screen
 const N_ALONE = 176     # the key for the menu is down and nothing else was pressed
 const N_CAPS = 184
+const N_CHORD = 192     # when Ctrl with C, X or V was pressed last, and in which window
+const N_CHORDIN = 200
 
 data LIGHT = f0 f7 fa 00 dc e9 ef 00 b8 ca d3 00 2f 2b 1d 00 7c 7a 6c 00 7a 61 17 00 ff ff ff 00 e6 e2 cc 00 ff ff ff 00 4a 7a 4f 00 24 7f b9 00 35 4b b3 00 2c 26 14 00 ea f2 f5 00 00 00 00 00 00 00 00 00
 data DARK = 20 1d 15 00 2b 27 1d 00 46 40 32 00 d8 e4 e9 00 a3 a1 93 00 be a6 4f 00 18 15 0c 00 4f 45 23 00 19 16 0f 00 80 b5 8d 00 51 a6 dd 00 5f 7a e0 00 18 15 0e 00 ea f2 f5 00 00 00 00 00 00 00 00 00
@@ -164,6 +167,11 @@ fn answer(s, m, w) {
         # Only the program the person is using
         i = num(s, N_FOCUS)
         if not boss { if i < 0 { return reply(m, "") } if get8(s[S_WIN], i * WIN + W_OWNER) != get8(m, 0) { return reply(m, "") } }
+        # and something in a stall only right after the person asked for it, and once
+        if get8(m, 64) & 255 != 0 {
+            if i != num(s, N_CHORDIN) or now() - num(s, N_CHORD) > SECOND { return reply(m, "") }
+            put_num(s, N_CHORDIN, -1)
+        }
         if w == COPY { return reply(m, clip_in(s, a)) }
     }
     if w == PASTE {
@@ -229,6 +237,11 @@ fn open(s, m) {
         for k in 0 .. 32 { n += get8(t, k * WIN) != 0 }
         if n > 25 { return nil }
     }
+    # What works in a stall always has a frame, so that everybody sees that it does, and at most four windows
+    if get8(m, 64) & 255 != 0 {
+        v = v & 0xffffffff | (v >> 32 & FIXED) << 32
+        if windows_of(s, get8(m, 64) & 255) > 3 { return nil }
+    }
     while i < 32 { if get8(t, i * WIN) == 0 { break } i += 1 }
     if i == 32 { return nil }
     wide = num(s, N_WIDE)
@@ -247,6 +260,7 @@ fn open(s, m) {
     set8(t, r, 1)
     set8(t, r + W_OWNER, get8(m, 0))
     set8(t, r + W_FLAGS, v >> 32 & 255)
+    set8(t, r + W_STALL, get8(m, 64) & 255)
     w = smaller(larger(v & 0xffff, 40), wide)
     h = smaller(larger(v >> 16 & 0xffff, 1), high)
     p = arg(m, 2)
@@ -255,12 +269,19 @@ fn open(s, m) {
     name(s, i, arg(m, 1))
     insert(s, i)
     # what the desk only shows for a moment does not take the keys
-    if v >> 32 & BELOW == 0 and v >> 32 & (ABOVE | POPUP) != ABOVE { focus(s, i) }
+    if v >> 32 & BELOW == 0 and v >> 32 & (ABOVE | POPUP) != ABOVE and not asked(s, i) { focus(s, i) }
     spoil(s, outer(s, i))
     changed(s)
     return i
 }
 # A place for a new window: a little further than the last one
+fn windows_of(s, stall) { n = 0 for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 and get8(s[S_WIN], i * WIN + W_STALL) == stall { n += 1 } } return n }
+# Is the person just being asked something by the system? Then nothing out of a stall gets the keys instead
+fn asked(s, i) {
+    f = num(s, N_FOCUS)
+    if f < 0 or get8(s[S_WIN], i * WIN + W_STALL) == 0 { return 0 }
+    return flags(s, f) & ABOVE != 0
+}
 fn somewhere(s, w, h) {
     k = num(s, N_FLASH) >> 8 & 0
     for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if flags(s, i) & BARE == 0 { k += 1 } } }
@@ -760,6 +781,7 @@ fn key(s, k, up_) {
         if k == K_DOWN { return place_window(s, i, 0, HIDE) }
     }
     if h & SUPER { return to_desk(s, E_LAUNCH | k << 8) }
+    if h & CTRL and (k == 46 or k == 47 or k == 45) { put_num(s, N_CHORD, now()) put_num(s, N_CHORDIN, i) }
     if i < 0 { return to_desk(s, E_KEY | k << 8 | typed(s, k, h) << 16 | (h & 15) << 48) }
     post(s, i, E_KEY | k << 8 | typed(s, k, h) << 16 | (h & 15) << 48)
 }
@@ -908,7 +930,17 @@ fn draw_title(s, c, i, f) {
     ink_ = colour(s, T_INK)
     if not front { ink_ = colour(s, T_FAINT) }
     c[C_FONT] = 0
-    left(c, box(bx(f) + 14, by(f), 10, BAR - 1), fitting(c, title(s, i), bw(f) - 120), ink_)
+    x = bx(f) + 14
+    n = get8(s[S_WIN], i * WIN + W_STALL)
+    if n != 0 {
+        # the yellow of a miner's lamp, which nothing else has: this one works in a stall
+        fill(c, box(bx(f), by(f) + BAR - 4, bw(f), 3), 0xf2c230)
+        w = width(c, "stall 00") + 14
+        pill(c, box(x - 4, by(f) + 6, w, 19), 0xf2c230, 6)
+        centred(c, box(x - 4, by(f) + 6, w, 19), join("stall ", decimal(n)), 0x2f2b1d)
+        x += w + 4
+    }
+    left(c, box(x, by(f), 10, BAR - 1), fitting(c, title(s, i), bw(f) - 106 - x + bx(f)), ink_)
     for n in 1 .. 4 { button(s, c, i << 8 | n, f) }
 }
 # The three signs in a title: 1 a cross, 2 a square, 3 a line

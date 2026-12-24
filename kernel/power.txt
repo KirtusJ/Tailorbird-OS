@@ -319,7 +319,7 @@ fn part_of(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
     x = named(k, t, g, p, v)
     if x == 0 -> no
     x = part(k)
-    if x >= 128 -> no
+    if x >= PARTMAX -> no
     i = x << 3
     b = whole(k, p, 2)
     if b == 2 -> long
@@ -347,27 +347,27 @@ fn part_of(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
 
 # 13: the names of all parts, a zero behind each, and one more at the end
 fn part_names(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
-    b: u8[] = k + 57344
+    b: u8[] = k + 770048
     c: u8[] = k + 622592
     n = 0
     i = 0
   link more
     x = k[PARTN]
     if i >= x -> done
-    if i >= 128 -> done
+    if i >= PARTMAX -> done
     j = 0
   link letters
     y = i << 6
     y += j
     x = b[y]
     if x == 0 -> next
-    if n >= 4090 -> next
+    if n >= 8186 -> next
     c[n] = x
     n += 1
     j += 1
     if j < 31 -> letters
   link next
-    if n >= 4090 -> done
+    if n >= 8186 -> done
     c[n] = 0
     n += 1
     i += 1

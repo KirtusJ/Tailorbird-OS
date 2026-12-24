@@ -1,0 +1,11 @@
+# Test: a: a text, b: a path. Answers with v and the piece, and the text of it. With "?" as path: is it JSON at all? "q": quoted
+use json
+fn main(a, b) {
+    if b == "?" { i = json_skip(a, 0) if i >= 0 { if json_space(a, i) == len(a) { put("1") return 0 } } put("0") return 0 }
+    if b == "q" { put(json_quote(a)) return 0 }
+    p = json_at(a, b)
+    if kind(p) == 0 { put("-") return 0 }
+    put("v", p)
+    t = json_text(p)
+    if kind(t) == 2 { put("\0", t) }
+}

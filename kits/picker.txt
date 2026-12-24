@@ -1,0 +1,43 @@
+# {{TITLE}}: picks one of several things by chance. Made from the kit "picker"
+use os, gui, words
+data THINGS = "{{ITEMS}}"
+fn main() {
+    g = ui("{{TITLE}}", 440, 340, FIXED)
+    s = list(3)
+    # which one is shown, how many turns are left until it stays, and how often it was asked
+    s[0] = -1
+    s[1] = 0
+    s[2] = 0
+    until = EVER
+    while step(g, until) {
+        if s[1] > 0 and g[G_EVENT] == 0 { s[1] = s[1] - 1 s[0] = by_chance(count(THINGS, '\n')) }
+        draw(g, s)
+        until = EVER
+        if s[1] > 0 { until = now() + SECOND / (4 + s[1] * 2) }
+    }
+}
+# 0 to n - 1, each as likely as the others: numbers that would favour some are thrown away
+fn by_chance(n) {
+    loop {
+        r = get4(random(4), 0)
+        if r < 0x100000000 / n * n { return r % n }
+    }
+}
+fn thing(i) { at = 0 while i > 0 { at = find(THINGS, '\n', at) + 1 i -= 1 } return THINGS[at : find(THINGS, '\n', at)] }
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    t = "?"
+    if s[0] >= 0 { t = thing(s[0]) }
+    k = tint(g, T_LINE)
+    if s[1] == 0 and s[0] >= 0 { k = tint(g, T_OCHRE) }
+    plate(c, box(30, 30, 380, 170), k | tint(g, T_FIELD) << 32, 14)
+    face(g, SERIF | 40 << 8)
+    centred(c, box(40, 30, 360, 170), fitting(c, t, 350), tint(g, T_INK))
+    face(g, SANS | 15 << 8)
+    if main_button(g, box(140, 222, 160, 44), "Pick one") or key(g, K_ENTER) { s[1] = 12 s[2] = s[2] + 1 s[0] = by_chance(count(THINGS, '\n')) }
+    face(g, SANS | 13 << 8)
+    centred(c, box(30, 284, 380, 24), join("one of ", decimal(count(THINGS, '\n')), ", asked ", decimal(s[2]), " times"), tint(g, T_FAINT))
+    face(g, SANS | 15 << 8)
+    show(g)
+}

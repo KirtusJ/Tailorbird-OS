@@ -1,0 +1,358 @@
+# Models. Server 11. It is the only program that ever sees the keys of accounts: whoever wants to ask a model names one, and this program
+# puts the key into the request, for the one address that belongs to that model. What comes back is text, and only text.
+#
+# /settings/models has a line for each model: name | kind | address | what it is called there | words at most in an answer
+#   kind anthropic: the Messages interface of Anthropic, kind openai: the chat interface that OpenAI began and that most servers for
+#   models on a computer of one's own offer too (llama.cpp, Ollama, vLLM, LM Studio)
+# /secret/keys/NAME has the key, if it needs one. The file server shows that folder to nobody but this program.
+#
+# ask(MODELS | M_ASK << 8, name, talk, words)   talk: what the model should know, "\x1e", then turns, each with "\x1e" behind it: first
+#                                               the person's, then the model's, and so on. The answer: a number, or text: why not
+# ask(MODELS | M_MORE << 8, number, until)      what came since the last time, "" when it is over, nil if nothing came until then
+# ask(MODELS | M_HOW << 8, number)              how it ended: "" as it should, or why; and the words of the question and of the answer
+# ask(MODELS | M_LIST << 8)                     the lines of the list, for the system also whether there is a key
+# ask(MODELS | M_KEY << 8, name, key)           only for programs of the system with the right to change settings
+use os, stall, files, words, json, http, crypto
+const J_WHO = 0         # who asked
+const J_WORKER = 1      # the process that does it, or 0
+const J_TEXT = 2        # what came
+const J_LONG = 3
+const J_READ = 4        # how much of it was taken
+const J_WAITS = 5       # a message that waits for more, or 0
+const J_UNTIL = 6
+const J_OVER = 7
+const J_WHY = 8
+const J_IN = 9          # words of the question, as the other side counts them, and of the answer
+const J_OUT = 10
+const J_PURSE = 11      # the entry in the journal
+const JOBS = 8
+const LONGEST = 1000000
+
+fn main(line, talk, words, key) {
+    if kind(line) == 2 { return work(line, talk, number(words), key) }
+    s = list(JOBS)
+    serve(MODELS)
+    loop {
+        m = wait(next_end(s))
+        if kind(m) == 0 { tired(s) continue }
+        w = what(m)
+        if w == -2 { stopped_(s, m) }
+        if w >= 0 { answer(s, m, w) }
+    }
+}
+fn next_end(s) {
+    t = -1
+    for i in 0 .. JOBS { if kind(s[i]) == 3 { if s[i][J_WAITS] != 0 { u = s[i][J_UNTIL] if u >= 0 and (t < 0 or u < t) { t = u } } } }
+    return t
+}
+fn tired(s) { for i in 0 .. JOBS { if kind(s[i]) == 3 { j = s[i] if j[J_WAITS] != 0 and j[J_UNTIL] >= 0 and j[J_UNTIL] <= now() { host(5, 3, j[J_WAITS], nil) j[J_WAITS] = 0 } } } }
+# Some process ended: a worker, or somebody who asked
+fn stopped_(s, m) {
+    for i in 0 .. JOBS { if kind(s[i]) == 3 {
+        j = s[i]
+        if j[J_WORKER] != 0 { if ended_in(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = "the part that talks to it stopped" } hand_over(j) } }
+        if ended_in(m, j[J_WHO]) { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[i] = nil }
+    } }
+}
+fn hand_over(j) {
+    if j[J_WAITS] == 0 { return 0 }
+    if j[J_READ] < j[J_LONG] { host(5, 3, j[J_WAITS], j[J_TEXT][j[J_READ] : j[J_LONG]]) j[J_READ] = j[J_LONG] j[J_WAITS] = 0 return 1 }
+    if j[J_OVER] { host(5, 3, j[J_WAITS], "") j[J_WAITS] = 0 }
+}
+fn answer(s, m, w) {
+    a = arg(m, 0)
+    b = arg(m, 1)
+    if w == M_LIST { return reply(m, listed(m)) }
+    if w == M_KEY {
+        if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 or kind(a) != 2 or kind(b) != 2 { return reply(m, nil) }
+        if not plain_name(a) { return reply(m, nil) }
+        if len(b) == 0 { ask(FILES | REMOVE << 8, join("/secret/keys/", a), nil, nil) return reply(m, 1) }
+        return reply(m, write(join("/secret/keys/", a), b))
+    }
+    if w == M_ASK { return reply(m, begun(s, m, a, b)) }
+    if w == M_PIECE or w == M_END { return reply(m, from_worker(s, m, w)) }
+    # the rest is about a question that was asked before, by whoever asks now
+    if kind(a) != 1 { return reply(m, nil) }
+    if a < 0 or a >= JOBS { return reply(m, nil) }
+    j = s[a]
+    if kind(j) != 3 { return reply(m, nil) }
+    if j[J_WHO] != get8(m, 0) { return reply(m, nil) }
+    if w == M_MORE { j[J_WAITS] = get8(m, 0) j[J_UNTIL] = int(m, 1) hand_over(j) return 0 }
+    if w == M_HOW { return reply(m, join(j[J_WHY], "\n", decimal(j[J_IN]), "\n", decimal(j[J_OUT]))) }
+    if w == M_LEAVE { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[a] = nil return reply(m, 1) }
+    return reply(m, nil)
+}
+fn plain_name(n) {
+    if len(n) == 0 or len(n) > 40 { return 0 }
+    for i in 0 .. len(n) { if n[i] < 33 or n[i] == '/' or n[i] == '|' or n[i] == 127 { return 0 } }
+    return n[0] != '.'
+}
+fn list_text() { d = read("/settings/models") if kind(d) != 2 { return "" } return d }
+fn listed(m) {
+    d = list_text()
+    o = ""
+    at = 0
+    while at < len(d) {
+        e = find(d, '\n', at)
+        l = d[at : e]
+        at = e + 1
+        if len(l) == 0 { continue }
+        if l[0] == '#' { continue }
+        k = "no"
+        if kind(ask(FILES | FACTS << 8, join("/secret/keys/", part_of(l, 0)), nil, nil)) == 2 { k = "yes" }
+        o = join(o, l, "|", k, "\n")
+    }
+    return o
+}
+fn part_of(l, n) {
+    at = 0
+    while n > 0 { at = find(l, '|', at) + 1 n -= 1 }
+    if at > len(l) { return "" }
+    return trim(l[at : find(l, '|', at)])
+}
+fn line_for(name) {
+    d = list_text()
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) if part_of(d[at : e], 0) == name { return copied(d[at : e]) } at = e + 1 }
+    return nil
+}
+# A new question. Something in a stall needs a grant for this model, and has to have as many words left as the answer may be long
+fn begun(s, m, name, talk) {
+    if kind(name) != 2 or kind(talk) != 2 { return "that was no question" }
+    l = line_for(name)
+    if kind(l) != 2 { return "there is no model with this name" }
+    if len(talk) > LONGEST { return "the question is too long" }
+    i = 0
+    while i < JOBS { if kind(s[i]) != 3 { break } i += 1 }
+    if i == JOBS { return "too many questions at once" }
+    words = int(m, 2)
+    most = number(part_of(l, 4))
+    if words <= 0 or words > most { words = most }
+    n = commit(m, A_MODEL | words << 8, sha256(talk), name)
+    if n < 0 { return join("not allowed: ", why_not(n)) }
+    key = read(join("/secret/keys/", name))
+    if kind(key) != 2 { key = "" }
+    x = list(4)
+    x[0] = l
+    x[1] = talk
+    x[2] = decimal(words)
+    x[3] = trim(key)
+    o = options("model", RANDOMS | TIMES | 1 << 8 + NET | 1 << 8 + MODELS, 1 << 27, x)
+    paste(o, 64, "/-")
+    paste(o, 128, "/-")
+    p = begin("models", o)
+    if p < 0 { return "it could not be asked: no room for another program" }
+    j = list(12)
+    j[J_WHO] = get8(m, 0)
+    j[J_WORKER] = p
+    j[J_TEXT] = bytes(65536)
+    for k in J_LONG .. J_WHY { j[k] = 0 }
+    j[J_WHY] = ""
+    j[J_IN] = 0
+    j[J_OUT] = 0
+    j[J_PURSE] = n
+    s[i] = j
+    return i
+}
+fn why_not(n) {
+    if n == -1 { return "nobody allowed it" }
+    if n == -2 { return "its work was stopped" }
+    if n == -3 { return "the words it was given are used up" }
+    return "the journal cannot be written"
+}
+fn from_worker(s, m, w) {
+    a = arg(m, 0)
+    for i in 0 .. JOBS { if kind(s[i]) == 3 { if s[i][J_WORKER] == get8(m, 0) {
+        j = s[i]
+        if kind(a) != 2 { return nil }
+        if w == M_END { j[J_OVER] = 1 j[J_WHY] = copied(a) j[J_IN] = int(m, 1) j[J_OUT] = int(m, 2) hand_over(j) return 1 }
+        if j[J_LONG] + len(a) > len(j[J_TEXT]) {
+            if j[J_LONG] + len(a) > 4 * LONGEST { return nil }
+            b = bytes(j[J_LONG] * 2 + len(a))
+            paste(b, 0, j[J_TEXT][0 : j[J_LONG]])
+            j[J_TEXT] = b
+        }
+        paste(j[J_TEXT], j[J_LONG], a)
+        j[J_LONG] = j[J_LONG] + len(a)
+        hand_over(j)
+        return 1
+    } } }
+    return nil
+}
+
+# ---- The other half: a process of its own for each question, which knows the key and one address, and no files
+fn over(why, a, b) { ask(MODELS | M_END << 8, why, a, b) return 0 }
+fn work(line, talk, words, key) {
+    u = parts_of(part_of(line, 2))
+    if kind(u) == 0 { return over("its address in the list makes no sense", 0, 0) }
+    if u[0] == 0 and not nearby(u[1]) { return over("this address is far away and has no encryption (https)", 0, 0) }
+    how = part_of(line, 1)
+    if how == "anthropic" { q = for_anthropic(line, talk, words) h = join("x-api-key: ", key, "\r\nanthropic-version: 2023-06-01\r\n") }
+    else if how == "openai" { q = for_openai(line, talk, words) h = "" if len(key) > 0 { h = join("Authorization: Bearer ", key, "\r\n") } }
+    else { return over("its kind has to be anthropic or openai", 0, 0) }
+    for i in 0 .. len(key) { if key[i] < 33 or key[i] > 126 { return over("the key has signs in it that no key has", 0, 0) } }
+    until = now() + 60 * SECOND
+    c = list(2)
+    c[0] = u[0]
+    if u[0] { c[1] = secure(u[1], u[2], until) if kind(c[1][T_WHY]) == 2 { return over(c[1][T_WHY], 0, 0) } }
+    else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return over("there is no answer from its address", 0, 0) } }
+    at = u[1]
+    if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
+    q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.1\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
+    if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
+    if not ok { return over("the connection broke", 0, 0) }
+    return hear_all(c, how == "anthropic")
+}
+# In the same house: a computer of one's own, where a request without encryption does not cross the world
+fn nearby(n) {
+    if n == "localhost" or ends(n, ".local") or ends(n, ".home.arpa") { return 1 }
+    # 10.evil.example is not such an address
+    for i in 0 .. len(n) { if n[i] != '.' and (n[i] < '0' or n[i] > '9') { return 0 } }
+    if starts(n, "127.") or starts(n, "10.") or starts(n, "192.168.") or starts(n, "169.254.") { return 1 }
+    if starts(n, "172.") { k = number(n[4 : len(n)]) return k >= 16 and k < 32 }
+    return 0
+}
+fn for_anthropic(line, talk, words) {
+    e = find(talk, 30, 0)
+    return join("{\"model\":", json_quote(part_of(line, 3)), ",\"max_tokens\":", decimal(words), ",\"stream\":true,\"system\":", json_quote(talk[0 : e]), ",\"messages\":[", turns_of(talk, e + 1), "]}")
+}
+fn for_openai(line, talk, words) {
+    e = find(talk, 30, 0)
+    return join("{\"model\":", json_quote(part_of(line, 3)), ",\"max_tokens\":", decimal(words), ",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"messages\":[{\"role\":\"system\",\"content\":", json_quote(talk[0 : e]), "},", turns_of(talk, e + 1), "]}")
+}
+fn turns_of(talk, at) {
+    o = ""
+    n = 0
+    while at < len(talk) {
+        e = find(talk, 30, at)
+        who = "user"
+        if n & 1 { who = "assistant" }
+        c = ","
+        if n == 0 { c = "" }
+        o = join(o, c, "{\"role\":\"", who, "\",\"content\":", json_quote(talk[at : e]), "}")
+        at = e + 1
+        n += 1
+    }
+    return o
+}
+# What comes is taken apart as it comes: head, pieces, lines, events
+const R_RAW = 0         # what came, from R_AT on not yet looked at
+const R_LONG = 1
+const R_AT = 2
+const R_HEAD = 3        # where the body begins, or 0
+const R_CHUNKS = 4      # it comes in pieces that have their length in front
+const R_LEFT = 5        # so much of this piece is still to come
+const R_LINE = 6        # the line that is not finished yet
+const R_LINED = 7
+const R_KIND = 8        # 1 anthropic, 0 openai
+const R_IN = 9
+const R_OUT = 10
+const R_WHY = 11
+const R_DONE = 12
+const R_ERROR = 13      # the status, if it is not 200: then all of the body is about what is wrong
+fn hear_all(c, how) {
+    r = list(14)
+    r[R_RAW] = bytes(1 << 20)
+    r[R_LINE] = bytes(1 << 20)
+    for i in 0 .. 14 { if kind(r[i]) == 0 { r[i] = 0 } }
+    r[R_KIND] = how
+    r[R_WHY] = ""
+    loop {
+        p = some_from(c, now() + 180 * SECOND)
+        if kind(p) == 0 { r[R_WHY] = "the answer broke off" break }
+        if len(p) == 0 { break }
+        if not came(r, p) or r[R_DONE] { break }
+    }
+    if r[R_ERROR] != 0 { r[R_WHY] = refusal(r) }
+    else if not r[R_DONE] and len(r[R_WHY]) == 0 { r[R_WHY] = "the answer broke off" }
+    return over(r[R_WHY], r[R_IN], r[R_OUT])
+}
+fn refusal(r) {
+    l = r[R_LINE][0 : r[R_LINED]]
+    t = json_text(json_at(l, "error.message"))
+    if kind(t) != 2 { t = json_text(json_at(l, "error")) }
+    if kind(t) != 2 { t = "" }
+    if len(t) > 300 { t = t[0 : 300] }
+    return join("the other side says ", decimal(r[R_ERROR]), ": ", t)
+}
+fn came(r, p) {
+    n = r[R_LONG]
+    b = r[R_RAW]
+    if r[R_AT] > 0 { paste(b, 0, b[r[R_AT] : n]) n -= r[R_AT] r[R_AT] = 0 }
+    if n + len(p) > len(b) { r[R_WHY] = "the answer makes no sense" return 0 }
+    paste(b, n, p)
+    n += len(p)
+    r[R_LONG] = n
+    if r[R_HEAD] == 0 {
+        i = where_is(b[0 : n], "\r\n\r\n", 0, 0)
+        if i < 0 { return 1 }
+        h = b[0 : i + 2]
+        s = number(b[9 : smaller_(12, n)])
+        if s != 200 { r[R_ERROR] = larger_(s, 1) }
+        v = header(h, "transfer-encoding")
+        if kind(v) == 2 { r[R_CHUNKS] = where_is(v, "chunked", 0, 1) >= 0 }
+        r[R_HEAD] = 1
+        r[R_AT] = i + 4
+    }
+    if not r[R_CHUNKS] { text_came(r, b[r[R_AT] : n]) r[R_AT] = n return 1 }
+    while r[R_AT] < n {
+        at = r[R_AT]
+        if r[R_LEFT] > 0 {
+            k = smaller_(r[R_LEFT], n - at)
+            text_came(r, b[at : at + k])
+            r[R_AT] = at + k
+            r[R_LEFT] = r[R_LEFT] - k
+            continue
+        }
+        # the line with the length of the next piece, perhaps behind the end of the last one
+        if b[at] == 13 or b[at] == 10 { r[R_AT] = at + 1 continue }
+        e = find(b, '\n', at)
+        if e >= n { return 1 }
+        k = 0
+        for i in at .. smaller_(e, at + 8) { d = b[i] | 32 if d >= '0' and d <= '9' { k = k << 4 | d - 48 } else if d >= 'a' and d <= 'f' { k = k << 4 | d - 87 } else { break } }
+        r[R_AT] = e + 1
+        if k == 0 { return 0 }
+        r[R_LEFT] = k
+    }
+    return 1
+}
+fn text_came(r, p) {
+    l = r[R_LINE]
+    if r[R_ERROR] != 0 { k = smaller_(len(p), len(l) - r[R_LINED]) paste(l, r[R_LINED], p[0 : k]) r[R_LINED] = r[R_LINED] + k return 0 }
+    at = 0
+    while at < len(p) {
+        e = find(p, '\n', at)
+        k = smaller_(e - at, len(l) - r[R_LINED])
+        paste(l, r[R_LINED], p[at : at + k])
+        r[R_LINED] = r[R_LINED] + k
+        if e == len(p) { return 0 }
+        one_event(r, trim(l[0 : r[R_LINED]]))
+        r[R_LINED] = 0
+        at = e + 1
+    }
+}
+fn one_event(r, l) {
+    if not starts(l, "data:") { return 0 }
+    d = trim(l[5 : len(l)])
+    if d == "[DONE]" { r[R_DONE] = 1 return 0 }
+    if r[R_KIND] {
+        t = json_text(json_at(d, "type"))
+        if kind(t) != 2 { return 0 }
+        if t == "content_block_delta" { return on(json_text(json_at(d, "delta.text"))) }
+        if t == "message_start" { r[R_IN] = json_number(json_at(d, "message.usage.input_tokens"), 0) }
+        if t == "message_delta" {
+            r[R_OUT] = json_number(json_at(d, "usage.output_tokens"), r[R_OUT])
+            w = json_text(json_at(d, "delta.stop_reason"))
+            if kind(w) == 2 { if w == "max_tokens" { r[R_WHY] = "the answer became longer than was allowed" } if w == "refusal" { r[R_WHY] = "the model declined" } }
+        }
+        if t == "message_stop" { r[R_DONE] = 1 }
+        if t == "error" { x = json_text(json_at(d, "error.message")) if kind(x) != 2 { x = "" } r[R_WHY] = join("the other side stopped: ", x) r[R_DONE] = 1 }
+        return 0
+    }
+    on(json_text(json_at(d, "choices.0.delta.content")))
+    w = json_text(json_at(d, "choices.0.finish_reason"))
+    if kind(w) == 2 { if w == "length" { r[R_WHY] = "the answer became longer than was allowed" } }
+    r[R_IN] = json_number(json_at(d, "usage.prompt_tokens"), r[R_IN])
+    r[R_OUT] = json_number(json_at(d, "usage.completion_tokens"), r[R_OUT])
+}
+fn on(t) { if kind(t) == 2 { if len(t) > 0 { ask(MODELS | M_PIECE << 8, t, nil, nil) } } return 0 }

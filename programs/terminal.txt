@@ -47,7 +47,7 @@ fn main(first) {
     face(g, MONO | 15 << 8)
     s[S_CELL] = width(g[G_C], "mmmmmmmmmm") / 10
     paste(s[S_FOLDER], 0, "/")
-    say(s, "\x02Humboldt OS. Type help for the commands.\n")
+    say(s, "\x02Tailorbird OS. Type help for the commands.\n")
     attend(g)
     if kind(first) == 2 { typed(s, first) }
     while turn(s) { }
@@ -291,7 +291,7 @@ fn obey(s, c, w, n) {
     if c == "ls" { return ls(s, a) }
     if c == "cd" { return cd(s, a) }
     if c == "date" { return date_(s) }
-    if c == "version" { return line(s, "Humboldt OS 0.1, with Humboldt 0.4") }
+    if c == "version" { return line(s, "Tailorbird OS 0.1, with Humboldt 0.6") }
     if c == "ps" { return ps(s) }
     if c == "log" { return line(s, host(5, 14)) }
     if c == "space" { return space(s) }

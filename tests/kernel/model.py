@@ -49,12 +49,12 @@ class Real:
         k[25] = (self.region + 60 + 16 + 1024) << 12
         k[45] = CORES
         # What the parcel holds: a table of parts, and behind it the parts
-        head = bytearray(8256); body = b''; at_ = 8256
+        head = bytearray(15936); body = b''; at_ = 15936
         head[0:8] = b'TAIRBOS1'; head[8:16] = struct.pack('<Q', len(parts))
         for i, (name, program, code) in enumerate(parts):
             struct.pack_into('<32sQQQQ', head, 64 + 64 * i, name.encode(), at_ + len(body), len(program), at_ + len(body) + len(program), len(code)); body += program + code
-        self.parcel = self.region - (8256 + len(body) + 4095 >> 12); at_ = self.parcel << 12; self.m[at_:at_ + 8256 + len(body)] = bytes(head) + body
-        k[29], k[30] = at_, 8256 + len(body)
+        self.parcel = self.region - (15936 + len(body) + 4095 >> 12); at_ = self.parcel << 12; self.m[at_:at_ + 15936 + len(body)] = bytes(head) + body
+        k[29], k[30] = at_, 15936 + len(body)
         for i in range(8): k[36 + i] = 0x1111111111111111 * (i + 1)
         for i in range(16): k[48 + i] = 1000 + i
         k[48 + 12] = 1

@@ -1,0 +1,595 @@
+# Tailorbird. Server 12. The person says what they want, and Taylor shows how it is built: each step, and each line as it is written.
+# This window belongs to the system, the work does not: it happens in a stall, and what this window shows of it is what it was told by
+# whoever works there. Whether something goes into the system is asked by another program, the checkweighman (programs/weigh.txt).
+use os, gui, icon, stall, files, words, crypto, desk
+const S_G = 0
+const S_TAB = 1         # 0 build, 1 applications, 2 models, 3 journal
+const S_WISH = 2        # the field
+const S_STALL = 3       # the stall where work goes on: number | term << 8, or 0
+const S_LINES = 4       # the program as far as it was told
+const S_COUNT = 5
+const S_SEEN = 6        # how many of them are shown. The picture follows the work, and the work never waits for it
+const S_AT = 7          # points scrolled, or -1: always at the end
+const S_STEPS = 8       # text of each step
+const S_TIMES = 9       # when it began
+const S_STEPPED = 10    # how many
+const S_SAYS = 11       # what Taylor says
+const S_MOOD = 12       # which movement: see `birds`
+const S_SINCE = 13      # when that began
+const S_BIRDS = 14      # her pictures
+const S_FACTS = 15      # NAME=NUMBER lines
+const S_MODELS = 16     # the list
+const S_MODEL = 17      # which one is chosen, 0 none
+const S_END = 18        # when the work ended, or 0
+const S_FIELDS = 19     # of the page about models
+const S_PICK = 20
+const S_SCROLL = 21     # of the other pages
+const S_LEFT = 22       # until when a message on another page is shown
+const S_BUILT = 23      # the name of what was finished last
+const S_JOURNAL = 24
+const MOST = 6000
+# The colours of the brand: ground, panel, text, quiet, teal, what needs attention, well, not well
+const GROUND = 0x10283f
+const PANEL = 0x18364f
+const WHITE = 0xf2f7fc
+const QUIET = 0x9fb4c8
+const TEAL = 0x41bad7
+const AMBER = 0xe3a24b
+const WELL = 0x8fe0c2
+const NOTWELL = 0xf08a72
+const M_REST = 0
+const M_WORK = 1
+const M_WAIT = 2
+const M_DONE = 3
+const M_STOP = 4
+
+fn main(wish) {
+    if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, "Tailorbird is open already", nil, nil) return 0 }
+    s = list(25)
+    for i in 0 .. 25 { s[i] = 0 }
+    s[S_LINES] = list(MOST)
+    s[S_STEPS] = list(64)
+    s[S_TIMES] = list(64)
+    s[S_FACTS] = ""
+    s[S_BUILT] = ""
+    s[S_AT] = -1
+    s[S_SAYS] = "Tell me what you need. I build it where you can watch, and nothing goes into your system before you say so."
+    s[S_WISH] = line_of("", 400)
+    if kind(wish) == 2 { line_set(s[S_WISH], wish) }
+    s[S_FIELDS] = list(6)
+    for i in 0 .. 6 { s[S_FIELDS][i] = line_of("", 200) }
+    g = ui("Tailorbird", 1000, 660, 0)
+    s[S_G] = g
+    g[G_FIELD] = s[S_WISH]
+    s[S_BIRDS] = birds(300, 208)
+    models_read(s)
+    attend(g)
+    turn_on(s)
+    loop {
+        m = wait(soon(s))
+        n = 1
+        if kind(m) == 2 { if what(m) >= 0 { n = told(s, m) } }
+        if not turn_on(s) { break }
+        # many lines come at once: they are all taken before anything is drawn
+        if n { ahead(s) draw(s) }
+    }
+    if s[S_STALL] != 0 { ask(WEIGH | W_STOP << 8, s[S_STALL], nil, nil) }
+    return 0
+}
+# When to draw next: often while something moves
+fn soon(s) {
+    if s[S_TAB] != 0 { return now() + SECOND }
+    if s[S_SEEN] < s[S_COUNT] { return now() + SECOND / 30 }
+    if s[S_MOOD] == M_WORK or s[S_MOOD] == M_DONE { return now() + SECOND / 8 }
+    return now() + SECOND / 3
+}
+fn turn_on(s) {
+    g = s[S_G]
+    loop {
+        r = next_event(g)
+        if r < 0 { return 1 }
+        if r == 0 { return 0 }
+        draw(s)
+    }
+}
+fn ahead(s) { d = s[S_COUNT] - s[S_SEEN] if d > 0 { s[S_SEEN] = s[S_SEEN] + larger(1, d / 12) } }
+fn mood(s, k) { if s[S_MOOD] != k { s[S_MOOD] = k s[S_SINCE] = now() } }
+
+# ---- The work
+fn begin_work(s) {
+    w = trim(line_text(s[S_WISH]))
+    if len(w) < 3 { s[S_SAYS] = "Write down there what it should be, for example: a shopping list with milk, bread and apples." return 0 }
+    stop_work(s, 0)
+    s[S_COUNT] = 0
+    s[S_SEEN] = 0
+    s[S_STEPPED] = 0
+    s[S_FACTS] = ""
+    s[S_AT] = -1
+    s[S_END] = 0
+    s[S_BUILT] = ""
+    r = ask(WEIGH | W_WORK << 8, w, model_name(s), 24000)
+    if kind(r) == 1 { s[S_STALL] = r s[S_SAYS] = join("I am at work in stall ", decimal(r & 255), ". What happens there cannot reach your files.") return mood(s, M_WORK) }
+    s[S_SAYS] = "The work could not begin."
+    if kind(r) == 2 { s[S_SAYS] = join("The work could not begin: ", r, ".") }
+    mood(s, M_WAIT)
+}
+fn stop_work(s, say_) {
+    if s[S_STALL] == 0 { return 0 }
+    n = ask(WEIGH | W_STOP << 8, s[S_STALL], nil, nil)
+    s[S_STALL] = 0
+    s[S_END] = now()
+    if not say_ { return 0 }
+    mood(s, M_STOP)
+    s[S_SAYS] = "I could not find out whether everything stopped. Look at the program System."
+    if kind(n) == 1 { s[S_SAYS] = join("Stopped. ", decimal(n), " programs in the stall were ended, and nothing they were allowed is worth anything any more.") }
+}
+# 1 if something is to be drawn now
+fn told(s, m) {
+    if what(m) != T_TELL or s[S_STALL] == 0 or stall_of(m) != s[S_STALL] & 255 or not still(m) { reply(m, nil) return 0 }
+    k = int(m, 0)
+    t = arg(m, 1)
+    if kind(t) != 2 { t = "" }
+    t = plain_text(t)
+    reply(m, 1)
+    if k == B_LINE {
+        if s[S_COUNT] < MOST { s[S_LINES][s[S_COUNT]] = t s[S_COUNT] = s[S_COUNT] + 1 }
+        return s[S_COUNT] - s[S_SEEN] > 200
+    }
+    if k == B_AGAIN { s[S_COUNT] = 0 s[S_SEEN] = 0 }
+    if k == B_STEP and len(t) > 0 and s[S_STEPPED] < 64 {
+        s[S_STEPS][s[S_STEPPED]] = t
+        s[S_TIMES][s[S_STEPPED]] = now()
+        s[S_STEPPED] = s[S_STEPPED] + 1
+        mood(s, M_WORK)
+        if starts(t, "The checkweighman") { mood(s, M_WAIT) s[S_SAYS] = "I am done, and somebody else has weighed it. The question is in a window of its own. The program is open in the stall if you want to try it first." }
+    }
+    if k == B_NOTE { s[S_SAYS] = t }
+    if k == B_FAULT { s[S_SAYS] = join("Something was wrong, and I am repairing it: ", t) }
+    if k == B_FACT { s[S_FACTS] = join(s[S_FACTS], t, "\n") }
+    if k == B_DONE { s[S_BUILT] = t s[S_STALL] = 0 s[S_END] = now() mood(s, M_DONE) s[S_SAYS] = "It is in your system now, and in the list of programs. It works in a stall of its own with a folder of its own." }
+    if k == B_FAILED { s[S_STALL] = 0 s[S_END] = now() mood(s, M_WAIT) s[S_SAYS] = join("It did not go into your system. ", sentence(t)) }
+    return 1
+}
+fn sentence(t) { t = copied(t) if len(t) > 0 { if t[0] >= 'a' and t[0] <= 'z' { t[0] = t[0] - 32 } } return t }
+fn plain_text(t) { t = copied(t[0 : smaller(len(t), 600)]) for i in 0 .. len(t) { if t[i] < 32 { t[i] = ' ' } } return t }
+fn fact_of(s, n) {
+    f = s[S_FACTS]
+    v = -1
+    at = 0
+    while at < len(f) { e = find(f, '\n', at) if e - at > len(n) + 1 { if f[at : at + len(n)] == n and f[at + len(n)] == '=' { v = number(f[at + len(n) + 1 : e]) } } at = e + 1 }
+    return v
+}
+
+# ---- Drawing
+fn pen(s, which, size) { face(s[S_G], which | size << 8) }
+fn draw(s) {
+    g = s[S_G]
+    c = g[G_C]
+    blank(g, GROUND)
+    pen(s, SERIF, 24)
+    left(c, box(20, 10, 200, 40), "Tailorbird", WHITE)
+    x = g[G_WIDE] - 16
+    x = tab(s, 3, "Journal", x)
+    x = tab(s, 2, "Models", x)
+    x = tab(s, 1, "Applications", x)
+    x = tab(s, 0, "Build", x)
+    k = s[S_TAB]
+    if k == 0 { building(s) }
+    if k == 1 { applications(s) }
+    if k == 2 { models(s) }
+    if k == 3 { journal(s) }
+    show(g)
+}
+fn tab(s, i, t, x) {
+    g = s[S_G]
+    c = g[G_C]
+    pen(s, SANS, 15)
+    w = width(c, t) + 28
+    b = box(x - w, 14, w, 32)
+    k = QUIET
+    if s[S_TAB] == i { k = WHITE pill(c, b, PANEL, 8) fill(c, box(bx(b) + 14, 44, w - 28, 2), 0xf2c230) } else { if hot(g, b) { pill(c, b, mix(GROUND, PANEL, 150), 8) } }
+    centred(c, b, t, k)
+    if clicked(g, b) { s[S_TAB] = i s[S_SCROLL] = 0 g[G_FIELD] = s[S_WISH] if i == 2 { g[G_FIELD] = 0 models_read(s) } again(g) }
+    return x - w - 4
+}
+fn press(s, b, t, w) {
+    # w: colour | colour of the text << 32
+    g = s[S_G]
+    c = g[G_C]
+    k = w & 0xffffff
+    if hot(g, b) { k = mix(k, WHITE, 36) }
+    if held(g, b) { k = mix(k, GROUND, 40) }
+    pill(c, b, k, 8)
+    centred(c, b, fitting(c, t, bw(b) - 12), w >> 32)
+    return clicked(g, b)
+}
+# A field on the dark ground: the one of lib/gui.txt, in its own colours
+fn entry(s, b, f, hint) {
+    g = s[S_G]
+    t = g[G_COLOURS]
+    old = copied(t)
+    set4(t, T_FIELD * 4, 0x0b1d2f)
+    set4(t, T_LINE * 4, 0x2c4d69)
+    set4(t, T_SEA * 4, TEAL)
+    set4(t, T_INK * 4, WHITE)
+    set4(t, T_FAINT * 4, QUIET)
+    set4(t, T_CHOSEN * 4, 0x2f5f80)
+    r = field(g, b, f, hint)
+    paste(t, 0, old)
+    return r
+}
+fn building(s) {
+    g = s[S_G]
+    c = g[G_C]
+    h = g[G_HIGH]
+    w = g[G_WIDE]
+    taylor(s, 16, 60)
+    pen(s, SANS, 15)
+    y = flowing(g, box(20, 276, 292, 110), s[S_SAYS], WHITE | 21 << 32)
+    steps(s, larger(y + 10, 350), h - 92)
+    program(s, box(330, 60, w - 346, h - 144))
+    # what is wanted, by whom, and the two buttons
+    pen(s, SANS, 15)
+    b = box(16, h - 70, w - 32, 54)
+    pill(c, b, PANEL, 12)
+    f = box(24, h - 62, w - 340, 38)
+    go = entry(s, f, s[S_WISH], "What should I build? For example: a shopping list with milk, bread and apples")
+    if press(s, box(w - 308, h - 62, 144, 38), model_label(s), 0x24486a | QUIET << 32) { s[S_MODEL] = (s[S_MODEL] + 1) % (model_count(s) + 1) again(g) }
+    if s[S_STALL] == 0 { if press(s, box(w - 156, h - 62, 132, 38), "Build it", 0xf2c230 | 0x2b2410 << 32) or go { begin_work(s) again(g) } }
+    else { if press(s, box(w - 156, h - 62, 132, 38), "Stop the work", NOTWELL | 0x33120a << 32) { stop_work(s, 1) again(g) } }
+}
+fn steps(s, y, end) {
+    c = s[S_G][G_C]
+    pen(s, SANS, 13)
+    n = s[S_STEPPED]
+    first = larger(0, n - (end - y) / 24)
+    for i in first .. n {
+        over_ = i < n - 1 or s[S_END] != 0
+        k = WELL
+        if i == n - 1 and s[S_MOOD] == M_STOP { k = NOTWELL }
+        if over_ { disc(c, 60, (y + 11) * 2, k | 8 << 32) } else { disc(c, 60, (y + 11) * 2, AMBER | 9 + now() / (SECOND / 4) % 3 << 32) }
+        t = now()
+        if i < n - 1 { t = s[S_TIMES][i + 1] } else if s[S_END] != 0 { t = s[S_END] }
+        v = seconds(t - s[S_TIMES][i])
+        a = QUIET
+        if not over_ { a = WHITE }
+        left(c, box(44, y, 10, 22), fitting(c, s[S_STEPS][i], 212), a)
+        left(c, box(312 - width(c, v), y, 10, 22), v, QUIET)
+        y += 24
+    }
+}
+fn seconds(n) { n = n / 1000000 if n < 1000 { return join(decimal(n), " ms") } return join(decimal(n / 1000), ".", decimal(n % 1000 / 100), " s") }
+fn head_text(s) {
+    if s[S_COUNT] == 0 { return "The program will stand here" }
+    t = join(decimal(s[S_SEEN]), " lines")
+    v = fact_of(s, "compiling")
+    if v >= 0 { t = join(t, "   compiled in ", decimal(v), " ms") }
+    v = fact_of(s, "bytes")
+    if v >= 0 { t = join(t, "   ", size_text(v)) }
+    v = fact_of(s, "ready")
+    if v >= 0 { t = join(t, "   ready after ", seconds(v * 1000000)) }
+    v = fact_of(s, "written")
+    if v >= 0 { t = join(t, "   ", decimal(v), " words of the model") }
+    return t
+}
+fn program(s, b) {
+    g = s[S_G]
+    c = g[G_C]
+    pill(c, b, 0x0b1d2f, 12)
+    pen(s, SANS, 13)
+    left(c, box(bx(b) + 16, by(b) + 4, 10, 28), fitting(c, head_text(s), bw(b) - 32), QUIET)
+    fill(c, box(bx(b), by(b) + 34, bw(b), 1), PANEL)
+    r = box(bx(b) + 8, by(b) + 40, bw(b) - 14, bh(b) - 48)
+    all = s[S_SEEN] * 18
+    end = larger(0, all - bh(r))
+    at = s[S_AT]
+    if at < 0 { at = end }
+    old = at
+    at = scroll(g, r, larger(0, at + wheel(g, r) * 54), all | bh(r) << 32)
+    # whoever looks at something stays there, whoever is at the end goes with it
+    if at != old or s[S_AT] >= 0 { s[S_AT] = at if at >= end { s[S_AT] = -1 } }
+    k = c[C_CLIP]
+    c[C_CLIP] = common(k, r)
+    pen(s, MONO, 13)
+    n = width(c, "0")
+    for i in at / 18 .. smaller(s[S_SEEN], (at + bh(r)) / 18 + 1) {
+        y = by(r) + i * 18 - at
+        v = decimal(i + 1)
+        left(c, box(bx(r) + 34 - len(v) * n, y, 10, 18), v, 0x47657f)
+        coloured(c, bx(r) + 46, y, s[S_LINES][i])
+    }
+    if s[S_STALL] != 0 and s[S_COUNT] > 0 and s[S_MOOD] == M_WORK { fill(c, box(bx(r) + 46, by(r) + all - at + 2, 8, 14), 0xf2c230) }
+    c[C_CLIP] = k
+}
+data KEYS = " fn use const data if else while for in loop return break continue and or not nil "
+# A line of the program, with colours for its kinds of words
+fn coloured(c, x, y, t) {
+    n = width(c, "0")
+    i = 0
+    while i < len(t) {
+        a = i
+        d = t[i]
+        k = WHITE
+        if d == '#' { i = len(t) k = QUIET }
+        else if d == '"' or d == '\'' { i += 1 while i < len(t) { if t[i] == d { i += 1 break } if t[i] == '\\' { i += 1 } i += 1 } i = smaller(i, len(t)) k = WELL }
+        else if part_of_name(d) {
+            while i < len(t) { if not part_of_name(t[i]) { break } i += 1 }
+            if d >= '0' and d <= '9' { k = AMBER } else { if where_is(KEYS, join(" ", t[a : i], " "), 0, 0) >= 0 { k = TEAL } }
+        } else { while i < len(t) { d = t[i] if part_of_name(d) or d == '#' or d == '"' or d == '\'' { break } i += 1 } }
+        if x + a * n > 4000 { return 0 }
+        left(c, box(x + a * n, y, 10, 18), t[a : i], k)
+    }
+}
+fn part_of_name(d) { return d >= 'a' and d <= 'z' or d >= 'A' and d <= 'Z' or d >= '0' and d <= '9' or d == '_' }
+
+# ---- Taylor
+data NAMES = "rest0 rest1 rest2 rest3 work0 work1 work2 work3 wait0 wait1 done0 done1 stop0 "
+fn birds(w, h) {
+    o = list(13)
+    at = 0
+    for i in 0 .. 13 {
+        e = find(NAMES, ' ', at)
+        c = canvas(bytes(w * h * 4), w, w, h)
+        fill(c, c[C_SIZE], GROUND)
+        pill(c, c[C_SIZE], PANEL, 14)
+        d = host(5, 12, join("taylor/", NAMES[at : e], ".icon"), 0)
+        if kind(d) == 2 { icon(c, d, box(0, 0, w, h)) }
+        o[i] = c
+        at = e + 1
+    }
+    return o
+}
+data WORKS = 04 05 05 06 07 07 06 04
+data RESTS = 00 00 00 01 01 01 00 00 00 02 00 00 01 01 03 03 03 03 00 00
+fn taylor(s, x, y) {
+    t = now() - s[S_SINCE]
+    k = s[S_MOOD]
+    i = RESTS[t / (SECOND / 3) % 20]
+    if k == M_WORK { i = WORKS[t / (SECOND / 8) % 8] }
+    if k == M_WAIT { i = 8 + t / SECOND % 2 }
+    if k == M_DONE { i = 10 + t / (SECOND / 6) % 2 if t > 3 * SECOND { mood(s, M_REST) } }
+    if k == M_STOP { i = 12 }
+    p = s[S_BIRDS][i]
+    copy(s[S_G][G_C], p, p[C_SIZE], xy(x, y))
+}
+
+# ---- Applications that were built here
+fn applications(s) {
+    g = s[S_G]
+    c = g[G_C]
+    l = list_of("/apps")
+    at = 0
+    n = 0
+    y = 72
+    go = nil
+    gone = nil
+    while at < len(l) {
+        a = copied(name_in(l, at))
+        at = after(l, at)
+        d = read(join("/apps/", a, "/app"))
+        if kind(d) != 2 { continue }
+        n += 1
+        if y > g[G_HIGH] - 80 { continue }
+        k = app_row(s, y, a, d)
+        if k == 1 { go = a }
+        if k == 2 { gone = a }
+        y += 76
+    }
+    pen(s, SANS, 15)
+    if n == 0 { flowing(g, box(20, 76, 600, 60), "Nothing yet. What Tailorbird builds and you let in is listed here, with its text, and can be removed again.", QUIET | 22 << 32) }
+    if kind(go) == 2 { r = ask(WEIGH | W_RUN << 8, go, nil, nil) if kind(r) == 2 { ask(DESK | NOTIFY << 8, r, nil, nil) } }
+    if kind(gone) == 2 {
+        # twice, because its files go with it
+        if s[S_BUILT] != join("remove ", gone) { s[S_BUILT] = join("remove ", gone) ask(DESK | NOTIFY << 8, "Click Remove once more. The files of this application go with it.", nil, nil) return 0 }
+        s[S_BUILT] = ""
+        ask(WEIGH | W_REMOVE << 8, gone, nil, nil)
+        again(g)
+    }
+}
+
+# One of them. 1: open it, 2: away with it
+fn app_row(s, y, a, d) {
+    g = s[S_G]
+    c = g[G_C]
+    w = g[G_WIDE]
+    b = box(16, y, w - 32, 66)
+    pill(c, b, PANEL, 10)
+    e = find(d, '\n', 0)
+    i = find(d, '\n', smaller(e + 1, len(d)))
+    pen(s, BOLD, 15)
+    left(c, box(34, y + 8, 10, 24), d[0 : e], WHITE)
+    pen(s, SANS, 13)
+    left(c, box(34, y + 34, 10, 22), fitting(c, d[smaller(e + 1, len(d)) : i], bw(b) - 330), QUIET)
+    pen(s, SANS, 14)
+    r = 0
+    if press(s, box(w - 304, y + 15, 80, 36), "Open", TEAL | 0x06202b << 32) { r = 1 }
+    if press(s, box(w - 216, y + 15, 80, 36), "Text", 0x24486a | WHITE << 32) { ask(DESK | OPENS << 8, join("/apps/", a, "/source.txt"), nil, nil) }
+    if press(s, box(w - 128, y + 15, 92, 36), "Remove", 0x24486a | NOTWELL << 32) { r = 2 }
+    return r
+}
+
+# ---- Models
+data EXAMPLES = "# name | kind | address | what it is called there | words at most in an answer\nclaude|anthropic|https://api.anthropic.com/v1/messages|claude-opus-5-6|16000\nhome|openai|http://10.0.2.2:8080/v1/chat/completions|local|8000\n"
+fn models_read(s) {
+    if kind(ask(FILES | FACTS << 8, "/settings/models", nil, nil)) == 0 { write("/settings/models", EXAMPLES) }
+    l = ask(MODELS | M_LIST << 8, nil, nil, nil)
+    if kind(l) != 2 { l = "" }
+    s[S_MODELS] = copied(l)
+    if s[S_MODEL] > model_count(s) { s[S_MODEL] = 0 }
+}
+fn model_count(s) { return count(s[S_MODELS], '\n') }
+fn model_line(s, i) { l = s[S_MODELS] at = 0 while i > 0 { at = find(l, '\n', at) + 1 i -= 1 } return l[at : find(l, '\n', at)] }
+fn piece_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return trim(l[at : find(l, '|', at)]) }
+fn model_name(s) { if s[S_MODEL] == 0 { return "" } return piece_(model_line(s, s[S_MODEL] - 1), 0) }
+fn model_label(s) { if s[S_MODEL] == 0 { return "Kits, no model" } return join("Model: ", model_name(s)) }
+fn models(s) {
+    g = s[S_G]
+    c = g[G_C]
+    pen(s, SANS, 14)
+    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 66), "A model gets your wish and a page about the language, and what it answers is a proposal. Its key stays with the program that talks to it: neither the work in the stall nor the model ever sees it. Models without encryption are only asked in your own network.", QUIET | 21 << 32) + 12
+    n = model_count(s)
+    f = s[S_FIELDS]
+    for i in 0 .. n { model_row(s, i, y) y += 54 }
+    y += 8
+    pen(s, SANS, 14)
+    entry(s, box(16, y, 150, 36), f[0], "name")
+    kind_ = piece_(line_text(f[1]), 0)
+    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x24486a | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else { line_set(f[1], "anthropic") } again(g) }
+    entry(s, box(302, y, g[G_WIDE] - 318, 36), f[2], "address, https://...")
+    y += 44
+    entry(s, box(16, y, 278, 36), f[3], "what it is called there")
+    entry(s, box(302, y, 150, 36), f[4], "words at most")
+    entry(s, box(460, y, g[G_WIDE] - 476, 36), f[5], "key (stays as it is if this is empty)")
+    y += 48
+    if press(s, box(16, y, 150, 36), "Keep it", TEAL | 0x06202b << 32) { keep_model(s) }
+    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x24486a | NOTWELL << 32) { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) s[S_PICK] = 0 models_read(s) again(g) } }
+}
+fn model_row(s, i, y) {
+    g = s[S_G]
+    c = g[G_C]
+    f = s[S_FIELDS]
+    l = model_line(s, i)
+    b = box(16, y, g[G_WIDE] - 32, 46)
+    k = PANEL
+    if s[S_PICK] == i + 1 { k = 0x24486a } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
+    pill(c, b, k, 9)
+    pen(s, BOLD, 14)
+    left(c, box(32, y, 10, 46), piece_(l, 0), WHITE)
+    pen(s, SANS, 13)
+    left(c, box(150, y, 10, 46), fitting(c, join(piece_(l, 3), "   ", piece_(l, 2)), g[G_WIDE] - 400), QUIET)
+    t = "no key"
+    k = AMBER
+    if piece_(l, 5) == "yes" { t = "has a key" k = WELL } else if piece_(l, 1) == "openai" and starts(piece_(l, 2), "http://") { t = "needs none" k = QUIET }
+    left(c, box(g[G_WIDE] - 40 - width(c, t), y, 10, 46), t, k)
+    if clicked(g, b) { s[S_PICK] = i + 1 for j in 0 .. 5 { line_set(f[j], piece_(l, j)) } line_set(f[5], "") again(g) }
+}
+fn keep_model(s) {
+    f = s[S_FIELDS]
+    n = trim(line_text(f[0]))
+    for i in 0 .. len(n) { if n[i] == '/' or n[i] == '|' or n[i] == ' ' { n = "" break } }
+    if len(n) == 0 or n[0 : smaller(1, len(n))] == "." { ask(DESK | NOTIFY << 8, "It needs a name without spaces, / and |", nil, nil) return 0 }
+    w = number(line_text(f[4]))
+    if w < 100 { w = 8000 }
+    l = join(n, "|", trim(line_text(f[1])), "|", trim(line_text(f[2])))
+    l = join(l, "|", trim(line_text(f[3])), "|", decimal(w))
+    change_list(s, n, l)
+    k = trim(line_text(f[5]))
+    if len(k) > 0 { ask(MODELS | M_KEY << 8, n, k, nil) line_set(f[5], "") paste(f[5][L_TEXT], 0, bytes(len(k))) }
+    models_read(s)
+    again(s[S_G])
+}
+# The line for model n becomes l, or goes if that is nil
+fn change_list(s, n, l) {
+    o = "# name | kind | address | what it is called there | words at most in an answer\n"
+    hit = 0
+    for i in 0 .. model_count(s) {
+        d = model_line(s, i)
+        if piece_(d, 0) == n { hit = 1 if kind(l) == 2 { o = join(o, l, "\n") } continue }
+        e = len(d)
+        while e > 0 { e -= 1 if d[e] == '|' { break } }
+        o = join(o, d[0 : e], "\n")
+    }
+    if not hit and kind(l) == 2 { o = join(o, l, "\n") }
+    write("/settings/models", o)
+}
+
+# ---- The journal of the kernel, in words
+const J_ALL = 0         # the entries, 128 bytes each
+const J_COUNT = 1
+const J_LAST = 2        # the number of the last one
+const J_WRONG = 3       # the first one that does not fit to the one before it, or 0
+const ENTRIES = 8192
+# New entries are taken over, and each is checked against the one before: whoever changes or leaves out one breaks the chain
+fn entries(s) {
+    if kind(s[S_JOURNAL]) != 3 { j = list(4) j[J_ALL] = bytes(ENTRIES * 128) for i in 1 .. 4 { j[i] = 0 } s[S_JOURNAL] = j }
+    j = s[S_JOURNAL]
+    for turns in 0 .. 40 {
+        d = host(5, 31, j[J_LAST] + 1)
+        if kind(d) != 2 or len(d) == 0 { return j }
+        for i in 0 .. len(d) / 128 { one_entry(j, d[i * 128 : i * 128 + 128]) }
+    }
+    return j
+}
+fn one_entry(j, e) {
+    b = j[J_ALL]
+    n = j[J_COUNT]
+    if n == ENTRIES { h = ENTRIES / 2 * 128 paste(b, 0, b[h : ENTRIES * 128]) n = ENTRIES / 2 }
+    x = bytes(128)
+    if n > 0 { paste(x, 0, b[n * 128 - 32 : n * 128]) }
+    paste(x, 32, e[0 : 96])
+    # the first one that is still there cannot be checked if there were others before it
+    if n > 0 or get8(e, 0) == 1 { if sha256(x) != e[96 : 128] or n > 0 and get8(e, 0) != j[J_LAST] + 1 { if j[J_WRONG] == 0 { j[J_WRONG] = get8(e, 0) } } }
+    paste(b, n * 128, e)
+    j[J_COUNT] = n + 1
+    j[J_LAST] = get8(e, 0)
+}
+fn journal(s) {
+    g = s[S_G]
+    c = g[G_C]
+    j = entries(s)
+    pen(s, SANS, 14)
+    t = join("The kernel wrote ", decimal(j[J_LAST]), " entries since the start. Each carries the checksum of the one before, and all ")
+    t = join(t, decimal(j[J_COUNT]), " that are here fit together. The journal says what was done, and never that it was right.")
+    k = QUIET
+    if j[J_WRONG] != 0 { k = NOTWELL t = join("Entry ", decimal(j[J_WRONG]), " does not fit to the one before it. Do not trust this journal.") }
+    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 44), t, k | 21 << 32) + 8
+    r = box(16, y, g[G_WIDE] - 32, g[G_HIGH] - y - 16)
+    pill(c, r, 0x0b1d2f, 10)
+    r = inner(r, 8)
+    n = j[J_COUNT]
+    s[S_SCROLL] = scroll(g, r, s[S_SCROLL] + wheel(g, r) * 66, n * 22 | bh(r) << 32)
+    k = c[C_CLIP]
+    c[C_CLIP] = common(k, r)
+    pen(s, SANS, 13)
+    # the newest is at the top
+    for i in s[S_SCROLL] / 22 .. smaller(n, (s[S_SCROLL] + bh(r)) / 22 + 1) { entry_line(s, box(bx(r), by(r) + i * 22 - s[S_SCROLL], bw(r), 22), j[J_ALL][(n - 1 - i) * 128 : (n - i) * 128]) }
+    c[C_CLIP] = k
+}
+fn entry_line(s, b, e) {
+    c = s[S_G][G_C]
+    what_ = get8(e, 16)
+    stall = get8(e, 24) & 255
+    w = QUIET
+    if stall != 0 { w = WHITE }
+    if what_ == 8 or what_ == 5 { w = AMBER }
+    x = bx(b) + 6
+    left(c, box(x, by(b), 10, 22), decimal(get8(e, 0)), 0x47657f)
+    left(c, box(x + 60, by(b), 10, 22), seconds(get8(e, 8)), 0x47657f)
+    t = "system"
+    if stall != 0 { t = join("stall ", decimal(stall)) }
+    left(c, box(x + 140, by(b), 10, 22), t, QUIET)
+    left(c, box(x + 210, by(b), 10, 22), fitting(c, entry_text(e, what_), bw(b) - 230), w)
+}
+fn words_of(e) { n = e[64 : 96] return plain_text(n[0 : find(n, 0, 0)]) }
+fn entry_text(e, k) {
+    a = get8(e, 48)
+    b = get8(e, 56)
+    if k == 1 { return "The system began" }
+    if k == 2 { return join("Program ", decimal(get8(e, 32) & 255), " began: ", words_of(e)) }
+    if k == 3 { if a == 0 { return join("Program ", decimal(get8(e, 32) & 255), " ended as it should") } return join("Program ", decimal(get8(e, 32) & 255), " was ended, reason ", decimal(a)) }
+    if k == 4 { return join("The stall was opened: ", words_of(e), ", for at most ", decimal(a), " programs") }
+    if k == 5 { return join("The stall was halted. ", decimal(a), " programs ended, and its grants are void") }
+    if k == 6 { return join("Grant ", decimal(a), " was given: ", act_text(b)) }
+    if k == 7 { return join("Done with grant ", decimal(a), ": ", decimal(b), ", checksum ", hex_text(get4b_(e, 64), 8)) }
+    if k == 8 { return join("Refused: ", act_text(b), ", ", refusal_text(a)) }
+    if k == 9 { return "The stall was closed" }
+    if k == 10 { return join("Grant ", decimal(a), " was taken back") }
+    return join("Note ", decimal(k), ": ", words_of(e))
+}
+fn get4b_(b, i) { return b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3] }
+fn act_text(a) {
+    if a == A_WRITE { return "write" }
+    if a == A_REMOVE { return "remove" }
+    if a == A_RENAME { return "rename" }
+    if a == A_MAKE { return "make a folder" }
+    if a == A_CONNECT { return "connect" }
+    if a == A_SEND { return "send" }
+    if a == A_MODEL { return "ask a model" }
+    return join("act ", decimal(a))
+}
+fn refusal_text(a) {
+    if a == 1 { return "nobody allowed it" }
+    if a == 2 { return "it was stopped" }
+    if a == 3 { return "what it was given is used up" }
+    return join("reason ", decimal(a))
+}

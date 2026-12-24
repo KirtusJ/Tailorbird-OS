@@ -1,0 +1,10 @@
+# Opens an application that was installed: it asks the checkweighman, so that the desk does not have to wait for him.
+use os, stall
+fn main(name) {
+    r = ask(WEIGH | W_RUN << 8, name, nil, nil)
+    if kind(r) == 1 { return 0 }
+    t = "The checkweighman is not here"
+    if kind(r) == 2 { t = r }
+    ask(DESK | 4 << 8, t, nil, nil)
+    return 1
+}

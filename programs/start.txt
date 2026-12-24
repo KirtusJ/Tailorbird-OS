@@ -9,29 +9,31 @@ const NUMBER_ = 4       # of the process
 const TIMES_ = 5        # so many times it was started
 fn main() {
     clock_set()
-    l = list(11)
+    l = list(12)
     l[0] = service("screen", ALL | DEVICES | SERVES | SEES, 1 << 30, 1)
     l[1] = service("keys", ALL | DEVICES, 1 << 24, 0)
     l[2] = service("disk", ALL | DEVICES | SERVES, 1 << 26, 0)
-    l[3] = service("files", ALL | SERVES, 1 << 30, 1)
+    l[3] = service("files", ALL | SERVES | SEES, 1 << 30, 1)
     l[4] = service("card", ALL | DEVICES | SERVES, 1 << 26, 0)
     l[5] = service("net", ALL | SERVES, 1 << 28, 1)
     l[6] = service("usb", ALL | DEVICES | SERVES, 1 << 26, 0)
     l[7] = service("fat", ALL | SERVES, 1 << 28, 1)
     l[8] = service("maker", ALL | SERVES | STARTS, 1 << 30, 2)
-    l[9] = service("desk", ALLRIGHTS - DEVICES, 1 << 28, 1)
-    for i in 0 .. 10 { launch(l[i]) }
+    l[9] = service("weigh", ALLRIGHTS - DEVICES, 1 << 28, 1)
+    l[10] = service("models", ALL | SERVES | MANAGES | STARTS, 1 << 28, 1)
+    l[11] = service("desk", ALLRIGHTS - DEVICES, 1 << 28, 1)
+    for i in 0 .. 12 { launch(l[i]) }
     loop {
         m = wait(now() + 5 * SECOND)
         if kind(m) == 0 { hung(l) continue }
-        if what(m) == -2 { for i in 0 .. 10 { if l[i][NUMBER_] > 0 { if ended_in(m, l[i][NUMBER_]) { once_more(l[i]) } } } }
+        if what(m) == -2 { for i in 0 .. 12 { if l[i][NUMBER_] > 0 { if ended_in(m, l[i][NUMBER_]) { once_more(l[i]) } } } }
     }
 }
 # A service that computes for half a minute and hears nobody meanwhile is stopped, and with that started again.
 fn hung(l) {
     t = listing()
     if kind(t) != 2 { return 0 }
-    for i in 0 .. 9 { p = l[i][NUMBER_] if p > 0 { if get8(row_in(t, p), L_BUSY) > 30 * SECOND { log(l[i][NAME_]) log(" does not answer\n") host(5, 8, p) } } }
+    for i in 0 .. 11 { p = l[i][NUMBER_] if p > 0 { if get8(row_in(t, p), L_BUSY) > 30 * SECOND { log(l[i][NAME_]) log(" does not answer\n") host(5, 8, p) } } }
 }
 fn service(name, rights, memory, level) {
     s = list(6)

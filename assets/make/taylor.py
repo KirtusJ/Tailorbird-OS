@@ -73,15 +73,17 @@ FRAMES = {
 for name, (m, closed) in FRAMES.items():
     t = '# Taylor, ' + name + '. Made by assets/make/taylor.py\n' + frame(m, closed); open(OUT + name + '.icon', 'w').write(t)
 # her head alone, for small places
-def head():
-    o = ''; k = 34 / 24
+def head(q=1.0, ox=0, oy=0):
+    o = ''
     for name, kind, s, fill, stroke, width in PARTS:
         if name not in ('head', 'hat', 'eye'): continue
-        g = shape(kind, s); f = lambda g: affinity.scale(affinity.translate(g, -66, -34.5), 3.0, 2.95, origin=(0, 0))
+        g = shape(kind, s); f = lambda g: affinity.translate(affinity.scale(affinity.translate(g, -66, -34.5), 3.0 * q, 2.95 * q, origin=(0, 0)), ox, oy)
         g = affinity.translate(g, 0, 0); a = g.buffer(width / 2) if stroke or kind == 'line' else g
         if kind == 'line': o += text(f(a), stroke); continue
         if stroke: o += text(f(a), stroke); o += text(f(g.buffer(-width / 2)), fill)
         else: o += text(f(g), fill)
     return o
 open(HERE + '/../icons/taylor.icon', 'w').write("# Taylor's head. Made by assets/make/taylor.py\n" + head())
+TILE = '#%s M 272 %d L 728 %d C 842 %d 934 158 934 272 L 934 728 C 934 842 842 934 728 934 L 272 934 C 158 934 66 842 66 728 L 66 272 C 66 158 158 %d 272 %d Z\n'
+open(HERE + '/../icons/tailorbird.icon', 'w').write("# Taylor's head on a tile. Made by assets/make/taylor.py\n" + '#0c2033 M 270 30 L 730 30 C 862 30 970 138 970 270 L 970 730 C 970 862 862 970 730 970 L 270 970 C 138 970 30 862 30 730 L 30 270 C 30 138 138 30 270 30 Z\n' + TILE % ('18364f', 66, 66, 66, 66, 66) + head(.70, 27, 25))
 print(sum(os.path.getsize(OUT + f) for f in os.listdir(OUT) if f.endswith('.icon')), 'bytes in', len(FRAMES), 'pictures')

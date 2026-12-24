@@ -56,3 +56,25 @@ const W_WORK = 5        # open a stall with name a and start part b in it. stall
 const W_STOP = 6        # halt stall a, or with 255 all. How many programs ended. For the desk, for Tailorbird, and for whoever works in it
 const W_RECORD = 7      # entries of the journal from number a on, as the kernel keeps them. For the desk and Tailorbird
 const W_REVIEW = 8      # the review b (text) of what lies in folder a is kept with it, when it is installed
+const W_RUN = 9         # start the application a. Its number, or text: why not. For the desk
+const W_REMOVE = 10     # the application a goes, with its files. For the desk
+const W_OPENED = 11     # all stalls that are open: for each a line: number, tab, term, tab, name, tab, kind, tab, programs in it
+# What models can be asked: see programs/models.txt
+const M_ASK = 1
+const M_MORE = 2
+const M_HOW = 3
+const M_LEAVE = 4
+const M_LIST = 5
+const M_KEY = 6
+const M_PIECE = 7
+const M_END = 8
+# What the builder tells Tailorbird: ask(TAILOR | T_TELL << 8, what, text)
+const T_TELL = 1
+const B_STEP = 1        # a new step of the work begins
+const B_LINE = 2        # a line of the program
+const B_NOTE = 3        # something to know
+const B_FAULT = 4       # something went wrong, and it goes on
+const B_DONE = 5
+const B_FAILED = 6
+const B_AGAIN = 7       # the program is written anew: the lines so far are gone
+const B_FACT = 8        # NAME=NUMBER: something measured

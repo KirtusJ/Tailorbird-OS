@@ -1,0 +1,96 @@
+# {{TITLE}}: turns one measure into others. Made from the kit "converter"
+use os, gui, words
+# Sort, name, and how many millionths of the first unit of its sort one of it is. Temperatures are computed on their own.
+# The inch, foot, yard and mile are exact by definition (1959). The ounce, the gallon and the cup of the United States are rounded to millionths
+data UNITS = "0 metres 1000000\n0 kilometres 1000000000\n0 centimetres 10000\n0 inches 25400\n0 feet 304800\n0 yards 914400\n0 miles 1609344000\n1 grams 1000000\n1 kilograms 1000000000\n1 ounces 28349523\n1 pounds 453592370\n2 litres 1000000\n2 millilitres 1000\n2 US_gallons 3785412\n2 US_cups 236588\n3 celsius 0\n3 fahrenheit 0\n3 kelvin 0\n"
+fn main() {
+    g = ui("{{TITLE}}", 460, 430, FIXED)
+    s = list(3)
+    s[0] = {{SORT}}
+    s[1] = first_of({{SORT}})
+    s[2] = line_of("1", 12)
+    g[G_FIELD] = s[2]
+    while step(g, EVER) { draw(g, s) }
+}
+fn unit(i) { at = 0 while i > 0 { at = find(UNITS, '\n', at) + 1 i -= 1 } if at >= len(UNITS) { return nil } return UNITS[at : find(UNITS, '\n', at)] }
+fn first_of(sort) { i = 0 while unit(i)[0] - '0' != sort { i += 1 } return i }
+fn name_(u) { n = copied(u[2 : find(u, ' ', 2)]) for i in 0 .. len(n) { if n[i] == '_' { n[i] = ' ' } } return n }
+fn size_(u) { return number(u[find(u, ' ', 2) + 1 : len(u)]) }
+# 12.5 as 12500000 millionths, or nil. Up to six places behind the point
+fn millionths(t) {
+    v = 0
+    behind = -1
+    minus = 0
+    for i in 0 .. len(t) {
+        if i == 0 and t[0] == '-' { minus = 1 continue }
+        if (t[i] == '.' or t[i] == ',') and behind < 0 { behind = 0 continue }
+        if t[i] < '0' or t[i] > '9' or behind == 6 { return nil }
+        v = v * 10 + t[i] - '0'
+        if behind >= 0 { behind += 1 }
+        if v > 1000000000000 { return nil }
+    }
+    if behind < 0 { behind = 0 }
+    while behind < 6 { v = v * 10 behind += 1 }
+    if v > 1000000000000 { return nil }
+    if minus { return 0 - v }
+    return v
+}
+fn shown(v) {
+    m = ""
+    if v < 0 { m = "-" v = 0 - v }
+    n = 1000000 + v % 1000000
+    t = decimal(n)
+    e = 7
+    while e > 1 { if t[e - 1] != '0' { break } e -= 1 }
+    if e == 1 { return join(m, decimal(v / 1000000)) }
+    return join(m, decimal(v / 1000000), ".", t[1 : e])
+}
+# v millionths of unit a in unit b
+fn turned(v, a, b) {
+    x = unit(a)
+    y = unit(b)
+    if x[0] == '3' {
+        if name_(x) == "fahrenheit" { v = (v - 32000000) * 5 / 9 }
+        if name_(x) == "kelvin" { v -= 273150000 }
+        if name_(y) == "fahrenheit" { return v * 9 / 5 + 32000000 }
+        if name_(y) == "kelvin" { return v + 273150000 }
+        return v
+    }
+    # in two halves, so that nothing gets too large
+    n = v / 1000000
+    r = v - n * 1000000
+    p = size_(x)
+    q = size_(y)
+    w = n * p
+    return w / q * 1000000 + (w % q) * 1000000 / q + r * p / q
+}
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    k = choice(g, box(20, 18, 420, 34), "Length\0Weight\0Volume\0Warmth\0", s[0])
+    if k >= 0 { s[0] = k s[1] = first_of(k) }
+    field(g, box(20, 68, 160, 38), s[2], "a number")
+    face(g, SANS | 13 << 8)
+    left(c, box(194, 68, 240, 38), join(name_(unit(s[1])), " are"), tint(g, T_FAINT))
+    v = millionths(line_text(s[2]))
+    y = 122
+    i = first_of(s[0])
+    go = -1
+    while kind(unit(i)) == 2 {
+        if unit(i)[0] - '0' != s[0] { break }
+        b = box(20, y, 420, 34)
+        if i == s[1] { pill(c, b, tint(g, T_CHOSEN), 7) } else { if hot(g, b) { pill(c, b, tint(g, T_SHADE), 7) } }
+        face(g, SANS | 14 << 8)
+        left(c, box(34, y, 10, 34), name_(unit(i)), tint(g, T_INK))
+        t = "a number, please"
+        if kind(v) == 1 { t = shown(turned(v, s[1], i)) }
+        face(g, BOLD | 15 << 8)
+        left(c, box(426 - width(c, t), y, 10, 34), t, tint(g, T_INK))
+        if clicked(g, b) { go = i }
+        y += 38
+        i += 1
+    }
+    face(g, SANS | 15 << 8)
+    show(g)
+    if go >= 0 { s[1] = go again(g) }
+}

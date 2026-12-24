@@ -316,18 +316,18 @@ fn leaf_row(k: write u64[K])
 # The names, places and lengths of all parts this system came with, from the beginning of the parcel. 0 if something there cannot be
 fn parts_read(k: write u64[K], g: gate) -> u64 gives result <= 1
     a = k[PARCEL]
-    x = g.bring(a, 0, 8256)
+    x = g.bring(a, 0, 15936)
     x = k[SCRATCH]
     if x != 0x31534f4252494154 -> no
     n = k[SCRATCH + 1]
-    if n > 128 -> no
+    if n > PARTMAX -> no
     k[PARTN] = n
     n = n << 3
     m = k[PARCELS]
     i = 0
   link more
     if i >= n -> done
-    if i >= 1024 -> done
+    if i >= 1984 -> done
     x = k[i + SCRATCH + 8]
     k[i + PARTS] = x
     i += 1
@@ -337,7 +337,7 @@ fn parts_read(k: write u64[K], g: gate) -> u64 gives result <= 1
     i = 0
   link each
     if i >= n -> yes
-    if i >= 1024 -> yes
+    if i >= 1984 -> yes
     a = k[i + PARTS + 4]
     x = k[i + PARTS + 5]
     if a > m -> no
@@ -421,7 +421,7 @@ fn receiver_ready(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result
     k[SHORT + 10] = 0
     k[SHORT + 11] = 0
     i = part(k)
-    if i >= 128 -> no
+    if i >= PARTMAX -> no
     i = i << 3
     n = k[i + PARTS + 5]
     k[SHIPPED] = n
@@ -458,7 +458,7 @@ fn begins(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
     k[SHORT + 10] = 0
     k[SHORT + 11] = 0
     i = part(k)
-    if i >= 128 -> no
+    if i >= PARTMAX -> no
     k[LOADSPART] = i
     k[RIGHTS] = 0x1dfffffff
     q = prepared(k, t, g, 0)

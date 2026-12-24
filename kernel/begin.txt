@@ -1,7 +1,7 @@
 # ---- The beginning of processes
 
-# The number of the part with the name in the 4 words of the upper scratch from i on, or 128
-fn part(k: read u64[K]) -> u64 gives result <= 128
+# The number of the part with the name in the 4 words of the upper scratch from i on, or PARTMAX
+fn part(k: read u64[K]) -> u64 gives result <= PARTMAX
     a = k[SHORT + 8]
     b = k[SHORT + 9]
     c = k[SHORT + 10]
@@ -10,7 +10,7 @@ fn part(k: read u64[K]) -> u64 gives result <= 128
     i = 0
   link more
     if i >= n -> none
-    if i >= 128 -> none
+    if i >= PARTMAX -> none
     j = i << 3
     x = k[j + PARTS]
     x ^= a
@@ -29,7 +29,7 @@ fn part(k: read u64[K]) -> u64 gives result <= 128
   link found
     return i
   link none
-    return 128
+    return PARTMAX
 
 # A name of at most 31 letters at place v of p (its length above) into those words. 0 if it is none
 fn named(keep k: write u64[K], t: write u64[T], g: gate, p, v) -> u64 needs p < P gives result <= 1
@@ -528,7 +528,7 @@ fn filled(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, an,
     if x == 0 -> no
     an = k[LOADSAN]
     p = k[LOADSPART]
-    if p < 128 -> ours
+    if p < PARTMAX -> ours
     n = an >> 32
     x = an & 0xffffffff
     y = FILE << 32
@@ -569,7 +569,7 @@ fn filled(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, an,
   link no
     return 0
 
-# A new process becomes what the options say, with part LOADSPART of the system, or if that is 128 with what p gave. Its machine code
+# A new process becomes what the options say, with part LOADSPART of the system, or if that is PARTMAX with what p gave. Its machine code
 # lies before the receiver then. Its number, or 0
 fn prepared(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P gives result < P
     q = born(k, t)
@@ -579,7 +579,7 @@ fn prepared(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P giv
     r = p << 7
     v = k[r + ASKED1]
     x = k[LOADSPART]
-    if x >= 128 -> own
+    if x >= PARTMAX -> own
     x = x << 3
     v = k[x + PARTS + 5]
     v = v << 32
@@ -592,7 +592,7 @@ fn prepared(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P giv
     x = filled(k, t, g, x, v, c)
     if x == 0 -> back
     x = k[LOADSPART]
-    if x >= 128 -> own2
+    if x >= PARTMAX -> own2
     x = x << 3
     a = k[x + PARTS + 6]
     n = k[x + PARTS + 7]
@@ -610,7 +610,7 @@ fn prepared(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P giv
     k[r + STATE] = LOADED
     x = k[LOADSPART]
     x += 1
-    x = x if x < 129 else 0
+    x = x if x <= PARTMAX else 0
     k[r + PARTOF] = x
     k[JUDGING] = q
     ahead(k, JUDGE)
@@ -644,14 +644,14 @@ fn load(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
     if x == 0 -> no
     # a name, or the program itself?
     r = p << 7
-    k[LOADSPART] = 128
+    k[LOADSPART] = PARTMAX
     v = k[r + ASKED1]
     n = v >> 32
     if n > 31 -> itself
     x = named(k, t, g, p, v)
     if x == 0 -> no
     x = part(k)
-    if x >= 128 -> no
+    if x >= PARTMAX -> no
     k[LOADSPART] = x
     -> place
   link itself

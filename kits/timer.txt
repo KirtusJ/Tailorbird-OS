@@ -1,0 +1,65 @@
+# {{TITLE}}: it counts down, and says when it is over. Made from the kit "timer"
+use os, gui, words, desk
+const S_LENGTH = 0      # nanoseconds it runs in all
+const S_LEFT = 1        # what is left while it stands still
+const S_END = 2         # when it is over, or 0: it stands still
+const S_ROUNDS = 3      # how often it came to its end
+fn main() {
+    g = ui("{{TITLE}}", 360, 430, FIXED)
+    s = list(4)
+    s[S_LENGTH] = {{MINUTES}} * 60 * SECOND
+    s[S_LEFT] = s[S_LENGTH]
+    s[S_END] = 0
+    s[S_ROUNDS] = 0
+    until = EVER
+    while step(g, until) {
+        if s[S_END] > 0 and now() >= s[S_END] {
+            s[S_END] = 0
+            s[S_LEFT] = s[S_LENGTH]
+            s[S_ROUNDS] = s[S_ROUNDS] + 1
+            ask(DESK | NOTIFY << 8, "{{TITLE}}: the time is over", nil, nil)
+        }
+        draw(g, s)
+        until = EVER
+        if s[S_END] > 0 { until = now() + SECOND / 5 }
+    }
+}
+fn left_of(s) { if s[S_END] > 0 { return larger(0, s[S_END] - now()) } return s[S_LEFT] }
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    n = left_of(s)
+    ring(g, 180, 150, larger(1, n * 60 / s[S_LENGTH]))
+    t = (n + SECOND - 1) / SECOND
+    face(g, SERIF | 46 << 8)
+    centred(c, box(80, 118, 200, 60), join(two_digits(t / 60 % 100), ":", two_digits(t % 60)), tint(g, T_INK))
+    face(g, SANS | 13 << 8)
+    centred(c, box(80, 176, 200, 24), join("rounds: ", decimal(s[S_ROUNDS])), tint(g, T_FAINT))
+    face(g, SANS | 15 << 8)
+    if s[S_END] > 0 {
+        if main_button(g, box(60, 290, 114, 38), "Pause") { s[S_LEFT] = left_of(s) s[S_END] = 0 again(g) }
+    } else { if main_button(g, box(60, 290, 114, 38), "Start") { s[S_END] = now() + s[S_LEFT] again(g) } }
+    if button(g, box(186, 290, 114, 38), "Back") { s[S_LEFT] = s[S_LENGTH] s[S_END] = 0 again(g) }
+    k = choice(g, box(40, 350, 280, 34), "1\x00\x35\x0010\x0025\x0045\x00", which(s))
+    if k >= 0 { s[S_LENGTH] = minutes(k) * 60 * SECOND s[S_LEFT] = s[S_LENGTH] s[S_END] = 0 again(g) }
+    face(g, SANS | 13 << 8)
+    centred(c, box(40, 388, 280, 24), "minutes", tint(g, T_FAINT))
+    face(g, SANS | 15 << 8)
+    show(g)
+}
+data MINUTES_ = 01 05 0a 19 2d
+fn minutes(i) { return MINUTES_[i] }
+fn which(s) { for i in 0 .. 5 { if minutes(i) * 60 * SECOND == s[S_LENGTH] { return i } } return -1 }
+# Sixty strokes around, as on a clock. The first `n` of them are bright
+data SINES = 00 0d 1b 28 35 40 4b 56 5f 68 6f 75 7a 7d 7f 80
+fn sine(i) { i = i % 60 if i >= 30 { return 0 - half(i - 30) } return half(i) }
+fn half(i) { if i > 15 { i = 30 - i } return SINES[i] }
+fn ring(g, x, y, n) {
+    for i in 0 .. 60 {
+        k = tint(g, T_LINE)
+        if i < n { k = tint(g, T_OCHRE) }
+        a = sine(i)
+        b = sine(i + 15)
+        stroke(g[G_C], at16(x * 16 + a * 14, y * 16 - b * 14), at16(x * 16 + a * 16, y * 16 - b * 16), k | 60 << 32)
+    }
+}

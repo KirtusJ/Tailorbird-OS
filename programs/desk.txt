@@ -1,6 +1,6 @@
-# The desk: the map behind all windows, the bar above them, the list of programs, and messages. It is also server 4, which
+# The desk: the picture behind all windows, the bar above them, the list of programs, and messages. It is also server 4, which
 # starts programs for others and keeps settings.
-use os, gui, icon, wallpaper, desk, browse, files, words
+use os, gui, icon, wallpaper, desk, browse, files, words, stall
 const D_BACK = 0        # windows
 const D_BAR = 1
 const D_MENU = 2        # nil while it is closed
@@ -12,7 +12,7 @@ const D_ICONS = 7       # pictures of 52 x 52, one for each program
 const D_SETS = 8        # settings: name, 0, value, 0, ...
 const D_LONG = 9        # how much of it is used
 const D_NOTEEND = 10    # when the message goes
-const D_BIRD = 11       # the penguin in the bar
+const D_BIRD = 11       # Taylor in the bar
 const D_CHOICE = 12     # the program chosen by keys
 const D_NIGHT = 13
 const D_PICK = 14       # the window where a file is chosen, or nil
@@ -23,17 +23,21 @@ const D_SAVE = 18       # what for: see CHOOSE in lib/desk.txt
 const D_KIDS = 20       # programs started from here: number, which one of the list
 const D_SURE = 21       # the file that is really to be replaced
 const HIGH = 32         # of the bar
-const N_APPS = 32
+const N_APPS = 64
+const D_ROLL = 22       # rows of the menu that are scrolled away
+const D_BASE = 23       # the list the system came with. D_APPS has what was installed, too
 
 fn main() {
-    s = list(22)
+    s = list(24)
     s[D_SURE] = ""
     s[D_KIDS] = bytes(128 * 16)
     s[D_SETS] = bytes(16384)
     s[D_LONG] = 0
     s[D_NOTEEND] = 0
     s[D_CHOICE] = 0
-    s[D_APPS] = host(5, 12, "apps.txt", 0)
+    s[D_BASE] = host(5, 12, "apps.txt", 0)
+    s[D_APPS] = s[D_BASE]
+    s[D_ROLL] = 0
     s[D_NIGHT] = 0
     set_(s, "zone", "-420")
     size = ask(SCREEN | WIDTH << 8, nil, nil, nil)
@@ -175,11 +179,38 @@ fn rights_of(words) {
     if has(words, "space") { r = r | 1 << 8 + FILES }
     if has(words, "programs") { r = r | 1 << 6 | 1 << 8 + MAKER }
     if has(words, "manages") { r = r | MANAGES }
+    if has(words, "stalls") { r = r | SERVES | 1 << 8 + WEIGH | 1 << 8 + MODELS }
     return r
+}
+# What was installed since the system was made: its folder in /apps with @ in front, its title and what it is about
+fn installed(s) {
+    l = ask(FILES | LIST << 8, "/apps", nil, nil)
+    o = s[D_BASE]
+    at = 0
+    if kind(l) != 2 { l = "" }
+    while at < len(l) {
+        n = copied(name_in(l, at))
+        at = after(l, at)
+        d = read(join3("/apps/", n, "/app"))
+        if kind(d) != 2 { continue }
+        e = find(d, '\n', 0)
+        i = find(d, '\n', smaller(e + 1, len(d)))
+        t = copied(d[0 : i])
+        for k in 0 .. len(t) { if t[k] == '|' or t[k] < 32 { t[k] = ' ' } }
+        o = join(o, "@", n, "|", t[0 : e], "|", t[smaller(e + 1, i) : i], "||0\n")
+    }
+    if len(o) == len(s[D_APPS]) { if o == s[D_APPS] { return 0 } }
+    s[D_APPS] = o
+    pictures(s)
 }
 fn launch(s, name, a) {
     i = app_called(s, name)
     if i < 0 { return nil }
+    if name[0] == '@' {
+        # The checkweighman starts it, in a stall. The desk does not wait for him: he may just be telling the desk something
+        o = options("open", MANAGES | 1 << 8 + WEIGH | 1 << 8 + DESK, 1 << 20, one(name[1 : len(name)]))
+        return begin("open", o)
+    }
     l = app(s, i)
     x = none()
     if kind(a) == 2 { x = one(a) }
@@ -357,9 +388,8 @@ fn pictures(s) {
         if kind(a) == 0 { break }
         c = canvas(bytes(52 * 52 * 4), 52, 52, 52)
         fill(c, c[C_SIZE], tint(g, T_PAPER))
-        d = host(5, 12, join(piece_of(a, 0), ".icon", ""), 0)
-        if kind(d) == 2 { icon(c, d, box(0, 0, 52, 52)) }
         l[i] = c
+        paint_icon(c, piece_of(a, 0))
     }
     s[D_ICONS] = l
 }
@@ -374,7 +404,17 @@ fn new_colours(s) {
 fn repaint(s, i) {
     c = s[D_ICONS][i]
     fill(c, c[C_SIZE], tint(s[D_BACK], T_PAPER))
-    d = host(5, 12, join(piece_of(app(s, i), 0), ".icon", ""), 0)
+    paint_icon(c, piece_of(app(s, i), 0))
+}
+fn paint_icon(c, n) {
+    if n[0] == '@' {
+        # one that was built here: its first letter would say more, but it has no picture of its own yet
+        icon(c, host(5, 12, "program.icon", 0), box(0, 0, 52, 52))
+        disc(c, 82, 82, 0x2b2410 | 15 << 32)
+        disc(c, 82, 82, 0xf2c230 | 12 << 32)
+        return 0
+    }
+    d = host(5, 12, join3(n, ".icon", ""), 0)
     if kind(d) == 2 { icon(c, d, box(0, 0, 52, 52)) }
 }
 fn paint_back(s) {
@@ -382,15 +422,6 @@ fn paint_back(s) {
     c = g[G_C]
     c[C_CLIP] = c[C_SIZE]
     wallpaper(c, s[D_NIGHT])
-    # The highest mountain has a name.
-    x = bw(c[C_SIZE]) * 70 / 100
-    y = bh(c[C_SIZE]) * 44 / 100
-    ink_ = 0x1d2b2f
-    if s[D_NIGHT] { ink_ = 0xf5f2ea }
-    for i in 0 .. 6 { fill(c, box(x - i, y + i - 4, 2 * i + 1, 1), ink_) }
-    face(g, SERIF | 13 << 8)
-    text(c, xy(x + 12, y + 2), "Chimborazo", ink_)
-    text(c, xy(x + 12, y + 18), "6263 m", ink_)
     show(g)
 }
 
@@ -407,16 +438,16 @@ fn paint_bar(s) {
     c = g[G_C]
     blank(g, tint(g, T_NIGHT))
     snow = tint(g, T_SNOW)
-    b = box(6, 3, 114, 26)
+    b = box(6, 3, 118, 26)
     k = tint(g, T_NIGHT)
     if hot(g, b) or kind(s[D_MENU]) == 3 { k = mix(k, snow, 50) }
     pill(c, b, k, 7)
-    # the penguin is painted once for each colour behind it
+    # she is painted once for each colour behind it
     i = s[D_BIRD]
-    if get4(i[C_BUF], 0) != k + 1 { fill(i, i[C_SIZE], k) icon(i, host(5, 12, "humboldt.icon", 0), i[C_SIZE]) set4(i[C_BUF], 0, k + 1) }
+    if get4(i[C_BUF], 0) != k + 1 { fill(i, i[C_SIZE], k) icon(i, host(5, 12, "taylor.icon", 0), i[C_SIZE]) set4(i[C_BUF], 0, k + 1) }
     copy(c, i, box(0, 1, 24, 23), xy(11, 5))
     face(g, BOLD | 14 << 8)
-    left(c, box(42, 0, 100, HIGH), "Humboldt", snow)
+    left(c, box(42, 0, 100, HIGH), "Tailorbird", snow)
     # it draws the bar again, which must not see this click
     if clicked(g, b) { g[G_EVENT] = 0 g[G_ACTIVE] = 0 menu(s) return 0 }
     face(g, SANS | 14 << 8)
@@ -469,7 +500,9 @@ fn menu(s) {
     if kind(s[D_MENU]) == 3 { return menu_off(s) }
     line_set(s[D_FIND], "")
     s[D_CHOICE] = 0
-    s[D_MENU] = ui_at("", box(8, HIGH + 8, 592, 452), BARE | ABOVE | POPUP | ROUND_)
+    s[D_ROLL] = 0
+    installed(s)
+    s[D_MENU] = ui_at("", box(8, HIGH + 8, 592, 558), BARE | ABOVE | POPUP | ROUND_)
     s[D_MENU][G_FIELD] = s[D_FIND]
     s[D_MENU][G_AGAIN] = 0
     paint_menu(s)
@@ -510,6 +543,8 @@ fn paint_menu(s) {
     face(g, SANS | 15 << 8)
     go = field(g, box(20, 20, 552, 34), s[D_FIND], "Find a program")
     t = line_text(s[D_FIND])
+    if g[G_EVENT] == E_WHEEL { s[D_ROLL] = larger(0, s[D_ROLL] + g[G_BUTTON] - 128) }
+    if g[G_EVENT] == E_KEY { s[D_ROLL] = larger(smaller(s[D_ROLL], s[D_CHOICE] / 5), s[D_CHOICE] / 5 - 3) }
     n = 0
     start_ = nil
     for i in 0 .. N_APPS {
@@ -520,11 +555,12 @@ fn paint_menu(s) {
         n += 1
     }
     if n > 0 and s[D_CHOICE] >= n { s[D_CHOICE] = n - 1 again(g) }
-    fill(c, box(20, 396, 552, 1), tint(g, T_LINE))
+    if s[D_ROLL] > larger(0, (n + 4) / 5 - 4) { s[D_ROLL] = larger(0, (n + 4) / 5 - 4) again(g) }
+    fill(c, box(20, 502, 552, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
-    left(c, box(24, 402, 300, 40), "Humboldt OS 0.1", tint(g, T_FAINT))
-    if link(g, box(372, 406, 96, 32), "Start again") { leave(s, 0) }
-    if link(g, box(476, 406, 96, 32), "Switch off") { leave(s, 2) }
+    left(c, box(24, 508, 300, 40), "Tailorbird OS 0.1", tint(g, T_FAINT))
+    if link(g, box(372, 512, 96, 32), "Start again") { leave(s, 0) }
+    if link(g, box(476, 512, 96, 32), "Switch off") { leave(s, 2) }
     show(g)
     if kind(start_) == 2 { menu_off(s) launch(s, start_, nil) }
 }
@@ -532,14 +568,16 @@ fn paint_menu(s) {
 fn tile(s, g, l, w) {
     c = g[G_C]
     n = w >> 32
-    b = box(20 + n % 5 * 111, 68 + n / 5 * 106, 108, 102)
+    y = n / 5 - s[D_ROLL]
+    if y < 0 or y > 3 { return 0 }
+    b = box(20 + n % 5 * 111, 68 + y * 106, 108, 102)
     h = hot(g, b)
     if h or n == s[D_CHOICE] { pill(c, inner(b, 1), mix(tint(g, T_PAPER), tint(g, T_CHOSEN), 120 + h * 80), 10) }
     p = s[D_ICONS][w & 0xffffffff]
     # its round corners show the menu
     copy(c, p, box(5, 0, 42, 52), xy(bx(b) + 33, by(b) + 12))
     copy(c, p, box(0, 5, 52, 42), xy(bx(b) + 28, by(b) + 17))
-    centred(c, box(bx(b), by(b) + 70, bw(b), 26), piece_of(l, 1), tint(g, T_INK))
+    centred(c, box(bx(b), by(b) + 70, bw(b), 26), fitting(c, piece_of(l, 1), 102), tint(g, T_INK))
     return clicked(g, b)
 }
 

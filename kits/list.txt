@@ -1,0 +1,96 @@
+# {{TITLE}}: things with a box to tick. Made from the kit "list"
+use os, gui, words
+const ROOM = 200
+data FIRST = "{{ITEMS}}"
+fn main() {
+    g = ui("{{TITLE}}", 420, 520, 0)
+    s = list(5)
+    # each thing: its text, and in done whether it is ticked
+    s[0] = list(ROOM)
+    s[1] = bytes(ROOM)
+    s[2] = 0
+    s[3] = line_of("", 120)
+    s[4] = 0
+    d = read("list.txt")
+    if kind(d) == 2 { load(s, d) } else { load(s, FIRST) }
+    g[G_FIELD] = s[3]
+    while step(g, EVER) { draw(g, s) }
+}
+fn load(s, d) {
+    at = 0
+    while at < len(d) and s[2] < ROOM {
+        e = find(d, '\n', at)
+        if e - at > 1 { s[1][s[2]] = d[at] == 'x' s[0][s[2]] = copied(d[at + 1 : e]) s[2] = s[2] + 1 }
+        at = e + 1
+    }
+}
+fn save(s) {
+    o = ""
+    for i in 0 .. s[2] { m = "-" if s[1][i] { m = "x" } o = join(o, m, s[0][i], "\n") }
+    write("list.txt", o)
+}
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    w = g[G_WIDE]
+    if field(g, box(16, 14, w - 112, 34), s[3], "{{HINT}}") { add(s) }
+    if main_button(g, box(w - 86, 14, 70, 34), "Add") { add(s) }
+    left_ = 0
+    for i in 0 .. s[2] { left_ += not s[1][i] }
+    b = box(16, 60, w - 32, g[G_HIGH] - 104)
+    s[4] = scroll(g, b, s[4] + wheel(g, b) * 40, s[2] * 38 | bh(b) << 32)
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, b)
+    gone = -1
+    for i in 0 .. s[2] {
+        r = box(bx(b), by(b) + i * 38 - s[4], bw(b) - 16, 36)
+        if common(r, b) == 0 { continue }
+        if row(g, s, i, r) { gone = i }
+    }
+    c[C_CLIP] = old
+    face(g, SANS | 13 << 8)
+    left(c, box(18, g[G_HIGH] - 36, 200, 28), join(decimal(left_), " left of ", decimal(s[2])), tint(g, T_FAINT))
+    if s[2] > left_ { if link(g, box(w - 160, g[G_HIGH] - 38, 146, 30), "Clear what is done") { sweep(s) again(g) } }
+    face(g, SANS | 15 << 8)
+    show(g)
+    if gone >= 0 { take_away(s, gone) save(s) again(g) }
+}
+# One thing. 1 if its cross was clicked
+fn row(g, s, i, r) {
+    c = g[G_C]
+    h = hot(g, r)
+    if h { pill(c, r, tint(g, T_SHADE), 7) }
+    t = box(bx(r) + 8, by(r) + 8, 20, 20)
+    k = tint(g, T_INK)
+    if s[1][i] {
+        pill(c, t, tint(g, T_MOSS), 6)
+        stroke(c, at16((bx(t) + 5) * 16, (by(t) + 10) * 16), at16((bx(t) + 9) * 16, (by(t) + 14) * 16), 0xffffff | 32 << 32)
+        stroke(c, at16((bx(t) + 9) * 16, (by(t) + 14) * 16), at16((bx(t) + 15) * 16, (by(t) + 6) * 16), 0xffffff | 32 << 32)
+        k = tint(g, T_FAINT)
+    } else { plate(c, t, tint(g, T_FAINT) | tint(g, T_FIELD) << 32, 6) }
+    n = fitting(c, s[0][i], bw(r) - 80)
+    left(c, box(bx(r) + 40, by(r), 10, 36), n, k)
+    if s[1][i] { fill(c, box(bx(r) + 40, by(r) + 18, width(c, n), 1), k) }
+    x = box(bx(r) + bw(r) - 34, by(r) + 4, 28, 28)
+    if h { if link(g, x, "\xc3\x97") { return 1 } }
+    if clicked(g, box(bx(r), by(r), bw(r) - 40, bh(r))) { s[1][i] = not s[1][i] save(s) again(g) }
+    return 0
+}
+fn add(s) {
+    t = trim(line_text(s[3]))
+    if len(t) == 0 or s[2] == ROOM { return 0 }
+    s[0][s[2]] = copied(t)
+    s[1][s[2]] = 0
+    s[2] = s[2] + 1
+    line_set(s[3], "")
+    save(s)
+}
+fn take_away(s, i) {
+    for k in i .. s[2] - 1 { s[0][k] = s[0][k + 1] s[1][k] = s[1][k + 1] }
+    s[2] = s[2] - 1
+}
+fn sweep(s) {
+    i = 0
+    while i < s[2] { if s[1][i] { take_away(s, i) } else { i += 1 } }
+    save(s)
+}

@@ -1,0 +1,32 @@
+# {{TITLE}}: counts, and remembers. Made from the kit "counter"
+use os, gui, words
+fn main() {
+    g = ui("{{TITLE}}", 340, 330, FIXED)
+    s = list(2)
+    s[0] = 0
+    s[1] = {{STEP}}
+    d = read("count.txt")
+    if kind(d) == 2 { if len(d) > 0 { if d[0] == '-' { s[0] = 0 - number(d[1 : len(d)]) } else { s[0] = number(d) } } }
+    while step(g, EVER) { draw(g, s) }
+}
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    old = s[0]
+    if g[G_EVENT] == E_KEY {
+        if g[G_CHAR] == '+' or g[G_CHAR] == ' ' or g[G_KEY] == K_UP { s[0] = s[0] + s[1] }
+        if g[G_CHAR] == '-' or g[G_KEY] == K_DOWN { s[0] = s[0] - s[1] }
+    }
+    a = button(g, box(20, 196, 90, 56), "\xe2\x88\x92")
+    b = main_button(g, box(120, 196, 200, 56), "+")
+    if a { s[0] = s[0] - s[1] }
+    if b { s[0] = s[0] + s[1] }
+    if link(g, box(110, 274, 120, 32), "Back to 0") { s[0] = 0 }
+    face(g, SANS | 14 << 8)
+    centred(c, box(20, 20, 300, 24), "{{WHAT}}", tint(g, T_FAINT))
+    face(g, SERIF | 76 << 8)
+    centred(c, box(20, 56, 300, 110), decimal(s[0]), tint(g, T_INK))
+    face(g, SANS | 15 << 8)
+    show(g)
+    if s[0] != old { write("count.txt", decimal(s[0])) again(g) }
+}
