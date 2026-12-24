@@ -424,10 +424,12 @@ fn resolved(s, i, ip) {
     port = get8(t, r + 40)
     if ip == 0 { return host(5, 3, token, nil) }
     # A name can lead anywhere. If a rule closes the address behind it, the name does not open it
-    if port > 0 and port < 1 << 20 {
+    if port > 0 {
         who = "stall"
         if get8(t, r + 496) == 0 { who = part_called(s, get8(t, r + 488)) }
-        if not passes(s, "out", who, three(address_text(ip), port, 1)) { return host(5, 3, token, nil) }
+        p = port
+        if p == 1 << 20 { p = 0 }
+        if not passes(s, "out", who, three(address_text(ip), p, 1)) { return host(5, 3, token, nil) }
     }
     if port == 1 << 20 { return ping_start(s, token, ip, get8(t, r + 8)) }
     if port > 0 { return tcp_connect(s, token, ip | port << 32, get8(t, r + 8)) }

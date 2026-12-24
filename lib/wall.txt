@@ -6,13 +6,15 @@
 # Words: allow or deny, in or out, the program (its name in the system), the other side (a name or an address, with one * at an end), the port.
 # If no rule fits: nothing comes in, and programs of the system may go out. What works in a stall needs a grant as well: see programs/net.txt
 use words
+# What stands between words. 13 too: some systems end their lines with 13 and 10, and a rule must not be lost because of that
+fn between(c) { return c == ' ' or c == 9 or c == 13 }
 # Word i of line l, from 0 on, or ""
 fn word_at(l, i) {
     at = 0
     loop {
-        while at < len(l) { if l[at] != ' ' and l[at] != 9 { break } at += 1 }
+        while at < len(l) { if not between(l[at]) { break } at += 1 }
         e = at
-        while e < len(l) { if l[e] == ' ' or l[e] == 9 { break } e += 1 }
+        while e < len(l) { if between(l[e]) { break } e += 1 }
         if i == 0 { return l[at : e] }
         if at == len(l) { return "" }
         i -= 1

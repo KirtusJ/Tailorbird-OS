@@ -19,7 +19,7 @@ enum Order { Write(String, Vec<u8>), Read(String), Remove(String, bool), Rename(
 #[derive(Clone, Debug, PartialEq)]
 enum Answer { Nil, Int(i64), Bytes(Vec<u8>) }
 
-struct World { r: Random, disk: Vec<u8>, doubt: Vec<(usize, Vec<u8>)>, orders: Vec<Order>, at: usize, answers: Vec<Answer>, cut: Option<usize>, clock: i64, writes: usize, said: Vec<u8>, walks: bool }
+struct World { r: Random, disk: Vec<u8>, doubt: Vec<(usize, Vec<u8>)>, orders: Vec<Order>, at: usize, answers: BTreeMap<usize, Answer>, cut: Option<usize>, sick: Option<usize>, told: BTreeMap<usize, usize>, end: usize, clock: i64, writes: usize, said: Vec<u8>, walks: bool }
 fn folders(name: &str) -> Vec<String> { name.match_indices('/').skip(1).map(|(i, _)| name[..i].to_string()).collect() }
 
 impl World {
@@ -50,12 +50,15 @@ impl World {
             Order::List(n) => { set(&mut m, 0, n.as_bytes()); 3 }
             Order::Facts(n) => { set(&mut m, 0, n.as_bytes()); 7 }
         };
+        m[..8].copy_from_slice(&(1000 + self.at as u64).to_le_bytes());
         m[8..16].copy_from_slice(&w.to_le_bytes());
         m[64..72].copy_from_slice(&256u64.to_le_bytes()); // stall 0 in its first term
         let at = m.len(); m.extend([0; 128]);
         m[48..56].copy_from_slice(&(at as u64 | 128 << 32).to_le_bytes());
         m
     }
+    /// A disk that refuses something, and after that only now and then does what it is told
+    fn refuses(&mut self) -> bool { self.sick.is_some_and(|x| self.writes == x || self.writes > x && self.r.below(2) == 0) }
     fn power_cut(&mut self) -> bool { self.writes += 1; self.cut == Some(self.writes) }
 }
 impl Host for World {
@@ -66,16 +69,26 @@ impl Host for World {
         if n == 0 { self.clock += 1000; return Reply::Int(self.clock) }
         if n == 2 { if let Arg::Bytes(b) = a[0] { self.said.extend(b) } return Reply::Nil }
         match int(0) & 255 {
-            2 => { if self.at == self.orders.len() { return Reply::Refused } let m = self.asks(); give(room, &m) }
+            2 => {
+                // Orders wait in line, or they do not: then somebody who only looks whether there is another one gets nothing
+                let looks = matches!(a[1], Arg::Int(0));
+                if looks && !self.walks && self.r.below(5) == 0 { return Reply::Nil }
+                if self.at == self.orders.len() { return if looks { Reply::Nil } else { Reply::Refused } }
+                if self.sick.is_some_and(|x| self.writes >= x) { self.end = self.end.min(self.at) }
+                let m = self.asks(); self.at += 1; give(room, &m)
+            }
             3 => {
-                self.answers.push(match a[2] { Arg::Nil => Answer::Nil, Arg::Int(v) => Answer::Int(v), Arg::Bytes(b) => Answer::Bytes(b.to_vec()) });
+                let i = int(1) as usize - 1000;
+                self.told.insert(i, self.writes);
+                assert!(i < self.at, "an answer to a question that was not asked");
+                let old = self.answers.insert(i, match a[2] { Arg::Nil => Answer::Nil, Arg::Int(v) => Answer::Int(v), Arg::Bytes(b) => Answer::Bytes(b.to_vec()) });
+                assert!(old.is_none(), "answered twice: {:?}", self.orders[i]);
                 if self.walks {
                     // Everything that is there: each folder that is listed leads to more questions.
-                    if let (Order::List(n), Answer::Bytes(b)) = (self.orders[self.at].clone(), self.answers.last().unwrap()) {
+                    if let (Order::List(n), Answer::Bytes(b)) = (self.orders[i].clone(), &self.answers[&i]) {
                         for (name, kind, _) in entries(b) { if !(n.is_empty() && name == "system") { let p = format!("{n}/{name}"); self.orders.push(if kind == 2 { Order::List(p) } else { Order::Read(p) }) } }
                     }
                 }
-                self.at += 1;
                 Reply::Int(1)
             }
             101 => {
@@ -84,9 +97,10 @@ impl Host for World {
                 for (at, d) in &self.doubt { for i in 0..d.len() / BLOCK { if (b..b + n).contains(&(at + i)) { room[(at + i - b) * BLOCK..][..BLOCK].copy_from_slice(&d[i * BLOCK..][..BLOCK]) } } }
                 Reply::Bytes(n * BLOCK)
             }
-            102 => { let Arg::Bytes(d) = a[2] else { return Reply::Refused }; self.doubt.push((int(1) as usize, d.to_vec())); if self.power_cut() { return Reply::Refused } Reply::Int(1) }
+            102 => { let Arg::Bytes(d) = a[2] else { return Reply::Refused }; self.doubt.push((int(1) as usize, d.to_vec())); if self.power_cut() { return Reply::Refused } if self.refuses() { return Reply::Nil } Reply::Int(1) }
             103 => {
                 if self.power_cut() { return Reply::Refused }
+                if self.refuses() { return Reply::Nil }
                 for (b, d) in std::mem::take(&mut self.doubt) { self.disk[b * BLOCK..][..d.len()].copy_from_slice(&d) }
                 Reply::Int(1)
             }
@@ -163,12 +177,12 @@ fn order(r: &mut Random, large: bool) -> Order {
     }
 }
 fn go(p: &Program, w: &mut World, memory: &mut [u8], frames: &mut [Frame]) -> Fault {
-    w.at = 0; w.answers.clear(); w.writes = 0; w.said.clear();
+    w.at = 0; w.answers.clear(); w.writes = 0; w.said.clear(); w.told.clear(); w.end = usize::MAX;
     run(p, &[], &mut [], frames, memory, 1 << 50, w).err().expect("it does not return")
 }
 /// Everything that is there, by its own answers
 fn look(p: &Program, w: &mut World, memory: &mut [u8], frames: &mut [Frame]) -> Files {
-    w.cut = None;
+    w.cut = None; w.sick = None;
     w.orders = vec![Order::List(String::new())];
     w.walks = true;
     let e = go(p, w, memory, frames);
@@ -176,7 +190,7 @@ fn look(p: &Program, w: &mut World, memory: &mut [u8], frames: &mut [Frame]) -> 
     assert!(!String::from_utf8_lossy(&w.said).contains("missing"), "{}", String::from_utf8_lossy(&w.said));
     assert!(w.answers.len() == w.orders.len(), "it stopped at {} ({}) after {} answers. {}", e.at, e.why.text(), w.answers.len(), String::from_utf8_lossy(&w.said));
     let mut f = Files::new();
-    for (o, a) in w.orders.iter().zip(&w.answers) {
+    for (o, a) in w.orders.iter().zip(w.answers.values()) {
         match (o, a) {
             (Order::List(n), Answer::Bytes(_)) => { if !n.is_empty() { f.insert(n.clone(), None); } }
             (Order::Read(n), Answer::Bytes(d)) => { f.insert(n.clone(), Some(d.clone())); }
@@ -198,60 +212,101 @@ fn main() {
     let mut room = vec![0; 1 << 18];
     let (p, _) = Program::check(&file, 0xff, &mut room).unwrap();
     let (mut memory, mut frames) = (vec![0u8; 80 << 20], vec![FRAME; 1000]);
-    let (mut cuts, mut done, mut before, mut full) = (0, 0u64, 0, 0);
+    let (mut cuts, mut done, mut before, mut full, mut waiting, mut middle, mut sicks, mut tails) = (0, 0u64, 0, 0, 0, 0, 0, 0);
     let mut kinds: HashMap<&str, usize> = HashMap::new();
     for i in a.get(3).map_or(0, |s| s.parse::<u64>().unwrap())..rounds {
         let mut r = Random((seed << 32 | i).wrapping_mul(0x9e3779b97f4a7c15) | 1);
-        let blocks = 1100 + r.below(1200);
-        let mut w = World { r: Random(r.next() | 1), disk: vec![0; blocks * BLOCK], doubt: vec![], orders: vec![], at: 0, answers: vec![], cut: None, clock: 1_700_000_000_000, writes: 0, said: vec![], walks: false };
+        let blocks = if i % 3 == 0 { 420 + r.below(80) } else { 1100 + r.below(1200) };
+        let mut w = World { r: Random(r.next() | 1), disk: vec![0; blocks * BLOCK], doubt: vec![], orders: vec![], at: 0, answers: BTreeMap::new(), cut: None, sick: None, told: BTreeMap::new(), end: usize::MAX, clock: 1_700_000_000_000, writes: 0, said: vec![], walks: false };
         let mut f = Files::new();
         for n in ["/notes", "/programs", "/pictures", "/settings"] { f.insert(n.into(), None); }
         for part in 0..6 {
             // More than one table of all files has to be written, so some rounds are long.
             w.orders = (0..if r.below(4) == 0 { 400 } else { 30 }).map(|_| order(&mut r, i % 4 == 3)).collect();
-            w.cut = if part == 0 && r.below(3) > 0 { None } else { Some(1 + r.below(w.orders.len() * 4)) };
+            let often = if r.below(2) == 0 { 2 } else { 6 };
+            w.cut = if part == 0 && r.below(3) > 0 { None } else { Some(1 + r.below(w.orders.len() / often)) };
+            w.sick = if w.r.below(5) == 0 { Some(1 + w.r.below(w.orders.len() / often)) } else { None };
             let orders = w.orders.clone();
             let e = go(&p, &mut w, &mut memory, &mut frames);
             let answers = std::mem::take(&mut w.answers);
-            assert!(answers.len() == orders.len() || w.cut == Some(w.writes), "round {i}: it stopped at {} ({}) after {} answers: {:?}", e.at, e.why.text(), answers.len(), orders.get(answers.len()));
-            for (o, got) in orders.iter().zip(&answers) {
-                let mut g = f.clone();
-                let want = model(&mut g, o);
-                let got = plain(o, got);
-                *kinds.entry(match o { Order::Write(..) => "write", Order::Read(_) => "read", Order::Remove(..) => "remove", Order::Rename(..) => "rename", Order::Folder(_) => "folder", Order::List(_) => "list", Order::Facts(_) => "facts" }).or_default() += 1;
-                if let (Order::Write(n, d), Answer::Nil) = (o, &got) {
-                    // It may refuse a file for which there is no room. The folders for it can exist then.
-                    let used: usize = f.values().flatten().map(|d| d.len().div_ceil(BLOCK)).sum();
-                    if want != Answer::Nil { assert!(used + d.len().div_ceil(BLOCK) + 258 + 2 * (blocks / 16) + 100 > blocks, "round {i}: {n} refused, though there is room"); full += 1; for x in folders(n) { f.insert(x, None); } continue }
+            let cut = w.cut == Some(w.writes);
+            let sick = w.sick.is_some_and(|x| w.writes >= x);
+            sicks += sick as usize;
+            // A disk that refuses while it is being opened is not opened at all
+            assert!(answers.len() == orders.len() || cut || sick && w.at == 0, "round {i}: it stopped at {} ({}) after {} of {} answers", e.at, e.why.text(), answers.len(), w.at);
+            // What there is after each order. An order that was taken and not answered happened or not
+            let changes = |o: &Order| matches!(o, Order::Write(..) | Order::Remove(..) | Order::Rename(..) | Order::Folder(_));
+            // What was answered before the disk refused anything was answered by a healthy one
+            let healthy = |k: usize| !sick || w.told.get(&k).is_some_and(|x| *x < w.sick.unwrap());
+            // If a file had no room among these, that is only seen in what comes after
+            let mut small = vec![];
+            let mut states = vec![f.clone()]; let mut promised = 0;
+            // What was asked after the disk had refused something changes nothing any more
+            let last = w.at.min(w.end);
+            for (k, o) in orders[..last].iter().enumerate() {
+                let f = states.last().unwrap(); let mut g = f.clone(); let want = model(&mut g, o);
+                if !healthy(k) {
+                    // Nothing is promised any more
+                    assert!(!changes(o) || !matches!(answers.get(&k), Some(a) if *a != Answer::Nil), "round {i}: a sick disk was believed");
+                    if let Order::Write(n, d) = o {
+                        let used: usize = f.values().flatten().map(|d| d.len().div_ceil(BLOCK)).sum();
+                        if want != Answer::Nil && used + d.len().div_ceil(BLOCK) + 258 + 2 * (blocks / 16) + 100 > blocks { let mut h = f.clone(); for x in folders(n) { h.insert(x, None); } small.push((k + 1, h)) }
+                    }
+                } else if let Some(got) = answers.get(&k) {
+                    let got = plain(o, got);
+                    *kinds.entry(match o { Order::Write(..) => "write", Order::Read(_) => "read", Order::Remove(..) => "remove", Order::Rename(..) => "rename", Order::Folder(_) => "folder", Order::List(_) => "list", Order::Facts(_) => "facts" }).or_default() += 1;
+                    if let (Order::Write(n, d), Answer::Nil) = (o, &got) {
+                        // It may refuse a file for which there is no room. The folders for it can exist then.
+                        let used: usize = f.values().flatten().map(|d| d.len().div_ceil(BLOCK)).sum();
+                        if want != Answer::Nil { assert!(cut || used + d.len().div_ceil(BLOCK) + 258 + 2 * (blocks / 16) + 100 > blocks, "round {i}: {n} refused, though there is room"); full += 1; let mut g = f.clone(); for x in folders(n) { g.insert(x, None); } states.push(g); continue }
+                    }
+                    if cut && got == Answer::Nil && want != Answer::Nil { g = f.clone() } else {
+                        assert!(got == want, "round {i}: {} gave {} and not {}. Before: {:?}", short(o), short(&got), short(&want), f.iter().map(|(k, v)| (k, v.as_ref().map(|d| d.len()))).collect::<Vec<_>>());
+                        // What was reported as done has to be there from now on
+                        if changes(o) && got != Answer::Nil { promised = k + 1 }
+                    }
+                    done += 1;
                 }
-                assert!(got == want, "round {i}: {} gave {} and not {}. Before: {:?}", short(o), short(&got), short(&want), f.iter().map(|(k, v)| (k, v.as_ref().map(|d| d.len()))).collect::<Vec<_>>());
-                f = g; done += 1;
+                states.push(g);
             }
-            let interrupted = orders.get(answers.len()).filter(|_| w.cut == Some(w.writes));
-            if w.cut == Some(w.writes) { cuts += 1; w.fail() } else if w.r.below(2) == 0 { w.fail() }
+            if cut || sick { cuts += cut as usize; w.fail() } else if w.r.below(2) == 0 { w.fail() }
             let now = look(&p, &mut w, &mut memory, &mut frames);
-            if now == f { before += 1; continue }
-            let o = interrupted.unwrap_or_else(|| panic!("round {i}: files changed without an order: {:?}. The last ones: {:?}", differences(&f, &now), orders.iter().zip(&answers).rev().take(12).map(|(o, a)| (short(o), short(a))).collect::<Vec<_>>()));
-            let mut g = f.clone();
-            model(&mut g, o);
-            if now != g {
-                // Several files at once: each of them is in one of the two states.
-                match o {
-                    Order::Remove(..) | Order::Rename(..) => for n in f.keys().chain(g.keys()).chain(now.keys()) {
-                        let (x, y, z) = (f.get(n), g.get(n), now.get(n));
-                        assert!(z == x || z == y || matches!(z, Some(None)), "round {i}: {n} after {o:?} is neither old nor new");
-                    },
-                    Order::Write(n, _) | Order::Folder(n) => { let mut h = f.clone(); let mut ok = false; for x in folders(n) { h.insert(x, None); ok |= h == now } assert!(ok, "round {i}: after {o:?}: {:?}", differences(&g, &now)) }
-                    _ => panic!("round {i}: {o:?} changed files"),
-                }
-                // Nothing is lost by a new name: every content is still somewhere.
-                if let Order::Rename(a, b) = o { for (n, d) in &f { if d.is_some() && n != b && !n.starts_with(&format!("{b}/")) { assert!(now.values().any(|v| v == d), "round {i}: the content of {n} is lost after {a} became {b}. Before and now: {:?}. After it and now: {:?}", differences(&f, &now), differences(&g, &now)) } } }
+            // Behind the end of a file nothing may lie that belonged to something else
+            for (n, d) in &now {
+                let Some(d) = d else { continue }; let t = d.len() % BLOCK; if t < 16 { continue }
+                for b in w.disk.chunks(BLOCK) { if b[..t] == d[d.len() - t..] { tails += 1; assert!(b[t..].iter().all(|x| *x == 0), "round {i}: behind the end of {n} lie bytes of something else") } }
             }
+            if let Some(k) = (promised..=last).find(|&k| states[k] == now) { if k < last { before += 1 } waiting += last - promised; f = now; continue }
+            let mut found = false;
+            let mut steps = 0;
+            while let Some((k, mut h)) = small.pop() {
+                found |= h == now;
+                for at in k..last {
+                    if found { break }
+                    steps += 1; assert!(steps < 100_000, "round {i}: too many ways it could have been");
+                    if let Order::Write(n, d) = &orders[at] {
+                        let used: usize = h.values().flatten().map(|d| d.len().div_ceil(BLOCK)).sum();
+                        if used + d.len().div_ceil(BLOCK) + 258 + 2 * (blocks / 16) + 100 > blocks && model(&mut h.clone(), &orders[at]) != Answer::Nil { let mut g = h.clone(); for x in folders(n) { g.insert(x, None); } small.push((at + 1, g)) }
+                    }
+                    model(&mut h, &orders[at]); found = h == now
+                }
+            }
+            if found { f = now; continue }
+            // Not after any order as a whole: then in the middle of one that changes several files
+            let ok = (promised..last).any(|k| {
+                let (f, o) = (&states[k], &orders[k]);
+                match o {
+                    Order::Write(n, _) | Order::Folder(n) | Order::Rename(_, n) => { let mut h = f.clone(); folders(n).into_iter().any(|x| { h.insert(x, None); h == now }) }
+                    _ => false,
+                }
+            });
+            assert!(ok, "round {i}: after {promised} promised and {last} taken orders the files are as they were at no moment. Against the promised: {:?}. Against the last: {:?}. Orders: {:?}", differences(&states[promised], &now), differences(&states[last], &now), orders[promised..last].iter().map(|o| short(o)).collect::<Vec<_>>());
+            middle += 1;
             f = now;
         }
         if i % 100 == 99 { eprintln!("{} rounds", i + 1) }
     }
-    println!("{rounds} disks, {done} orders as the model says {kinds:?}, {full} refused because the disk was full. {cuts} power cuts, {before} times all was as before the interrupted order.");
+    println!("{rounds} disks, {done} orders as the model says {kinds:?}, {full} refused because the disk was full. {cuts} power cuts, {waiting} orders were under way then. {before} times some of them had not happened, {middle} times only the folders for one had been made. {sicks} times the disk refused something. {tails} ends of files were clean.");
 }
 fn differences(a: &Files, b: &Files) -> Vec<String> {
     a.keys().chain(b.keys()).filter(|k| a.get(*k) != b.get(*k)).map(|k| { let s = |x: Option<&Option<Vec<u8>>>| match x { None => "nothing".into(), Some(None) => "folder".into(), Some(Some(d)) => format!("{} bytes", d.len()) }; format!("{k}: {} / {}", s(a.get(k)), s(b.get(k))) }).collect()

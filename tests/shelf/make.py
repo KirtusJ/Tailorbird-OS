@@ -12,10 +12,10 @@ replace('blocks', '''fn blocks(s, how, at, from) {
     at = at & 0xffffffffff
     if at + n > s[S_BLOCKS] { return 0 }
     if how == READ { paste(s[S_BUFFER], from, host(5, 101, at, n)) return 1 }
-    return host(5, 102, at, s[S_BUFFER][from : from + n * BLOCK])
+    return kind(host(5, 102, at, s[S_BUFFER][from : from + n * BLOCK])) == 1
 }
 ''')
-replace('safe', 'fn safe(s) { return host(5, 103) }\n')
+replace('safe', 'fn safe(s) { return kind(host(5, 103)) == 1 }\n')
 replace('look', '''fn look(s) {
     s[S_DISK] = 0
     s[S_BUFFER] = bytes(1 << 20)

@@ -205,7 +205,10 @@ fn installed(s) {
     pictures(s)
 }
 fn launch(s, name, a) {
+    if len(name) == 0 { return nil }
     i = app_called(s, name)
+    # it may have been put in since the menu was opened last
+    if i < 0 and name[0] == '@' { installed(s) i = app_called(s, name) }
     if i < 0 { return nil }
     if name[0] == '@' {
         # The checkweighman starts it, in a stall. The desk does not wait for him: he may just be telling the desk something
@@ -245,7 +248,9 @@ fn answer(s, m, w) {
         if w != CHOOSE { return reply(m, nil) }
     }
     if get8(m, 56) & MANAGES == 0 and (w == SET or w == LAUNCH or w == OPENS or w == LEAVE) { return reply(m, nil) }
-    if w == RUN { if kind(a) != 2 { return reply(m, nil) } return reply(m, run_file(s, a, b)) }
+    # Running a file means a terminal, which may do much more than most who could ask
+    if w == RUN and get8(m, 56) & MANAGES == 0 and not may_run(s, get8(m, 0)) { return reply(m, nil) }
+    if w == RUN { if kind(a) != 2 { return reply(m, nil) } return reply(m, run_file(s, a, int(m, 1))) }
     if w == KEEP or w == KEPT_ { return reply(m, kept_by(s, get8(m, 0), w, a)) }
     if w == SET {
         if kind(a) == 2 and kind(b) == 2 { set_(s, a, b) changed(s, a) write(KEPT, s[D_SETS][0 : s[D_LONG]]) }
@@ -266,6 +271,12 @@ fn run_file(s, f, windows) {
     a = ""
     if windows == 1 { a = " --allow windows" }
     return launch(s, "terminal", join("run \"", f, join("\"", a, "")))
+}
+# Was the program with this number started by the desk, and does its line in assets/apps.txt say that it runs files?
+fn may_run(s, who) {
+    k = s[D_KIDS]
+    if get8(k, (who & 127) * 16) != who { return 0 }
+    return has(piece_of(app(s, get8(k, (who & 127) * 16 + 8)), 3), "runs")
 }
 # What the program with this number keeps for itself
 fn kept_by(s, who, w, a) {

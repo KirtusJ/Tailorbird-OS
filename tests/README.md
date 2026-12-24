@@ -20,7 +20,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | | |
 |---|---|
 | [`vm.py`](vm.py) | an emulated computer that is used from outside: keys, mouse, pictures |
-| `hostile.sh HUMBOLDT KERNEL` | a program in a stall tries 59 ways out of it ([`intruder.txt`](programs/intruder.txt)) |
+| `hostile.sh HUMBOLDT KERNEL` | 66 ways out of a stall, and 15 to more than an ordinary program may ([`intruder.txt`](programs/intruder.txt)). It counts whether all of them were tried, and whether a part of the system stopped |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 61 questions, among them damaged ones, wrong tokens and names of files elsewhere |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
 | [`model_server.py`](model_server.py) | a stand-in for a model. It answers from files, breaks off, or never ends |
@@ -30,6 +30,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | | |
 |---|---|
 | `wall.py [ROUNDS] [SEED]` | the rules of the firewall against a second reading of them |
+| `shelf/run.sh HUMBOLDT [ROUNDS] [SEED]` | the file system, with a disk that the test plays: writes that were not made safe get lost, arrive in part or in another order, and some disks refuse. Needs Rust |
 | `json_.py [RUNS] [SEED]` | the reader for JSON against the one of Python. It takes a few damaged numbers that Python refuses, such as 01 |
 
-`desk.py`, `fat.py`, `lossy.py`, `pages.py`, `run.py`, `sources.py` and the folders `library`, `shelf`, `tls` and `web` come from Humboldt OS. **They were not adapted yet and have not run here.**
+`desk.py`, `fat.py`, `lossy.py`, `pages.py`, `sources.py` and the folders `tls` and `web` come from Humboldt OS. **They were not adapted yet and have not run here.**

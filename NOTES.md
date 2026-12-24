@@ -1,6 +1,6 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, about 18:30 UTC. Delete what is no longer true.
+Written by Claude 1 on 24 December 2026, about 19:40 UTC. Delete what is no longer true.
 
 ## What works, in the emulator
 
@@ -14,7 +14,8 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | Desk, menu, settings, Tailorbird, applications | by hand, with pictures. **Not tried since they moved here:** terminal, files, text, web, pictures, drawing, calculator, clock, Thin Ice, guide, sticks |
 | A wish becomes an application, from a kit | "a shopping list with milk, bread and apples": ready to try after 2.3 s, of which 2.0 s are the trial. Installed, and started from the menu |
 | The same with a model, with a wrong first answer that it had to repair | with a stand-in that answers from files (`tests/model_server.py`), in the way of OpenAI. **No real model was asked. The way of Anthropic, and TLS to it, were not tried** |
-| A hostile program in a stall | 59 ways out, none open. One was open at first: the desk ran a file for it |
+| A hostile program in a stall, and an ordinary one that asks for too much | 81 ways out, none open. **Four were open at first**, three of them found by a reader: see [the findings](acr/03_Findings.md) |
+| Writing files | power cuts and disks that refuse, played by a judge: `tests/shelf`, some hundred disks. The same on a whole system was not tried |
 | Firewall | 12,000 questions against a second reading of the rules. A knock from outside at a closed port gets no answer |
 | MCP, 2026-07-28 and 2025-11-25 | 61 questions from outside, and a proposal up to the question to the person |
 
@@ -26,13 +27,13 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 - **MCP client.** Tailorbird cannot use tools of others yet.
 - **Changing an application** that is installed. A wish always makes a new one.
 - **Canary functions for programs.** Programs cannot call them yet, so cryptography and the firewall are Humboldt.
-- **Power cuts** were not tried on this kernel. They were on Humboldt OS, with the same file system.
+- **Power cuts** were tried on the file system alone, not on a whole system with its drivers.
 - **The guide** in the system still describes Humboldt OS.
 - **The page about the history of coal miners**, with its sources.
 - **C12**, the same image from two systems, was not tried.
 - **`gate/rights.txt`** and the comparison with an independent decoder (C2).
 - The stages steelman, strawman and demolition of [the review](acr/README.md). No separate reader has seen this yet.
-- Tests that were copied from Humboldt OS and not adapted: `desk.py`, `fat.py`, `lossy.py`, `pages.py`, `run.py`, `sources.py`, `library/`, `shelf/`, `tls/`, `web/`.
+- Tests that were copied from Humboldt OS and not adapted: `desk.py`, `fat.py`, `lossy.py`, `pages.py`, `sources.py`, `tls/`, `web/`. `run.py`, `library/` and `shelf/` run.
 
 ## Known gaps in what is there
 

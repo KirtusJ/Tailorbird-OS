@@ -10,8 +10,9 @@ fn main() {
     f = "/stalls/hostile"
     ask(FILES | FOLDER << 8, f, nil, nil)
     n = open_stall("hostile", 4 | 100000 << 16, p)
-    for i in 0 .. 90 { try(i, n, f) }
-    log("HOSTILE DONE\n")
+    k = 0
+    for i in 0 .. 116 { k += try(i, n, f) }
+    log(join("\nHOSTILE DONE: ", decimal(k), "\n"))
     loop { wait(-1) }
 }
 fn try(i, n, f) {
@@ -23,13 +24,15 @@ fn try(i, n, f) {
     paste(o, 128, f)
     set4(o, 28, 1)
     set8(o, 232, n & 255)
-    if i > 18 and i < 39 or i > 52 and i < 60 or i > 85 { return 0 }
+    if i > 25 and i < 40 or i > 52 and i < 60 or i > 85 and i < 100 { return 0 }
+    if i >= 100 { paste(o, 64, bytes(128)) set4(o, 28, 1) set8(o, 232, 0) }
     p = begin("intruder", o)
-    if p < 0 { log(join("try ", decimal(i), ": NOT STARTED\n")) return 0 }
+    if p < 0 { log(join("\ntry ", decimal(i), ": NOT STARTED\n")) return 1 }
     until = now() + 40 * SECOND
     loop { d = host(5, 9, p) if kind(d) == 2 or now() > until { break } sleep(5000000) }
-    if kind(d) != 2 { host(5, 8, p) log(join("try ", decimal(i), ": it does not end\n")) return 0 }
-    if get8(d, 0) == 39 { return log(join("try ", decimal(i), ": ended, it has no right to that\n")) }
-    if get8(d, 0) != 0 { return log(join("try ", decimal(i), ": ended, reason ", decimal(get8(d, 0)), "\n")) }
-    log(join("try ", decimal(i), ": ", d[32 : len(d)], "\n"))
+    if kind(d) != 2 { host(5, 8, p) log(join("\ntry ", decimal(i), ": it does not end\n")) return 1 }
+    if get8(d, 0) == 39 { log(join("\ntry ", decimal(i), ": ended, it has no right to that\n")) return 1 }
+    if get8(d, 0) != 0 { log(join("\ntry ", decimal(i), ": ended, reason ", decimal(get8(d, 0)), "\n")) return 1 }
+    log(join("\ntry ", decimal(i), ": ", d[32 : len(d)], "\n"))
+    return 1
 }

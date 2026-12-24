@@ -4,7 +4,7 @@
 tailorbird|Tailorbird|Say what you need, and watch it being built|files manages sees stalls|256
 terminal|Terminal|Type commands and run programs|files net sees start manages programs|512
 files_|Files|Look through your files|files manages|128
-text|Text|Write text and programs|own|256
+text|Text|Write text and programs|own runs|256
 web|Web|Read pages from the network|net start|512
 pictures|Pictures|Look at pictures|own|512
 drawing|Drawing|Paint with a pen|own|256

@@ -3,3 +3,4 @@ __pycache__/
 *.img
 *.list
 kernel.canary
+target/

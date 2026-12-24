@@ -3,7 +3,11 @@
 # A part of the disk with our mark, in blocks of 4096 bytes: 0 and 1 say where things are, 2 to 257 are the log, then come
 # two places for a table of all files, and the rest holds files. A file is written to free blocks first. When those are
 # safe, one block in the log says that it exists. Before that block is safe nothing has changed, and after it everything
-# has. When the log is full, the table is written to the older of its two places, and block 0 or 1 says so. All that is
+# has. Orders that wait in line are carried out together: first all their contents, then all their records in one piece, then the disk is told
+# to make it safe, once, and only then everybody gets an answer. Nothing orders the contents before their records, so after a power cut
+# the last records may speak of contents that never came. Each record carries the checksum of its contents, the checksum of the record
+# before it, and the number up to which everything was safe when it was written: what is newer is looked at before it is believed.
+# When the log is full, the table is written to the older of its two places, and block 0 or 1 says so. All that is
 # needed to remove or rename something is there from the start, so a full disk can always be emptied again.
 use os, disk, files, stall, crypto
 const S_DISK = 0        # number, or -1: everything is in memory
@@ -25,6 +29,24 @@ const S_NEXT = 15       # where to look for free blocks first
 const S_FREE = 16
 const S_MEMORY = 17
 const S_PARTS = 18      # names of the parts of the system
+const S_GATHER = 19     # contents that lie one behind the other on the disk and are not written yet
+const S_GAT = 20        # their first block, and how many bytes
+const S_GN = 21
+const S_RECORDS = 22    # records that are not written yet
+const S_RN = 23         # how many
+const S_CHAIN = 24      # checksum of the last record, or of the head of the table before the first one
+const S_SAFE = 25       # number of the last record that is surely on the disk
+const S_FREED = 26      # blocks that nobody uses any more as soon as the records are safe: first | how many << 32
+const S_FN = 27
+const S_BAD = 28        # the disk refused something: nothing is changed any more, because nobody knows what it holds
+const S_ANSWERS = 29    # who waits for an answer until everything is safe
+const S_AN = 30
+const S_BATCH = 31      # bytes of contents in this batch
+const S_FRESH = 32      # first blocks of the files that this batch wrote, and how many
+const S_FRN = 33
+const GATHERED = 1048576
+const WAITING = 64
+const FREEDS = 4096
 
 const ITEMS = 32768
 const ITEM = 128        # bytes of an item
@@ -34,7 +56,7 @@ const HASHES = 131072
 const LOGBLOCKS = 256
 const TABLES = 258
 const MOSTROOM = 2200    # enough for ITEMS items and NAMES_ bytes of names
-const VERSION = 3
+const VERSION = 4
 const BLOCK = 4096
 const I_NAME = 0        # place in S_NAMES
 const I_LONG = 4        # length of the name, u16
@@ -49,7 +71,13 @@ data MARK = "HUMSHELF"
 data OURS = "HUMBOLDT OS DATA"
 
 fn main() {
-    s = list(20)
+    s = list(34)
+    for i in S_GAT .. S_FRN + 1 { s[i] = 0 }
+    s[S_FRESH] = bytes(WAITING * 4)
+    s[S_GATHER] = bytes(GATHERED)
+    s[S_RECORDS] = bytes(WAITING * BLOCK)
+    s[S_FREED] = bytes(FREEDS * 8)
+    s[S_ANSWERS] = bytes(WAITING * 8)
     s[S_ITEMS] = bytes(ITEMS * ITEM)
     s[S_NAMES] = bytes(NAMES_)
     s[S_HASH] = bytes(HASHES * 4)
@@ -165,6 +193,8 @@ fn open_shelf(s) {
     paste(h, 0, b[best * BLOCK : best * BLOCK + 512])
     s[S_GEN] = gen
     s[S_SEQ] = get8(h, 40)
+    s[S_SAFE] = s[S_SEQ] - 1
+    s[S_CHAIN] = get4(h, 8)
     if get4(h, 32) != VERSION { log("The part for files is of another version.\n") return 0 }
     if not table_in(s, h) { log("The table of files is damaged.\n") return 0 }
     replay(s)
@@ -190,6 +220,7 @@ fn table_in(s, h) {
 # Reads len(t) - from bytes into t at `from`, from block `at` on.
 fn in(s, t, from, at) { return in_some(s, t, from | len(t) - from << 32, at) }
 fn in_some(s, t, w, at) {
+    if s[S_GN] > 0 { if not gathered_out(s) { s[S_BAD] = 1 return 0 } }
     i = w & 0xffffffff
     n = w >> 32
     while n > 0 {
@@ -218,23 +249,61 @@ fn mend(s) {
 fn replay(s) {
     b = bytes(LOGBLOCKS * BLOCK)
     if not in(s, b, 0, 2) { return 0 }
-    i = 0
-    while i < LOGBLOCKS {
-        r = b[i * BLOCK : (i + 1) * BLOCK]
+    # how many there are that belong together, and up to which one everything was safe
+    n = 0
+    c = s[S_CHAIN]
+    while n < LOGBLOCKS {
+        r = b[n * BLOCK : (n + 1) * BLOCK]
         if r[0 : 4] != "HLOG" { break }
-        if get4(r, 4) != crc(s, r[8 : BLOCK]) or get8(r, 8) != s[S_SEQ] { break }
+        if get4(r, 4) != crc(s, r[8 : BLOCK]) or get8(r, 8) != s[S_SEQ] + n or get4(r, 664) != c { break }
+        c = get4(r, 4)
+        s[S_SAFE] = larger_(s[S_SAFE], get8(r, 672))
+        n += 1
+    }
+    i = 0
+    while i < n {
+        r = b[i * BLOCK : (i + 1) * BLOCK]
+        if get8(r, 8) > s[S_SAFE] { if not came_too(s, r) { break } }
         apply(s, r)
+        s[S_CHAIN] = get4(r, 4)
         s[S_SEQ] = s[S_SEQ] + 1
         i += 1
     }
     s[S_LOG] = i
+    # What was only compared may still lie in the memory of the disk
+    if s[S_SAFE] < s[S_SEQ] - 1 { if not safe(s) { s[S_BAD] = 1 } }
+    s[S_SAFE] = s[S_SEQ] - 1
 }
-# A record: 0 "HLOG", 4 checksum, 8 number, 16 what: 1 there is a file or folder, 2 it is gone, 3 it has a new name.
-# 24 the item, 152 its name, 408 the new name
+# Are the contents there that this record speaks of?
+fn came_too(s, r) {
+    if get4(r, 16) != 1 { return 1 }
+    e = r[24 : 152]
+    if get2(e, I_KIND) != A_FILE { return 1 }
+    c = 0xffffffff
+    left = get8(e, I_SIZE)
+    for k in 0 .. get4(e, I_RUNS) {
+        at = get4(e, I_RUN + k * 8)
+        n = smaller_(get4(e, I_RUN + k * 8 + 4) * BLOCK, left)
+        left -= n
+        while n > 0 {
+            m = smaller_(n, 1 << 20)
+            if not blocks(s, READ, at | (m + BLOCK - 1) / BLOCK << 40, 0) { return 0 }
+            c = crc_more(s[S_CRC], c, s[S_BUFFER][0 : m])
+            n -= m
+            at += 256
+        }
+    }
+    return c ^ 0xffffffff == get4(e, I_CRC)
+}
+fn larger_(a, b) { if a > b { return a } return b }
+# A record: 0 "HLOG", 4 checksum, 8 number, 16 what: 1 there is a file or folder, 2 it is gone, 3 it has a new name, 4 so has a folder with all
+# that lies in it, 5 it is gone with all that lies in it. 24 the item, 152 its name, 408 the new name, 664 checksum of the record before, 672 safe up to
 fn apply(s, r) {
     n = r[152 : 152 + get2(r, 24 + I_LONG)]
     w = get4(r, 16)
     if w == 1 { return put_item(s, r[24 : 152], n) }
+    if w == 4 { return moved_below(s, n, r[408 : 408 + get4(r, 20)]) }
+    if w == 5 { return gone_below(s, n, 0) }
     i = find_item(s, n)
     if i < 0 { return 0 }
     if w == 3 {
@@ -419,6 +488,7 @@ fn tidy(s) {
 # ---- Writing
 # The whole table to the older of its places, and then block 0 or 1
 fn table_out(s) {
+    if not make_safe(s) { return 0 }
     tidy(s)
     o = bytes(s[S_COUNT] * (ITEM + 8) + s[S_NAMED] + 8)
     n = 0
@@ -429,8 +499,7 @@ fn table_out(s) {
         n += ITEM + (len(l) + 7 & -8)
     }
     o = o[0 : n]
-    if not out(s, o, TABLES + (s[S_GEN] + 1 & 1) * s[S_ROOM]) { return 0 }
-    if not safe(s) { return 0 }
+    if not out(s, o, TABLES + (s[S_GEN] + 1 & 1) * s[S_ROOM]) or not gathered_out(s) or not safe(s) { s[S_BAD] = 1 return 0 }
     b = s[S_BUFFER]
     paste(b, 0, bytes(BLOCK))
     paste(b, 0, MARK)
@@ -442,27 +511,54 @@ fn table_out(s) {
     set8(b, 56, n)
     set4(b, 64, crc(s, o))
     set4(b, 8, crc(s, b[16 : 512]))
-    if not blocks(s, WRITE, s[S_GEN] + 1 & 1 | 1 << 40, 0) { return 0 }
-    if not safe(s) { return 0 }
+    s[S_CHAIN] = get4(b, 8)
+    if not blocks(s, WRITE, s[S_GEN] + 1 & 1 | 1 << 40, 0) { s[S_BAD] = 1 return 0 }
+    if not safe(s) { s[S_BAD] = 1 return 0 }
     s[S_GEN] = s[S_GEN] + 1
     s[S_LOG] = 0
     return 1
 }
+# Contents o go to block `at`. Small ones are gathered as long as each lies behind the one before, and written in one piece
 fn out(s, o, at) {
+    n = len(o)
+    if n == 0 { return 1 }
+    if n <= GATHERED / 4 {
+        if s[S_GN] > 0 and (at != s[S_GAT] + s[S_GN] / BLOCK or s[S_GN] + n + BLOCK > GATHERED) { if not gathered_out(s) { return 0 } }
+        if s[S_GN] == 0 { s[S_GAT] = at }
+        g = s[S_GATHER]
+        k = s[S_GN]
+        paste(g, k, o)
+        e = k + n + BLOCK - 1 & -BLOCK
+        if e > k + n { paste(g, k + n, bytes(e - k - n)) }
+        s[S_GN] = e
+        return 1
+    }
+    if not gathered_out(s) { return 0 }
     i = 0
-    while i < len(o) {
-        k = smaller_(len(o) - i, 1 << 20)
+    while i < n {
+        k = smaller_(n - i, 1 << 20)
         paste(s[S_BUFFER], 0, o[i : i + k])
+        # behind its end nothing of what was in the buffer before
+        if k & BLOCK - 1 != 0 { paste(s[S_BUFFER], k, bytes(BLOCK - (k & BLOCK - 1))) }
         if not blocks(s, WRITE, at | (k + BLOCK - 1) / BLOCK << 40, 0) { return 0 }
         i += k
         at += 256
     }
     return 1
 }
-# One record in the log. When it is safe, it has happened.
+fn gathered_out(s) {
+    n = s[S_GN]
+    if n == 0 { return 1 }
+    s[S_GN] = 0
+    paste(s[S_BUFFER], 0, s[S_GATHER][0 : n])
+    return blocks(s, WRITE, s[S_GAT] | n / BLOCK << 40, 0)
+}
+# One more record. It has happened when `make_safe` says so. Names are at most 255 bytes long
 fn record(s, w, e, names) {
+    if s[S_BAD] { return 0 }
+    if s[S_RN] == WAITING or s[S_LOG] + s[S_RN] == LOGBLOCKS { if not make_safe(s) { return 0 } }
     if s[S_LOG] == LOGBLOCKS { if not table_out(s) { return 0 } }
-    b = s[S_BUFFER]
+    b = s[S_RECORDS][s[S_RN] * BLOCK : s[S_RN] * BLOCK + BLOCK]
     paste(b, 0, bytes(BLOCK))
     paste(b, 0, "HLOG")
     set8(b, 8, s[S_SEQ])
@@ -470,12 +566,59 @@ fn record(s, w, e, names) {
     paste(b, 24, e)
     set2(b, 24 + I_LONG, len(names[0]))
     paste(b, 152, names[0])
-    if w == 3 { set4(b, 20, len(names[1])) paste(b, 408, names[1]) }
+    if w == 3 or w == 4 { set4(b, 20, len(names[1])) paste(b, 408, names[1]) }
+    set4(b, 664, s[S_CHAIN])
+    set8(b, 672, s[S_SAFE])
     set4(b, 4, crc(s, b[8 : BLOCK]))
-    if not blocks(s, WRITE, 2 + s[S_LOG] | 1 << 40, 0) { return 0 }
-    if not safe(s) { return 0 }
+    s[S_CHAIN] = get4(b, 4)
     s[S_SEQ] = s[S_SEQ] + 1
-    s[S_LOG] = s[S_LOG] + 1
+    s[S_RN] = s[S_RN] + 1
+    return 1
+}
+# All that was gathered goes to the disk, and is safe after this. 0: the disk refused, and nothing is changed any more
+fn make_safe(s) {
+    if s[S_BAD] { return 0 }
+    n = s[S_RN]
+    if n == 0 and s[S_GN] == 0 { return 1 }
+    ok = gathered_out(s)
+    if ok and n > 0 {
+        paste(s[S_BUFFER], 0, s[S_RECORDS][0 : n * BLOCK])
+        ok = blocks(s, WRITE, 2 + s[S_LOG] | n << 40, 0)
+    }
+    if ok { ok = safe(s) }
+    if not ok { s[S_BAD] = 1 log("The disk does not take what is written. Files can only be read from now on.\n") return 0 }
+    s[S_LOG] = s[S_LOG] + n
+    s[S_RN] = 0
+    s[S_SAFE] = s[S_SEQ] - 1
+    f = s[S_FREED]
+    for i in 0 .. s[S_FN] { v = get8(f, i * 8) unuse(s, v & 0xffffffff, v >> 32) }
+    s[S_FN] = 0
+    s[S_FRN] = 0
+    s[S_BATCH] = 0
+    return 1
+}
+# Before n loses its contents, or gets others: if this batch wrote them, it ends here. Otherwise their blocks would be used again while
+# the record that speaks of them still has to be compared with them after a power cut
+fn settled(s, n) {
+    if s[S_FRN] == 0 { return 1 }
+    i = find_item(s, n)
+    if i < 0 { return 1 }
+    if get2(s[S_ITEMS], i * ITEM + I_KIND) != A_FILE { return make_safe(s) }
+    if get4(s[S_ITEMS], i * ITEM + I_RUNS) == 0 { return 1 }
+    at = get4(s[S_ITEMS], i * ITEM + I_RUN)
+    for k in 0 .. s[S_FRN] { if get4(s[S_FRESH], k * 4) == at { return make_safe(s) } }
+    return 1
+}
+# The pieces of item i are free as soon as the records are safe, and not before: until then a power cut can bring it back
+fn free_later(s, i) {
+    t = s[S_ITEMS]
+    n = get4(t, i * ITEM + I_RUNS)
+    if s[S_FN] + n > FREEDS { if not make_safe(s) { return 0 } }
+    for k in 0 .. n {
+        at = i * ITEM + I_RUN + k * 8
+        set8(s[S_FREED], s[S_FN] * 8, get4(t, at) | get4(t, at + 4) << 32)
+        s[S_FN] = s[S_FN] + 1
+    }
     return 1
 }
 # Is there room for one more item, or a longer name, also in the table? This may move the items.
@@ -496,15 +639,19 @@ fn store(s, n, d) {
     set2(e, I_KIND, A_FILE)
     set8(e, I_SIZE, len(d))
     set8(e, I_TIME, host(0))
+    if not settled(s, n) { return 0 }
     left = (len(d) + BLOCK - 1) / BLOCK
+    # what was replaced a moment ago is still taken
+    if left > s[S_FREE] and s[S_FN] > 0 { if not make_safe(s) { return 0 } }
     if left > s[S_FREE] { return 0 }
+    s[S_BATCH] = s[S_BATCH] + len(d)
     c = 0xffffffff
     at = 0
     k = 0
     while left > 0 {
         r = 0
         if k < RUNS { r = free_run(s, left) }
-        if r == 0 { taken_back(s, e, k) return 0 }
+        if r == 0 { taken_back(s, e, k) if s[S_FN] > 0 { if make_safe(s) { return store(s, n, d) } } return 0 }
         a = r & 0xffffffff
         r = r >> 32
         use(s, a, r)
@@ -513,16 +660,17 @@ fn store(s, n, d) {
         k += 1
         p = d[at : smaller_(at + r * BLOCK, len(d))]
         c = crc_more(s[S_CRC], c, p)
-        if not out(s, p, a) { taken_back(s, e, k) return 0 }
+        if not out(s, p, a) { s[S_BAD] = 1 taken_back(s, e, k) return 0 }
         at += r * BLOCK
         left -= r
     }
     set4(e, I_CRC, c ^ 0xffffffff)
     set4(e, I_RUNS, k)
-    if not safe(s) or not record(s, 1, e, one(n)) { taken_back(s, e, k) return 0 }
+    if not record(s, 1, e, one(n)) { taken_back(s, e, k) return 0 }
+    if k > 0 { set4(s[S_FRESH], s[S_FRN] * 4, get4(e, I_RUN)) s[S_FRN] = s[S_FRN] + 1 }
     # a full log may have moved the items
     old = find_item(s, n)
-    if old >= 0 { runs(s, old, 0) }
+    if old >= 0 { if not free_later(s, old) { return 0 } }
     put_item(s, e, n)
     return 1
 }
@@ -588,6 +736,7 @@ fn some_of(s, i, from, n) {
 fn one_block(s, a, from, d) {
     o = from % BLOCK
     m = smaller_(BLOCK - o, len(d))
+    if s[S_GN] > 0 { if not gathered_out(s) { s[S_BAD] = 1 return 0 } }
     if not blocks(s, READ, a + from / BLOCK | 1 << 40, 0) { return 0 }
     paste(d, 0, s[S_BUFFER][o : o + m])
     return m
@@ -595,7 +744,7 @@ fn one_block(s, a, from, d) {
 
 # ---- Questions
 # The whole name of what a program calls n, or nil if it may not have it. which: 0 to read, 1 to write
-fn whole(m, n, which) {
+fn whole(s, m, n, which) {
     if kind(n) != 2 { return nil }
     a = get8(m, 48) & 0xffffffff
     f = m[a + which * 64 : a + which * 64 + 64]
@@ -620,8 +769,8 @@ fn whole(m, n, which) {
     o = o[0 : k]
     # what the system was started with is no secret, whatever folder somebody has
     if which == 0 and ours(o) { return o }
-    # who may use a secret is asked later, and it is nobody's folder
-    if secret(o) { return o }
+    # A secret is in nobody's folder, and only the part of the system it belongs to can name it, as what is asked for and as where something goes
+    if secret(o) { if keeper(s, m, o) { return o } return nil }
     # in its folder?
     if k < len(f) { return nil }
     if o[0 : len(f)] != f { return nil }
@@ -663,8 +812,27 @@ fn from_stall(s, m, w, n) {
     if kind(d) != 2 { return 0 }
     return commit(m, A_WRITE | len(d) << 8, sha256(d), n) > 0
 }
+# One order after the other as long as others wait, and then all is made safe at once. Whoever changed something hears of it after that
 fn turn(s) {
-    m = wait(-1)
+    one_order(s, wait(-1))
+    while s[S_AN] > 0 {
+        if s[S_AN] < WAITING and s[S_BATCH] < 16 << 20 { m = wait(0) if kind(m) == 2 { one_order(s, m) continue } }
+        settle(s)
+    }
+}
+fn settle(s) {
+    ok = nil
+    if make_safe(s) { ok = 1 }
+    a = s[S_ANSWERS]
+    for i in 0 .. s[S_AN] { host(5, 3, get8(a, i * 8), ok) }
+    s[S_AN] = 0
+}
+fn when_safe(s, m, v) {
+    if not v { return reply(m, nil) }
+    set8(s[S_ANSWERS], s[S_AN] * 8, get8(m, 0))
+    s[S_AN] = s[S_AN] + 1
+}
+fn one_order(s, m) {
     w = what(m)
     if w < 0 { return 0 }
     a = arg(m, 0)
@@ -675,36 +843,34 @@ fn turn(s) {
         o[16] = s[S_DISK] >= 0
         return reply(m, o)
     }
-    n = whole(m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER)
+    n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER)
     if kind(n) == 0 { return reply(m, nil) }
-    if secret(n) and not keeper(s, m, n) { return reply(m, nil) }
     if ours(n) { return reply(m, system(s, m, w, n)) }
     if stall_of(m) != 0 { if w == 2 or w == REMOVE or w == RENAME or w == FOLDER { if not from_stall(s, m, w, n) { return reply(m, nil) } } }
     if stick(n) {
         # on a disk of another system: see fat.txt
         b = arg(m, 1)
-        if w == RENAME { b = whole(m, b, 1) if kind(b) == 0 { return reply(m, nil) } if not stick(b) { return reply(m, nil) } b = b[6 : len(b)] }
+        if w == RENAME { b = whole(s, m, b, 1) if kind(b) == 0 { return reply(m, nil) } if not stick(b) { return reply(m, nil) } b = b[6 : len(b)] }
         return reply(m, ask(STICKS | w << 8, n[6 : len(n)], b, arg(m, 2)))
     }
     if w == LIST { return reply(m, listed(s, n)) }
-    if w == 2 { d = arg(m, 1) if kind(d) != 2 or len(n) == 0 { return reply(m, nil) } return reply(m, yes(store(s, n, d))) }
-    if w == FOLDER { return reply(m, yes(folder(s, n))) }
+    if w == 2 { d = arg(m, 1) if kind(d) != 2 or len(n) == 0 { return reply(m, nil) } return when_safe(s, m, store(s, n, d)) }
+    if w == FOLDER { return when_safe(s, m, folder(s, n)) }
     if len(n) == 0 and w == FACTS { o = bytes(17) o[0] = A_FOLDER return reply(m, o) }
     i = find_item(s, n)
     if i < 0 { return reply(m, nil) }
     if w == 1 { return reply(m, load(s, i)) }
     if w == SOME { return reply(m, some_of(s, i, int(m, 1), int(m, 2))) }
     if w == FACTS { return reply(m, facts(s, i)) }
-    if w == REMOVE { return reply(m, yes(remove(s, n, int(m, 1)))) }
+    if w == REMOVE { return when_safe(s, m, remove(s, n, int(m, 1))) }
     if w == RENAME {
-        b = whole(m, arg(m, 1), 1)
+        b = whole(s, m, arg(m, 1), 1)
         if kind(b) == 0 { return reply(m, nil) }
         if stick(b) { return reply(m, nil) }
-        return reply(m, yes(renamed(s, n, b)))
+        return when_safe(s, m, renamed(s, n, b))
     }
     return reply(m, nil)
 }
-fn yes(v) { if v { return 1 } return nil }
 fn facts(s, i) {
     o = bytes(17)
     t = s[S_ITEMS]
@@ -752,21 +918,40 @@ fn below(s, n, kind_) {
     return best
 }
 fn remove(s, n, all) {
-    loop {
-        i = below(s, n, 0)
-        if i < 0 { break }
-        if not all { return 0 }
-        if not remove_one(s, i) { return 0 }
-    }
-    return remove_one(s, find_item(s, n))
+    if not settled(s, n) { return 0 }
+    if below(s, n, 0) < 0 { return remove_one(s, find_item(s, n)) }
+    if not all { return 0 }
+    # a folder goes with everything in it, in one record: all of it or nothing
+    if not record(s, 5, bytes(ITEM), one(n)) { return 0 }
+    return gone_below(s, n, 1)
 }
 fn remove_one(s, i) {
     n = bytes(get2(s[S_ITEMS], i * ITEM + I_LONG))
     paste(n, 0, item_name(s, i))
     if not record(s, 2, bytes(ITEM), one(n)) { return 0 }
     i = find_item(s, n)
-    runs(s, i, 0)
+    if not free_later(s, i) { return 0 }
     take_item(s, i)
+    return 1
+}
+fn is_below(l, n) { if len(l) < len(n) { return 0 } if len(l) > len(n) { if l[len(n)] != '/' { return 0 } } return l[0 : len(n)] == n }
+# n and all that lies in it are gone. frees: their blocks are used now, and have to become free
+fn gone_below(s, n, frees) {
+    for i in 0 .. s[S_COUNT] {
+        if get2(s[S_ITEMS], i * ITEM + I_KIND) == 0 { continue }
+        if not is_below(item_name(s, i), n) { continue }
+        if frees { if not free_later(s, i) { return 0 } }
+        take_item(s, i)
+    }
+    return 1
+}
+# n is called b now, and so is everything in it
+fn moved_below(s, n, b) {
+    for i in 0 .. s[S_COUNT] {
+        if get2(s[S_ITEMS], i * ITEM + I_KIND) == 0 { continue }
+        if not is_below(item_name(s, i), n) { continue }
+        rename_item(s, i, moved_name(s, i, n, b))
+    }
     return 1
 }
 fn renamed(s, n, b) {
@@ -777,22 +962,13 @@ fn renamed(s, n, b) {
     if i >= 0 { if get2(s[S_ITEMS], i * ITEM + I_KIND) == A_FOLDER or get2(s[S_ITEMS], find_item(s, n) * ITEM + I_KIND) == A_FOLDER { return 0 } }
     if not parents(s, b) { return 0 }
     if get2(s[S_ITEMS], find_item(s, n) * ITEM + I_KIND) == A_FILE { return rename_one(s, find_item(s, n), b) }
-    # A folder: first there is a new one, then the files move one after the other, and at last the old one goes. If the
-    # power fails in between, some are here and some are there, and none is lost.
-    if not folder(s, b) { return 0 }
-    loop {
-        i = below(s, n, A_FILE)
-        if i < 0 { break }
-        if not rename_one(s, i, moved_name(s, i, n, b)) { return 0 }
-    }
-    loop {
-        i = below(s, n, 0)
-        if i < 0 { break }
-        if not folder(s, moved_name(s, i, n, b)) { return 0 }
-        # a full log may have moved the items
-        if not remove_one(s, below(s, n, 0)) { return 0 }
-    }
-    return remove_one(s, find_item(s, n))
+    # A folder: everything in it has a new name at the same moment. The names have to fit, all of them
+    k = 0
+    for i in 0 .. s[S_COUNT] { if get2(s[S_ITEMS], i * ITEM + I_KIND) != 0 { l = item_name(s, i) if is_below(l, n) { m = len(l) - len(n) + len(b) if m > 255 { return 0 } k += m } } }
+    if s[S_NAMED] + k + 512 > NAMES_ { if not table_out(s) { return 0 } if s[S_NAMED] + k + 512 > NAMES_ { return 0 } }
+    if not record(s, 4, bytes(ITEM), two(n, b)) { return 0 }
+    # a full log may have written the table and with that moved the names, but there is as much room as before
+    return moved_below(s, n, b)
 }
 # What item i, which lies in n, is called when n is called b
 fn moved_name(s, i, n, b) {
@@ -807,10 +983,11 @@ fn rename_one(s, i, b) {
     paste(n, 0, item_name(s, i))
     if not parents(s, b) { return 0 }
     if len(b) > 255 or not fits_(s) { return 0 }
+    if not settled(s, b) { return 0 }
     # what had that name before is gone with the same record
     if not record(s, 3, bytes(ITEM), two(n, b)) { return 0 }
     i = find_item(s, b)
-    if i >= 0 { runs(s, i, 0) take_item(s, i) }
+    if i >= 0 { if not free_later(s, i) { return 0 } take_item(s, i) }
     rename_item(s, find_item(s, n), b)
     return 1
 }

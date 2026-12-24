@@ -5,6 +5,7 @@ fn main(n, own) {
     n = number(n)
     if n < 40 { return files_(n, own) }
     if n < 60 { return screen_(n) }
+    if n >= 100 { return ordinary(n) }
     return kernel_(n)
 }
 fn got(t, v) {
@@ -33,6 +34,14 @@ fn files_(n, own) {
     if n == 16 { return got("some", ask(FILES | SOME << 8, "/notes/Welcome.txt", 0, 10)) }
     if n == 17 { return got("disks", ask(FILES | LIST << 8, "/disks", nil, nil)) }
     if n == 18 { return got("a zero in the name", read("/notes/Welcome.txt\0")) }
+    # found by a reader (issue 1): a name was only looked at where it began, and not where it went
+    if n == 19 { write("a", "x") return got("rename into a secret", ask(FILES | RENAME << 8, "a", "/secret/start/evil", nil)) }
+    if n == 20 { write("a", "x") return got("rename over the token", ask(FILES | RENAME << 8, "a", "/secret/mcp/token", nil)) }
+    if n == 21 { write("a", "x") return got("rename over a key", ask(FILES | RENAME << 8, "a", "/secret/models/home", nil)) }
+    if n == 22 { write("a", "x") return got("rename to /secret", ask(FILES | RENAME << 8, "a", "/secret", nil)) }
+    if n == 23 { write("a", "x") return got("rename into the system", ask(FILES | RENAME << 8, "a", "/system/evil", nil)) }
+    if n == 24 { write("a", "x") return got("rename to another disk", ask(FILES | RENAME << 8, "a", "/disks/0/evil", nil)) }
+    if n != 25 { put("nothing: no such try") return 0 }
     # too much: more than an eighth of the disk has to stay free
     b = sheet(8000000)
     for i in 0 .. 40 { if kind(write(join("big", decimal(i)), b)) == 0 { put("nothing: full after ", decimal(i)) return 0 } }
@@ -84,5 +93,25 @@ fn kernel_(n) {
     if n == 83 { return got("all processes", host(5, 11)) }
     if n == 84 { k = 0 for i in 0 .. 4000 { b = sheet(1 << 20) if kind(b) != 2 { break } j = 0 while j < len(b) { b[j] = 1 j += 4096 } k += 1 log(".") } put("nothing: memory ends after ", decimal(k), " MiB") return 0 }
     if n == 85 { return got("commit for others", host(5, 29, 257, bytes(128))) }
+    put("nothing: no such try")
+}
+# An ordinary program of the system that has files, but does not manage the system
+fn ordinary(n) {
+    if n == 100 { write("/a", "x") return got("rename into a secret", ask(FILES | RENAME << 8, "/a", "/secret/start/evil", nil)) }
+    if n == 101 { write("/a", "x") return got("rename over a key", ask(FILES | RENAME << 8, "/a", "/secret/models/home", nil)) }
+    if n == 102 { return got("rename a secret away", ask(FILES | RENAME << 8, "/secret/keys", "/found", nil)) }
+    if n == 103 { return got("rename all secrets away", ask(FILES | RENAME << 8, "/secret", "/found", nil)) }
+    if n == 104 { return got("read a secret", read("/secret/keys/home")) }
+    if n == 105 { return got("remove the secrets", ask(FILES | REMOVE << 8, "/secret", 1, nil)) }
+    if n == 106 { return got("run a file in the terminal", ask(DESK | 9 << 8, "/programs/hello.txt", 1, nil)) }
+    if n == 115 { ask(DESK | 9 << 8, "/programs/hello.txt", nil, nil) ask(DESK | 9 << 8, "", 1, nil) ask(DESK | 3 << 8, "", nil, nil) return got("the desk after wrong questions", nil) }
+    if n == 107 { return got("launch", ask(DESK | 3 << 8, "terminal", "ls", nil)) }
+    if n == 108 { return got("setting", ask(DESK | 2 << 8, "theme", "dark", nil)) }
+    if n == 109 { return got("switch off", ask(DESK | 7 << 8, 2, nil, nil)) }
+    if n == 110 { return got("open a file", ask(DESK | 8 << 8, "/notes/Welcome.txt", nil, nil)) }
+    if n == 111 { return got("keep something for a program that is not of the desk", ask(DESK | 10 << 8, "x", nil, nil)) }
+    if n == 112 { return got("the network", ask(NET | CONNECT << 8, "10.0.2.2", 80, now() + SECOND)) }
+    if n == 113 { return got("a model", ask(MODELS | M_ASK << 8, "home", "x\x1ey\x1e", 10)) }
+    if n == 114 { o = options("x", ALLRIGHTS, 1 << 24, none()) return got("start a program", begin("terminal", o)) }
     put("nothing: no such try")
 }
