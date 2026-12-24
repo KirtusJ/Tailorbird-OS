@@ -1,0 +1,19 @@
+# One chain for each line: the name that is asked for, the time in milliseconds since 1970, the message with the certificates, the roots. All as
+# hexadecimal digits, but for the time. Answers "=" if it is taken, or why not. For tests/outside/chains.py, which puts CLOCK and ROOTS into tls.txt
+use words, tls
+fn main(line) {
+    a = find(line, ' ', 0)
+    b = find(line, ' ', a + 1)
+    c = find(line, ' ', b + 1)
+    t = list(26)
+    t[T_NAME] = plain_(line[0 : a])
+    t[24] = number(line[a + 1 : b])
+    t[25] = plain_(line[c + 1 : len(line)])
+    key = trusted(t, plain_(line[b + 1 : c]))
+    if kind(key) == 2 { put("=\n") return 0 }
+    if kind(t[T_WHY]) != 2 { put("refused, and no reason\n") return 0 }
+    put(t[T_WHY], "\n")
+    return 0
+}
+fn digit_(c) { if c >= 'a' { return c - 87 } return c - 48 }
+fn plain_(h) { o = bytes(len(h) / 2) for i in 0 .. len(o) { o[i] = digit_(h[i * 2]) << 4 | digit_(h[i * 2 + 1]) } return o }

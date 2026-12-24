@@ -1,0 +1,12 @@
+# Runs in place of the desk. Asks each port of tests/outside/liar.py for a page, with what the browser uses, and says what came. The file `many` says how many
+use os, net, words, http
+fn main() {
+    loop { s = ask(NET | STATE << 8, nil, nil, nil) if kind(s) == 2 { if get4(s, 6) != 0 { break } } sleep(100000000) }
+    # until a server that does nothing wrong is reached: names and ways are not there at once
+    for i in 0 .. 100 { o = fetch("https://a.test:9100/", "GET", "", nil) if o[H_STATUS] == 200 { log("the first server answers, try ") log(decimal(i + 1)) log("\n") break } sleep(200000000) }
+    for i in 0 .. number(host(5, 12, "many", 0)) {
+        o = fetch(join3("https://a.test:", decimal(9100 + i), "/"), "GET", "", nil)
+        log("liar ") log(decimal(i)) log(" | ") log(decimal(o[H_STATUS])) log(" | ") log(decimal(len(o[H_BODY]))) log(" | ") log(o[H_TYPE]) log("\n")
+    }
+    log("end of test\n")
+}
