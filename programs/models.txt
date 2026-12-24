@@ -1,7 +1,7 @@
 # Models. Server 11. It is the only program that ever sees the keys of accounts: whoever wants to ask a model names one, and this program
 # puts the key into the request, for the one address that belongs to that model. What comes back is text, and only text.
 #
-# /settings/models has a line for each model: name | kind | address | what it is called there | words at most in an answer
+# /settings/models has a line for each model: name | kind | address | what it is called there | tokens at most in an answer
 #   kind anthropic: the Messages interface of Anthropic, kind openai: the chat interface that OpenAI began and that most servers for
 #   models on a computer of one's own offer too (llama.cpp, Ollama, vLLM, LM Studio)
 # /secret/keys/NAME has the key, if it needs one. The file server shows that folder to nobody but this program.

@@ -1,0 +1,34 @@
+Here it is, repaired.
+TITLE: Water today
+ABOUT: Counts the glasses of water you drank, and shows how many are left.
+```humboldt
+# Glasses of water
+use os, gui, words
+const GOAL = 8
+fn main() {
+    g = ui("Water today", 360, 250, FIXED)
+    s = list(1)
+    s[0] = 0
+    d = read("glasses.txt")
+    if kind(d) == 2 { s[0] = number(d) }
+    while step(g, EVER) { draw(g, s) }
+}
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    old = s[0]
+    if main_button(g, box(20, 190, 200, 40), "One glass more") and s[0] < GOAL { s[0] = s[0] + 1 }
+    if button(g, box(232, 190, 108, 40), "New day") { s[0] = 0 }
+    for i in 0 .. GOAL { glass(g, c, 24 + i * 40, i < s[0]) }
+    face(g, SERIF | 24 << 8)
+    left(c, box(24, 20, 200, 40), join(decimal(GOAL - s[0]), " left"), tint(g, T_INK))
+    face(g, SANS | 15 << 8)
+    show(g)
+    if s[0] != old { write("glasses.txt", decimal(s[0])) again(g) }
+}
+fn glass(g, c, x, full) {
+    k = tint(g, T_FIELD)
+    if full { k = tint(g, T_SEA) }
+    plate(c, box(x, 90, 30, 60), tint(g, T_FAINT) | k << 32, 5)
+}
+```

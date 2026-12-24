@@ -1,0 +1,35 @@
+# Test: the whole system starts as always, and then a program in a stall tries one way out after the other. See intruder.txt
+use os, stall, desk, files
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    while not host(5, 26, DESK) or not host(5, 26, WEIGH) { sleep(50000000) }
+    sleep(SECOND)
+    write("/secret/keys/home", "abc") write("/notes/Welcome.txt", "a secret of the person")
+    p = bytes(32)
+    set8(p, 0, 1000) set8(p, 8, 1 << 30) set8(p, 16, 1000) set8(p, 24, 1000)
+    f = "/stalls/hostile"
+    ask(FILES | FOLDER << 8, f, nil, nil)
+    n = open_stall("hostile", 4 | 100000 << 16, p)
+    for i in 0 .. 90 { try(i, n, f) }
+    log("HOSTILE DONE\n")
+    loop { wait(-1) }
+}
+fn try(i, n, f) {
+    # all that a finished application gets, and nothing more
+    r = SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK
+    x = two(decimal(i), f)
+    o = options("intruder", r, 1 << 28, x)
+    paste(o, 64, f)
+    paste(o, 128, f)
+    set4(o, 28, 1)
+    set8(o, 232, n & 255)
+    if i > 18 and i < 39 or i > 52 and i < 60 or i > 85 { return 0 }
+    p = begin("intruder", o)
+    if p < 0 { log(join("try ", decimal(i), ": NOT STARTED\n")) return 0 }
+    until = now() + 40 * SECOND
+    loop { d = host(5, 9, p) if kind(d) == 2 or now() > until { break } sleep(5000000) }
+    if kind(d) != 2 { host(5, 8, p) log(join("try ", decimal(i), ": it does not end\n")) return 0 }
+    if get8(d, 0) == 39 { return log(join("try ", decimal(i), ": ended, it has no right to that\n")) }
+    if get8(d, 0) != 0 { return log(join("try ", decimal(i), ": ended, reason ", decimal(get8(d, 0)), "\n")) }
+    log(join("try ", decimal(i), ": ", d[32 : len(d)], "\n"))
+}

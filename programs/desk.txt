@@ -234,7 +234,14 @@ fn answer(s, m, w) {
     b = arg(m, 1)
     if w == GET {
         if kind(a) != 2 { return reply(m, nil) }
+        if stall_of(m) != 0 and a != "theme" and a != "zone" and a != "clock" { return reply(m, nil) }
         return reply(m, get_(s, a))
+    }
+    here = stall_of(m)
+    if here != 0 {
+        # Something in a stall can say something, ask the person for a file, and know how it should look. Nothing else, and never without its mark
+        if w == NOTIFY { reply(m, 1) if kind(a) == 2 { notify(s, join("Stall ", decimal(here), ": ", a)) } return 0 }
+        if w != CHOOSE { return reply(m, nil) }
     }
     if get8(m, 56) & MANAGES == 0 and (w == SET or w == LAUNCH or w == OPENS or w == LEAVE) { return reply(m, nil) }
     if w == RUN { if kind(a) != 2 { return reply(m, nil) } return reply(m, run_file(s, a, b)) }
@@ -332,6 +339,7 @@ fn choose_file(s, m) {
     s[D_LOOK][B_ZONE] = number(get_(s, "zone"))
     if not browse(s[D_LOOK], f) { browse(s[D_LOOK], "/") }
     line_set(s[D_NAME], n)
+    if stall_of(m) != 0 { t = join("Stall ", decimal(stall_of(m)), " wants a file. It gets the one you choose here, and no other") }
     s[D_PICK] = ui(t, 620, 430, FIXED)
     s[D_PICK][G_AGAIN] = 0
     if s[D_SAVE] == 1 { s[D_PICK][G_FIELD] = s[D_NAME] }

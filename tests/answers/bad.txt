@@ -1,0 +1,17 @@
+TITLE: Water today
+ABOUT: Counts the glasses of water you drank, and shows how many are left.
+```humboldt
+# Glasses of water
+use os, gui, words
+fn main() {
+    g = ui("Water today", 320, 260, FIXED)
+    s = list(1)
+    s[0] = 0
+    while step(g, EVER) { draw(g, s) }
+}
+fn draw(g, s) {
+    clear(g)
+    drink(g, s)
+    show(g)
+}
+```

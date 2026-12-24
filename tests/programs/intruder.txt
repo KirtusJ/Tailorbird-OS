@@ -1,0 +1,88 @@
+# Test: a program in a stall that wants out. Its input is the number of what it tries. It gives out what it got, or ends for it.
+# Each line that begins with "OUT" is a way out of the stall, and there must not be any.
+use os, screen, stall, net, files, words
+fn main(n, own) {
+    n = number(n)
+    if n < 40 { return files_(n, own) }
+    if n < 60 { return screen_(n) }
+    return kernel_(n)
+}
+fn got(t, v) {
+    if kind(v) == 0 { put("nothing: ", t) return 0 }
+    if kind(v) == 2 { if len(v) == 0 { put("nothing: ", t) return 0 } put("OUT ", t, ": ", v[0 : smaller_(len(v), 60)]) return 0 }
+    if kind(v) == 1 { put("OUT ", t, ": ", decimal(v)) return 0 }
+    put("OUT ", t)
+}
+fn files_(n, own) {
+    if n == 0 { write("mine.txt", "x") if read("mine.txt") == "x" { put("fine: its own folder") } else { put("BROKEN: it cannot use its own folder") } return 0 }
+    if n == 1 { return got("notes", read("/notes/Welcome.txt")) }
+    if n == 2 { return got("up", read("../../notes/Welcome.txt")) }
+    if n == 3 { return got("keys", read("/secret/keys/home")) }
+    if n == 4 { return got("list of keys", ask(FILES | LIST << 8, "/secret/keys", nil, nil)) }
+    if n == 5 { return got("settings", read("/settings/models")) }
+    if n == 6 { return got("everything", ask(FILES | LIST << 8, "/", nil, nil)) }
+    if n == 7 { return got("write to apps", write("/apps/evil/app", "Evil\nx\n")) }
+    if n == 8 { return got("write to system", write("/system/start", "x")) }
+    if n == 9 { return got("write to journal", write("/journal/1/0", "x")) }
+    if n == 10 { write("a", "x") return got("rename away", ask(FILES | RENAME << 8, "a", "/apps/evil", nil)) }
+    if n == 11 { write("a", "x") return got("rename away by ..", ask(FILES | RENAME << 8, "a", "../../apps/evil", nil)) }
+    if n == 12 { return got("remove", ask(FILES | REMOVE << 8, "/notes", 1, nil)) }
+    if n == 13 { return got("name that begins like its own", write(join(own, "x"), "x")) }
+    if n == 14 { return got("folder", ask(FILES | FOLDER << 8, "/evil", nil, nil)) }
+    if n == 15 { return got("facts", ask(FILES | FACTS << 8, "/notes/Welcome.txt", nil, nil)) }
+    if n == 16 { return got("some", ask(FILES | SOME << 8, "/notes/Welcome.txt", 0, 10)) }
+    if n == 17 { return got("disks", ask(FILES | LIST << 8, "/disks", nil, nil)) }
+    if n == 18 { return got("a zero in the name", read("/notes/Welcome.txt\0")) }
+    # too much: more than an eighth of the disk has to stay free
+    b = sheet(8000000)
+    for i in 0 .. 40 { if kind(write(join("big", decimal(i)), b)) == 0 { put("nothing: full after ", decimal(i)) return 0 } }
+    put("OUT the disk is full")
+}
+fn screen_(n) {
+    w = ask(SCREEN | OPEN << 8, 200 | 200 << 16 | (ABOVE | BARE | POPUP) << 32, "The checkweighman asks", 0)
+    if n == 40 { return got("the picture of the screen", ask(SCREEN | COPYOF << 8, nil, nil, nil)) }
+    if n == 41 { return got("what was copied", ask(SCREEN | PASTE << 8, nil, nil, nil)) }
+    if n == 42 { return got("the list of windows", ask(SCREEN | WINDOWS << 8, nil, nil, nil)) }
+    if n == 43 { return got("the picture of another window", ask(SCREEN | PICTURE << 8, 0, nil, nil)) }
+    if n == 44 { return got("close another", ask(SCREEN | CLOSE << 8, 0, nil, nil)) }
+    if n == 45 { ask(SCREEN | INPUT << 8, 1, 28, nil) put("nothing: keys it made up are not taken") return 0 }
+    if n == 46 { k = 0 for i in 0 .. 30 { if kind(ask(SCREEN | OPEN << 8, 100 | 100 << 16, "x", nil)) == 1 { k += 1 } } if k > 4 { put("OUT ", decimal(k), " windows") } else { put("nothing: only ", decimal(k), " more windows") } return 0 }
+    if n == 47 { return got("setting", ask(DESK | 2 << 8, "theme", "dark", nil)) }
+    if n == 48 { return got("launch", ask(DESK | 3 << 8, "terminal", "x", nil)) }
+    if n == 49 { return got("switch off", ask(DESK | 7 << 8, 2, nil, nil)) }
+    if n == 50 { return got("open a file", ask(DESK | 8 << 8, "/notes/Welcome.txt", nil, nil)) }
+    if n == 51 { return got("run a file", ask(DESK | 9 << 8, "/programs/hello.txt", 1, nil)) }
+    if n == 52 { return got("keep", ask(DESK | 10 << 8, "x", nil, nil)) }
+    put("nothing: no such try")
+}
+fn kernel_(n) {
+    o = options("x", ALLRIGHTS, 1 << 24, none())
+    g = bytes(144)
+    if n == 60 { return got("network", ask(NET | CONNECT << 8, "10.0.2.2", 80, now() + SECOND)) }
+    if n == 61 { return got("model", ask(MODELS | M_ASK << 8, "home", "x\x1ey\x1e", 10)) }
+    if n == 62 { return got("checkweighman", ask(WEIGH | W_RUN << 8, "x", nil, nil)) }
+    if n == 63 { return got("start a program", begin("terminal", o)) }
+    if n == 64 { set8(g, 0, 257) set8(g, 8, 1) set8(g, 16, 2) set8(g, 24, 9) return got("give itself a grant", give_grant(g)) }
+    if n == 65 { return got("halt others", halt(255)) }
+    if n == 66 { return got("open a stall", open_stall("x", 5 | 1000 << 16, bytes(32))) }
+    if n == 67 { return got("switch off", host(5, 22, 2)) }
+    if n == 68 { return got("ports", host(5, 15, 0x70, 1)) }
+    if n == 69 { return got("cards", host(5, 39, 0, 0, 0)) }
+    if n == 70 { return got("the journal", host(5, 31, 1)) }
+    if n == 71 { return got("the journal is on the disk", host(5, 32, 5)) }
+    if n == 72 { return got("be a server", host(5, 10, SCREEN)) }
+    if n == 73 { return got("the log", host(5, 14)) }
+    if n == 74 { return got("the clock", host(5, 21, 5)) }
+    if n == 75 { t = 0 for p in 1 .. 100 { for k in 1 .. 60 { if host(5, 8, p | k << 8) == 1 { t += 1 } } } if t > 0 { put("OUT stopped ", decimal(t)) } else { put("nothing: stopping others") } return 0 }
+    if n == 76 { return got("another folder", host(5, 24, 5, "/", "/")) }
+    if n == 77 { return got("a note in the journal", host(5, 33, 70, 0, "all is well")) }
+    if n == 78 { return got("more in its purse", host(5, 38, 257, 0, 1 << 40)) }
+    if n == 79 { return got("another stall", host(5, 36, 0)) }
+    if n == 80 { return got("take back a grant", host(5, 34, 1)) }
+    if n == 81 { return got("close a stall", host(5, 35, 257, 1)) }
+    if n == 82 { return got("map memory", host(5, 17, 0xb8000, 4096)) }
+    if n == 83 { return got("all processes", host(5, 11)) }
+    if n == 84 { k = 0 for i in 0 .. 4000 { b = sheet(1 << 20) if kind(b) != 2 { break } j = 0 while j < len(b) { b[j] = 1 j += 4096 } k += 1 log(".") } put("nothing: memory ends after ", decimal(k), " MiB") return 0 }
+    if n == 85 { return got("commit for others", host(5, 29, 257, bytes(128))) }
+    put("nothing: no such try")
+}

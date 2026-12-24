@@ -110,7 +110,7 @@ fn begin_work(s) {
     s[S_AT] = -1
     s[S_END] = 0
     s[S_BUILT] = ""
-    r = ask(WEIGH | W_WORK << 8, w, model_name(s), 24000)
+    r = ask(WEIGH | W_WORK << 8, w, model_name(s), 48000)
     if kind(r) == 1 { s[S_STALL] = r s[S_SAYS] = join("I am at work in stall ", decimal(r & 255), ". What happens there cannot reach your files.") return mood(s, M_WORK) }
     s[S_SAYS] = "The work could not begin."
     if kind(r) == 2 { s[S_SAYS] = join("The work could not begin: ", r, ".") }
@@ -282,7 +282,7 @@ fn head_text(s) {
     v = fact_of(s, "ready")
     if v >= 0 { t = join(t, "   ready after ", seconds(v * 1000000)) }
     v = fact_of(s, "written")
-    if v >= 0 { t = join(t, "   ", decimal(v), " words of the model") }
+    if v >= 0 { t = join(t, "   ", decimal(v), " tokens of the model") }
     return t
 }
 fn program(s, b) {
@@ -422,7 +422,7 @@ fn app_row(s, y, a, d) {
 }
 
 # ---- Models
-data EXAMPLES = "# name | kind | address | what it is called there | words at most in an answer\nclaude|anthropic|https://api.anthropic.com/v1/messages|claude-opus-5-6|16000\nhome|openai|http://10.0.2.2:8080/v1/chat/completions|local|8000\n"
+data EXAMPLES = "# name | kind | address | what it is called there | tokens at most in an answer\nclaude|anthropic|https://api.anthropic.com/v1/messages|claude-opus-5-6|16000\nhome|openai|http://10.0.2.2:8080/v1/chat/completions|local|8000\n"
 fn models_read(s) {
     if kind(ask(FILES | FACTS << 8, "/settings/models", nil, nil)) == 0 { write("/settings/models", EXAMPLES) }
     l = ask(MODELS | M_LIST << 8, nil, nil, nil)
@@ -451,7 +451,7 @@ fn models(s) {
     entry(s, box(302, y, g[G_WIDE] - 318, 36), f[2], "address, https://...")
     y += 44
     entry(s, box(16, y, 278, 36), f[3], "what it is called there")
-    entry(s, box(302, y, 150, 36), f[4], "words at most")
+    entry(s, box(302, y, 150, 36), f[4], "tokens at most")
     entry(s, box(460, y, g[G_WIDE] - 476, 36), f[5], "key (stays as it is if this is empty)")
     y += 48
     if press(s, box(16, y, 150, 36), "Keep it", TEAL | 0x06202b << 32) { keep_model(s) }
@@ -493,7 +493,7 @@ fn keep_model(s) {
 }
 # The line for model n becomes l, or goes if that is nil
 fn change_list(s, n, l) {
-    o = "# name | kind | address | what it is called there | words at most in an answer\n"
+    o = "# name | kind | address | what it is called there | tokens at most in an answer\n"
     hit = 0
     for i in 0 .. model_count(s) {
         d = model_line(s, i)
