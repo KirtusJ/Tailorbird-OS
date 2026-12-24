@@ -233,9 +233,18 @@ fn event(k: write u64[K], t: write u64[T], g: gate, c, what, now) -> u64 needs c
     x = k[x + EVENT]
     k[SPOKE] = x
     happened(k, t, g, p, c, what)
+    if what == 1 -> ticked
     if what != 6 -> time
     x = k[SPOKE]
     device_spoke(k, t, g, x)
+    -> time
+  link ticked
+    # A processor that has no chance to give: the exact moments at which its timer comes are not to be foreseen either. This is how Linux
+    # helps itself too, one bit for each (try_to_generate_entropy, 2019). Only until there is enough
+    x = k[RANDOM]
+    if x != 0 -> time
+    x = k[NOW]
+    moment(k, g, x)
   link time
     now = k[NOW]
     x = k[SOON]

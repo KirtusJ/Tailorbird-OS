@@ -35,8 +35,8 @@ impl World {
             }
         }
     }
-    fn message(&self) -> Vec<u8> {
-        let mut m = vec![0u8; 64];
+    fn asks(&self) -> Vec<u8> {
+        let mut m = vec![0u8; 96];
         let set = |m: &mut Vec<u8>, i: usize, v: &[u8]| {
             let at = m.len(); m.extend(v); while m.len() % 8 != 0 { m.push(0) }
             m[16 + i * 8..][..8].copy_from_slice(&(at as u64 | (v.len() as u64) << 32).to_le_bytes()); m[40 + i] = 2;
@@ -51,6 +51,7 @@ impl World {
             Order::Facts(n) => { set(&mut m, 0, n.as_bytes()); 7 }
         };
         m[8..16].copy_from_slice(&w.to_le_bytes());
+        m[64..72].copy_from_slice(&256u64.to_le_bytes()); // stall 0 in its first term
         let at = m.len(); m.extend([0; 128]);
         m[48..56].copy_from_slice(&(at as u64 | 128 << 32).to_le_bytes());
         m
@@ -65,7 +66,7 @@ impl Host for World {
         if n == 0 { self.clock += 1000; return Reply::Int(self.clock) }
         if n == 2 { if let Arg::Bytes(b) = a[0] { self.said.extend(b) } return Reply::Nil }
         match int(0) & 255 {
-            2 => { if self.at == self.orders.len() { return Reply::Refused } let m = self.message(); give(room, &m) }
+            2 => { if self.at == self.orders.len() { return Reply::Refused } let m = self.asks(); give(room, &m) }
             3 => {
                 self.answers.push(match a[2] { Arg::Nil => Answer::Nil, Arg::Int(v) => Answer::Int(v), Arg::Bytes(b) => Answer::Bytes(b.to_vec()) });
                 if self.walks {

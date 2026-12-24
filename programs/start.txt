@@ -9,6 +9,9 @@ const NUMBER_ = 4       # of the process
 const TIMES_ = 5        # so many times it was started
 fn main() {
     clock_set()
+    # Without chance in the processor it is gathered from the moments at which the timer comes. Nobody else begins before there is enough
+    n = 0
+    while kind(random(1)) != 2 and n < 3000 { sleep(100000 + n % 7 * 10000) n += 1 }
     l = list(14)
     l[0] = service("screen", ALL | DEVICES | SERVES | SEES, 1 << 30, 1)
     l[1] = service("keys", ALL | DEVICES, 1 << 24, 0)

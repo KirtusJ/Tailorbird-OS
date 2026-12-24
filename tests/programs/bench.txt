@@ -1,0 +1,70 @@
+# How fast the system is: numbers on the serial port, one line for each. The whole system runs beside it
+use os, files, disk, crypto, stall, words
+fn main(part) {
+    if kind(part) == 2 { return worker(number(part)) }
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    while not host(5, 26, 4) or not host(5, 26, FILES) { sleep(50000000) }
+    sleep(3 * SECOND)
+    messages()
+    memory()
+    computing()
+    the_disk()
+    files_()
+    cores()
+    log("BENCH DONE\n")
+    loop { wait(-1) }
+}
+fn say(n, v, u) { log(join("bench ", n, " = ", decimal(v), " ", u, "\n")) }
+fn messages() {
+    t = now() for i in 0 .. 20000 { host(5, 20, 7) } say("a call of the kernel", (now() - t) / 20000, "ns")
+    t = now() for i in 0 .. 5000 { ask(FILES | FACTS << 8, "/notes", nil, nil) } say("a question to the files", (now() - t) / 5000, "ns")
+    t = now() for i in 0 .. 5000 { ask(2 | 18 << 8, nil, nil, nil) } say("a question to the screen", (now() - t) / 5000, "ns")
+    t = now() for i in 0 .. 100 { o = options("bench", SYSTEM, 1 << 20, one("0")) set4(o, 28, 1) p = begin("bench", o) loop { if kind(host(5, 9, p)) == 2 { break } sleep(20000) } } say("a program from start to end", (now() - t) / 100, "ns")
+}
+fn memory() {
+    a = bytes(16000000) b = bytes(16000000)
+    t = now() for i in 0 .. 10 { paste(a, 0, b) } say("copying", 160000 / larger_((now() - t) / 1000000, 1), "MB/s")
+    t = now() for i in 0 .. 50 { s = sheet(4000000) j = 0 while j < 4000000 { s[j] = 1 j += 4096 } drop(s) } say("new memory", 200000 / larger_((now() - t) / 1000000, 1), "MB/s")
+}
+fn computing() {
+    b = bytes(2000000)
+    t = now() h = sha256(b) say("SHA-256", 2000000000 / larger_((now() - t) / 1000, 1), "KB/s")
+    t = now() v = 1 for i in 0 .. 20000000 { v = v * 5 + i & 0xffffffff } say("a simple loop", 20000000 * 1000 / larger_((now() - t) / 1000, 1) / 1000, "thousand turns/s")
+}
+fn the_disk() {
+    n = 0
+    d = ask(DISK | 1 << 8, 0, nil, nil)
+}
+fn files_() {
+    b = sheet(32 << 20) j = 0 while j < len(b) { b[j] = j & 255 j += 512 }
+    t = now() ok = write("/bench/large", b) say("writing a file of 32 MiB", (32 << 20) / larger_((now() - t) / 1000, 1), "MB/s") if kind(ok) == 0 { log("NOT WRITTEN\n") }
+    t = now() r = read("/bench/large") say("reading it", (32 << 20) / larger_((now() - t) / 1000, 1), "MB/s")
+    s = b[0 : 1000]
+    t = now() for i in 0 .. 300 { write(join("/bench/s", decimal(i)), s) } say("small files written one after the other", 300 * SECOND / (now() - t), "files/s")
+    t = now() for i in 0 .. 300 { read(join("/bench/s", decimal(i))) } say("small files read", 300 * SECOND / (now() - t), "files/s")
+    t = now() for i in 0 .. 100 { write("/bench/again", b[0 : 65536]) } say("64 KiB written over and over", 100 * SECOND / (now() - t), "files/s")
+    # four programs at once
+    t = now()
+    p = list(4)
+    for i in 0 .. 4 { o = options("bench", SYSTEM | TIMES | LOGS | READS | WRITES | 1 << 8 + FILES, 1 << 26, one(decimal(100 + i))) set4(o, 28, 1) p[i] = begin("bench", o) }
+    for i in 0 .. 4 { loop { if kind(host(5, 9, p[i])) == 2 { break } sleep(1000000) } }
+    say("small files, four programs at once", 400 * SECOND / (now() - t), "files/s")
+    ask(FILES | REMOVE << 8, "/bench", 1, nil)
+}
+fn cores() {
+    say("cores", host(5, 20, 11), "")
+    for k in 1 .. 5 {
+        if k == 3 { continue }
+        t = now()
+        p = list(4)
+        for i in 0 .. k { o = options("bench", SYSTEM | TIMES, 1 << 24, one("1")) set4(o, 28, 1) p[i] = begin("bench", o) }
+        for i in 0 .. k { loop { if kind(host(5, 9, p[i])) == 2 { break } sleep(1000000) } }
+        say(join("the same work ", decimal(k), " times at once"), (now() - t) / 1000000, "ms")
+    }
+}
+fn worker(n) {
+    if n == 0 { return 0 }
+    if n == 1 { v = 1 for i in 0 .. 300000000 { v = v * 5 + i & 0xffffffff } return v & 1 }
+    b = bytes(1000)
+    for i in 0 .. 100 { write(join("/bench/w", decimal(n), "-", decimal(i)), b) }
+}

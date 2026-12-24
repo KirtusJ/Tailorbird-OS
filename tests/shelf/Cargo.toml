@@ -1,6 +1,6 @@
 [package]
 name = "shelf-test"
-description = "Cuts the power of the file system of Humboldt OS at every possible moment, and looks at what is left"
+description = "Cuts the power of the file system of Tailorbird OS at every possible moment, and looks at what is left"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
@@ -12,4 +12,4 @@ publish = false
 debug = 1
 
 [dependencies]
-humboldt-core = { git = "https://github.com/KirtusJ/Humboldt", rev = "39fdfdc506bdb2dc786f9f5f140c4b15105ca928" }
+humboldt-core = { git = "https://github.com/KirtusJ/Humboldt", rev = "32e42db79d6a222f8ee434e8cf417022855d6b6c" }
