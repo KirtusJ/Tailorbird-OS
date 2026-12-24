@@ -1,0 +1,105 @@
+# The same pictures, once by the functions in Canary and once by the loops that stood in lib/draw.txt before, point for point.
+#   HALL.humboldt run tests/library/drawing.txt =SEED FONT --allow functions --allow time --read .
+# Three pictures of each kind lie over the edge on purpose
+use draw
+const W = 300 const H = 200
+
+fn next(s) { x = s[0] x = x ^ x << 13 x = x ^ (x >> 7) x = x ^ x << 17 s[0] = x return x >> 8 }
+fn any(s, n) { return next(s) % n }
+fn slow_fill(p, wide, b, colour) { for y in by(b) .. by(b) + bh(b) { for x in bx(b) .. bx(b) + bw(b) { set4(p, (y * wide + x) * 4, colour) } } }
+fn slow_veil(p, wide, b, w) { for y in by(b) .. by(b) + bh(b) { for x in bx(b) .. bx(b) + bw(b) { at = (y * wide + x) * 4 set4(p, at, mix(get4(p, at), w & 0xffffff, w >> 32)) } } }
+fn slow_ink(p, m, g, colour) {
+    for y in 0 .. get8(g, 40) { for x in 0 .. get8(g, 32) {
+        a = m[get8(g, 16) + y * get8(g, 24) + x]
+        at = (get8(g, 0) + y * get8(g, 8) + x) * 4
+        if a > 0 { set4(p, at, mix(get4(p, at), colour, a + (a >> 7))) }
+    } }
+}
+fn slow_ghost(p, m, g, swap) {
+    for y in 0 .. get8(g, 40) { for x in 0 .. get8(g, 32) {
+        v = get4(m, (get8(g, 16) + y * get8(g, 24) + x) * 4)
+        at = (get8(g, 0) + y * get8(g, 8) + x) * 4
+        if swap { set4(p, at, v >> 16 & 255 | v & 0xff00 | (v & 255) << 16) continue }
+        a = v >> 24
+        if a > 0 { set4(p, at, mix(get4(p, at), v & 0xffffff, a + (a >> 7))) }
+    } }
+}
+fn noise(s, n) { b = bytes(n) i = 0 while i < n { x = next(s) if any(s, 3) == 0 { x = 0 } if any(s, 5) == 0 { x = -1 } set4(b, i, x & 0xffffffff) i += 4 } return b }
+fn same(a, b, what, n) { if a != b { put(what, " differs in round ", decimal(n), "\n") return 1 } return 0 }
+fn main(seed) {
+    s = list(1)
+    s[0] = number(seed) * 7919 + 88172645463325252
+    wrong = 0
+    for n in 0 .. 400 {
+        p = noise(s, W * H * 4)
+        for i in 0 .. W * H { set4(p, i * 4, get4(p, i * 4) & 0xffffff) }
+        q = copied(p)
+        c = canvas(p, W, W, H)
+        c[C_CLIP] = common(box(any(s, 40), any(s, 40), 1 + any(s, W), 1 + any(s, H)), c[C_SIZE])
+        b = box(any(s, W + 60) - 50, any(s, H + 60) - 50, any(s, 90), any(s, 90))
+        t = common(b, c[C_CLIP])
+        colour = next(s) & 0xffffff
+        fill(c, b, colour)
+        if t { slow_fill(q, W, t, colour) }
+        wrong += same(p, q, "fill", n)
+        a = any(s, 257)
+        b = moved(b, 9, 7)
+        t = common(b, c[C_CLIP])
+        veil(c, b, colour ^ 0x3c5a99, a)
+        if t { slow_veil(q, W, t, colour ^ 0x3c5a99 | a << 32) }
+        wrong += same(p, q, "veil", n)
+        if t == 0 { continue }
+        wrong += pictures(s, c, q, t)
+        shadows(s, p, q)
+        wrong += same(p, q, "shadow", n)
+    }
+    outside(s)
+    put(decimal(wrong), " wrong\n")
+}
+fn copied(p) { b = bytes(len(p)) paste(b, 0, p) return b }
+fn shadows(s, p, q) {
+    d = bytes(1100)
+    for i in 0 .. 1100 { d[i] = any(s, 256) }
+    h = bytes(24)
+    x = any(s, 200) - 60
+    k = 1 + any(s, 90)
+    r = any(s, 80)
+    v = any(s, 34)
+    z = any(s, W * (H - 1))
+    set8(h, 0, z) set8(h, 8, x + 65536 | k << 32) set8(h, 16, r | v * v << 32)
+    host(5, "draw_dark", p, d, h)
+    for i in 0 .. k {
+        e = 0
+        if x + i < 0 { e = -x - i } else if x + i > r { e = x + i - r }
+        e = e * e + v * v
+        if e >= 1100 { continue }
+        a = 256 - d[e]
+        f = get4(q, (z + i) * 4)
+        set4(q, (z + i) * 4, ((f & 0xff00ff) * a >> 8 & 0xff00ff) | ((f & 0xff00) * a >> 8 & 0xff00))
+    }
+}
+fn outside(s) {
+    # What does not lie in the picture must not stop anything, and change nothing outside of it
+    p = bytes(4000)
+    g = bytes(64)
+    for n in 0 .. 3000 {
+        for i in 0 .. 8 { x = any(s, 1200) if any(s, 3) == 0 { x = next(s) << any(s, 9) } set8(g, i * 8, x) }
+        if get8(g, 40) >> 12 != 0 { set8(g, 40, any(s, 3000)) }
+        k = any(s, 5)
+        if k == 0 { host(5, "draw_fill", p, g) } else if k == 1 { host(5, "draw_veil", p, g) } else if k == 2 { host(5, "draw_ink", p, bytes(900), g) } else if k == 3 { host(5, "draw_ghost", p, bytes(1600), g) } else { host(5, "draw_dark", p, bytes(1100), g[0 : 24]) }
+    }
+}
+fn pictures(s, c, q, t) {
+    p = c[C_BUF]
+    m = noise(s, 128 * 128 * 4)
+    colour = next(s) & 0xffffff
+    g = for_hall(c, t, colour)
+    set8(g, 16, any(s, 100))
+    set8(g, 24, bw(t) + any(s, 20))
+    host(5, "draw_ink", p, m, g) slow_ink(q, m, g, colour)
+    r = same(p, q, "ink", 0)
+    host(5, "draw_ghost", p, m, g) slow_ghost(q, m, g, 0)
+    r += same(p, q, "ghost", 0)
+    host(5, "draw_swapped", p, m, g) slow_ghost(q, m, g, 1)
+    return r + same(p, q, "swapped", 0)
+}

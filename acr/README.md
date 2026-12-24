@@ -50,3 +50,4 @@ There is no real computer in this workshop, only an emulator, and no person exce
 2. [What 1.0.0 has to be](02_Release.md): a fresh look after the first complete system ran
 3. [Findings](03_Findings.md): what was found wrong, by whom, and what became of it
 4. [Taylor's voice](04_Voice.md): a small review of its own
+5. [Compared with what professionals use](05_Quality.md): what is there, and what is missing
