@@ -1,0 +1,21 @@
+# Pictures with something to see through, as assets/make/taylor.py writes them: "TP01", width, height, then points packed as in PNG, 4 bytes for
+# each: blue, green, red, how much is seen.
+use draw, inflate
+# A list: its points, width, height. nil if it is none
+fn sprite(d) {
+    if kind(d) != 2 { return nil }
+    if len(d) < 14 { return nil }
+    if d[0 : 4] != "TP01" { return nil }
+    w = get4(d, 4)
+    h = get4(d, 8)
+    if w < 1 or h < 1 or w > 4096 or h > 4096 { return nil }
+    b = inflate(d[14 : len(d)], w * h * 4)
+    if kind(b) != 2 { return nil }
+    if len(b) != w * h * 4 { return nil }
+    l = list(3)
+    l[0] = b
+    l[1] = w
+    l[2] = h
+    return l
+}
+fn put_sprite(c, p, x, y) { if kind(p) == 3 { seen(c, p[0], p[1], box(x, y, p[1], p[2])) } }

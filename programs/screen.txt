@@ -923,7 +923,7 @@ fn draw_window(s, c, i) {
     d = list(2)
     d[C_BUF] = s[S_SHEETS][i]
     d[C_WIDE] = num(s, N_WIDE)
-    if flags(s, i) & GHOST { return ghost(c, d[C_BUF], d[C_WIDE], b) }
+    if flags(s, i) & GHOST { return seen(c, d[C_BUF], d[C_WIDE], b) }
     if flags(s, i) & (BARE | ROUND_) == BARE { return copy(c, d, box(0, 0, bw(b), bh(b)), xy(bx(b), by(b))) }
     f = body(s, i)
     shade(s, c, f)
@@ -938,15 +938,6 @@ fn draw_window(s, c, i) {
     fill(c, box(bx(f), by(b), 1, h), l)
     fill(c, box(bx(f) + bw(f) - 1, by(b), 1, h), l)
     if common(box(bx(f), by(f), bw(f), BAR), c[C_CLIP]) != 0 { draw_title(s, c, i, f) }
-}
-# Each point as far as it is to be seen
-fn ghost(c, p, wide, b) {
-    t = common(b, c[C_CLIP])
-    if t == 0 { return 0 }
-    g = for_hall(c, t, 0)
-    set8(g, 16, (by(t) - by(b)) * wide + bx(t) - bx(b))
-    set8(g, 24, wide)
-    host(5, "draw_ghost", c[C_BUF], p, g)
 }
 # A window without a title, round at all corners
 fn draw_round(s, c, d, b) {

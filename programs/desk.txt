@@ -1,6 +1,6 @@
 # The desk: the picture behind all windows, the bar above them, the list of programs, and messages. It is also server 4, which
 # starts programs for others and keeps settings.
-use os, gui, icon, wallpaper, desk, browse, files, words, stall
+use os, gui, icon, sprite, wallpaper, desk, browse, files, words, stall
 const D_BACK = 0        # windows
 const D_BAR = 1
 const D_MENU = 2        # nil while it is closed
@@ -47,7 +47,7 @@ fn main() {
     size = ask(SCREEN | WIDTH << 8, nil, nil, nil)
     s[D_BACK] = ui_at("", box(0, 0, size & 0xffff, size >> 16), BARE | BELOW)
     s[D_BAR] = ui_at("", box(0, 0, size & 0xffff, HIGH), BARE | ABOVE)
-    s[D_BIRD] = canvas(bytes(24 * 24 * 4), 24, 24, 24)
+    s[D_BIRD] = sprite(host(5, 12, "taylor/mark24.sprite", 0))
     s[D_WINDOWS] = bytes(2048)
     s[D_FIND] = line_of("", 60)
     s[D_NAME] = line_of("", 200)
@@ -449,6 +449,11 @@ fn paint_icon(c, n) {
         disc(c, 82, 82, 0xf2c230 | 12 << 32)
         return 0
     }
+    if n == "tailorbird" {
+        pill(c, box(2, 2, 48, 48), 0x0c2033, 13)
+        pill(c, box(4, 4, 44, 44), 0x1d4058, 11)
+        return put_sprite(c, sprite(host(5, 12, "taylor/mark44.sprite", 0)), 4, 4)
+    }
     d = host(5, 12, join3(n, ".icon", ""), 0)
     if kind(d) == 2 { icon(c, d, box(0, 0, 52, 52)) }
 }
@@ -477,10 +482,7 @@ fn paint_bar(s) {
     k = tint(g, T_NIGHT)
     if hot(g, b) or kind(s[D_MENU]) == 3 { k = mix(k, snow, 50) }
     pill(c, b, k, 7)
-    # she is painted once for each colour behind it
-    i = s[D_BIRD]
-    if get4(i[C_BUF], 0) != k + 1 { fill(i, i[C_SIZE], k) icon(i, host(5, 12, "taylor.icon", 0), i[C_SIZE]) set4(i[C_BUF], 0, k + 1) }
-    copy(c, i, box(0, 1, 24, 23), xy(11, 5))
+    put_sprite(c, s[D_BIRD], 10, 3)
     face(g, BOLD | 14 << 8)
     left(c, box(42, 0, 100, HIGH), "Tailorbird", snow)
     # it draws the bar again, which must not see this click

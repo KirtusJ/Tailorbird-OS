@@ -1,9 +1,9 @@
-# What lies behind the windows: a valley in the morning or at night, a mine with its headframe, and below it the ground in layers.
-# In the coal there are stalls, rooms with pillars of coal left standing between them, and in each a lamp. A canary sits in one of them.
+# What lies behind the windows: hills in haze, the headframe of a mine, and below the ground a row of lamps, one for each stall in the seam.
+# Two or three tones of one colour and little contrast, because the windows are what matters. The grounds are those of the Emperor family.
 # Everything is drawn here, from a few numbers.
 use draw
 
-# A line of hills or of a layer: 0 to 1000 at place x, from four waves of chance, each half as high and less than half as long as the one before
+# A line of hills: 0 to 1000 at place x, from four waves of chance, each half as high and less than half as long as the one before
 fn hill(x, seed, wide) {
     v = 0
     a = 530
@@ -25,42 +25,38 @@ fn lump(k, seed) {
 fn wallpaper(c, night) {
     w = bw(c[C_SIZE])
     h = bh(c[C_SIZE])
-    ground = h * 55 / 100
-    sky(c, night, ground)
-    # three rows of mountains, the last one with trees
-    a = 0xc3cfc6 b = 0x9db3a0 d = 0x6d8f66
-    if night { a = 0x34414f b = 0x26343d d = 0x1a2929 }
-    ridge(c, 11 | w * 38 / 100 << 16, ground - h * 13 / 100 | h * 26 / 100 << 16, a)
-    ridge(c, 23 | w * 25 / 100 << 16, ground - h * 6 / 100 | h * 17 / 100 << 16, b)
-    ridge(c, 37 | w * 17 / 100 << 16, ground | h * 9 / 100 << 16, d | 1 << 32)
-    earth(c, night, ground)
-    x = w * 77 / 100
-    stalls(c, night, x)
-    works(c, night, x)
-}
-# Where the surface of the ground lies at x
-fn surface(c, x) { return bh(c[C_SIZE]) * 55 / 100 + (hill(x, 51, bw(c[C_SIZE]) * 30 / 100) - 500) * bh(c[C_SIZE]) / 26000 }
-# Where the seam begins at x, and how thick it is
-fn seam(c, x) { return bh(c[C_SIZE]) * 74 / 100 + (hill(x, 71, bw(c[C_SIZE]) * 60 / 100) - 500) * bh(c[C_SIZE]) / 16000 }
-fn thick(c) { return bh(c[C_SIZE]) * 11 / 100 }
-
-fn sky(c, night, ground) {
-    w = bw(c[C_SIZE])
-    a = 0xdce7e4 b = 0xf6e9c8
-    if night { a = 0x0f1823 b = 0x33424f }
-    for y in 0 .. ground + 40 { fill(c, box(0, y, w, 1), mix(a, b, smaller(256, y * 256 / ground))) }
-    x = w * 24 / 100
-    y = ground * 42 / 100
-    r = ground / 11
-    if night {
-        for i in 0 .. w / 14 { dot(c, lump(i, 5) * w / 1000, lump(i, 6) * ground / 1300, 0xdfe6ea | lump(i, 7) / 6 + 20 << 32) }
-        glow(c, x | y << 16, r * 4, 0x8fa3b0 | 70 << 32)
-        disc(c, x * 2, y * 2, 0xe9e6d2 | r * 13 / 10 << 32)
-        return 0
+    ground = h * 76 / 100
+    # sky above, haze over the ground, the darkest ridge, the earth
+    a = 0xdfe8ea b = 0xf7f3e9 d = 0xb4c6ca e = 0x8aa3aa
+    if night { a = 0x0b1a29 b = 0x24465a d = 0x142f42 e = 0x081522 }
+    sky(c, a, b | ground << 32)
+    if night { stars(c, w, ground) }
+    for i in 0 .. 4 {
+        k = mix(b, d, 70 + i * 62)
+        ridge(c, 11 + i * 13 | w * (44 - i * 7) / 100 << 16, ground - h * (19 - i * 5) / 100 | h * (20 - i * 3) / 100 << 16, k)
     }
-    glow(c, x | y << 16, r * 7, 0xfff3cf | 200 << 32)
-    disc(c, x * 2, y * 2, 0xfdf6dc | r * 2 << 32)
+    x = w * 79 / 100
+    works(c, x | ground + 2 << 16, h * 19 / 100, mix(d, e, 170))
+    earth(c, night, ground, e)
 }
+# Between two rows of the sky the colour changes by less than one step. Every second point is a step further where it is nearly due, so that no bands show
+fn sky(c, a, w) {
+    b = w & 0xffffff
+    ground = w >> 32
+    for y in 0 .. ground {
+        t = y * 1024 / ground
+        t = t * t >> 10
+        fill(c, box(0, y, bw(c[C_SIZE]), 1), mix(a, b, t >> 2))
+        if (t & 3) > lump(y, 3) % 4 { grain(c, y, mix(a, b, smaller(256, (t >> 2) + 1))) }
+    }
+}
+fn grain(c, y, k) {
+    p = c[C_BUF]
+    at = y * c[C_WIDE] * 4
+    x = y & 1
+    while x < bw(c[C_SIZE]) { set4(p, at + x * 4, k) x += 2 }
+}
+fn stars(c, w, ground) { for i in 0 .. w / 16 { dot(c, lump(i, 5) * w / 1000 + lump(i, 9) % 3, lump(i, 6) * ground / 1700, 0xdfe6ea | lump(i, 7) / 8 + 16 << 32) } }
 # Light around a place. w: colour | how much in the middle, 0 to 256, << 32
 fn glow(c, xy, r, w) {
     x = xy & 0xffff
@@ -86,156 +82,49 @@ fn column(c, x, y, w) {
     w = w & 0xffffff
     while at < end { set4(p, at, w) at += step }
 }
-# w: seed | how wide << 16, h: foot | how high << 16, colour | with trees << 32
+# w: seed | how wide << 16, h: foot | how high << 16
 fn ridge(c, w, h, colour) {
     foot = h & 0xffff
     high = h >> 16
-    trees = colour >> 32
-    end = smaller(bh(c[C_SIZE]), foot + bh(c[C_SIZE]) / 12)
-    colour = colour & 0xffffff
-    for x in 0 .. bw(c[C_SIZE]) {
-        y = foot * 16 - hill(x, w & 0xffff, w >> 16) * high * 16 / 1000 + high * 4
-        # a tree is a narrow triangle, eleven points wide or less
-        if trees { t = x / 9 n = lump(t, 91) if n > 330 { d = x % 9 - 4 if d < 0 { d = 0 - d } y -= larger(0, (n * high / 5000 + 5) * (5 - d) * 16 / 5) } }
-        column(c, x, y, colour | end << 32)
-    }
+    end = bh(c[C_SIZE])
+    for x in 0 .. bw(c[C_SIZE]) { column(c, x, foot * 16 - hill(x, w & 0xffff, w >> 16) * high * 16 / 1000 + high * 4, colour | end << 32) }
 }
-# Grass, soil, and rock in layers, down to the end of the picture
-fn earth(c, night, ground) {
+# The ground, a seam of coal in it, and lamps in the seam: pools of warm light with pillars between them
+fn earth(c, night, ground, k) {
     w = bw(c[C_SIZE])
     h = bh(c[C_SIZE])
-    k = list(8)
-    k[0] = 0x55794a k[1] = 0x8b6a48 k[2] = 0xb79a6c k[3] = 0x9a8a72 k[4] = 0x7d766a k[5] = 0x20242a k[6] = 0x6b6a66 k[7] = 0x595c5e
-    if night { for i in 0 .. 8 { k[i] = mix(k[i], 0x0c1118, 150) } k[5] = 0x0b0e12 }
-    for x in 0 .. w {
-        s = surface(c, x)
-        m = seam(c, x)
-        layer(c, x, s, k[0] | h << 32)
-        layer(c, x, s + 4 + h / 200, k[1] | h << 32)
-        layer(c, x, s + h * 3 / 100, k[2] | h << 32)
-        layer(c, x, s + (m - s) * 48 / 100 + hill(x, 61, w / 5) * h / 40000, k[3] | h << 32)
-        layer(c, x, m - h * 3 / 100 + hill(x, 65, w / 7) * h / 60000, k[4] | h << 32)
-        layer(c, x, m, k[5] | h << 32)
-        layer(c, x, m + thick(c), k[6] | h << 32)
-        layer(c, x, m + thick(c) + h * 6 / 100 + hill(x, 67, w / 4) * h / 30000, k[7] | h << 32)
-    }
-    # thin beds in the rock, and glints in the coal
-    b = 0xffffff
-    if night { b = 0x9db0bd }
-    for i in 0 .. w * h / 9000 {
-        x = lump(i, 101) * w / 1000 + lump(i, 103) % 7
-        y = ground + lump(i, 102) * (h - ground) / 1000
-        n = 6 + lump(i, 104) / 30
-        if y > surface(c, x) + h * 4 / 100 { veil(c, box(x, y, n, 1), b * (i & 1), 22) }
-        y = seam(c, x) + 4 + lump(i, 105) * (thick(c) - 8) / 1000
-        if i & 3 == 0 { veil(c, box(x, y, 2 + n / 8, 1), 0xb9c6d2, 60) }
-    }
-}
-fn layer(c, x, y, w) { column(c, x, y * 16, w) }
-
-# The way down, and the rooms in the coal on both sides of it
-fn stalls(c, night, x) {
-    w = bw(c[C_SIZE])
-    h = bh(c[C_SIZE])
-    dark = 0x2b2723
-    if night { dark = 0x171513 }
-    s = w / 110
-    top = surface(c, x)
-    fill(c, box(x - s, top, 2 * s, seam(c, x) + thick(c) - top - 3), dark)
-    # its lining, and the cage that hangs in it
-    for y in 0 .. (seam(c, x) - top) / 14 { fill(c, box(x - s, top + y * 14, 2 * s, 2), mix(dark, 0x8a6a45, 110)) }
-    fill(c, box(x - 1, top, 2, (seam(c, x) - top) * 6 / 10), 0x9aa4ab)
-    plate(c, box(x - s + 3, top + (seam(c, x) - top) * 6 / 10, 2 * s - 6, s * 2), 0x1a1d21 | 0xd9a93a << 32, 2)
-    # rooms with pillars between them. Each has a lamp of its own
-    n = w * 78 / 1000
-    for i in 0 .. 12 {
-        a = x - n * 2 / 5 - i * n
-        if a < 0 - n { break }
-        room(c, box(a, seam(c, larger(a, 0)) + thick(c) / 6, n * 4 / 5, thick(c) * 5 / 6 - 3), i)
-    }
-    for i in 0 .. 3 { a = x + n * 6 / 10 + i * n if a < w { room(c, box(a, seam(c, a) + thick(c) / 6, n * 4 / 5, thick(c) * 5 / 6 - 3), i + 20) } }
-}
-fn room(c, b, i) {
-    pill(c, b, 0x3a3029, bh(b) / 5)
-    x = bx(b) + bw(b) / 2
-    y = by(b) + bh(b) * 38 / 100
+    fill(c, box(0, ground, w, h - ground), k)
+    veil(c, box(0, ground, w, 1), 0xffffff, 30)
+    top = ground + (h - ground) * 40 / 100
+    high = (h - ground) * 24 / 100
+    veil(c, box(0, top, w, high), 0x081522, 150 - night * 60)
     old = c[C_CLIP]
-    c[C_CLIP] = common(old, inner(b, 1))
-    if c[C_CLIP] == 0 { c[C_CLIP] = old return 0 }
-    if x > 0 { glow(c, x | y << 16, bw(b) * 6 / 10, 0xf2c230 | 150 + lump(i, 3) / 12 << 32) }
-    c[C_CLIP] = old
-    # props on both sides, a beam above
-    m = larger(3, bw(b) / 22)
-    fill(c, box(bx(b) + m, by(b) + m, bw(b) - 2 * m, m), 0x7a5634)
-    fill(c, box(bx(b) + 2 * m, by(b) + m, m, bh(b) - m), 0x8c6540)
-    fill(c, box(bx(b) + bw(b) - 3 * m, by(b) + m, m, bh(b) - m), 0x8c6540)
-    lamp(c, x, y, larger(2, bh(b) / 16))
-    y = by(b) + bh(b)
-    if i == 2 { cage(c, x + bw(b) / 4, by(b) + 2 * m, bh(b) * 4 / 9) }
-    # a tub with coal, on its rails
-    if i & 1 == 1 { tub(c, x - bw(b) / 9, y - 2, bh(b) / 4) }
-    fill(c, box(bx(b) + 3 * m, y - 2, bw(b) - 6 * m, 2), 0x8e9aa3)
+    n = larger(64, w / 15)
+    for i in 0 .. w / n + 1 { lamp(c, box(i * n - n / 3, top + high / 7, n * 74 / 100, high * 6 / 7), lump(i, 3) / 24 + 62 + night * 40) c[C_CLIP] = old }
 }
-# A safety lamp: a hook, a cap, glass with a flame, a foot
-fn lamp(c, x, y, s) {
-    fill(c, box(x, y - 5 * s, 1, 3 * s), 0xc9d2d8)
-    pill(c, box(x - s, y - 2 * s - s / 2, 2 * s, s + s / 2), 0xb98b32, 1)
-    fill(c, box(x - s + 1, y - s, 2 * s - 2, 2 * s), 0xfff0b8)
-    disc(c, x * 2, y * 2, 0xffffff | s << 32)
-    pill(c, box(x - s, y + s, 2 * s, s), 0xb98b32, 1)
+fn lamp(c, b, a) {
+    c[C_CLIP] = common(c[C_CLIP], b)
+    if c[C_CLIP] == 0 { return 0 }
+    x = bx(b) + bw(b) / 2
+    y = by(b) + bh(b) * 45 / 100
+    if x < 0 { return 0 }
+    glow(c, x | y << 16, bw(b) * 58 / 100, 0xf2b848 | a << 32)
+    disc(c, x * 2 + 1, y * 2 + 1, 0xfff0c4 | larger(3, bh(c[C_SIZE]) / 260) << 32)
 }
-fn tub(c, x, y, s) {
-    for i in 0 .. 5 { disc(c, (x + s / 3 + i * s * 2 / 5) * 2, (y - s - s / 5 - lump(i, 9) * s / 5000) * 2, 0x14171b | s * 6 / 10 << 32) }
-    fill(c, box(x, y - s - s / 6, s * 2 + s / 4, s * 8 / 10), 0x7f8b94)
-    fill(c, box(x, y - s - s / 6, s * 2 + s / 4, 2), 0xa9b5bd)
-    disc(c, (x + s / 2) * 2, (y - s / 5 - 1) * 2, 0x2a2f34 | s / 2 << 32)
-    disc(c, (x + s * 7 / 4) * 2, (y - s / 5 - 1) * 2, 0x2a2f34 | s / 2 << 32)
-}
-# The canary, who was taken down because he noticed bad air before anybody else did. x, y: where the cage hangs
-fn cage(c, x, y, s) {
-    w = s * 3 / 4
-    fill(c, box(x, y, 1, s / 4), 0xc9d2d8)
-    y += s / 4
-    for i in 0 .. 5 { fill(c, box(x - w / 2 + i * w / 4, y + 2, 1, s), 0xe6d7ad) }
-    fill(c, box(x - w / 2, y, w + 1, 2), 0xb98b32)
-    fill(c, box(x - w / 2 - 1, y + s, w + 3, 2), 0xb98b32)
-    fill(c, box(x - w / 2, y + s * 3 / 4, w, 1), 0x8c6540)
-    k = y + s * 3 / 4 - s / 5
-    stroke(c, at16(x * 16 + s * 2, k * 16), at16(x * 16 + s * 6, k * 16 + s * 3), 0xd9a312 | s * 2 << 32)
-    disc(c, x * 2, k * 2, 0xf7d23e | s * 4 / 10 << 32)
-    disc(c, x * 2 - s / 4, (k - s / 5) * 2, 0xf7d23e | s * 3 / 10 << 32)
-    fill(c, box(x - s / 4 - s / 12, k - s / 5, s / 9, larger(1, s / 14)), 0xe8792b)
-}
-# Above ground: the headframe with its two wheels, the winding house, and a light on top
-fn works(c, night, x) {
-    y = surface(c, x) + 2
-    s = bh(c[C_SIZE]) * 22 / 100
-    k = 0x3a4148
-    if night { k = 0x10161b }
-    # the winding house stands on the right, and its rope goes up to the wheel
-    a = x + s * 62 / 100
-    g = surface(c, a) + 3
-    house(c, a, g, s | night << 32)
+# The headframe with its two wheels, as a shape before the haze. xy: its foot
+fn works(c, xy, s, k) {
+    x = xy & 0xffff
+    y = xy >> 16
     top = y - s
-    stroke(c, at16(x * 16, (top + s / 14) * 16), at16((a + s / 20) * 16, (g - s * 24 / 100) * 16), k | 20 << 32)
-    legs(c, x | y << 16, s, k)
+    legs(c, xy, s, k)
     sheave(c, x - s / 26 | top + s / 14 << 16, s / 13, k)
     sheave(c, x + s / 22 | top + s / 11 << 16, s / 13, k)
-    if night { glow(c, x | top + s / 14 << 16, s / 3, 0xf2c230 | 90 << 32) }
-}
-fn house(c, a, g, s) {
-    roof = 0x9c4f3a wall = 0xb98a68 pane = 0xf6e3a2
-    if s >> 32 { roof = 0x3c2623 wall = 0x3d3330 pane = 0xf2c230 }
-    night = s >> 32
-    s = s & 0xffff
-    fill(c, box(a + s * 38 / 100, g - s * 62 / 100, s * 6 / 100, s * 34 / 100), roof)
-    fill(c, box(a, g - s * 30 / 100, s * 48 / 100, s * 32 / 100), wall)
-    for i in 0 .. s * 12 / 100 { fill(c, box(a - 4 + i * 2, g - s * 30 / 100 - i, s * 48 / 100 + 8 - i * 4, 1), roof) }
-    for i in 0 .. 3 {
-        x = a + s * (6 + i * 14) / 100
-        if night { glow(c, x + s / 25 | g - s * 14 / 100 << 16, s / 5, pane | 70 << 32) }
-        fill(c, box(x, g - s * 20 / 100, s * 8 / 100, s * 11 / 100), pane)
-    }
+    # the winding house, and the rope that goes up from it
+    a = x + s * 70 / 100
+    fill(c, box(a, y - s / 5, s * 44 / 100, s / 5), k)
+    for i in 0 .. s / 12 { fill(c, box(a - 3 + i * 2, y - s / 5 - i, s * 44 / 100 + 6 - i * 4, 1), k) }
+    fill(c, box(a + s * 34 / 100, y - s * 46 / 100, s * 5 / 100, s * 30 / 100), k)
+    stroke(c, at16(x * 16, (top + s / 14) * 16), at16((a + s / 20) * 16, (y - s / 5) * 16), k | 18 << 32)
 }
 # Three legs, the long one leans towards the house, with bars and crosses between the two others
 fn legs(c, xy, s, k) {

@@ -1,7 +1,7 @@
 # Tailorbird. Server 12. The person says what they want, and Taylor shows how it is built: each step, and each line as it is written.
 # This window belongs to the system, the work does not: it happens in a stall, and what this window shows of it is what it was told by
 # whoever works there. Whether something goes into the system is asked by another program, the checkweighman (programs/weigh.txt).
-use os, gui, icon, stall, files, words, crypto, desk, plain, shapes, voice
+use os, gui, icon, sprite, stall, files, words, crypto, desk, plain, shapes, voice
 const S_G = 0
 const S_TAB = 1         # 0 build, 1 applications, 2 models, 3 journal
 const S_WISH = 2        # the field
@@ -40,6 +40,7 @@ const S_REMOVE = 34     # what was clicked once to be removed
 const S_QUESTION = 35   # a question of the model: who waits for the answer, or 0
 const S_NEXT = 36       # what comes when this is done, or ""
 const S_CARE = 37       # 1: somebody else reads it before it is weighed
+const S_NAME = 38       # the title, in the letters of the family
 const TALKS = 200
 const MOST = 6000
 # The colours of the brand: ground, panel, text, quiet, teal, what needs attention, well, not well
@@ -59,7 +60,7 @@ const M_STOP = 4
 
 fn main(wish) {
     if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, "Tailorbird is open already", nil, nil) return 0 }
-    s = list(38)
+    s = list(39)
     for i in 0 .. 38 { s[i] = 0 }
     s[S_LINES] = list(MOST)
     s[S_TALK] = list(TALKS)
@@ -79,7 +80,7 @@ fn main(wish) {
     g = ui("Tailorbird", 1000, 660, 0)
     s[S_G] = g
     g[G_FIELD] = s[S_WISH]
-    s[S_BIRDS] = birds(300, 208)
+    s[S_BIRDS] = list(14)
     models_read(s)
     attend(g)
     turn_on(s)
@@ -309,8 +310,8 @@ fn draw(s) {
     g = s[S_G]
     c = g[G_C]
     blank(g, GROUND)
-    pen(s, SERIF, 24)
-    left(c, box(20, 10, 200, 40), "Tailorbird", WHITE)
+    if kind(s[S_NAME]) != 3 { s[S_NAME] = sprite(host(5, 12, "taylor/name.sprite", 0)) }
+    put_sprite(c, s[S_NAME], 20, 14)
     x = g[G_WIDE] - 16
     x = tab(s, 3, "Journal", x)
     x = tab(s, 2, "Models", x)
@@ -495,7 +496,43 @@ fn head_text(s) {
     return t
 }
 # What is being made: a picture as a picture, everything else as text
-fn thing(s, b) { if s[S_KIND] == "picture" and s[S_COUNT] > 0 { return shapes_so_far(s, b) } return program(s, b) }
+fn thing(s, b) {
+    if s[S_COUNT] == 0 and s[S_STALL] == 0 { return starters(s, b) }
+    if s[S_KIND] == "picture" and s[S_COUNT] > 0 { return shapes_so_far(s, b) }
+    return program(s, b)
+}
+# While there is nothing to show: what can be asked for, two in a row. A click writes it into the field, and the person can change it first
+fn starters(s, b) {
+    g = s[S_G]
+    c = g[G_C]
+    pill(c, b, 0x0b1d2f, 12)
+    pen(s, SANS, 13)
+    left(c, box(bx(b) + 24, by(b) + 18, 10, 24), "What I make will stand here. Begin with your own words, or with one of these:", QUIET)
+    d = host(5, 12, "starters.txt", 0)
+    if kind(d) != 2 { return 0 }
+    w = (bw(b) - 62) / 2
+    h = smaller(118, (bh(b) - 84) / 3)
+    at = 0
+    for i in 0 .. 6 {
+        e = find(d, '\n', at)
+        if e > at { starter(s, box(bx(b) + 24 + (i & 1) * (w + 14), by(b) + 54 + i / 2 * (h + 14), w, h), d[at : e]) }
+        at = smaller(e + 1, len(d))
+    }
+}
+fn starter(s, b, l) {
+    g = s[S_G]
+    c = g[G_C]
+    h = hot(g, b)
+    plate(c, b, mix(PANEL, TEAL, h * 150) | mix(0x0f2740, PANEL, h * 160) << 32, 10)
+    pen(s, BOLD, 15)
+    left(c, box(bx(b) + 16, by(b) + 10, 10, 22), piece_(l, 0), WHITE)
+    pen(s, SANS, 14)
+    flowing(g, box(bx(b) + 16, by(b) + 36, bw(b) - 32, 40), piece_(l, 1), 0xc9d6e0 | 19 << 32)
+    pen(s, SANS, 12)
+    left(c, box(bx(b) + 16, by(b) + bh(b) - 27, 10, 20), fitting(c, piece_(l, 2), bw(b) - 32), QUIET)
+    if clicked(g, b) { line_set(s[S_WISH], piece_(l, 1)) g[G_FIELD] = s[S_WISH] again(g) }
+}
+
 fn shapes_so_far(s, b) {
     c = s[S_G][G_C]
     pill(c, b, 0x0b1d2f, 12)
@@ -567,20 +604,18 @@ fn part_of_name(d) { return d >= 'a' and d <= 'z' or d >= 'A' and d <= 'Z' or d 
 
 # ---- Taylor
 data NAMES = "rest0 rest1 rest2 rest3 work0 work1 work2 work3 wait0 wait1 done0 done1 stop0 away "
-fn birds(w, h) {
-    o = list(14)
+# Each is unpacked when it is needed for the first time
+fn bird(s, i) {
+    o = s[S_BIRDS]
+    if kind(o[i]) == 3 { return o[i] }
     at = 0
-    for i in 0 .. 14 {
-        e = find(NAMES, ' ', at)
-        c = canvas(bytes(w * h * 4), w, w, h)
-        fill(c, c[C_SIZE], GROUND)
-        pill(c, c[C_SIZE], PANEL, 14)
-        d = host(5, 12, join("taylor/", NAMES[at : e], ".icon"), 0)
-        if kind(d) == 2 { icon(c, d, box(0, 0, w, h)) }
-        o[i] = c
-        at = e + 1
-    }
-    return o
+    for k in 0 .. i { at = find(NAMES, ' ', at) + 1 }
+    c = canvas(bytes(300 * 208 * 4), 300, 300, 208)
+    fill(c, c[C_SIZE], GROUND)
+    pill(c, c[C_SIZE], PANEL, 14)
+    put_sprite(c, sprite(host(5, 12, join("taylor/", NAMES[at : find(NAMES, ' ', at)], ".sprite"), 0)), 11, 0)
+    o[i] = c
+    return c
 }
 data WORKS = 04 05 05 06 07 07 06 04
 data RESTS = 00 00 00 01 01 01 00 00 00 02 00 00 01 01 03 03 03 03 00 00
@@ -593,7 +628,7 @@ fn taylor(s, x, y) {
     if k == M_DONE { i = 10 + t / (SECOND / 6) % 2 if t > 3 * SECOND { mood(s, M_REST) } }
     if k == M_STOP { i = 12 }
     if s[S_OUT] { i = 13 }
-    p = s[S_BIRDS][i]
+    p = bird(s, i)
     copy(s[S_G][G_C], p, p[C_SIZE], xy(x, y))
 }
 

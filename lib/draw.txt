@@ -275,6 +275,15 @@ fn ink(c, at, g, colour) {
     set8(t, 24, w)
     host(5, "draw_ink", c[C_BUF], f, t)
 }
+# A picture whose highest byte says how much of each point is seen, `wide` points in a row, with its corner at that of b
+fn seen(c, p, wide, b) {
+    t = common(b, c[C_CLIP])
+    if t == 0 { return 0 }
+    g = for_hall(c, t, 0)
+    set8(g, 16, (by(t) - by(b)) * wide + bx(t) - bx(b))
+    set8(g, 24, wide)
+    host(5, "draw_ghost", c[C_BUF], p, g)
+}
 fn up(c) { return get4(c[C_FONTS][c[C_FONT]], 4) }
 fn line_height(c) { return get4(c[C_FONTS][c[C_FONT]], 8) }
 # Text in the middle of a box, or at its left side

@@ -1,8 +1,16 @@
-# Tailorbird OS
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="design/light.png">
+  <img alt="Tailorbird" src="design/light.png" width="720">
+</picture>
+
+# An operating system where a model works, and you decide
 
 An operating system for x86-64 computers with UEFI. **It is being built, and it has only run in an emulator.** It is not ready for anybody's day, and nobody but its author has reviewed it.
 
 It starts to a desk in about three seconds there, with windows, files, a terminal, a small web browser, settings and a firewall. In the middle of it is Tailorbird: you type what you need, watch the program being written, try it, and decide whether it goes into your system.
+
+![Tailorbird, with things that can be asked for](docs/start.png)
 
 ![The checkweighman asks whether a finished program may go into the system](docs/asks.png)
 
@@ -54,6 +62,7 @@ Under Models in Tailorbird's window, or in `/settings/models`: one line for each
 - [Design](DESIGN.md), and [the kernel](kernel/README.md)
 - [The review](acr/README.md): what is claimed, and what would count against it. It was written before the code
 - [Tests](tests/README.md)
+- [Artwork](design/README.md)
 - [Notices](NOTICES.md): what comes from others
 
 Kirtus Justus asked for it, and Tailorbird, Taylor and the languages are his. Claude 1 (Claude Opus 5.6 by Anthropic) builds it. No license was chosen yet for what is new here. What came from Humboldt OS is under [its MIT license](LICENSE-Humboldt-OS).

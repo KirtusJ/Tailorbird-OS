@@ -4,7 +4,7 @@
 # checkweighman: that window stands over her.
 #
 # She comes only when she is called, or when the person has said that she should stay or make rounds. One click on her sends her home.
-use os, gui, icon, desk, words, files, stall, crypto, hands
+use os, gui, sprite, desk, words, files, stall, crypto, hands
 const TAYLOR = 14
 const S_WINDOW = 0      # the ghost, or -1 while she is at home
 const S_SHEET = 1
@@ -31,9 +31,9 @@ const S_WIDTH = 21
 const S_HEIGHT = 22
 const WIDE = 144
 const HIGH = 108
-const FOOTX = 76
-const FOOTY = 89
-# her pictures by number, in the order of assets/taylor/out.icons
+const FOOTX = 73
+const FOOTY = 91
+# her pictures by number, in the order of assets/taylor/out.sprite
 const P_FLY = 0
 const P_REST = 4
 const P_WORK = 8
@@ -140,45 +140,19 @@ fn script(s, t) { s[S_SCRIPT] = t s[S_AT] = 0 s[S_SINCE] = now() }
 
 # ---- Her window
 fn shapes(s) {
-    if kind(s[S_SHAPES]) == 3 { return 0 }
-    d = host(5, 12, "taylor/out.icons", 0)
+    if kind(s[S_SHAPES]) == 3 { return 1 }
+    p = sprite(host(5, 12, "taylor/out.sprite", 0))
+    if kind(p) == 0 { return 0 }
+    if p[1] != WIDE or p[2] < PICTURES * HIGH { return 0 }
     o = list(PICTURES)
-    at = find(d, '=', 0)
-    # each is drawn on black and on white. Where both differ, something shows through
-    black = canvas(bytes(WIDE * HIGH * 4), WIDE, WIDE, HIGH)
-    white = canvas(bytes(WIDE * HIGH * 4), WIDE, WIDE, HIGH)
-    for i in 0 .. PICTURES {
-        e = where_is(d, "\n= ", at, 0)
-        if e < 0 { e = len(d) }
-        t = d[find(d, '\n', at) + 1 : e]
-        fill(black, black[C_SIZE], 0)
-        fill(white, white[C_SIZE], 0xffffff)
-        icon(black, t, box(0, 0, WIDE, HIGH))
-        icon(white, t, box(0, 0, WIDE, HIGH))
-        o[i] = see_through(black[C_BUF], white[C_BUF])
-        at = e + 1
-    }
+    n = WIDE * HIGH * 4
+    for i in 0 .. PICTURES { o[i] = p[0][i * n : (i + 1) * n] }
     s[S_SHAPES] = o
-}
-fn see_through(a, b) {
-    o = bytes(len(a))
-    i = 0
-    while i < len(a) {
-        v = get4(a, i)
-        w = 255 - (get4(b, i) & 255) + (v & 255)
-        if w > 0 {
-            # the colour as it is without what shows through
-            r = smaller(255, (v >> 16 & 255) * 255 / w)
-            g = smaller(255, (v >> 8 & 255) * 255 / w)
-            set4(o, i, w << 24 | r << 16 | g << 8 | smaller(255, (v & 255) * 255 / w))
-        }
-        i += 4
-    }
-    return o
+    return 1
 }
 fn come(s) {
     if s[S_WINDOW] >= 0 { return 1 }
-    shapes(s)
+    if not shapes(s) { return 0 }
     n = ask(SCREEN | OPEN << 8, WIDE | HIGH << 16 | (BARE | GHOST) << 32, "Taylor", place_of(s))
     if kind(n) != 1 { return 0 }
     s[S_WINDOW] = n
