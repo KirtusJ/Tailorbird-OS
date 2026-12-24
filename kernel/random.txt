@@ -1,0 +1,200 @@
+# ---- Random numbers: ChaCha20 (RFC 8439) with a key that is replaced each time, so that nobody can calculate back what was given out before
+
+# Block n of the stream of the key: 64 bytes, to byte `at` of the scratch
+table QUARTERS: u32 = 0 4 8 12  1 5 9 13  2 6 10 14  3 7 11 15  0 5 10 15  1 6 11 12  2 7 8 13  3 4 9 14
+table EXPAND: u32 = 0x61707865 0x3320646e 0x79622d32 0x6b206574
+
+fn chacha(k: write u64[K], at, n) needs at <= 8128
+    s: local u32[16]
+    s[0] = 0x61707865
+    s[1] = 0x3320646e
+    s[2] = 0x79622d32
+    s[3] = 0x6b206574
+    w: u32[] = k + 2816
+    i = 0
+  link key
+    x: u32 = w[i]
+    s[i + 4] = x
+    i += 1
+    if i < 8 -> key
+    s[12] = n
+    s[13] = 0
+    s[14] = 0
+    s[15] = 0
+    r = 0
+  link rounds
+    # what every quarter of a round does, four times down and four times across. i: which one
+    i = 0
+  link quarters
+    q = QUARTERS
+    d = i << 2
+    a = q[d]
+    b = q[d + 1]
+    c = q[d + 2]
+    d = q[d + 3]
+    drop q
+    x: u32 = s[a]
+    y: u32 = s[b]
+    x += y
+    s[a] = x
+    y = s[d]
+    y ^= x
+    y = rotate y 16
+    s[d] = y
+    x = s[c]
+    x += y
+    s[c] = x
+    y = s[b]
+    y ^= x
+    y = rotate y 20
+    s[b] = y
+    x = s[a]
+    x += y
+    s[a] = x
+    y = s[d]
+    y ^= x
+    y = rotate y 24
+    s[d] = y
+    x = s[c]
+    x += y
+    s[c] = x
+    y = s[b]
+    y ^= x
+    y = rotate y 25
+    s[b] = y
+    drop a, b, c, d
+    i += 1
+    if i < 8 -> quarters
+    r += 1
+    if r < 10 -> rounds
+    # and what it began with is added
+    q = EXPAND
+    i = 0
+  link first
+    x: u32 = q[i]
+    y: u32 = s[i]
+    x += y
+    s[i] = x
+    i += 1
+    if i < 4 -> first
+    i = 0
+  link second
+    x = w[i]
+    y = s[i + 4]
+    x += y
+    s[i + 4] = x
+    i += 1
+    if i < 8 -> second
+    x = s[12]
+    y: u32 = n
+    x += y
+    s[12] = x
+    o: u8[] = k + 622592
+    o2: u32[] = o + at
+    i = 0
+  link out
+    x = s[i]
+    o2[i] = x
+    s[i] = 0
+    i += 1
+    if i < 16 -> out
+    return
+
+# 64 blocks into the scratch. The first 32 bytes are the next key, and are nobody else's
+fn fresh(keep k: write u64[K])
+    keep i = 0
+  link more
+    a = i << 6
+    chacha(k, a, i)
+    i += 1
+    if i < 64 -> more
+    i = 0
+  link key
+    x = k[i + SCRATCH]
+    k[i + SCRATCH] = 0
+    k[i + KEY] = x
+    i += 1
+    if i < 4 -> key
+    return
+
+# Chance from outside goes into the key: twelve numbers of the processor, and what was gathered from the times of devices
+fn stirred(keep k: write u64[K], keep g: gate)
+    keep i = 0
+  link more
+    x = g.chance()
+    k[i + HASHING] = x
+    i += 1
+    if i < 11 -> more
+    x = k[POOLED]
+    k[HASHING + 11] = x
+    i = 0
+  link key
+    x = k[i + KEY]
+    k[i + HASHING + 12] = x
+    i += 1
+    if i < 4 -> key
+    out: u32[] = k + 2816
+    sha_128(k, out)
+    return
+
+# The moment at which a device spoke up. After 256 of them there is enough chance in the key even if the processor has none to give
+fn moment(keep k: write u64[K], g: gate, now)
+    x = k[POOLED]
+    x = rotate x 57
+    x ^= now
+    y = x << 5
+    x += y
+    k[POOLED] = x
+    x = k[POOLN]
+    x += 1
+    k[POOLN] = x
+    y = x & 63
+    if y != 0 -> done
+    keep n = x
+    stirred(k, g)
+    if n < 256 -> done
+    k[RANDOM] = 1
+  link done
+    return
+
+# n random bytes become the answer for p. Nothing if there was not enough chance yet
+fn chances(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, n) needs p < P
+    x = k[RANDOM]
+    if x == 0 -> no
+    if n > 65536 -> no
+    k[HEADER] = n
+    x = room(k, t, g, p, n)
+    if x == 0 -> no
+    keep a = x
+    k[CHANCES] = a
+    x = k[HEADER]
+    keep left = x
+    x = g.chance()
+    y = k[KEY]
+    x ^= y
+    k[KEY] = x
+  link more
+    if left == 0 -> done
+    fresh(k)
+    x = 4064
+    x = left if left < x else x
+    k[CHANCEN] = x
+    k[AT] = 32
+    b = k[CHANCES]
+    x = store(k, t, g, p, b, x)
+    if x == 0 -> no
+    b = k[CHANCES]
+    b += 4064
+    k[CHANCES] = b
+    if left <= 4064 -> done
+    left -= 4064
+    -> more
+  link done
+    x = k[HEADER]
+    x = x << 32
+    x |= a
+    answer(k, p, x, 2)
+    return
+  link no
+    answer(k, p, 0, 0)
+    return

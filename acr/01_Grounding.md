@@ -25,6 +25,7 @@ What others found who tried something like it, and what that decides here. Read 
 [KirtusJ/tailorbird](https://github.com/KirtusJ/tailorbird) at `645b4c2`, README and the notes on its live display read in full, the code not. It is a guest for PCP OS in Rust. Nothing of its code is used. What is taken over, because it was decided by the owner or found the hard way:
 
 - Tailorbird is the program. Taylor is the bird: a tailorbird with a leaf-green back, cream front, yellow hard hat and a hammer, on a branch. Hard-hat yellow `#f2c230`, leaf green `#7fae5c`, cream `#f1f4e4`.
+- Taylor is a subject of the Emperor, and so are Scarlett and the others of her brand. This is the owner's word of 24 December 2026. Here it is also how the system is built: she works by leave of the kernel, and the kernel stands on the Emperor's gate.
 - She never says that something happened unless the system confirmed it.
 - Words of the assistant, proposals, and what the kernel did are three different things and look different.
 - A stop and an approval in the same moment were a real mistake there. Here one counter decides it, see *term* in the design.

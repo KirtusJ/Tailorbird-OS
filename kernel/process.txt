@@ -1,0 +1,163 @@
+# ---- Queues: two words, who stands first and who last. A process stands in one queue at most
+
+# p stands at the end of the queue at `at`
+fn line(k: write u64[K], p, at) needs p < P, at < REGISTERS
+    r = p << 7
+    k[r + NEXT] = 0
+    f = k[at]
+    if f == 0 -> alone
+    l = k[at + 1]
+    if l >= P -> alone
+    l = l << 7
+    k[l + NEXT] = p
+    k[at + 1] = p
+    return
+  link alone
+    k[at] = p
+    k[at + 1] = p
+    return
+
+# The first one leaves it. 0 if nobody is there
+fn take(k: write u64[K], at) -> u64 needs at < REGISTERS gives result < P
+    p = k[at]
+    if p >= P -> none
+    if p == 0 -> none
+    r = p << 7
+    n = k[r + NEXT]
+    k[at] = n
+    k[r + NEXT] = 0
+    return p
+  link none
+    return 0
+
+# p leaves it, wherever it stands
+fn leave(k: write u64[K], p, at) needs p < P, at < REGISTERS
+    b = 0
+    q = k[at]
+    i = 0
+  link more
+    if q >= P -> done
+    if q == 0 -> done
+    if q == p -> found
+    b = q
+    r = q << 7
+    q = k[r + NEXT]
+    i += 1
+    if i < P -> more
+  link done
+    return
+  link found
+    r = p << 7
+    n = k[r + NEXT]
+    k[r + NEXT] = 0
+    if b == 0 -> first
+    if b >= P -> done
+    r = b << 7
+    k[r + NEXT] = n
+    -> last
+  link first
+    k[at] = n
+  link last
+    if n != 0 -> done
+    k[at + 1] = b
+    return
+
+# The queue for p. Who computes for long lets others go first, whatever its level is
+fn level(k: read u64[K], p) -> u64 needs p < P gives result <= 6
+    r = p << 7
+    x = k[r + BUSY]
+    if x > MUCH -> long
+    x = k[r + LEVEL]
+    x &= 3
+    x = x << 1
+    return x
+  link long
+    return 6
+
+# p can run, and stands in front of all others of its level
+fn ahead(keep k: write u64[K], keep p) needs p < P
+    a = level(k, p)
+    r = p << 7
+    k[r + STATE] = READY
+    n = k[a + HEADS]
+    k[r + NEXT] = n
+    k[a + HEADS] = p
+    if n != 0 -> done
+    k[a + HEADS + 1] = p
+  link done
+    return
+
+# Behind them
+fn behind(keep k: write u64[K], keep p) needs p < P
+    a = level(k, p)
+    r = p << 7
+    k[r + STATE] = READY
+    line(k, p, a)
+    return
+
+# The first of the best level leaves its queue
+fn front(keep k: write u64[K]) -> u64 gives result < P
+    p = take(k, 0)
+    if p != 0 -> found
+    p = take(k, 2)
+    if p != 0 -> found
+    p = take(k, 4)
+    if p != 0 -> found
+    p = take(k, 6)
+  link found
+    return p
+
+# v, of kind s, is the answer for p, which goes on. Kinds: 0 nil, 1 a number, 2 bytes: place | length << 32
+fn answer(k: write u64[K], p, v, s) needs p < P
+    r = p << 9
+    k[r + RAX] = v
+    k[r + RDX] = s
+    ahead(k, p)
+    return
+
+# ---- Who runs next on core c, or 0
+fn choose(keep k: write u64[K], keep c) -> u64 needs c < CPUMAX gives result < P
+    keep q = front(k)
+    i = c << 6
+    now = k[NOW]
+    soon = k[SOON]
+    k[i + CUR] = q
+    k[i + POKE] = 0
+    one = 1
+    b = one << c
+    idle = k[IDLES]
+    if q == 0 -> nobody
+    # Whose page tables were in use? If it was somebody else the gate loads new ones, and nothing old is left
+    k[i + MAPPED] = q
+    x = b ^ 0xffffffffffffffff
+    idle &= x
+    k[IDLES] = idle
+    k[i + SINCE] = now
+    until = now + SLICE
+    until = soon if soon < until else until
+    k[i + DEADLINE] = until
+    r = q << 7
+    x = c + 1
+    k[r + ON] = x
+    k[r + WASON] = x
+    # If somebody else could run, a core that has nothing to do is woken
+    if idle == 0 -> done
+    x = k[HEADS]
+    y = k[HEADS + 2]
+    x |= y
+    y = k[HEADS + 4]
+    x |= y
+    y = k[HEADS + 6]
+    x |= y
+    if x == 0 -> done
+    x = 0 - idle
+    idle &= x
+    k[i + POKE] = idle
+  link done
+    return q
+  link nobody
+    k[i + MAPPED] = 0
+    idle |= b
+    k[IDLES] = idle
+    k[i + DEADLINE] = soon
+    return 0

@@ -1,0 +1,213 @@
+# ---- Stalls, grants and the one place where effects are allowed
+
+# Does the thing that is asked for (SCRATCH + 8, 64 bytes) lie in the folder of grant i, or is it exactly this one?
+fn covers(k: read u64[K], i, sort) -> u64 needs i <= 8160 gives result <= 1
+    if sort == 2 -> folder
+    if sort != 1 -> no
+    j = 0
+  link more
+    x = k[j + SCRATCH + 8]
+    y = i + j
+    y = k[y + GTHING]
+    if x != y -> no
+    j += 1
+    if j < 8 -> more
+    return 1
+  link folder
+    b: u8[] = k + 622656
+    c: u8[] = k + 704640
+    c2: u8[] = c + 0
+    n = i << 3
+    j = 0
+  link letters
+    y = n + j
+    x = c2[y]
+    if x == 0 -> end
+    y = b[j]
+    if x != y -> no
+    j += 1
+    if j < 64 -> letters
+    return 1
+  link end
+    # everything, or a folder: what follows has to begin a name of its own
+    if j == 0 -> yes
+    y = b[j]
+    if y == 0 -> yes
+    if y == 47 -> yes
+  link no
+    return 0
+  link yes
+    return 1
+
+# Is this grant for contents with the checksum in SCRATCH + 4? One without a checksum is for any
+fn same_contents(k: read u64[K], i) -> u64 needs i <= 8160 gives result <= 1
+    j = 0
+    any = 0
+    differ = 0
+  link more
+    y = i + j
+    y = k[y + GDIGEST]
+    any |= y
+    x = k[j + SCRATCH + 4]
+    x ^= y
+    differ |= x
+    j += 1
+    if j < 4 -> more
+    x = 1 if any == 0 else 0
+    x = 1 if differ == 0 else x
+    return x
+
+# The grant that allows stall s, in its present term, what stands in the scratch: its place, or 1 if there is none.
+# All of it has to come from one grant. Two that allow a half each do not make one
+fn grant_for(keep k: read u64[K], s) -> u64 needs s < STALLMAX gives result <= 8160
+    keep i = 0
+    keep st = s
+  link more
+    x = k[i + GFOR]
+    if x != st -> next
+    x = st << 6
+    x = k[x + SEASON]
+    y = k[i + GSEASON]
+    if x != y -> next
+    x = k[SCRATCH]
+    y = k[i + GACT]
+    if x != y -> next
+    x = k[i + GUSES]
+    if x == 0 -> next
+    x = k[i + GUNTIL]
+    if x == 0 -> open
+    y = k[NOW]
+    if y >= x -> next
+  link open
+    x = k[SCRATCH + 1]
+    y = k[i + GMOST]
+    if x > y -> next
+    x = same_contents(k, i)
+    if x == 0 -> next
+    x = k[i + GSORT]
+    x = covers(k, i, x)
+    if x != 0 -> found
+  link next
+    i += 32
+    if i < 8192 -> more
+    return 1
+  link found
+    return i
+
+# One act and n bytes out of the purse of stall s: both, or if there is not enough of one, neither
+fn spend(k: write u64[K], s, n) -> u64 needs s < STALLMAX gives result <= 1
+    s = s << 6
+    a = k[s + PURSE]
+    b = k[s + PURSE + 1]
+    if b >= a -> no
+    c = k[s + PURSE + 2]
+    d = k[s + PURSE + 3]
+    if d > c -> no
+    c -= d
+    if n > c -> no
+    b += 1
+    k[s + PURSE + 1] = b
+    d += n
+    k[s + PURSE + 3] = d
+    return 1
+  link no
+    return 0
+
+# The process with token `who`, if it waits for an answer of p, or 0
+fn asker(k: read u64[K], p, who) -> u64 needs p < P gives result < P
+    q = who & 255
+    if q >= P -> none
+    if q == 0 -> none
+    r = q << 7
+    x = k[r + SERIAL]
+    y = who >> 8
+    if x != y -> none
+    x = k[r + STATE]
+    if x != ASKS -> none
+    x = k[r + TO]
+    if x != p -> none
+    return q
+  link none
+    return 0
+
+fn token(k: read u64[K], p) -> u64 needs p < P
+    r = p << 7
+    x = k[r + SERIAL]
+    x = x << 8
+    x |= p
+    return x
+
+# It goes into the journal that `who` was refused. -why
+fn refused(k: write u64[K], s, who, why) -> u64 needs s < STALLMAX
+    s |= 0x800
+    b = k[SCRATCH]
+    keep y = why
+    x = entry_of(k, s, who, 0, y, b)
+    x = 0 - y
+    return x
+
+# Grant i is used, and the journal says so. The number of the entry
+fn allowed(keep k: write u64[K], keep i, s, keep who, keep p) -> u64 needs i <= 8160, s < STALLMAX, p < P
+    x = k[i + GUSES]
+    x -= 1
+    k[i + GUSES] = x
+    j = 0
+  link words
+    x = k[j + SCRATCH + 4]
+    k[j + NOTED] = x
+    j += 1
+    if j < 4 -> words
+    keep sa = s | 0x700
+    y = token(k, p)
+    a = k[i + GNUMBER]
+    b = k[SCRATCH + 1]
+    x = entry_of(k, sa, who, y, a, b)
+    x = k[JOURNALED]
+    return x
+
+# May the process with token `who`, which waits for an answer of p, do what stands in the scratch: 0 what, 1 how much, 4 to 7 the
+# checksum of the contents, 8 to 15 the thing? The number of the entry in the journal if so. Otherwise -1 nobody allowed it,
+# -2 its stall was halted since, -3 its purse is empty, -4 the journal is full and nobody takes it over, -5 it does not wait for p.
+# Everything is looked at and written down in one go, so a halt comes before it or after it, and never in between
+fn commit(keep k: write u64[K], keep p, keep who) -> u64 needs p < P
+    q = asker(k, p, who)
+    if q == 0 -> unknown
+    r = q << 7
+    x = k[r + STALL]
+    if x >= STALLMAX -> unknown
+    # Programs of the system itself do not need a grant. What they may do is in their rights
+    if x == 0 -> itself
+    keep s = x
+    i = s << 6
+    x = k[i + OPEN]
+    if x != 1 -> halted
+    x = k[i + SEASON]
+    y = k[r + TERM]
+    if x != y -> halted
+    x = k[JOURNALED]
+    y = k[DRAINED]
+    x -= y
+    if x > 960 -> full
+    x = grant_for(k, s)
+    if x == 1 -> none
+    keep g = x
+    n = k[SCRATCH + 1]
+    x = spend(k, s, n)
+    if x == 0 -> empty
+    x = allowed(k, g, s, who, p)
+    return x
+  link itself
+    return 0
+  link unknown
+    return 0xfffffffffffffffb
+  link none
+    x = refused(k, s, who, 1)
+    return x
+  link halted
+    x = refused(k, s, who, 2)
+    return x
+  link empty
+    x = refused(k, s, who, 3)
+    return x
+  link full
+    return 0xfffffffffffffffc

@@ -1,0 +1,281 @@
+# ---- Messages. What a process gets lies in its heap: 96 bytes, and behind them what was sent
+#    0 token: the process | its serial << 8, or -1    8 what    16 24 32 the values    40 41 42 their kinds
+#    48 the folders the process can use, if server 1 is asked    56 its rights    64 its stall | the term << 8
+#    72 1 if the stall is halted    80 the process that started it    88 0
+# A value that is bytes is its place in the message, and its length << 32.
+const HEAD = 96
+const SCOPES = 128
+
+# Place for n bytes in the heap of p, or 0. Its first word says where the heap goes on, its second where it ends
+fn room(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, n) -> u64 needs p < P
+    if n > 0x40000000 -> none
+    k[ROOMFOR] = n
+    k[AT] = SHORTS
+    x = fetch(k, t, g, p, 0, 16)
+    if x == 0 -> none
+    keep a = k[SHORT]
+    e = k[SHORT + 1]
+    n = k[ROOMFOR]
+    if a < PAPER -> none
+    if e >= SPACE -> none
+    x = a + n
+    x += 8
+    if x > e -> none
+    x = more(k, t, g, p, a, n)
+    if x == 0 -> none
+    n = k[ROOMFOR]
+    x = a + n
+    x += 7
+    x = x >> 3
+    x = x << 3
+    k[SHORT] = x
+    k[AT] = SHORTS
+    x = store(k, t, g, p, 0, 8)
+    if x == 0 -> none
+    return a
+  link none
+    return 0
+
+# The first n bytes of the scratch become the answer for p
+fn give(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, n) needs p < P
+    k[HEADER] = n
+    x = room(k, t, g, p, n)
+    if x == 0 -> none
+    keep a = x
+    k[AT] = 0
+    n = k[HEADER]
+    x = store(k, t, g, p, a, n)
+    if x == 0 -> none
+    n = k[HEADER]
+    n = n << 32
+    n |= a
+    answer(k, p, n, 2)
+    return
+  link none
+    answer(k, p, 0, 0)
+    return
+
+# A message that is not from a process: what in the scratch, and one or two values
+fn plain_head(k: write u64[K], what, a, b)
+    k[SCRATCH] = 0xffffffffffffffff
+    k[SCRATCH + 1] = what
+    k[SCRATCH + 2] = a
+    k[SCRATCH + 3] = b
+    k[SCRATCH + 4] = 0
+    k[SCRATCH + 5] = 0x101
+    k[SCRATCH + 6] = 0
+    k[SCRATCH + 7] = 0
+    k[SCRATCH + 8] = 0
+    k[SCRATCH + 9] = 0
+    k[SCRATCH + 10] = 0
+    k[SCRATCH + 11] = 0
+    return
+
+# p, which waits or asks for a message, gets what has arrived for it: interrupts and nudges (-1), or processes that ended (-2).
+# 0 if there is nothing
+fn notice(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p) -> u64 needs p < P gives result <= 1
+    r = p << 7
+    x = k[r + SIGNS]
+    if x == 0 -> gone
+    k[r + SIGNS] = 0
+    plain_head(k, 0xffffffffffffffff, x, 0)
+    give(k, t, g, p, HEAD)
+    return 1
+  link gone
+    x = k[r + GONES]
+    y = k[r + GONES + 1]
+    z = x | y
+    if z == 0 -> none
+    k[r + GONES] = 0
+    k[r + GONES + 1] = 0
+    plain_head(k, 0xfffffffffffffffe, x, y)
+    give(k, t, g, p, HEAD)
+    return 1
+  link none
+    return 0
+
+# Something has arrived for p
+fn sign(k: write u64[K], t: write u64[T], g: gate, p, bits) needs p < P
+    if p == 0 -> done
+    r = p << 7
+    x = k[r + SIGNS]
+    x |= bits
+    k[r + SIGNS] = x
+    x = k[r + STATE]
+    if x != WAITS -> done
+    x = notice(k, t, g, p)
+  link done
+    return
+
+# Whoever waited until now goes on with nothing
+fn wake(keep k: write u64[K], keep now)
+    keep p = 1
+    keep soon = NEVER
+  link more
+    r = p << 7
+    x = k[r + STATE]
+    if x == WAITS -> look
+    if x != SLEEPS -> next
+  link look
+    u = k[r + UNTIL]
+    if u <= now -> up
+    soon = u if u < soon else soon
+    -> next
+  link up
+    answer(k, p, 0, 0)
+  link next
+    p += 1
+    if p < P -> more
+    k[SOON] = soon
+    return
+
+# The values that p sent, as they will stand in the message: SCRATCH + 2 to 4. n: how long it is without them. How long it is with them,
+# or 0 if one has a kind that does not exist
+fn measure(k: write u64[K], p, n) -> u64 needs p < P
+    r = p << 7
+    kinds = k[r + KINDS]
+    i = 0
+  link more
+    kinds = kinds >> 8
+    x = kinds & 255
+    j = r + i
+    v = k[j + ASKED1]
+    if x == 2 -> long
+    v = v if x == 1 else 0
+    if x <= 2 -> set
+    return 0
+  link long
+    l = v >> 32
+    v = l << 32
+    v |= n
+    l += 7
+    l = l >> 3
+    l = l << 3
+    n += l
+  link set
+    k[i + SCRATCH + 2] = v
+    i += 1
+    if i < 3 -> more
+    return n
+
+# Value i that p sent goes to its place in the message at a, in the heap of q. 0 if p does not have it
+fn sent(k: write u64[K], t: write u64[T], g: gate, pq, a, i) -> u64 needs i < 3 gives result <= 1
+    r = pq & 127
+    r = r << 7
+    x = k[r + KINDS]
+    y = i << 3
+    y += 8
+    x = x >> y
+    x &= 255
+    if x != 2 -> done
+    r += i
+    v = k[r + ASKED1]
+    y = k[i + HEADER + 1]
+    drop r, i
+    y &= 0xffffffff
+    y += a
+    y = y << 32
+    x = v & 0xffffffff
+    y |= x
+    v = v >> 32
+    x = move(k, t, g, pq, y, v)
+    return x
+  link done
+    return 1
+
+# The head of a message from p, into the scratch. How long it is; with files 1 the folders of p are in it
+fn headed(k: write u64[K], p, files) -> u64 needs p < P
+    r = p << 7
+    x = k[r + SERIAL]
+    x = x << 8
+    x |= p
+    k[SCRATCH] = x
+    x = k[r + WHAT]
+    x = x >> 16
+    k[SCRATCH + 1] = x
+    x = k[r + KINDS]
+    x = x >> 8
+    x &= 0xffffff
+    k[SCRATCH + 5] = x
+    x = k[r + RIGHTS]
+    k[SCRATCH + 7] = x
+    s = k[r + STALL]
+    s &= 63
+    y = k[r + TERM]
+    x = y << 8
+    x |= s
+    k[SCRATCH + 8] = x
+    # is the stall halted, or is this an old term?
+    s = s << 6
+    x = k[s + SEASON]
+    z = 1 if x != y else 0
+    k[SCRATCH + 9] = z
+    x = k[r + PARENT]
+    k[SCRATCH + 10] = x
+    k[SCRATCH + 11] = 0
+    k[SCRATCH + 6] = 0
+    if files != 0 -> folders
+    return HEAD
+  link folders
+    x = SCOPES
+    x = x << 32
+    x |= HEAD
+    k[SCRATCH + 6] = x
+    i = 0
+  link more
+    j = r + i
+    x = k[j + SCOPE]
+    k[i + SCRATCH + 12] = x
+    i += 1
+    if i < 16 -> more
+    x = HEAD
+    x += SCOPES
+    return x
+
+# q gets what p asks. 1 if it did, 0 if it was too much for q (then p goes on with nothing), 2 if p has not got what it gave
+fn deliver(keep k: write u64[K], keep t: write u64[T], keep g: gate, q, p) -> u64 needs q < P, p < P gives result <= 2
+    keep pq = q << 8
+    pq |= p
+    # the folders only matter to who keeps the files
+    x = k[PORTS + 1]
+    x = 1 if x == q else 0
+    n = headed(k, p, x)
+    k[HEADER] = n
+    p = pq & 127
+    x = measure(k, p, n)
+    if x == 0 -> stray
+    k[SENDER] = x
+    # room uses the same words
+    y = k[SCRATCH + 2]
+    k[HEADER + 1] = y
+    y = k[SCRATCH + 3]
+    k[HEADER + 2] = y
+    y = k[SCRATCH + 4]
+    k[HEADER + 3] = y
+    q = pq >> 8
+    x = room(k, t, g, q, x)
+    if x == 0 -> much
+    keep a = x
+    k[AT] = 0
+    q = pq >> 8
+    x = k[HEADER]
+    x = store(k, t, g, q, a, x)
+    if x == 0 -> much
+    x = sent(k, t, g, pq, a, 0)
+    if x == 0 -> stray
+    x = sent(k, t, g, pq, a, 1)
+    if x == 0 -> stray
+    x = sent(k, t, g, pq, a, 2)
+    if x == 0 -> stray
+    x = k[SENDER]
+    x = x << 32
+    x |= a
+    q = pq >> 8
+    answer(k, q, x, 2)
+    return 1
+  link much
+    p = pq & 127
+    answer(k, p, 0, 0)
+    return 0
+  link stray
+    return 2

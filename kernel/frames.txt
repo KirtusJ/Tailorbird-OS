@@ -1,0 +1,170 @@
+# ---- Frames of 4 KiB, by number: address / 4096. A bit that is 1 is a free frame
+
+# A free frame, or 0. What is in it is not cleared
+fn frame(k: write u64[K]) -> u64 gives result < FRAMEMAX
+    x = k[FRAMES3]
+    if x == 0 -> none
+    a = first x
+    y = k[a + FRAMES2]
+    if y == 0 -> none
+    b = first y
+    b2 = a << 6
+    b2 += b
+    z = k[b2 + FRAMES1]
+    if z == 0 -> none
+    c = first z
+    c2 = b2 << 6
+    c2 += c
+    drop b
+    w = k[c2 + FRAMES]
+    if w == 0 -> none
+    d = first w
+    f = c2 << 6
+    f += d
+    drop d
+    # its bit, and those above if it was the last one there
+    v = w - 1
+    w &= v
+    k[c2 + FRAMES] = w
+    if w != 0 -> done
+    v = z - 1
+    z &= v
+    k[b2 + FRAMES1] = z
+    if z != 0 -> done
+    v = y - 1
+    y &= v
+    k[a + FRAMES2] = y
+    if y != 0 -> done
+    v = x - 1
+    x &= v
+    k[FRAMES3] = x
+  link done
+    v = k[FREE]
+    v -= 1
+    k[FREE] = v
+    return f
+  link none
+    return 0
+
+# Frame f is free again
+fn unframe(k: write u64[K], f) needs f < FRAMEMAX
+    one = 1
+    i = f >> 6
+    b = one << f
+    x = k[i + FRAMES]
+    y = x & b
+    if y != 0 -> done
+    x |= b
+    k[i + FRAMES] = x
+    j = i >> 6
+    b = one << i
+    x = k[j + FRAMES1]
+    x |= b
+    k[j + FRAMES1] = x
+    i = j >> 6
+    b = one << j
+    x = k[i + FRAMES2]
+    x |= b
+    k[i + FRAMES2] = x
+    b = one << i
+    x = k[FRAMES3]
+    x |= b
+    k[FRAMES3] = x
+    v = k[FREE]
+    v += 1
+    k[FREE] = v
+  link done
+    return
+
+# ---- Page tables, by number: 0 to 4095. Number 0 is the one all others share their upper half with, and is never free
+# A table with zeros, or 0
+fn table(k: write u64[K], t: write u64[T]) -> u64 gives result < 4096
+    x = k[TABLESUM]
+    if x == 0 -> none
+    a = first x
+    y = k[a + TABLEMAP]
+    if y == 0 -> none
+    b = first y
+    n = a << 6
+    n += b
+    v = y - 1
+    y &= v
+    k[a + TABLEMAP] = y
+    if y != 0 -> clear
+    v = x - 1
+    x &= v
+    k[TABLESUM] = x
+  link clear
+    i = n << 9
+    drop a, b, x, y, v
+    e = i + 512
+  link more
+    t[i] = 0
+    i += 1
+    if i < e -> more
+    return n
+  link none
+    return 0
+
+fn untable(k: write u64[K], n) needs n < 4096
+    if n == 0 -> done
+    one = 1
+    i = n >> 6
+    b = one << n
+    x = k[i + TABLEMAP]
+    x |= b
+    k[i + TABLEMAP] = x
+    b = one << i
+    x = k[TABLESUM]
+    x |= b
+    k[TABLESUM] = x
+  link done
+    return
+
+# The table that entry e leads to, or 0. With make 1 there will be one if there is memory for it
+fn down(keep k: write u64[K], keep t: write u64[T], keep e, make) -> u64 needs e < T gives result < 4096
+    x = t[e]
+    y = x & PRESENT
+    if y == 0 -> new
+    x = x & 0xffffffffff000
+    y = k[TABLES]
+    x -= y
+    n = x >> 12
+    if n >= 4096 -> none
+    return n
+  link new
+    if make == 0 -> none
+    n = table(k, t)
+    if n == 0 -> none
+    x = n << 12
+    y = k[TABLES]
+    x += y
+    x |= 7
+    t[e] = x
+    return n
+  link none
+    return 0
+
+# Where the entry for place a of a program is in t, or 0. root: its second table
+fn walk(keep k: write u64[K], keep t: write u64[T], root, keep a, keep make) -> u64 gives result < T
+    if root >= 4096 -> none
+    if a >= SPACE -> none
+    x = a >> 30
+    x += 8
+    e = root << 9
+    e += x
+    n = down(k, t, e, make)
+    if n == 0 -> none
+    x = a >> 21
+    x &= 511
+    e = n << 9
+    e += x
+    n = down(k, t, e, make)
+    if n == 0 -> none
+    x = a >> 12
+    x &= 511
+    e = n << 9
+    e += x
+    return e
+  link none
+    return 0

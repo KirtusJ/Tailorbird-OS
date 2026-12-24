@@ -1,0 +1,271 @@
+# The kernel of Tailorbird OS, in Canary. This page says where everything is.
+#
+# The kernel is a set of functions that get their memory from the gate: k, the state of the system, and t, the page tables. They
+# have no other memory, no loop without an end, and nothing that needs the rights of the processor. For that there are doors.
+# The checker shows for each function that it stays inside k and t and that it returns. It does not show that it decides rightly:
+# tests/kernel.py tries that, against a model that was written from the design.
+#
+# The gate holds a lock around every call, so one core is in here at a time.
+
+const K = 1 << 19               # words of k: 4 MiB
+const T = 1 << 21               # words of t: 4096 tables of 512 entries
+
+# ---- k: numbers about the whole system
+const HEADS = 0                 # queues of those who can run, 4 levels: first, last. 0 is nobody
+const SOON = 16                 # the next time somebody waits for
+const JUDGING = 17              # who is before the receiver, or 0
+const JUDGEDS = 18              # who waits for that: first, last
+const SERIALS = 20              # how many processes there were
+const NEWEST = 21               # the place used last
+const LOGGED = 22               # how many bytes were logged
+const FREE = 23                 # free frames
+const ALLFREE = 24              # and at the start
+const TABLES = 25               # physical address of t
+const LIMITS = 26               # the frames from here on belong to the kernel, the gate and the tables
+const POOL = 27                 # memory for devices: where, and how many frames
+const POOLS = 28
+const PARCEL = 29               # physical address of the parts this system came with, and how long
+const PARCELS = 30
+const IDLES = 31                # the cores that have nothing to do, one bit each
+const DYING = 32                # processes whose memory is not free yet: first, last
+const UPPER = 34                # entries 256 and 511 of every first table: all memory, and the gate
+const EXITS = 36                # 8 words: the first 64 bytes of the code of every program
+const EPOCH = 44                # milliseconds since 1970 at the start
+const CORES = 45                # how many there are
+const JOURNALED = 46            # how many entries the journal had
+const DRAINED = 47              # and how many of them are on the disk
+const MACHINE = 48              # 16 facts about the machine
+const PARTS = 7168              # 128 records of 8 words: the parts this system came with. Name (4), program, length, machine code, length
+const RANGES = 640              # 64 pairs: memory that programs can get, from frame to frame
+const RANGEN = 367              # how many pairs
+const GIVEN = 368                # how many grants were given
+const POOLED = 369              # what is left of the times at which devices spoke up, and how many of them there were
+const POOLN = 370
+const PARTN = 366               # how many
+const PORTS = 64                # who is server 0 to 31
+const WHO = 96                  # who gets interrupt i, 256 of them
+const KEY = 352                 # 4 words: the state of the random numbers
+const RANDOM = 356              # 1 once there was enough chance in it
+const CHAIN = 360               # 4 words: the checksum of the last entry of the journal
+const HERE = 364                # the core that is in the kernel now
+const NOW = 365                 # nanoseconds since the start, when it came in
+const POOLMAP = 384             # 128 words: which frames of the pool are taken
+const TABLEMAP = 512            # 64 words: which tables are free, and one word: in which of those are some
+const TABLESUM = 576
+# Where functions keep numbers while they call others. Each belongs to one function, and no function calls itself
+const AT = 896                  # fetch and store: which byte of the scratch comes next. Whoever calls them says where it begins
+const PASSED = 897              # move, fetch, store: an address on its way
+const PASSED2 = 898
+const SPLIT = 899               # leave: who stood before
+const ROOMFOR = 900             # room: how many bytes
+const TELLING = 901             # tell: who ended
+const LINED = 902               # end: the reason
+const JUDGED = 903              # how much code is before the receiver
+const MADE = 904                # load: the new process
+const SENDER = 905              # deliver
+const HEADER = 912              # deliver, give: 4 words
+const LAYING = 907              # lay: the bits for each page
+const LAYFROM = 908
+const SEEKING = 909
+const LENDER = 910
+const HASHING = 920             # 24 words: what goes into the checksum of the journal
+const LOADSFROM = 951           # load: the process that asked, the new one, and which part it is
+const LOADSTO = 952
+const LOADSPART = 953
+const INPUTAT = 954
+const LOADSAN = 955
+const LOADSC = 956
+const CHANCES = 957             # random_bytes: where the next ones go, and how many are left
+const CHANCEN = 958
+const SHIPFROM = 948            # ship
+const SHIPTO = 949
+const SHIPPED = 950
+const NOTED = 944               # 4 words for the next entry of the journal
+const SPOKEN = 911              # how long the line is that is being put together
+
+# ---- k: cores, 64 words each. The gate finds its own by the register gs, and knows the places up to 31
+const CPUS = 1024
+const CPUMAX = 64
+const CPU = 64
+const CUR = CPUS + 0           # who runs there, or 0
+const EVENT = CPUS + 8         # 8 words: what happened
+const MAPPED = CPUS + 1        # whose page tables it uses, or 0
+const DEADLINE = CPUS + 16     # when the gate comes back at the latest. 0: whenever something happens
+const POKE = CPUS + 17         # the gate sends a sign to these cores
+const FLUSH = CPUS + 18        # 1: what it remembers of the page tables is old
+const SINCE = CPUS + 32        # when it began to run
+
+# ---- k: processes, 128 words each. Number 0 is nobody
+const PROCS = 8192
+const P = 128
+const SIZE = 128
+const JUDGE = 127               # the receiver
+const STATE = PROCS + 0
+const LEVEL = PROCS + 1        # 0 is served first, 3 last
+const NEXT = PROCS + 2         # who stands behind it in a queue
+const UNTIL = PROCS + 3        # how long it waits
+const PARENT = PROCS + 4
+const RIGHTS = PROCS + 5
+const SERIAL = PROCS + 6       # no two processes have the same
+const FIRST = PROCS + 7        # who asked it first, and last
+const LAST = PROCS + 8
+const SIGNS = PROCS + 9        # what arrived for it: interrupts and nudges
+const GONES = PROCS + 10       # 2 words: processes that ended
+const TIME = PROCS + 12        # nanoseconds it ran
+const PAGES = PROCS + 13
+const LIMIT = PROCS + 14       # pages it can have
+const REASON = PROCS + 15      # why it ended
+const VALUE = PROCS + 16
+const KIND = PROCS + 17
+const WHAT = PROCS + 18        # what it asked for: what, a, b, c
+const ASKED1 = PROCS + 19
+const ASKED2 = PROCS + 20
+const ASKED3 = PROCS + 21
+const KINDS = PROCS + 22       # the kinds of those four, one byte each
+const TO = PROCS + 23          # whom it asked
+const FLAGS = PROCS + 24       # 1: its parent wants to know how it ended. 2: what it logs goes to its parent
+const STEPS = PROCS + 25
+const BUSY = PROCS + 26        # nanoseconds it ran since it last waited for a message
+const STALL = PROCS + 27       # the stall it works in
+const ON = PROCS + 28          # the core it runs on, and 1 more. 0: none
+const WASON = PROCS + 55       # the core it ran on last, and 1 more
+const ROOT = PROCS + 29        # its second table, by number. 0: it has no memory
+const TOP = PROCS + 30         # its first table, by number
+const DOOMED = PROCS + 31      # it is to end as soon as its core comes back: the reason
+const NAME = PROCS + 32        # 4 words
+const SCOPE = PROCS + 36       # 16 words: the folders it can read (64 bytes) and write (64 bytes)
+const SHEETS = PROCS + 52      # its first sheet, by number, or 0
+const BEGAN = PROCS + 53       # when it was started
+const TERM = PROCS + 54        # the term of its stall when it was started
+
+# What a process may do. The lowest 8 bits are the powers of the language, then one for each of the first 16 servers
+const STARTS = 1 << 24          # start programs
+const DEVICES = 1 << 25         # ports, interrupts, the memory of devices
+const SERVES = 1 << 26          # be a server
+const SEES = 1 << 27            # all processes, the journal, and end them
+const SWITCHES = 1 << 28        # switch the machine off
+const HALTS = 1 << 30           # halt any stall
+const GIVES = 1 << 31           # give grants: only what a person said yes to
+const OPENS = 1 << 32           # open stalls
+
+const READY = 1                 # in a queue, or running
+const WAITS = 2                 # for a message
+const ASKS = 3                  # for an answer
+const LOADED = 4                # it is before the receiver
+const ENDED = 5                 # its parent has not asked yet how
+const SLEEPS = 6
+const GOES = 7                  # its memory is being given back
+
+# ---- k: sheets of memory that two can see, 16 words each. Number 0 is none
+const LEAVES = 24576
+const LEAFMAX = 2048
+const LEAF = 16
+const WHOSE = LEAVES + 0       # the process, or 0: free
+const PLACE = LEAVES + 1
+const LONG = LEAVES + 2
+const SORT = LEAVES + 3        # 1 memory, 2 lent by the sheet in FROM, 3 of a device, 4 in one piece
+const FROM = LEAVES + 4
+const PHYSICAL = LEAVES + 5
+const AFTER = LEAVES + 6       # the next sheet of this process. They stand in the order of their places
+const KIDS = LEAVES + 7        # the first sheet that this one was lent to, and its next brother
+const BROTHER = LEAVES + 8
+const FREELEAF = 57             # the first free one, linked by AFTER
+
+# ---- k: stalls, 64 words each: rooms with walls, in which programs work that are not fully trusted. Number 0 is the system itself
+const STALLS = 57344
+const STALLMAX = 64
+const OPEN = STALLS + 0         # 0 nobody uses it, 1 open, 2 halted
+const SEASON = STALLS + 1       # the term: it goes up with every halt, and nothing that was given before is worth anything then
+const OWNER = STALLS + 2        # the process that opened it: number | serial << 8
+const MEMBERS = STALLS + 3      # how many processes are in it, and how many there can be
+const MEMBERMAX = STALLS + 4
+const USED = STALLS + 5         # pages of memory, and how many it can have
+const USEMAX = STALLS + 6
+const MARKS = STALLS + 7        # 1: an agent works in it
+const SINCEWHEN = STALLS + 8
+const NETRULES = STALLS + 9     # which rules the network has for it
+const STALLNAME = STALLS + 12   # 4 words
+const PURSE = STALLS + 16       # 4 pairs, how much and how much of it is spent: acts, bytes written, bytes sent, words of a model
+
+# ---- k: grants, 32 words each: what somebody may do outside of their stall
+const GRANTS = 88064
+const GRANTMAX = 256
+const GFOR = GRANTS + 0         # the stall it is for, or 0: free
+const GSEASON = GRANTS + 1      # the term of the stall when it was given
+const GACT = GRANTS + 2         # what it allows
+const GSORT = GRANTS + 3        # 1 for exactly this thing, 2 for everything in this folder
+const GUSES = GRANTS + 4        # how often
+const GUNTIL = GRANTS + 5       # until when, or 0
+const GMOST = GRANTS + 6        # how much at once: bytes
+const GBY = GRANTS + 7          # who gave it
+const GNUMBER = GRANTS + 8
+const GDIGEST = GRANTS + 10     # 4 words: the checksum of exactly these contents, or 0
+const GTHING = GRANTS + 16      # 8 words: the file, the folder, the address
+
+# ---- k: the journal, 1024 entries of 16 words
+const JOURNAL = 61440           # number, time, what, stall | term << 8, who, by whom, two numbers, 4 words, 4 words of checksum
+const JOURNALMAX = 1024
+
+# ---- k: a place for bytes on their way, and what was said
+const SCRATCH = 77824           # 1024 words
+const SHORT = SCRATCH + 512     # the upper half is for small things
+const SHORTS = 4096             # its place in bytes
+const OPTIONS = SCRATCH + 544    # 32 words of what a new process should be: 0 rights, 1 memory in bytes, 2 steps, 3 level and flags,
+                                # 4 name, 8 folder to read, 16 folder to write, 24 how many inputs, 25 their lengths (-1: nil), 29 its stall
+const OPTIONED = 4352           # its place in bytes
+const SAID = 79872              # 8192 words
+
+# ---- k: registers of processes, 512 words each. The gate fills them
+const REGISTERS = 131072
+const RAX = REGISTERS + 0
+const RBX = REGISTERS + 1
+const RDX = REGISTERS + 3
+const R14 = REGISTERS + 13
+const R15 = REGISTERS + 14
+const RIP = REGISTERS + 15
+const RFLAGS = REGISTERS + 16
+const RSP = REGISTERS + 17
+const CR3 = REGISTERS + 18
+
+# ---- k: which frames of 4 KiB are free: a bit for each, a bit for each word of those, and so on
+const FRAMES1 = 200704          # 4096 words
+const FRAMES2 = 204800          # 64 words
+const FRAMES3 = 204864
+const FRAMES = 1 << 18          # 262144 words: 64 GiB
+const FRAMEMAX = 1 << 24
+
+# ---- The memory of a program: 8 GiB, which it sees from 8 GiB on
+const BASE = 0x200000000
+const SPACE = 1 << 33
+const FILE = 0x1000000
+const INPUT = 0x10000000
+const OUTPUT = 0x60000000
+const PAPER = 0x80000000        # sheets
+const HEAP = 0xa0000000
+const CODE = 0x1c0010000        # its machine code
+const STACK = 0x1e0000000
+const STACKS = 0x100000
+const FRAME1 = 0x10080          # the first frame of its functions, and how many bytes there are for them
+const FRAMESIZE = 216000
+const SLICE = 10000000          # nanoseconds until others get their turn
+const MUCH = 2000000000         # who computes for longer without waiting for a message is served last
+
+const PRESENT = 1
+const WRITES = 2
+const USERS = 4
+const NORUN = 1 << 62           # twice this is the bit that no code can run there
+const LENT = 0x200              # the page belongs to somebody else
+const NEVER = 0x7fffffffffffffff
+
+# What the kernel cannot do itself. The gate does it.
+doors gate
+  door zero(frame) -> u64 stack 512 ends
+  door bring(from, at, n) -> u64 stack 512 ends
+  door send(to, at, n) -> u64 stack 512 ends
+  door carry(from, to, n) -> u64 stack 512 ends
+  door shoot(core) -> u64 stack 512 ends
+  door chance() -> u64 stack 512 ends
+  door say(at, n) -> u64 stack 512 ends
+  door ask(port, size) -> u64 stack 512 ends
+  door tell(port, size, x) -> u64 stack 512 ends
+  door leave(how) -> u64 stack 512 ends

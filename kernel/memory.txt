@@ -1,0 +1,204 @@
+# ---- The memory of a process
+
+# What core p runs on has to forget what it knows of its page tables. Afterwards nobody can reach a page that was taken away
+fn stale(k: write u64[K], g: gate, p) needs p < P
+    r = p << 7
+    c = k[r + WASON]
+    if c == 0 -> done
+    c -= 1
+    if c >= CPUMAX -> done
+    i = c << 6
+    x = k[i + MAPPED]
+    if x != p -> done
+    h = k[HERE]
+    if c == h -> later
+    x = k[r + ON]
+    if x == 0 -> later
+    x = g.shoot(c)
+    return
+  link later
+    k[i + FLUSH] = 1
+  link done
+    return
+
+# A page with zeros for place a of p, if there is none yet. 0 if it gets no more
+fn page(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a) -> u64 needs p < P gives result <= 1
+    r = p << 7
+    root = k[r + ROOT]
+    if root == 0 -> none
+    x = walk(k, t, root, a, 1)
+    if x == 0 -> none
+    keep e = x
+    x = t[e]
+    x &= PRESENT
+    if x != 0 -> there
+    r = p << 7
+    x = k[r + PAGES]
+    y = k[r + LIMIT]
+    if x >= y -> none
+    x += 1
+    k[r + PAGES] = x
+    # some stay free for the kernel
+    y = k[FREE]
+    if y < 512 -> back
+    f = frame(k)
+    if f == 0 -> back
+    keep w = f
+    x = g.zero(w)
+    x = w << 12
+    x |= 0x8000000000000007
+    t[e] = x
+  link there
+    return 1
+  link back
+    r = p << 7
+    x = k[r + PAGES]
+    x -= 1
+    k[r + PAGES] = x
+  link none
+    return 0
+
+# How many bytes from a on are in the same page, at most n
+fn rest(a, n) -> u64 needs n >= 1 gives result >= 1, result <= n, result <= 4096
+    x = a & 4095
+    m = 4096 - x
+    m = n if n < m else m
+    return m
+
+# Pages for n bytes from place a of p. 0 if there is not enough: what came until then stays
+fn more(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, keep a, keep n) -> u64 needs p < P gives result <= 1
+  link again
+    if n == 0 -> done
+    x = page(k, t, g, p, a)
+    if x == 0 -> none
+    x = rest(a, n)
+    a += x
+    n -= x
+    -> again
+  link done
+    return 1
+  link none
+    return 0
+
+# The entry for place a of p, if there is a page, or 0
+fn entry(keep k: write u64[K], keep t: write u64[T], p, a) -> u64 needs p < P
+    r = p << 7
+    root = k[r + ROOT]
+    if root == 0 -> none
+    e = walk(k, t, root, a, 0)
+    if e == 0 -> none
+    x = t[e]
+    y = x & PRESENT
+    if y == 0 -> none
+    return x
+  link none
+    return 0
+
+# Its physical address, or 0
+fn seen(k: write u64[K], t: write u64[T], p, keep a) -> u64 needs p < P
+    x = entry(k, t, p, a)
+    if x == 0 -> none
+    x &= 0xffffffffff000
+    y = a & 4095
+    x += y
+  link none
+    return x
+
+# n bytes from place a of p come to place k[AT] of the scratch. 0 if they are not all there
+fn fetch(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a, n) -> u64 needs p < P gives result <= 1
+    keep b = a
+    keep m = n
+  link again
+    if m == 0 -> done
+    s = seen(k, t, p, b)
+    if s == 0 -> none
+    k[PASSED] = s
+    x = rest(b, m)
+    s = k[PASSED]
+    i = k[AT]
+    x = g.bring(s, i, x)
+    x = rest(b, m)
+    b += x
+    m -= x
+    i = k[AT]
+    i += x
+    k[AT] = i
+    -> again
+  link done
+    return 1
+  link none
+    return 0
+
+# n bytes from place k[AT] of the scratch go to place a of p. Memory is made as needed
+fn store(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a, n) -> u64 needs p < P gives result <= 1
+    keep b = a
+    keep m = n
+  link again
+    if m == 0 -> done
+    x = page(k, t, g, p, b)
+    if x == 0 -> none
+    s = seen(k, t, p, b)
+    if s == 0 -> none
+    k[PASSED] = s
+    x = rest(b, m)
+    s = k[PASSED]
+    i = k[AT]
+    x = g.send(s, i, x)
+    x = rest(b, m)
+    b += x
+    m -= x
+    i = k[AT]
+    i += x
+    k[AT] = i
+    -> again
+  link done
+    return 1
+  link none
+    return 0
+
+fn both(a, b, n) -> u64 needs n >= 1 gives result >= 1, result <= n, result <= 4096
+    x = a & 4095
+    m = 4096 - x
+    x = b & 4095
+    y = 4096 - x
+    m = y if y < m else m
+    m = n if n < m else m
+    return m
+
+# n bytes from place a of p to place b of q. pq: p | q << 8. ab: a | b << 32. 0 if p has them not, or q gets no memory
+fn move(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, keep ab, keep n) -> u64 gives result <= 1
+  link again
+    if n == 0 -> done
+    p = pq & 127
+    a: u32 = ab
+    s = seen(k, t, p, a)
+    if s == 0 -> none
+    k[PASSED] = s
+    p = pq >> 8
+    p &= 127
+    b = ab >> 32
+    x = page(k, t, g, p, b)
+    if x == 0 -> none
+    p = pq >> 8
+    p &= 127
+    b = ab >> 32
+    s = seen(k, t, p, b)
+    if s == 0 -> none
+    k[PASSED2] = s
+    b = ab >> 32
+    x = both(ab, b, n)
+    s = k[PASSED]
+    d = k[PASSED2]
+    x = g.carry(s, d, x)
+    b = ab >> 32
+    x = both(ab, b, n)
+    ab += x
+    n -= x
+    x = x << 32
+    ab += x
+    -> again
+  link done
+    return 1
+  link none
+    return 0
+

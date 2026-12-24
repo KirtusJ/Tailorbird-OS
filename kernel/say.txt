@@ -1,0 +1,102 @@
+# ---- What the kernel says: a line is put together in the scratch, and goes to the record of what was said and to the serial line
+
+fn letter(k: write u64[K], c)
+    n = k[SPOKEN]
+    if n >= 4096 -> done
+    b: u8[] = k + 622592
+    b[n] = c
+    n += 1
+    k[SPOKEN] = n
+  link done
+    return
+
+# " stopped: " " at " " halted by " " refused: "
+table PHRASES: u8 = 32 115 116 111 112 112 101 100 58 32 32 97 116 32 32 104 97 108 116 101 100 32 98 121 32 32 114 101 102 117 115 101 100 58 32
+
+# n letters from place a of the phrases
+fn phrase(keep k: write u64[K], a, n)
+    keep i = a
+    keep e = a + n
+  link more
+    if i >= e -> done
+    if i >= 35 -> done
+    t = PHRASES
+    c = t[i]
+    letter(k, c)
+    i += 1
+    -> more
+  link done
+    return
+
+# A number in tens
+fn number(keep k: write u64[K], v)
+    d: local u64[4]
+    keep dd = d
+    keep n = 0
+    ten = 10
+  link more
+    q = v / ten
+    x = q * 10
+    x = v - x
+    x += 48
+    b: u8[] = dd + n
+    b[0] = x
+    n += 1
+    v = q
+    if n >= 20 -> say
+    if v != 0 -> more
+  link say
+    n -= 1
+    b: u8[] = dd + n
+    x = b[0]
+    letter(k, x)
+    if n != 0 -> say
+    return
+
+# The name of p
+fn name(keep k: write u64[K], p) needs p < P
+    keep r = p << 7
+    keep i = 0
+  link more
+    j = i >> 3
+    j += r
+    x = k[j + NAME]
+    y = i << 3
+    x = x >> y
+    x &= 255
+    if x == 0 -> done
+    letter(k, x)
+    i += 1
+    if i < 32 -> more
+  link done
+    return
+
+# The n bytes that lie at the beginning of the scratch were said
+fn record_said(k: write u64[K], g: gate, n)
+    if n > 4096 -> done
+    a: u8[] = k + 622592
+    b: u8[] = k + 638976
+    w = k[LOGGED]
+    i = 0
+  link more
+    if i >= n -> out
+    x = a[i]
+    j = w + i
+    j &= 65535
+    b[j] = x
+    i += 1
+    -> more
+  link out
+    w += n
+    k[LOGGED] = w
+    x = g.say(0, n)
+  link done
+    return
+
+# " ... \n": the line is complete
+fn said(keep k: write u64[K], keep g: gate)
+    letter(k, 10)
+    n = k[SPOKEN]
+    k[SPOKEN] = 0
+    record_said(k, g, n)
+    return

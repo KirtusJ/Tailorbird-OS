@@ -1,0 +1,252 @@
+# ---- Sheets: memory that stays where it is, and that two can see
+
+# The number of the sheet of p in which place a lies, or 0
+fn sheet(k: read u64[K], p, a) -> u64 needs p < P gives result < LEAFMAX
+    r = p << 7
+    c = k[r + SHEETS]
+    n = 0
+  link more
+    if c >= LEAFMAX -> none
+    if c == 0 -> none
+    i = c << 4
+    b = k[i + PLACE]
+    if a < b -> none
+    d = k[i + LONG]
+    b += d
+    if a < b -> found
+    c = k[i + AFTER]
+    n += 1
+    if n < LEAFMAX -> more
+  link none
+    return 0
+  link found
+    return c
+
+# A new record for n bytes of p, at the first place where nothing else is. A free page stays between two sheets. 0 if there is none
+fn record(k: write u64[K], p, n) -> u64 needs p < P gives result < LEAFMAX
+    if n == 0 -> none
+    if n > 0x20000000 -> none
+    n += 4095
+    n = n >> 12
+    n = n << 12
+    f = k[FREELEAF]
+    if f == 0 -> none
+    if f >= LEAFMAX -> none
+    r = p << 7
+    c = k[r + SHEETS]
+    b = 0
+    a = PAPER
+    m = 0
+  link more
+    if c == 0 -> last
+    if c >= LEAFMAX -> none
+    i = c << 4
+    x = a + n
+    x += 4096
+    y = k[i + PLACE]
+    if x <= y -> here
+    x = k[i + LONG]
+    a = y + x
+    a += 4096
+    b = c
+    c = k[i + AFTER]
+    m += 1
+    if m < LEAFMAX -> more
+    -> none
+  link last
+    x = a + n
+    if x > HEAP -> none
+  link here
+    i = f << 4
+    x = k[i + AFTER]
+    k[FREELEAF] = x
+    k[i + WHOSE] = p
+    k[i + PLACE] = a
+    k[i + LONG] = n
+    k[i + SORT] = 1
+    k[i + FROM] = 0
+    k[i + PHYSICAL] = 0
+    k[i + AFTER] = c
+    k[i + KIDS] = 0
+    k[i + BROTHER] = 0
+    if b == 0 -> first
+    if b >= LEAFMAX -> none
+    i = b << 4
+    k[i + AFTER] = f
+    return f
+  link first
+    k[r + SHEETS] = f
+    return f
+  link none
+    return 0
+
+# Record c is free again. It leaves the row of its process
+fn unrecord(k: write u64[K], c) needs c < LEAFMAX
+    i = c << 4
+    p = k[i + WHOSE]
+    if p >= P -> done
+    if p == 0 -> done
+    n = k[i + AFTER]
+    r = p << 7
+    d = k[r + SHEETS]
+    if d == c -> first
+    m = 0
+  link more
+    if d >= LEAFMAX -> done
+    if d == 0 -> done
+    j = d << 4
+    d = k[j + AFTER]
+    if d == c -> found
+    m += 1
+    if m < LEAFMAX -> more
+    -> done
+  link found
+    k[j + AFTER] = n
+    -> free
+  link first
+    k[r + SHEETS] = n
+  link free
+    k[i + WHOSE] = 0
+    x = k[FREELEAF]
+    k[i + AFTER] = x
+    k[FREELEAF] = c
+  link done
+    return
+
+# Frames f to f + m of the pool are taken
+fn taken(k: write u64[K], f, m)
+    e = f + m
+    i = f
+    one = 1
+  link more
+    if i >= e -> done
+    if i >= 8192 -> done
+    j = i >> 6
+    x = k[j + POOLMAP]
+    b = one << i
+    x |= b
+    k[j + POOLMAP] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# m frames in one piece for devices: the number of the first, counted from the beginning of the pool. 8192 if there are none
+fn piece(k: write u64[K], keep m) -> u64 gives result <= 8192
+    n = k[POOLS]
+    if n > 8192 -> none
+    if m == 0 -> none
+    i = 0
+    run = 0
+    one = 1
+  link more
+    if i >= n -> none
+    j = i >> 6
+    x = k[j + POOLMAP]
+    b = one << i
+    x &= b
+    i += 1
+    y = run + 1
+    run = y if x == 0 else 0
+    if run < m -> more
+    keep f = i - m
+    if f >= 8192 -> none
+    taken(k, f, m)
+    return f
+  link none
+    return 8192
+
+fn unpiece(k: write u64[K], f, m)
+    if f >= 8192 -> done
+    e = f + m
+    i = f
+    one = 1
+  link more
+    if i >= e -> done
+    if i >= 8192 -> done
+    j = i >> 6
+    x = k[j + POOLMAP]
+    b = one << i
+    b ^= 0xffffffffffffffff
+    x &= b
+    k[j + POOLMAP] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# Does any memory that programs or the kernel use lie in the frames from f to e?
+fn used(k: read u64[K], f, e) -> u64 gives result <= 1
+    i = 0
+    n = k[RANGEN]
+  link more
+    if i >= n -> no
+    if i >= 64 -> no
+    j = i << 1
+    a = k[j + RANGES]
+    b = k[j + RANGES + 1]
+    i += 1
+    if f >= b -> more
+    if e <= a -> more
+    return 1
+  link no
+    return 0
+
+# n bytes of physical memory, from k[LAYFROM] on, appear at place a of p, with the bits in k[LAYING]
+fn lay(keep k: write u64[K], keep t: write u64[T], keep root, keep a, keep n) -> u64 gives result <= 1
+  link more
+    e = walk(k, t, root, a, 1)
+    if e == 0 -> none
+    x = k[LAYFROM]
+    y = k[LAYING]
+    y |= x
+    t[e] = y
+    x += 4096
+    k[LAYFROM] = x
+    a += 4096
+    if n <= 4096 -> done
+    n -= 4096
+    -> more
+  link done
+    return 1
+  link none
+    return 0
+
+# The pages from place a of p on become empty, n bytes of them. Those that belong to p are free again.
+# Whoever calls this has to call stale after it
+fn less(keep k: write u64[K], keep t: write u64[T], keep p, keep a, keep n) needs p < P
+  link more
+    r = p << 7
+    root = k[r + ROOT]
+    if root == 0 -> done
+    if a >= SPACE -> done
+    e = walk(k, t, root, a, 0)
+    if e == 0 -> empty
+    x = t[e]
+    t[e] = 0
+    y = x & PRESENT
+    if y == 0 -> next
+    y = x & LENT
+    if y != 0 -> next
+    f = x >> 12
+    f &= 0xffffff
+    unframe(k, f)
+    r = p << 7
+    x = k[r + PAGES]
+    x -= 1
+    k[r + PAGES] = x
+  link next
+    a += 4096
+    if n <= 4096 -> done
+    n -= 4096
+    -> more
+  link empty
+    # No table there: on to the next 2 MiB
+    x = a & 0x1fffff
+    y = 0x200000 - x
+    a += y
+    if n <= y -> done
+    n -= y
+    -> more
+  link done
+    return

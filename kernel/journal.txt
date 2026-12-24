@@ -1,0 +1,63 @@
+# ---- The journal. Each entry carries the checksum of the one before, so that none can be changed or left out later without a trace.
+# Only the kernel writes here. Its entries say what it did or refused, and never whether that was right.
+#    1 the system began        a: how many times it was started before, if the disk said so
+#    2 a program began         who: the program. by: who started it. a: its rights. the words: its name
+#    3 a program ended         a: the reason, 0 as it should
+#    4 a stall was opened      a: how many programs can be in it, b: pages. the words: its name
+#    5 a stall was halted      a: how many programs ended, b: how many of them were still running on another core
+#    6 something was allowed   a: number of the grant, b: what it allows. the words: the checksum of the contents
+#    7 it was done             a: number of the grant, b: how much. by: who carried it out
+#    8 it was refused          a: why, b: what was asked for
+#    9 a stall was closed
+#    10 a grant was taken back a: its number
+#    64 and above: a note by a program. who: the program. The kernel only says that it was written, by whom and when
+
+# An entry: sa: stall | what << 8. The words are in NOTED
+fn entry_of(keep k: write u64[K], sa, who, by, a, b) -> u64
+    n = k[JOURNALED]
+    n += 1
+    k[JOURNALED] = n
+    keep i = n & 1023
+    i = i << 4
+    k[i + JOURNAL] = n
+    x = k[NOW]
+    k[i + JOURNAL + 1] = x
+    x = sa >> 8
+    k[i + JOURNAL + 2] = x
+    s = sa & 63
+    x = s << 6
+    y = k[x + SEASON]
+    y = y << 8
+    y |= s
+    k[i + JOURNAL + 3] = y
+    k[i + JOURNAL + 4] = who
+    k[i + JOURNAL + 5] = by
+    k[i + JOURNAL + 6] = a
+    k[i + JOURNAL + 7] = b
+    j = 0
+  link words
+    x = k[j + NOTED]
+    y = i + j
+    k[y + JOURNAL + 8] = x
+    k[j + NOTED] = 0
+    x = k[j + CHAIN]
+    k[j + HASHING] = x
+    j += 1
+    if j < 4 -> words
+    j = 0
+  link copy
+    y = i + j
+    x = k[y + JOURNAL]
+    k[j + HASHING + 4] = x
+    j += 1
+    if j < 12 -> copy
+    out: u32[] = k + 2880
+    sha_128(k, out)
+    j = 0
+  link chain
+    x = k[j + CHAIN]
+    y = i + j
+    k[y + JOURNAL + 12] = x
+    j += 1
+    if j < 4 -> chain
+    return i

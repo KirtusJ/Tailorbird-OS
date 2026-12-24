@@ -1,0 +1,365 @@
+# ---- The end of sheets and processes
+
+# Sheet c was lent: it leaves the row of those that the same one was lent to
+fn unbrother(k: write u64[K], c) needs c < LEAFMAX
+    i = c << 4
+    f = k[i + FROM]
+    if f >= LEAFMAX -> done
+    n = k[i + BROTHER]
+    f = f << 4
+    d = k[f + KIDS]
+    if d == c -> first
+    m = 0
+  link more
+    if d >= LEAFMAX -> done
+    if d == 0 -> done
+    j = d << 4
+    d = k[j + BROTHER]
+    if d == c -> found
+    m += 1
+    if m < LEAFMAX -> more
+    -> done
+  link found
+    k[j + BROTHER] = n
+    -> done
+  link first
+    k[f + KIDS] = n
+  link done
+    return
+
+# Sheet c lay in the pool for devices: its frames are free there
+fn unpooled(k: write u64[K], c) needs c < LEAFMAX
+    i = c << 4
+    f = k[i + PHYSICAL]
+    y = k[POOL]
+    f -= y
+    m = k[i + LONG]
+    m = m >> 12
+    unpiece(k, f, m)
+    return
+
+# Sheet c, which was not lent on, is gone. Nobody can reach its memory afterwards
+fn lose(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep c) needs c < LEAFMAX
+    i = c << 4
+    p = k[i + WHOSE]
+    if p >= P -> done
+    if p == 0 -> done
+    a = k[i + PLACE]
+    n = k[i + LONG]
+    less(k, t, p, a, n)
+    i = c << 4
+    p = k[i + WHOSE]
+    if p >= P -> done
+    stale(k, g, p)
+    i = c << 4
+    x = k[i + SORT]
+    if x == 2 -> lent
+    if x != 4 -> free
+    unpooled(k, c)
+    -> free
+  link lent
+    unbrother(k, c)
+  link free
+    unrecord(k, c)
+  link done
+    return
+
+# Sheet c is given back. Whoever it was lent to loses it too, and first
+fn dropped(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep c) needs c < LEAFMAX
+    keep m = 0
+  link more
+    i = c << 4
+    d = k[i + KIDS]
+    if d >= LEAFMAX -> self
+    if d == 0 -> self
+    lose(k, t, g, d)
+    m += 1
+    if m < LEAFMAX -> more
+  link self
+    lose(k, t, g, c)
+    return
+
+# All sheets of p
+fn sheetless(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p) needs p < P
+    keep m = 0
+  link more
+    r = p << 7
+    c = k[r + SHEETS]
+    if c >= LEAFMAX -> done
+    if c == 0 -> done
+    dropped(k, t, g, c)
+    m += 1
+    if m < LEAFMAX -> more
+  link done
+    return
+
+# p is out of the queue it stood in
+fn unlined(k: write u64[K], p) needs p < P
+    r = p << 7
+    s = k[r + STATE]
+    if s == READY -> ready
+    if s != ASKS -> done
+    q = k[r + TO]
+    if q == JUDGE -> judge
+    if q >= P -> done
+    q = q << 7
+    q += FIRST
+    leave(k, p, q)
+    return
+  link judge
+    leave(k, p, JUDGEDS)
+    return
+  link ready
+    keep kk = k
+    keep pp = p
+    a = level(kk, pp)
+    leave(kk, pp, a)
+  link done
+    return
+
+# Those who asked p get no answer. It is no server any more, and gets no interrupts
+fn unanswered(keep k: write u64[K], keep p) needs p < P
+    keep q = 1
+  link more
+    r = q << 7
+    x = k[r + STATE]
+    if x != ASKS -> next
+    x = k[r + TO]
+    if x != p -> next
+    answer(k, q, 0, 0)
+  link next
+    q += 1
+    if q < P -> more
+    i = 0
+  link ports
+    x = k[i + PORTS]
+    x = 0 if x == p else x
+    k[i + PORTS] = x
+    i += 1
+    if i < 32 -> ports
+    i = 0
+  link who
+    x = k[i + WHO]
+    x = 0 if x == p else x
+    k[i + WHO] = x
+    i += 1
+    if i < 256 -> who
+    return
+
+# The memory of p can be given back, piece by piece, by gone. Until then its number is not free
+fn forget(k: write u64[K], p) needs p < P
+    r = p << 7
+    k[r + STATE] = GOES
+    line(k, p, DYING)
+    return
+
+# The parent of p and all servers hear that it ended. What p started has no parent any more
+fn told(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p) needs p < P
+    keep q = 1
+  link more
+    if q == p -> next
+    r = q << 7
+    x = k[r + STATE]
+    if x == 0 -> next
+    if x == ENDED -> orphan
+    if x == GOES -> next
+    y = p << 7
+    y = k[y + PARENT]
+    if y == q -> hears
+    y = k[r + RIGHTS]
+    y &= SERVES
+    if y == 0 -> orphan
+  link hears
+    i = p >> 6
+    i += r
+    b = 1
+    b = b << p
+    y = k[i + GONES]
+    y |= b
+    k[i + GONES] = y
+    if x != WAITS -> orphan
+    x = notice(k, t, g, q)
+  link orphan
+    r = q << 7
+    y = k[r + PARENT]
+    if y != p -> next
+    k[r + PARENT] = 0
+    x = k[r + STATE]
+    if x != ENDED -> next
+    forget(k, q)
+  link next
+    q += 1
+    if q < P -> more
+    return
+
+# " stopped: 37 at 120" for the record
+fn obituary(keep k: write u64[K], keep g: gate, keep p, keep reason) needs p < P
+    name(k, p)
+    phrase(k, 0, 10)
+    number(k, reason)
+    phrase(k, 10, 4)
+    r = p << 7
+    x = k[r + VALUE]
+    x = x >> 8
+    number(k, x)
+    said(k, g)
+    return
+
+# p is over. If it runs on another core just now, that core is called back, and it ends there: 1 then
+fn end(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, keep reason) -> u64 needs p < P gives result <= 1
+    if p == 0 -> done
+    r = p << 7
+    x = k[r + STATE]
+    if x == 0 -> done
+    if x == ENDED -> done
+    if x == GOES -> done
+    y = k[r + ON]
+    if y != 0 -> runs
+    k[r + REASON] = reason
+    if reason == 0 -> quiet
+    obituary(k, g, p, reason)
+  link quiet
+    unlined(k, p)
+    r = p << 7
+    k[r + STATE] = ENDED
+    k[r + NEXT] = 0
+    unanswered(k, p)
+    sheetless(k, t, g, p)
+    y = token(k, p)
+    r = p << 7
+    s = k[r + STALL]
+    s &= 63
+    x = s << 6
+    n = k[x + MEMBERS]
+    n -= 1
+    k[x + MEMBERS] = n
+    s |= 0x300
+    x = entry_of(k, s, y, 0, reason, 0)
+    told(k, t, g, p)
+    r = p << 7
+    y = k[r + PARENT]
+    if y == 0 -> nobody
+    y = k[r + FLAGS]
+    y &= 1
+    if y != 0 -> done
+  link nobody
+    forget(k, p)
+  link done
+    return 0
+  link runs
+    x = reason + 1
+    k[r + DOOMED] = x
+    y -= 1
+    if y >= CPUMAX -> done
+    x = g.shoot(y)
+    return 1
+
+# All pages of the lowest table n that belong to the program are free again
+fn swept(keep k: write u64[K], t: write u64[T], n) needs n < 4096
+    keep i = n << 9
+    keep e = i + 512
+    keep tt = t
+  link more
+    x = tt[i]
+    tt[i] = 0
+    y = x & PRESENT
+    if y == 0 -> next
+    y = x & LENT
+    if y != 0 -> next
+    f = x >> 12
+    f &= 0xffffff
+    unframe(k, f)
+  link next
+    i += 1
+    if i < e -> more
+    return
+
+# The first entry from i on, before e, that leads somewhere, or 0
+fn leads(t: read u64[T], i, e) -> u64 needs e <= T gives result < T
+  link more
+    if i >= e -> none
+    x = t[i]
+    if x != 0 -> found
+    i += 1
+    -> more
+  link found
+    return i
+  link none
+    return 0
+
+# If this core still uses the tables of p, it takes the common ones
+fn elsewhere(k: write u64[K], g: gate, p)
+    h = k[HERE]
+    if h >= CPUMAX -> done
+    i = h << 6
+    x = k[i + MAPPED]
+    if x != p -> done
+    k[i + MAPPED] = 0
+    x = g.shoot(h)
+  link done
+    return
+
+# A piece of the memory of p is given back: at most one page table. 1 if there is more to do
+fn piecemeal(keep k: write u64[K], keep t: write u64[T], root) -> u64 needs root < 4096 gives result <= 1
+    i = root << 9
+    i += 8
+    e = i + 8
+    i = leads(t, i, e)
+    if i == 0 -> done
+    keep e1 = i
+    n = down(k, t, i, 0)
+    if n == 0 -> cut
+    # its third table
+    keep n1 = n
+    i = n << 9
+    e = i + 512
+    i = leads(t, i, e)
+    if i != 0 -> lowest
+    untable(k, n1)
+  link cut
+    t[e1] = 0
+    return 1
+  link lowest
+    keep e2 = i
+    n = down(k, t, i, 0)
+    if n == 0 -> cut2
+    keep n2 = n
+    swept(k, t, n)
+    untable(k, n2)
+  link cut2
+    t[e2] = 0
+    return 1
+  link done
+    return 0
+
+# The same for the first process that is going. When all is given back its number is free
+fn gone(keep k: write u64[K], keep t: write u64[T], g: gate) -> u64 gives result <= 1
+    p = k[DYING]
+    if p >= P -> done
+    if p == 0 -> done
+    keep r = p << 7
+    root = k[r + ROOT]
+    if root >= 4096 -> over
+    if root == 0 -> over
+    elsewhere(k, g, p)
+    root = k[r + ROOT]
+    if root >= 4096 -> over
+    x = piecemeal(k, t, root)
+    if x != 0 -> more
+    n = k[r + ROOT]
+    if n >= 4096 -> over
+    untable(k, n)
+    n = k[r + TOP]
+    if n >= 4096 -> over
+    untable(k, n)
+  link over
+    k[r + ROOT] = 0
+    p = take(k, DYING)
+    p = p << 7
+    k[p + STATE] = 0
+    x = k[DYING]
+    if x == 0 -> done
+  link more
+    return 1
+  link done
+    return 0

@@ -1,0 +1,711 @@
+# ---- The beginning of processes
+
+# The number of the part with the name in the 4 words of the upper scratch from i on, or 128
+fn part(k: read u64[K]) -> u64 gives result <= 128
+    a = k[SHORT + 8]
+    b = k[SHORT + 9]
+    c = k[SHORT + 10]
+    d = k[SHORT + 11]
+    n = k[PARTN]
+    i = 0
+  link more
+    if i >= n -> none
+    if i >= 128 -> none
+    j = i << 3
+    x = k[j + PARTS]
+    x ^= a
+    y = k[j + PARTS + 1]
+    y ^= b
+    x |= y
+    y = k[j + PARTS + 2]
+    y ^= c
+    x |= y
+    y = k[j + PARTS + 3]
+    y ^= d
+    x |= y
+    if x == 0 -> found
+    i += 1
+    -> more
+  link found
+    return i
+  link none
+    return 128
+
+# A name of at most 31 letters at place v of p (its length above) into those words. 0 if it is none
+fn named(keep k: write u64[K], t: write u64[T], g: gate, p, v) -> u64 needs p < P gives result <= 1
+    k[SHORT + 8] = 0
+    k[SHORT + 9] = 0
+    k[SHORT + 10] = 0
+    k[SHORT + 11] = 0
+    n = v >> 32
+    if n > 31 -> none
+    if n == 0 -> none
+    a = v & 0xffffffff
+    x = SHORTS
+    x += 64
+    k[AT] = x
+    x = fetch(k, t, g, p, a, n)
+    return x
+  link none
+    return 0
+
+# n bytes of the parts, from place `from` on, go to place a of p
+fn ship(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, from, a) -> u64 needs p < P gives result <= 1
+    # how many: k[SHIPPED]
+    k[SHIPFROM] = from
+    k[SHIPTO] = a
+    n = k[SHIPPED]
+    x = k[PARCELS]
+    if from > x -> none
+    x -= from
+    if n > x -> none
+    keep m = n
+  link again
+    if m == 0 -> done
+    a = k[SHIPTO]
+    x = page(k, t, g, p, a)
+    if x == 0 -> none
+    a = k[SHIPTO]
+    s = seen(k, t, p, a)
+    if s == 0 -> none
+    k[PASSED] = s
+    a = k[SHIPTO]
+    x = rest(a, m)
+    s = k[PASSED]
+    f = k[SHIPFROM]
+    y = k[PARCEL]
+    f += y
+    x = g.carry(f, s, x)
+    a = k[SHIPTO]
+    x = rest(a, m)
+    m -= x
+    a = k[SHIPTO]
+    a += x
+    k[SHIPTO] = a
+    f = k[SHIPFROM]
+    f += x
+    k[SHIPFROM] = f
+    -> again
+  link done
+    return 1
+  link none
+    return 0
+
+# A place for a new process: its number, or 0. With its first two page tables
+fn born(keep k: write u64[K], keep t: write u64[T]) -> u64 gives result < P
+    p = k[NEWEST]
+    p &= 127
+    n = 0
+  link more
+    p += 1
+    p = p if p < JUDGE else 1
+    r = p << 7
+    x = k[r + STATE]
+    if x == 0 -> free
+    n += 1
+    if n < P -> more
+  link none
+    return 0
+  link free
+    k[NEWEST] = p
+    keep q = p
+    i = r
+    e = i + 128
+  link clear
+    k[i + PROCS] = 0
+    i += 1
+    if i < e -> clear
+    n = table(k, t)
+    if n == 0 -> none
+    keep a = n
+    n = table(k, t)
+    if n == 0 -> back
+    r = q << 7
+    k[r + TOP] = a
+    k[r + ROOT] = n
+    x = n << 12
+    y = k[TABLES]
+    x += y
+    x |= 7
+    i = a << 9
+    t[i] = x
+    # the upper half is the same for all
+    x = k[UPPER]
+    t[i + 256] = x
+    x = k[UPPER + 1]
+    t[i + 511] = x
+    x = a << 12
+    x += y
+    i = q << 9
+    k[i + CR3] = x
+    return q
+  link back
+    untable(k, a)
+    return 0
+
+# Its registers, so that it starts from the beginning of its code
+fn started(k: write u64[K], p, steps) needs p < P
+    r = p << 9
+    i = 0
+  link clear
+    j = r + i
+    k[j + REGISTERS] = 0
+    i += 1
+    if i < 18 -> clear
+    # and its vectors: what the processor wants to see in the beginning
+    i = 64
+  link vectors
+    j = r + i
+    k[j + REGISTERS] = 0
+    i += 1
+    if i < 512 -> vectors
+    k[r + REGISTERS + 64] = 0x37f
+    k[r + REGISTERS + 67] = 0x1f80
+    k[r + R14] = steps
+    k[r + R15] = BASE
+    k[r + RBX] = FRAME1
+    k[r + RFLAGS] = 0x202
+    x = BASE
+    x += CODE
+    x += 64
+    k[r + RIP] = x
+    x = BASE
+    x += STACK
+    x += 1048568
+    k[r + RSP] = x
+    return
+
+# The first values of its memory, in the scratch: where its heap and its output are. The inputs come behind them
+fn valued(k: write u64[K], p) needs p < P
+    i = 0
+  link clear
+    k[i + SCRATCH] = 0
+    i += 1
+    if i < 16 -> clear
+    k[SCRATCH] = HEAP
+    r = p << 7
+    x = k[r + LIMIT]
+    x = x << 12
+    x += HEAP
+    x -= 32
+    k[SCRATCH + 1] = x
+    k[SCRATCH + 2] = OUTPUT
+    x = OUTPUT
+    x += 0x0fffffe0
+    k[SCRATCH + 3] = x
+    x = FRAME1
+    x += FRAMESIZE
+    k[SCRATCH + 4] = x
+    return
+
+# Its stack has the place where its first function returns to: the end
+fn stacked(keep k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P gives result <= 1
+    x = BASE
+    x += CODE
+    x += 8
+    k[SHORT + 16] = x
+    x = SHORTS
+    x += 128
+    k[AT] = x
+    x = STACK
+    x += 1048568
+    x = store(k, t, g, p, x, 8)
+    return x
+
+# Folder j of q (0 to read, 8 to write) lies in that of p. If it does not, it becomes the one of p
+fn narrowed(k: write u64[K], q, p, j) needs q < P, p < P, j <= 8
+    q = q << 7
+    p = p << 7
+    a: u8[] = k + 65824
+    b: u8[] = k + 65824
+    x = q << 3
+    y = j << 3
+    x += y
+    y += 0
+    z = p << 3
+    y += z
+    i = 0
+  link letters
+    n = y + i
+    c = b[n]
+    if c == 0 -> end
+    n = x + i
+    d = a[n]
+    if c != d -> other
+    i += 1
+    if i < 64 -> letters
+    return
+  link end
+    if i == 0 -> done
+    n = x + i
+    d = a[n]
+    if d == 0 -> done
+    if d == 47 -> done
+  link other
+    i = 0
+  link copy
+    n = p + j
+    n += i
+    d = k[n + SCOPE]
+    n = q + j
+    n += i
+    k[n + SCOPE] = d
+    i += 1
+    if i < 8 -> copy
+  link done
+    return
+
+# May p start something in stall s? The stall, or 64
+fn stall_for(k: read u64[K], p, s) -> u64 needs p < P gives result <= 64
+    r = p << 7
+    x = k[r + STALL]
+    if x >= STALLMAX -> no
+    if s >= STALLMAX -> no
+    if s == 0 -> same
+    if s == x -> same
+    # From a stall nobody gets into another one
+    if x != 0 -> no
+    y = k[r + RIGHTS]
+    y &= OPENS
+    if y == 0 -> no
+    x = s
+  link same
+    i = x << 6
+    y = k[i + OPEN]
+    if y != 1 -> no
+    # It has to be the stall as it is now, and not as it was before a halt
+    if x != 0 -> room
+    return x
+  link room
+    y = k[i + MEMBERS]
+    z = k[i + MEMBERMAX]
+    if y >= z -> no
+    return x
+  link no
+    return 64
+
+# The record of the new process q, which p starts, from the options. 0 if it cannot be
+fn recorded(keep k: write u64[K], keep q, keep p) -> u64 needs q < P, p < P gives result <= 1
+    s = k[OPTIONS + 29]
+    s = stall_for(k, p, s)
+    if s >= STALLMAX -> no
+    keep st = s
+    r = q << 7
+    i = s << 6
+    x = k[i + MEMBERS]
+    x += 1
+    k[i + MEMBERS] = x
+    k[r + STALL] = s
+    x = k[i + SEASON]
+    k[r + TERM] = x
+    x = k[SERIALS]
+    x += 1
+    k[SERIALS] = x
+    k[r + SERIAL] = x
+    k[r + PARENT] = p
+    # Never more than whoever starts it has, and in a stall nothing that reaches beyond it
+    x = k[OPTIONS]
+    y = p << 7
+    y = k[y + RIGHTS]
+    x &= y
+    if s == 0 -> rights
+    x &= 0x1ffffff
+  link rights
+    k[r + RIGHTS] = x
+    x = k[OPTIONS + 1]
+    x = x >> 12
+    x = x if x > 16 else 16
+    x = x if x < 0x5fff0 else 0x5fff0
+    k[r + LIMIT] = x
+    x = k[OPTIONS + 2]
+    x &= NEVER
+    k[r + STEPS] = x
+    x = k[OPTIONS + 3]
+    y = x & 3
+    k[r + LEVEL] = y
+    x = x >> 32
+    k[r + FLAGS] = x
+    x = k[NOW]
+    k[r + BEGAN] = x
+    i = 0
+  link names
+    x = k[i + OPTIONS + 4]
+    j = r + i
+    k[j + NAME] = x
+    i += 1
+    if i < 20 -> names
+    # the last letter of the name is a zero
+    x = k[r + NAME + 3]
+    x &= 0xffffffffffffff
+    k[r + NAME + 3] = x
+    narrowed(k, q, p, 0)
+    narrowed(k, q, p, 8)
+    return 1
+  link no
+    return 0
+
+# Its inputs: they lie behind the options of p, at place c. How long all of that is: the upper half of c
+fn inputs(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, keep c) -> u64 gives result <= 1
+    k[INPUTAT] = 256
+    keep i = 0
+  link more
+    n = k[OPTIONS + 24]
+    if i >= n -> done
+    if i >= 4 -> no
+    n = k[i + OPTIONS + 25]
+    if n > 0xffffffffffff -> next
+    if n > 0x0fffffe0 -> no
+    # inside of what p gave?
+    a = k[INPUTAT]
+    x = a + n
+    y = c >> 32
+    if x > y -> no
+    x += 7
+    x = x >> 3
+    x = x << 3
+    k[INPUTAT] = x
+    b = i + 1
+    b = b * INPUT
+    x = n << 32
+    x |= b
+    k[i + SCRATCH + 8] = x
+    x = i << 3
+    y = 2
+    y = y << x
+    x = k[SCRATCH + 13]
+    x |= y
+    k[SCRATCH + 13] = x
+    b = b << 32
+    x = c & 0xffffffff
+    a += x
+    a |= b
+    x = move(k, t, g, pq, a, n)
+    if x == 0 -> no
+    # machine code reads a little behind the end
+    p = pq >> 8
+    p &= 127
+    a = i + 1
+    a = a * INPUT
+    n = k[i + OPTIONS + 25]
+    n += 16
+    x = more(k, t, g, p, a, n)
+    if x == 0 -> no
+  link next
+    i += 1
+    -> more
+  link done
+    return 1
+  link no
+    return 0
+
+# Machine code goes before the receiver: n bytes, from place a of p, or with p 0 from place a of the parts. It decides when it runs
+fn judging(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, keep a, keep n) -> u64 needs p < P gives result <= 1
+    if n > 0x1000000 -> no
+    if n == 0 -> no
+    x = k[JUDGED]
+    x += 4160
+    less(k, t, JUDGE, INPUT, x)
+    less(k, t, JUDGE, 0, FILE)
+    stale(k, g, JUDGE)
+    x = n + 80
+    x = more(k, t, g, JUDGE, INPUT, x)
+    if x == 0 -> no
+    b = INPUT + 64
+    if p == 0 -> ours
+    b = b << 32
+    x = a & 0xffffffff
+    b |= x
+    x = JUDGE << 8
+    x |= p
+    x = move(k, t, g, x, b, n)
+    if x == 0 -> no
+    -> there
+  link ours
+    k[SHIPPED] = n
+    x = ship(k, t, g, JUDGE, a, b)
+    if x == 0 -> no
+  link there
+    k[JUDGED] = n
+    valued(k, JUDGE)
+    x = n << 32
+    x += INPUT
+    x += 64
+    k[SCRATCH + 8] = x
+    k[SCRATCH + 13] = 2
+    k[AT] = 0
+    x = store(k, t, g, JUDGE, 0, 128)
+    if x == 0 -> no
+    x = stacked(k, t, g, JUDGE)
+    if x == 0 -> no
+    started(k, JUDGE, 0x1000000000)
+    return 1
+  link no
+    return 0
+
+# The code that lies before the receiver, and which it has taken, becomes the code of q. Nobody could change it since, and now nobody can
+fn sealed(keep k: write u64[K], keep t: write u64[T], keep q) -> u64 needs q < P gives result <= 1
+    keep b = 0
+  link more
+    a = b + INPUT
+    r = JUDGE << 7
+    root = k[r + ROOT]
+    e = walk(k, t, root, a, 0)
+    if e == 0 -> no
+    x = t[e]
+    t[e] = 0
+    y = x & PRESENT
+    if y == 0 -> no
+    k[PASSED] = x
+    r = JUDGE << 7
+    y = k[r + PAGES]
+    y -= 1
+    k[r + PAGES] = y
+    r = q << 7
+    y = k[r + PAGES]
+    y += 1
+    k[r + PAGES] = y
+    root = k[r + ROOT]
+    a = CODE
+    a += b
+    e = walk(k, t, root, a, 1)
+    if e == 0 -> no
+    x = k[PASSED]
+    x &= 0xffffffffff000
+    x |= PRESENT
+    x |= USERS
+    t[e] = x
+    b += 4096
+    x = k[JUDGED]
+    if x > 0x1000000 -> no
+    x += 64
+    if b < x -> more
+    return 1
+  link no
+    return 0
+
+# The first 64 bytes of the code before the receiver become the ways out of a program
+fn doored(keep k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 1
+    i = 0
+  link more
+    x = k[i + EXITS]
+    k[i + SHORT + 24] = x
+    i += 1
+    if i < 8 -> more
+    x = SHORTS + 192
+    k[AT] = x
+    x = store(k, t, g, JUDGE, INPUT, 64)
+    return x
+
+# q was not started after all
+fn unborn(keep k: write u64[K], keep q) needs q < P
+    r = q << 7
+    s = k[r + STALL]
+    s &= 63
+    s = s << 6
+    x = k[s + MEMBERS]
+    x -= 1
+    k[s + MEMBERS] = x
+    forget(k, q)
+    return
+
+# The program itself, and its first values. n: how long, at place a of p, or with p 0 of the parts. c: the options of who starts it
+fn filled(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, an, c) -> u64 gives result <= 1
+    k[LOADSAN] = an
+    k[LOADSC] = c
+    q = pq >> 8
+    q &= 127
+    n = an >> 32
+    if n > 0x40000 -> no
+    x = more(k, t, g, q, FILE, n)
+    if x == 0 -> no
+    an = k[LOADSAN]
+    p = k[LOADSPART]
+    if p < 128 -> ours
+    n = an >> 32
+    x = an & 0xffffffff
+    y = FILE << 32
+    x |= y
+    x = move(k, t, g, pq, x, n)
+    if x == 0 -> no
+    -> there
+  link ours
+    n = an >> 32
+    k[SHIPPED] = n
+    a = an & 0xffffffff
+    q = pq >> 8
+    q &= 127
+    x = ship(k, t, g, q, a, FILE)
+    if x == 0 -> no
+  link there
+    q = pq >> 8
+    q &= 127
+    valued(k, q)
+    c = k[LOADSC]
+    x = inputs(k, t, g, pq, c)
+    if x == 0 -> no
+    k[AT] = 0
+    q = pq >> 8
+    q &= 127
+    x = store(k, t, g, q, 0, 128)
+    if x == 0 -> no
+    q = pq >> 8
+    q &= 127
+    x = stacked(k, t, g, q)
+    if x == 0 -> no
+    q = pq >> 8
+    q &= 127
+    r = q << 7
+    x = k[r + STEPS]
+    started(k, q, x)
+    return 1
+  link no
+    return 0
+
+# p starts a program: a its name, or itself with b its machine code. c the options, and behind them the inputs. Nobody else may be
+# before the receiver. Its answer is the token of the new process, or -1
+fn load(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p) needs p < P
+    r = p << 7
+    x = k[r + KINDS]
+    y = x >> 24
+    y &= 255
+    if y != 2 -> no
+    c = k[r + ASKED3]
+    n = c >> 32
+    if n < 256 -> no
+    x = x >> 8
+    y = x & 255
+    if y != 2 -> no
+    x = OPTIONED
+    k[AT] = x
+    a = c & 0xffffffff
+    x = fetch(k, t, g, p, a, 256)
+    if x == 0 -> no
+    # a name, or the program itself?
+    r = p << 7
+    k[LOADSPART] = 128
+    v = k[r + ASKED1]
+    n = v >> 32
+    if n > 31 -> itself
+    x = named(k, t, g, p, v)
+    if x == 0 -> no
+    x = part(k)
+    if x >= 128 -> no
+    k[LOADSPART] = x
+    -> place
+  link itself
+    x = k[r + KINDS]
+    x = x >> 8
+    x &= 0xffff
+    if x != 0x202 -> no
+  link place
+    x = born(k, t)
+    if x == 0 -> no
+    keep q = x
+    x = recorded(k, q, p)
+    if x == 0 -> dead
+    r = p << 7
+    v = k[r + ASKED1]
+    x = k[LOADSPART]
+    if x >= 128 -> own
+    x = x << 3
+    v = k[x + PARTS + 5]
+    v = v << 32
+    y = k[x + PARTS + 4]
+    v |= y
+  link own
+    c = k[r + ASKED3]
+    x = q << 8
+    x |= p
+    x = filled(k, t, g, x, v, c)
+    if x == 0 -> back
+    # its machine code goes before the receiver
+    x = k[LOADSPART]
+    if x >= 128 -> own2
+    x = x << 3
+    a = k[x + PARTS + 6]
+    n = k[x + PARTS + 7]
+    x = judging(k, t, g, 0, a, n)
+    -> put
+  link own2
+    r = p << 7
+    v = k[r + ASKED2]
+    n = v >> 32
+    a = v & 0xffffffff
+    x = judging(k, t, g, p, a, n)
+  link put
+    if x == 0 -> back
+    r = q << 7
+    k[r + STATE] = LOADED
+    k[JUDGING] = q
+    ahead(k, JUDGE)
+    x = token(k, q)
+    answer(k, p, x, 1)
+    return
+  link back
+    unborn(k, q)
+    -> no
+  link dead
+    forget(k, q)
+  link no
+    answer(k, p, 0xffffffffffffffff, 1)
+    return
+
+# p wants to start something. Only one program at a time can be before the receiver; the others wait
+fn begin(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
+    x = k[JUDGING]
+    if x != 0 -> wait
+    load(k, t, g, p)
+    return
+  link wait
+    r = p << 7
+    k[r + STATE] = ASKS
+    k[r + TO] = JUDGE
+    line(k, p, JUDGEDS)
+    return
+
+# The receiver has decided: yes is 1, or it stopped
+fn judged(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep yes)
+    r = JUDGE << 7
+    k[r + STATE] = 0
+    x = k[JUDGING]
+    k[JUDGING] = 0
+    if x >= JUDGE -> next
+    keep q = x
+    r = q << 7
+    x = k[r + STATE]
+    if x != LOADED -> next
+    if yes != 1 -> refused
+    x = doored(k, t, g)
+    if x == 0 -> refused
+    x = sealed(k, t, q)
+    if x == 0 -> refused
+    stale(k, g, JUDGE)
+    # the journal: who began what
+    r = q << 7
+    i = 0
+  link name
+    j = r + i
+    x = k[j + NAME]
+    k[i + NOTED] = x
+    i += 1
+    if i < 4 -> name
+    x = token(k, q)
+    r = q << 7
+    s = k[r + STALL]
+    s &= 63
+    s |= 0x200
+    y = k[r + PARENT]
+    a = k[r + RIGHTS]
+    x = entry_of(k, s, x, y, a, 0)
+    ahead(k, q)
+    -> next
+  link refused
+    x = end(k, t, g, q, 1)
+  link next
+    p = take(k, JUDGEDS)
+    if p == 0 -> done
+    r = p << 7
+    k[r + STATE] = READY
+    load(k, t, g, p)
+  link done
+    return
