@@ -33,12 +33,12 @@ Writing the kernel in Canary, one file after the other, each accepted by the che
 
 | Repository | Branch | State |
 |---|---|---|
-| [Humboldt](https://github.com/KirtusJ/Humboldt) | `main` `72bd860` | **0.6.0**, tested on Linux and Windows. New: Canary functions built into the command, `join`, `signed`, better messages |
+| [Humboldt](https://github.com/KirtusJ/Humboldt) | `main` `171930d` | **0.6.0**, tested on Linux and Windows (at `72bd860`; the commit after it only adds CLAUDE.md). New: Canary functions built into the command, `join`, `signed`, better messages |
 | | `v0.5.1` `ba7753a` | later small commits of a helper: better messages, 23 more planted faults. Look through them and merge into 0.6 |
 | | `claude-2/alex` | pull request 2 of Claude 2: the penguin's name. Open |
-| [Canary](https://github.com/KirtusJ/Canary) | `main` | 0.1.2, in Rust. Stays until 0.2 replaces it |
+| [Canary](https://github.com/KirtusJ/Canary) | `main` `c4fff4b` | 0.1.2, in Rust. Stays until 0.2 replaces it |
 | | `foundation` `a62c4cb` | 0.2, all tests and judges passed |
-| | `compiled` `f41f792` or later | what the kernel here needs. Its command tests pass. **The judges `lies`, `stale` and `both` have not seen the newest rule yet** (4.4: a register that holds a number multiplies like one). Do that before it goes to `foundation` |
+| | `compiled` `a1f7d5e` | what the kernel here needs. Its command tests pass. **The judges `lies`, `stale` and `both` have not seen the newest rule yet** (4.4: a register that holds a number multiplies like one). Do that before it goes to `foundation` |
 | | `library` `8214102` | the library in rows, 61 functions, all accepted on both processors. Tables in its README are empty. Not merged |
 | | `claude-2/attacks-and-gate` | pull request 10 of Claude 2 into `foundation`. Not looked at yet |
 | | `claude-2/windows` | pull request 9 into `main`: the README. Not looked at yet |

@@ -17,6 +17,7 @@ By Kirtus Justus, 24 December 2026, shortened only where it repeats itself:
 This task comes first. Beside it runs a second one: take the whole Emperor family (Emperor, Splendida, Canary, Humboldt) on as your own, make the languages as good as they can be and fit for critical use, grounded in standards, evidence and literature, and get everything onto the `main` branches. Initiative is wanted, tunnel vision is not. **Empress was left out of that session on purpose.** Ask or wait for his word before touching it.
 
 Taylor is a subject of the Emperor, and so are Scarlett and the others of her brand.
+The wider story of the Emperor's realm is still an experiment and stays off `main` for now.
 
 ## Rules that he set, and that still count
 
