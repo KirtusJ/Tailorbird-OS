@@ -58,3 +58,33 @@ fn own(keep k: read u64[K], p, a) -> u64 needs p < P gives result <= 1
     return 0
   link yes
     return 1
+
+# ---- What p asked for: four values, 0 what, 1 to 3 a, b and c
+
+# Value i of what p asked, if it is a number. Otherwise 0
+fn whole(k: read u64[K], p, i) -> u64 needs p < P, i <= 3
+    r = p << 7
+    x = k[r + KINDS]
+    y = i << 3
+    x = x >> y
+    x &= 255
+    if x != 1 -> no
+    r += i
+    x = k[r + WHAT]
+    return x
+  link no
+    return 0
+
+# Value i, if it is bytes: place | length << 32. Otherwise -1
+fn some_bytes(k: read u64[K], p, i) -> u64 needs p < P, i <= 3
+    r = p << 7
+    x = k[r + KINDS]
+    y = i << 3
+    x = x >> y
+    x &= 255
+    if x != 2 -> no
+    r += i
+    x = k[r + WHAT]
+    return x
+  link no
+    return 0xffffffffffffffff

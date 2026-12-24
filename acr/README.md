@@ -36,6 +36,9 @@ The whole is one image for x86-64 computers with UEFI, and the sources it is mad
 | C10 | It can be somebody's computer for the day | a list of ordinary tasks, done by a person on real hardware | see [the open part](#what-cannot-be-shown-from-here) |
 | C11 | It uses all cores, and a GPU where there is one | finished work in a time, with one core and with all | no gain |
 | C12 | The image can be made from its sources with Humboldt and Canary alone, and is the same each time | two builds on two systems have the same bytes | a difference, or another tool |
+| C13 | What somebody types becomes an application: built in view, to the scope they gave, and part of their system as soon as they say yes | a list of requests of different size, from the sentence to the window. Time, bytes written and read, and tries are counted for each, and compared with the version before | one that needs a hand outside of Tailorbird, or that is installed without a yes |
+
+C13 was added on 24 December 2026 while the kernel was being written, from a note of Kirtus Justus: this is where all of it leads, with speed and economy of reading and writing as things to be measured and improved. It is the last to be reached.
 
 ## What cannot be shown from here
 

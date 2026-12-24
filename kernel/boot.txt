@@ -114,6 +114,7 @@ fn map_read(k: write u64[K])
     map_item(k, f, e, how)
     x = k[MAPITEM]
     x = x if x > 40 else 40
+    x = x if x < 4096 else 4096
     i += x
     -> more
   link done

@@ -86,10 +86,11 @@ fn shown(keep k: write u64[K], keep t: write u64[T], keep c, keep d, how) -> u64
     d = d << 4
     x = WRITES if how != 1 else 0
     k[LAYING] = x
-    keep o = 0
+    n = k[c + LONG]
+    if n > 0x20001000 -> none
+    o = 0
   link more
-    x = k[c + LONG]
-    if o >= x -> done
+    if o >= n -> done
     p = k[c + WHOSE]
     p &= 127
     a = k[c + PLACE]
@@ -97,7 +98,7 @@ fn shown(keep k: write u64[K], keep t: write u64[T], keep c, keep d, how) -> u64
     x = entry(k, t, p, a)
     if x == 0 -> none
     # the frame and the kind of memory it is, but not the right to write
-    y = x & 0x800ffffffffff09d
+    y = x & 0x800ffffffffff49d
     x = k[LAYING]
     y |= x
     y |= LENT

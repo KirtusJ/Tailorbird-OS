@@ -137,14 +137,18 @@ fn seen(k: write u64[K], t: write u64[T], p, keep a) -> u64 needs p < P
 
 # The same. Memory that belongs to p and was never touched is made: it is full of zeros, and p can give it to others like any other
 fn reach(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, keep a) -> u64 needs p < P
+    x = entry(k, t, p, a)
+    if x == 0 -> new
+    x &= DEVICE
+    if x != 0 -> none
     x = seen(k, t, p, a)
-    if x != 0 -> done
+    return x
+  link new
     x = own(k, p, a)
     if x == 0 -> none
     x = page(k, t, g, p, a)
     if x == 0 -> none
     x = seen(k, t, p, a)
-  link done
     return x
   link none
     return 0

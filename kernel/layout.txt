@@ -189,7 +189,7 @@ const PHYSICAL = LEAVES + 5
 const AFTER = LEAVES + 6       # the next sheet of this process. They stand in the order of their places
 const KIDS = LEAVES + 7        # the first sheet that this one was lent to, and its next brother
 const BROTHER = LEAVES + 8
-const FREELEAF = 57             # the first free one, linked by AFTER
+const FREELEAF = 372             # the first free one, linked by AFTER
 
 # ---- k: stalls, 64 words each: rooms with walls, in which programs work that are not fully trusted. Number 0 is the system itself
 const STALLS = 57344
@@ -278,6 +278,7 @@ const WRITES = 2
 const USERS = 4
 const NORUN = 1 << 62           # twice this is the bit that no code can run there
 const LENT = 0x200              # the page belongs to somebody else
+const DEVICE = 0x400            # to a device: the kernel never copies from there, since it does not see that memory itself
 const NEVER = 0x7fffffffffffffff
 
 # What the kernel cannot do itself. The gate does it.

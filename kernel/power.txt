@@ -9,34 +9,6 @@
 #    27 open a stall    28 give a grant    29 commit    30 halt    31 read the journal    32 it is on the disk    33 a note
 #    34 take back a grant    35 close a stall    36 a stall    37 a grant    38 fill a purse
 
-# Value i of what p asked, if it is a number. Otherwise 0
-fn whole(k: read u64[K], p, i) -> u64 needs p < P, i <= 3
-    r = p << 7
-    x = k[r + KINDS]
-    y = i << 3
-    x = x >> y
-    x &= 255
-    if x != 1 -> no
-    r += i
-    x = k[r + WHAT]
-    return x
-  link no
-    return 0
-
-# Value i, if it is bytes: place | length << 32. Otherwise -1
-fn some_bytes(k: read u64[K], p, i) -> u64 needs p < P, i <= 3
-    r = p << 7
-    x = k[r + KINDS]
-    y = i << 3
-    x = x >> y
-    x &= 255
-    if x != 2 -> no
-    r += i
-    x = k[r + WHAT]
-    return x
-  link no
-    return 0xffffffffffffffff
-
 # The process with this token, or 0
 fn known(k: read u64[K], who) -> u64 gives result < P
     q = who & 255
