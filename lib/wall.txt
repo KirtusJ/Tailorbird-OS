@@ -1,0 +1,65 @@
+# The firewall: rules in lines, and the first one that fits decides.
+#   allow out web *.example.org 443
+#   deny out * 10.* *
+#   allow in terminal 192.168.1.* 8080
+#   allow in * * ping
+# Words: allow or deny, in or out, the program (its name in the system), the other side (a name or an address, with one * at an end), the port.
+# If no rule fits: nothing comes in, and programs of the system may go out. What works in a stall needs a grant as well: see programs/net.txt
+use words
+# Word i of line l, from 0 on, or ""
+fn word_at(l, i) {
+    at = 0
+    loop {
+        while at < len(l) { if l[at] != ' ' and l[at] != 9 { break } at += 1 }
+        e = at
+        while e < len(l) { if l[e] == ' ' or l[e] == 9 { break } e += 1 }
+        if i == 0 { return l[at : e] }
+        if at == len(l) { return "" }
+        i -= 1
+        at = e
+    }
+}
+# Does word w fit to pattern p? Capitals do not matter
+fn fits_to(p, w) {
+    if p == "*" { return 1 }
+    n = len(p)
+    if n == 0 { return 0 }
+    if p[0] == '*' { return len(w) >= n - 1 and same_word(p[1 : n], w[larger_(0, len(w) - n + 1) : len(w)]) }
+    # 10.* means addresses, and never a name like 10.evil.example
+    if p[n - 1] == '*' and p[0] >= '0' and p[0] <= '9' { for i in 0 .. len(w) { if w[i] != '.' and (w[i] < '0' or w[i] > '9') { return 0 } } }
+    if p[n - 1] == '*' { return len(w) >= n - 1 and same_word(p[0 : n - 1], w[0 : smaller_(len(w), n - 1)]) }
+    return same_word(p, w)
+}
+fn same_word(a, b) {
+    if len(a) != len(b) { return 0 }
+    for i in 0 .. len(a) { if small_(a[i]) != small_(b[i]) { return 0 } }
+    return 1
+}
+# Is this a line that says something? 0 if not. Then it would never fit, and whoever wrote it has to be told
+fn a_rule(l) {
+    a = word_at(l, 0)
+    d = word_at(l, 1)
+    if a != "allow" and a != "deny" or d != "in" and d != "out" { return 0 }
+    p = word_at(l, 4)
+    if len(p) == 0 or len(word_at(l, 5)) > 0 { return 0 }
+    if p == "*" or p == "ping" { return 1 }
+    for i in 0 .. len(p) { if p[i] < '0' or p[i] > '9' { return 0 } }
+    return len(p) < 6
+}
+# w: way ("in" or "out"), program, other side, port as text. The number of the rule that decides, from 1 on, below 0 if it says no, or 0: none fits
+fn ruling(rules, w) {
+    at = 0
+    n = 0
+    while at < len(rules) {
+        e = find(rules, '\n', at)
+        l = rules[at : e]
+        at = e + 1
+        n += 1
+        if not a_rule(l) { continue }
+        if word_at(l, 1) != w[0] { continue }
+        if not fits_to(word_at(l, 2), w[1]) or not fits_to(word_at(l, 3), w[2]) or not fits_to(word_at(l, 4), w[3]) { continue }
+        if word_at(l, 0) == "allow" { return n }
+        return 0 - n
+    }
+    return 0
+}

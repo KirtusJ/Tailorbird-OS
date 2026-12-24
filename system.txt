@@ -111,6 +111,7 @@ file lib/screen.txt lib/screen.txt
 file lib/tls.txt lib/tls.txt
 file lib/url.txt lib/url.txt
 file lib/usb.txt lib/usb.txt
+file lib/wall.txt lib/wall.txt
 file lib/wallpaper.txt lib/wallpaper.txt
 file lib/words.txt lib/words.txt
 file programs/calculator.txt programs/calculator.txt

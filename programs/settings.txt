@@ -1,11 +1,18 @@
 # Settings. The desk keeps them.
-use os, gui, desk, words, files, screen
+use os, gui, desk, words, files, screen, net, wall
 const S_VIEW = 0
 const S_FIELD = 1
+const S_RULES = 2       # of the firewall
+const S_SAYS = 3
+data RULES = "/settings/firewall"
 fn main() {
     g = ui("Settings", 560, 420, FIXED)
     s = list(4)
     s[S_VIEW] = 0
+    s[S_FIELD] = line_of("", 120)
+    s[S_RULES] = read(RULES)
+    if kind(s[S_RULES]) != 2 { s[S_RULES] = "" }
+    s[S_SAYS] = ""
     while step(g, now() + 5 * SECOND) { picture(g, s) }
 }
 fn set_to(name, v) { ask(DESK | SET << 8, name, v, nil) }
@@ -16,8 +23,8 @@ fn picture(g, s) {
     fill(c, box(150, 0, 1, 420), tint(g, T_LINE))
     face(g, SANS | 15 << 8)
     at = 0
-    names = "Look\0Keyboard\0Time\0Network\0This machine\0"
-    for i in 0 .. 5 {
+    names = "Look\0Keyboard\0Time\0Network\0Firewall\0This machine\0"
+    for i in 0 .. 6 {
         e = find(names, 0, at)
         r = box(8, 12 + i * 36, 134, 32)
         if i == s[S_VIEW] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
@@ -30,7 +37,8 @@ fn picture(g, s) {
     if k == 1 { keyboard(g, c) }
     if k == 2 { zone(g, c) }
     if k == 3 { network(g, c) }
-    if k == 4 { machine(g, c) }
+    if k == 4 { firewall(g, s) }
+    if k == 5 { machine(g, c) }
     show(g)
 }
 fn head(g, c, t) { face(g, SERIF | 24 << 8) text(c, xy(174, 46), t, tint(g, T_SEA)) face(g, SANS | 15 << 8) }
@@ -42,8 +50,8 @@ fn look(g, c) {
     if v == 0 { set_to("theme", "light") again(g) }
     if v == 1 { set_to("theme", "dark") again(g) }
     face(g, SANS | 14 << 8)
-    text(c, xy(174, 166), "The map behind the windows is calculated when the", tint(g, T_FAINT))
-    text(c, xy(174, 186), "machine starts. No such place exists.", tint(g, T_FAINT))
+    text(c, xy(174, 166), "The valley and the mine behind the windows are drawn when", tint(g, T_FAINT))
+    text(c, xy(174, 186), "the machine starts. There is no such place.", tint(g, T_FAINT))
 }
 fn keyboard(g, c) {
     head(g, c, "Keyboard")
@@ -88,6 +96,66 @@ fn network(g, c) {
     fact_line(g, c, 164, two("Card", join3(join4(hex_text(a[0], 2), ":", hex_text(a[1], 2), ":"), join4(hex_text(a[2], 2), ":", hex_text(a[3], 2), ":"), join3(hex_text(a[4], 2), ":", hex_text(a[5], 2)))))
     fact_line(g, c, 190, two("Received", size_text(get8(a, 18))))
     fact_line(g, c, 216, two("Sent", size_text(get8(a, 26))))
+}
+# The rules, one below the other, a line for a new one, and what was refused last
+fn firewall(g, s) {
+    c = g[G_C]
+    head(g, c, "Firewall")
+    face(g, SANS | 13 << 8)
+    k = tint(g, T_FAINT)
+    flowing(g, box(174, 58, 372, 60), "Nothing comes in unless a rule allows it. Programs of the system may go out unless a rule says no. What works in a stall gets no network at all without you.", k | 18 << 32)
+    y = 120
+    d = s[S_RULES]
+    at = 0
+    gone = -1
+    n = 0
+    while at < len(d) and y < 220 {
+        e = find(d, '\n', at)
+        b = box(174, y, 372, 24)
+        if hot(g, b) { pill(c, b, tint(g, T_SHADE), 5) }
+        left(c, box(180, y, 10, 24), fitting(c, d[at : e], 320), tint(g, T_INK))
+        if link(g, box(518, y, 26, 24), "\xc3\x97") { gone = at }
+        y += 25
+        n += 1
+        at = e + 1
+    }
+    if n == 0 { left(c, box(180, y, 10, 24), "There are no rules of yours.", tint(g, T_INK)) y += 25 }
+    if at < len(d) { left(c, box(180, y, 10, 20), join("and ", decimal(count(d, '\n') - n), " more in /settings/firewall"), k) }
+    go = field(g, box(174, 250, 300, 30), s[S_FIELD], "allow in terminal 192.168.1.* 8080")
+    if button(g, box(482, 250, 64, 30), "Add") { go = 1 }
+    left(c, box(178, 280, 10, 22), s[S_SAYS], tint(g, T_CORAL))
+    refused(g, 306)
+    if gone >= 0 { e = smaller(find(d, '\n', gone) + 1, len(d)) change_rules(s, join(d[0 : gone], d[e : len(d)])) again(g) }
+    if go { add_rule(s) again(g) }
+}
+fn add_rule(s) {
+    l = trim(line_text(s[S_FIELD]))
+    if not a_rule(l) { s[S_SAYS] = "allow or deny, in or out, program, other side, port" return 0 }
+    s[S_SAYS] = ""
+    # a new one stands before the others, so that it counts
+    change_rules(s, join(l, "\n", s[S_RULES]))
+    line_set(s[S_FIELD], "")
+}
+fn change_rules(s, d) {
+    s[S_RULES] = d
+    if kind(write(RULES, d)) == 0 { s[S_SAYS] = "The disk did not take it. The rules are as before." return 0 }
+    ask(NET | WALL << 8, 1, nil, nil)
+}
+fn refused(g, y) {
+    c = g[G_C]
+    d = ask(NET | WALL << 8, 0, nil, nil)
+    if kind(d) != 2 { return 0 }
+    at = find(d, '\n', 0)
+    left(c, box(178, y, 10, 20), join("Refused since the start: ", d[0 : at]), tint(g, T_INK))
+    for i in 0 .. 4 {
+        at += 1
+        if at >= len(d) { return 0 }
+        e = find(d, '\n', at)
+        l = d[at : e]
+        t = date(number(l) * 1000 + number(setting("zone", "0")) * 60000)
+        left(c, box(178, y + 20 + i * 18, 10, 18), fitting(c, join(two_digits(t >> 8 & 255), ":", two_digits(t & 255), "   ", l[smaller(find(l, ' ', 0) + 1, len(l)) : len(l)]), 360), tint(g, T_FAINT))
+        at = e
+    }
 }
 fn address(a, i) {
     if get4(a, i) == 0 { return "not yet" }

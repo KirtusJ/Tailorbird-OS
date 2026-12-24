@@ -1,0 +1,13 @@
+# Test: a: rules, b: four words for each question, with spaces between them, one question in each line. The number of the rule for each
+use wall
+fn main(a, b) {
+    at = 0
+    while at < len(b) {
+        e = find(b, '\n', at)
+        w = list(4)
+        for i in 0 .. 4 { w[i] = word_at(b[at : e], i) }
+        k = ruling(a, w)
+        if k < 0 { put("-", decimal(0 - k), "\n") } else { put(decimal(k), "\n") }
+        at = e + 1
+    }
+}

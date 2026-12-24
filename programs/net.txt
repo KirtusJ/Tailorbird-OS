@@ -1,6 +1,6 @@
 # The network: ARP, IPv4, ICMP, UDP, DHCP, DNS and TCP. Server 3. Addresses and numbers are integers, high byte first
 # in packets.
-use os, net, words
+use os, net, words, stall, wall, files
 const N_MAC = 0
 const N_IP = 1
 const N_MASK = 2
@@ -21,6 +21,10 @@ const N_KNOWN = 16      # 32 names: 160 bytes each: address, until when, name
 const N_ID = 17
 const N_LEASE = 18
 const N_BYTES = 19      # "\xff\xff\xff\xff\xff\xff"
+const N_RULES = 21      # of the firewall, see lib/wall.txt
+const N_PARTS = 22      # the names of all parts of the system
+const N_LOG = 23        # what was refused last: a list of 64 lines, then how many there were in all
+const N_SAID = 24       # when the journal was told last
 const N_PINGS = 20      # 8 x 32 bytes: token, until, number, when
 
 # A connection
@@ -60,6 +64,7 @@ const C_PIECES = 256    # up to 4 of those: first place | place behind it << 32,
 const C_MAX = 288       # the highest C_NXT ever, also when we went back
 const C_MEND = 296      # after a loss: up to here everything was sent before it was noticed, or 0
 const C_STAMPS = 304    # each packet carries a time, and brings one back
+const C_PART = 56        # of one who listens: which part of the system it is. It has no window
 const C_THEIRTIME = 312 # the one they sent last
 
 const FREE = 0
@@ -78,7 +83,12 @@ const F_PSH = 8
 const F_ACK = 16
 
 fn main() {
-    s = list(24)
+    s = list(25)
+    s[N_PARTS] = host(5, 13)
+    s[N_LOG] = list(65)
+    s[N_LOG][64] = 0
+    s[N_SAID] = 0
+    s[N_RULES] = nil
     n = 0
     while not host(5, 26, CARD) and n < 150 { sleep(20000000) n += 1 }
     m = ask(CARD | 1 << 8, nil, nil, nil)
@@ -245,6 +255,8 @@ fn icmp_in(s, d, from) {
     if len(d) < 8 { return 0 }
     if sum(d, 0) != 0xffff { return 0 }
     if d[0] == 8 {
+        # a machine that nobody asked for anything does not say that it is there
+        if not passes(s, "in", "system", three(address_text(from), 0, 0)) { return 0 }
         if len(d) > 1480 { return 0 }
         p = bytes(34 + len(d))
         paste(p, 34, d)
@@ -411,6 +423,12 @@ fn resolved(s, i, ip) {
     set8(t, r, 0)
     port = get8(t, r + 40)
     if ip == 0 { return host(5, 3, token, nil) }
+    # A name can lead anywhere. If a rule closes the address behind it, the name does not open it
+    if port > 0 and port < 1 << 20 {
+        who = "stall"
+        if get8(t, r + 496) == 0 { who = part_called(s, get8(t, r + 488)) }
+        if not passes(s, "out", who, three(address_text(ip), port, 1)) { return host(5, 3, token, nil) }
+    }
     if port == 1 << 20 { return ping_start(s, token, ip, get8(t, r + 8)) }
     if port > 0 { return tcp_connect(s, token, ip | port << 32, get8(t, r + 8)) }
     b = bytes(4)
@@ -479,6 +497,8 @@ fn look_up(s, m, n, w) {
     set8(t, r, token)
     set8(t, r + 8, w[1])
     set8(t, r + 40, w[0])
+    set8(t, r + 488, get8(m, 88))
+    set8(t, r + 496, stall_of(m))
     if ip >= 0 { return resolved(s, i, ip) }
     q = random(4)
     set8(t, r + 24, get2(q, 0))
@@ -488,6 +508,62 @@ fn look_up(s, m, n, w) {
     paste(t, r + 64, n)
     if s[N_NAMES] != 0 { return name_question(s, i) }
     set8(t, r + 16, now() + 300000000)
+}
+
+# ---- The firewall
+fn rules_of(s) {
+    if kind(s[N_RULES]) != 2 {
+        # until the files are there nothing is open, and nothing is kept: it looks again
+        if not host(5, 26, FILES) { return "" }
+        d = read("/settings/firewall")
+        if kind(d) != 2 { d = "" }
+        s[N_RULES] = copied(d)
+    }
+    return s[N_RULES]
+}
+fn program_of(s, m) { return part_called(s, get8(m, 88)) }
+fn part_called(s, n) {
+    if n < 1 { return "unknown" }
+    p = s[N_PARTS]
+    at = 0
+    while n > 1 { at = find(p, 0, at) + 1 n -= 1 if at >= len(p) { return "unknown" } }
+    return p[at : find(p, 0, at)]
+}
+fn address_text(ip) { return join(decimal(ip >> 24 & 255), ".", decimal(ip >> 16 & 255), ".", decimal(ip >> 8 & 255), ".", decimal(ip & 255)) }
+# May it be? way: "in" or "out", port 0 is for names and ping. other_: what counts if no rule says anything
+fn passes(s, way, who, w) {
+    # w: the other side, port, what counts without a rule
+    l = list(4)
+    l[0] = way
+    l[1] = who
+    l[2] = w[0]
+    l[3] = decimal(w[1])
+    if w[1] == 0 { l[3] = "ping" }
+    k = ruling(rules_of(s), l)
+    if k == 0 { k = w[2] }
+    if k > 0 { return 1 }
+    t = join(way, " ", who, " ", l[2], " ", l[3])
+    o = s[N_LOG]
+    n = o[64]
+    o[n % 64] = join(decimal(host(0) / 1000), " ", t)
+    o[64] = n + 1
+    # the journal hears of it at most once in a second, so that nobody can fill it from outside
+    if now() - s[N_SAID] > SECOND { s[N_SAID] = now() host(5, 33, 65, n + 1, t[0 : smaller_(len(t), 31)]) }
+    return 0
+}
+fn three(a, b, c) { l = list(3) l[0] = a l[1] = b l[2] = c return l }
+# May whoever sent m talk to n at this port? Programs of the system may unless a rule says no. In a stall a person has to have allowed exactly that
+fn goes_out(s, m, n, port) {
+    if stall_of(m) == 0 { return passes(s, "out", program_of(s, m), three(n, port, 1)) }
+    if not still(m) or port == 0 { return 0 }
+    if not passes(s, "out", "stall", three(n, port, 1)) { return 0 }
+    return commit(m, A_CONNECT, "", join(n, ":", decimal(port))) > 0
+}
+fn refused_last(s) {
+    o = s[N_LOG]
+    t = join(decimal(o[64]), "\n")
+    for i in 1 .. 65 { if i <= o[64] { t = join(t, o[(o[64] - i) % 64], "\n") } }
+    return t
 }
 
 # ---- What programs ask
@@ -503,6 +579,14 @@ fn answer(s, m, w) {
         set8(o, 26, s[N_OUT])
         return reply(m, o)
     }
+    if w == WALL { if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 { return reply(m, nil) } if a == 1 { s[N_RULES] = nil } return reply(m, refused_last(s)) }
+    if w == CONNECT or w == RESOLVE or w == PING {
+        if kind(a) != 2 { return reply(m, nil) }
+        port = 0
+        if w == CONNECT { port = int(m, 1) }
+        if port < 0 or port > 65535 or port == 0 and w == CONNECT { return reply(m, nil) }
+        if not goes_out(s, m, a, port) { return reply(m, nil) }
+    }
     if w == CONNECT { if kind(a) != 2 or int(m, 1) < 1 or int(m, 1) > 65535 { return reply(m, nil) } return look_up(s, m, a, two(int(m, 1), int(m, 2))) }
     if w == RESOLVE { if kind(a) != 2 { return reply(m, nil) } return look_up(s, m, a, two(0, now() + 5 * SECOND)) }
     if w == PING { if kind(a) != 2 { return reply(m, nil) } return look_up(s, m, a, two(1 << 20, int(m, 1))) }
@@ -514,7 +598,14 @@ fn answer(s, m, w) {
     if get8(t, r) == FREE or get8(t, r + C_OWNER) != get8(m, 0) { return reply(m, nil) }
     if w == ACCEPT { return accept(s, m, a) }
     if get8(t, r) == LISTENS { if w == CLOSE_ { set8(t, r, FREE) } return reply(m, nil) }
-    if w == SEND { return give_out(s, m, a) }
+    if w == SEND {
+        if stall_of(m) != 0 {
+            b = arg(m, 1)
+            if kind(b) != 2 { return reply(m, nil) }
+            if commit(m, A_SEND | len(b) << 8, "", join(address_text(get8(t, r + C_IP)), ":", decimal(get8(t, r + C_THEIRS)))) <= 0 { return reply(m, nil) }
+        }
+        return give_out(s, m, a)
+    }
     if w == RECEIVE {
         set8(t, r + C_READER, get8(m, 0))
         set8(t, r + C_READTIME, int(m, 1))
@@ -544,7 +635,9 @@ fn gone(s, m) {
     for i in 0 .. 16 { if get8(o, i * 512) != 0 { if ended_in(m, get8(o, i * 512)) { set8(o, i * 512, 0) } } }
 }
 fn listen(s, m, port) {
-    if port < 1 or port > 65535 { return nil }
+    if port < 1 or port > 65535 or stall_of(m) != 0 { return nil }
+    # Somebody has to have written down that this program may be reached. Who reaches it is looked at again for each connection
+    if not opens_port(s, program_of(s, m), port) { passes(s, "in", program_of(s, m), three("*", port, 0)) return nil }
     t = s[N_T]
     for c in 0 .. 64 { if get8(t, c * REC) == LISTENS and get8(t, c * REC + C_PORT) == port { return nil } }
     c = free_place(s)
@@ -552,7 +645,20 @@ fn listen(s, m, port) {
     set8(t, c * REC, LISTENS)
     set8(t, c * REC + C_OWNER, get8(m, 0))
     set8(t, c * REC + C_PORT, port)
+    set8(t, c * REC + C_PART, get8(m, 88))
     return c
+}
+# Is there any rule that lets somebody in to this program at this port?
+fn opens_port(s, who, port) {
+    d = rules_of(s)
+    at = 0
+    while at < len(d) {
+        e = find(d, '\n', at)
+        l = d[at : e]
+        at = e + 1
+        if a_rule(l) { if word_at(l, 0) == "allow" and word_at(l, 1) == "in" and fits_to(word_at(l, 2), who) and fits_to(word_at(l, 4), decimal(port)) { return 1 } }
+    }
+    return 0
 }
 fn accept(s, m, a) {
     t = s[N_T]
@@ -760,20 +866,6 @@ fn over(s, c) {
     if token != 0 { set8(t, r + C_WRITER, 0) host(5, 3, token, nil) }
     if get8(t, r + C_OWNER) == 0 { set8(t, r, FREE) set8(t, r + C_PORT, 0) if c > 7 { drop(s[N_BUF][c]) s[N_BUF][c] = nil } }
 }
-fn refuse_(s, d, from) {
-    # nobody is there: say so
-    if d[13] & F_RST { return 0 }
-    p = bytes(54)
-    set2b(p, 34, get2b(d, 2))
-    set2b(p, 36, get2b(d, 0))
-    p[46] = 80
-    p[47] = F_RST | F_ACK
-    if d[13] & F_ACK { set4b(p, 38, get4b(d, 8)) }
-    n = len(d) - (d[12] >> 4) * 4 + (d[13] & F_SYN) / 2 + (d[13] & F_FIN)
-    set4b(p, 42, get4b(d, 4) + n & 0xffffffff)
-    set2(p, 50, whole_sum(p[34 : 54], s[N_IP], from, 6) ^ 0xffff)
-    ip_out(s, p, from, 6)
-}
 fn tcp_in(s, d, from) {
     if len(d) < 20 { return 0 }
     h = (d[12] >> 4) * 4
@@ -787,7 +879,11 @@ fn tcp_in(s, d, from) {
         k = get8(t, r)
         if k == LISTENS { listener = c } else if k != FREE and get8(t, r + C_IP) == from and get8(t, r + C_THEIRS) == get2b(d, 0) { return tcp_known(s, c, d, h) }
     }
-    if listener < 0 or d[13] & (F_SYN | F_ACK | F_RST) != F_SYN { return refuse_(s, d, from) }
+    # No answer, not even that nobody is there
+    if d[13] & (F_SYN | F_ACK | F_RST) != F_SYN { return 0 }
+    who = "nobody"
+    if listener >= 0 { who = part_called(s, get8(t, listener * REC + C_PART)) }
+    if not passes(s, "in", who, three(address_text(from), get2b(d, 2), 0)) or listener < 0 { return 0 }
     # a new one. Not more than 16 that nobody has taken
     n = 0
     for c in 0 .. 64 { if get8(t, c * REC) != FREE and get8(t, c * REC + C_LISTENER) == listener + 1 { n += 1 } }
