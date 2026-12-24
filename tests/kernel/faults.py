@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Whether model.py would notice a mistake: each of these is put into a copy of the kernel, one at a time. What the checker refuses is said too.
-usage: faults.py CANARY [EVENTS]"""
+usage: faults.py CANARY [EVENTS] [words of the names of some]"""
 import os, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); CANARY = sys.argv[1]; N = sys.argv[2] if len(sys.argv) > 2 else '150000'
 FAULTS = [
@@ -26,18 +26,27 @@ FAULTS = [
  ('a folder begins with that of the parent, and that is enough', 'begin.txt', '    if d == 0 -> done\n    if d == 47 -> done\n', '    -> done\n'),
  ('no journal of an end', 'end.txt', '    x = entry_of(k, s, y, 0, reason, 0)\n', ''),
  ('one waiter is forgotten when time is over', 'process.txt', '    soon = soon if', '    soon = soon if'),
+ ('signs keep questions away', 'power.txt', '    k[r + TURN] = 1\n', ''),
+ ('stalls wait for ever', 'power.txt', '    if x >= WAITEDMAX -> front\n', ''),
+ ('one in a stall can have all sheets', 'sheets.txt', '    if x >= HELDSTALL -> none\n', ''),
+ ('stalls can take the last sheets', 'sheets.txt', '    if x >= LEAFSTALLS -> none\n', ''),
+ ('a sheet given back still counts', 'sheets.txt', '    x -= 1\n    k[r + HELD] = x', '    k[r + HELD] = x'),
  ('the last of a level is served first', 'event.txt', '    behind(k, p)\n    return\n  link goes_on', '    ahead(k, p)\n    return\n  link goes_on'),
  ('an interrupt goes to nobody', 'event.txt', '    sign(k, t, g, p, b)\n  link done\n    return\n\n# what: 0', '  link done\n    return\n\n# what: 0'),
 ]
 noticed = missed = refused = 0
 for name, file, old, new in FAULTS:
+    if len(sys.argv) > 3 and not any(w in name for w in sys.argv[3:]): continue
     if old == new: continue
     d = tempfile.mkdtemp(); shutil.copytree(HERE + '/../../kernel', d + '/kernel'); p = d + '/kernel/' + file; s = open(p).read()
     if s.count(old) != 1: print(f'this text is not there once ({s.count(old)}): {name}'); missed += 1; continue
     open(p, 'w').write(s.replace(old, new)); r = subprocess.run(['sh', d + '/kernel/make.sh', CANARY, d + '/k.canary'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if not os.path.exists(d + '/k.canary'): refused += 1; print('refused by the checker:', name, '--', r.stdout.strip().splitlines()[0][:150])
     else:
-        r = subprocess.run([sys.executable, HERE + '/model.py', CANARY, N, '7', '--module', d + '/k.canary'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); l = (r.stdout.strip().splitlines() or [f'signal {-r.returncode}'])[-1]
+        # chance decides what is tried, so one beginning is not enough
+        for seed in ('7', '8', '83', '90', '93', '72'):
+            r = subprocess.run([sys.executable, HERE + '/model.py', CANARY, N, seed, '--module', d + '/k.canary'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); l = (r.stdout.strip().splitlines() or [f'signal {-r.returncode}'])[-1]
+            if r.returncode: break
         if r.returncode: noticed += 1; print('noticed:', name, '--', l[:150])
         else: missed += 1; print('NOT NOTICED:', name)
     shutil.rmtree(d); sys.stdout.flush()

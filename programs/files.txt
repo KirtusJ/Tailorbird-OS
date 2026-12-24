@@ -798,7 +798,10 @@ fn keeper(s, m, f) {
 # nearly full. Without a folder of its own every single change needs a grant, for exactly these bytes
 fn from_stall(s, m, w, n) {
     if not still(m) { return 0 }
-    if w == 2 and s[S_FREE] < s[S_BLOCKS] / 8 { return 0 }
+    # An eighth of the disk and a quarter of the places for names stay free for everybody else, also after this
+    if w == 2 { d = arg(m, 1) if kind(d) != 2 { return 0 } if s[S_FREE] - len(d) / BLOCK - 1 < s[S_BLOCKS] / 8 { return 0 } }
+    # (places of files that are gone come back when the table is written, at the latest after 256 changes)
+    if w != REMOVE and (s[S_COUNT] > ITEMS * 3 / 4 or s[S_NAMED] > NAMES_ * 3 / 4) { if find_item(s, n) < 0 { return 0 } }
     a = (get8(m, 48) & 0xffffffff) + 64
     if m[a] != 0 { return 1 }
     d = arg(m, 1)

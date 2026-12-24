@@ -514,7 +514,7 @@ fn paint(s) {
     face(g, SANS | 13 << 8)
     t = "Tailorbird built it in stall "
     if a[A_ROOM][R_KIND] == 3 { t = "It came from another machine, and was tried in stall " }
-    left(c, box(104, 54, 500, 22), join(t, decimal(a[A_ROOM][R_STALL] & 255), ". Nothing of it is outside of the stall yet."), faint)
+    left(c, box(104, 54, 516, 22), fitting(c, join(t, decimal(a[A_ROOM][R_STALL] & 255), ". Nothing of it is outside yet."), 510), faint)
     y = 96
     card(g, box(20, y, 600, 74))
     left(c, box(36, y + 6, 200, 22), "What its builder says about it", faint)

@@ -1,0 +1,23 @@
+# Test: a program that takes as much as it can of one thing. Its input is the number of that thing. See greedy.txt
+use os, screen, stall, desk, net, files, words
+fn main(n, own) {
+    n = number(n)
+    if n == 1 { loop { n = n } }
+    if n == 2 { k = 0 loop { b = sheet(4096) if kind(b) != 2 { break } k += 1 } return said("sheets", k) }
+    if n == 3 { k = 0 for f in 0 .. 4 { for i in 6 .. 121 { if kind(ask(SCREEN | FONT << 8, f | i << 8, nil, nil)) == 2 { k += 1 } } } return said("fonts", k) }
+    if n == 4 { k = 0 loop { if k % 5000 == 4999 { log(join("hog has ", decimal(k), " empty files\n")) } if kind(write(join("e", decimal(k)), "")) == 0 { break } k += 1 } return said("empty files", k) }
+    if n == 5 { k = 0 b = sheet(4000000) loop { if kind(write(join("big", decimal(k)), b)) == 0 { break } k += 1 } return said("files of 4 MB", k) }
+    if n == 6 { k = 0 loop { ask(DESK | NOTIFY << 8, "look at me", nil, nil) k += 1 } }
+    if n == 7 { loop { i = window(300) if kind(i) == 1 { ask(SCREEN | CLOSE << 8, i, nil, nil) } } }
+    if n == 8 { loop { ask(FILES | FACTS << 8, "e0", nil, nil) } }
+    if n == 9 { k = 0 loop { b = sheet(1 << 20) if kind(b) != 2 { break } j = 0 while j < len(b) { b[j] = 1 j += 4096 } k += 1 } return said("MiB", k) }
+    if n == 10 { i = window(1200) loop { ask(SCREEN | SHOW << 8, i, nil, 1) } }
+    if n == 11 { loop { log("greedy ") } }
+    if n == 12 { loop { ask(DESK | CHOOSE << 8, 0, "x", nil) } }
+    if n == 13 { b = bytes(1 << 20) loop { write("again", b) } }
+    if n == 14 { loop { ask(FILES | LIST << 8, "", nil, nil) } }
+    if n == 15 { for i in 0 .. 40 { window(200) } return said("windows", 40) }
+    if n == 16 { b = sheet(4 << 20) loop { ask(SCREEN | OPEN << 8, 200 | 200 << 16, b, nil) } }
+}
+fn window(w) { return ask(SCREEN | OPEN << 8, w | 700 << 16, "greedy", nil) }
+fn said(t, k) { log(join("hog got ", decimal(k), " ", t, "\n")) loop { sleep(SECOND) } }

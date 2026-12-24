@@ -402,8 +402,8 @@ fn put_it(s, r) {
     if s[S_WINDOW] < 0 { come(s) }
     if not fly(s, bx(b) + bw(b) / 2, larger(by(b) - 34, 122)) { return 0 }
     if l[at + 2] & 2 == 0 { ask(SCREEN | PLACE << 8, n, nil, RAISE) }
-    # a window of a fixed size only moves
-    if l[at + 1] & FIXED { to = box(bx(to), by(to), bw(b), bh(b)) }
+    # a window of a fixed size only moves: to the middle of the place it is given
+    if l[at + 1] & FIXED { to = box(bx(to) + larger((bw(to) - bw(b)) / 2, 0), by(to), bw(b), bh(b)) }
     carry(s, n, b, to)
 }
 fn carry(s, n, b, to) {

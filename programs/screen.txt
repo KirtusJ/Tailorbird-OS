@@ -28,8 +28,10 @@ const W_STATE = 32      # 1 hidden, 2 large
 const W_OLD = 40        # its box before that
 const W_POINTER = 48
 const W_STALL = 56      # the stall its program works in, 0 for the system
+const W_ROWS = 64        # how many rows of its sheet have paper on them. The rest is touched when it is needed
 const BAR = 34          # height of a title
 const ROUND = 9
+const FRAME = 16000000   # nanoseconds
 
 const N_X = 0           # the pointer
 const N_Y = 8
@@ -55,6 +57,7 @@ const N_HIGH = 160
 const N_SWAP = 168      # red comes first on this screen
 const N_ALONE = 176     # the key for the menu is down and nothing else was pressed
 const N_CAPS = 184
+const N_DREW = 208      # when the canvas was put together last
 const N_CHORD = 192     # when Ctrl with C, X or V was pressed last, and in which window
 const N_CHORDIN = 200
 
@@ -113,7 +116,7 @@ fn begin_screen(s) {
     s[S_FACES] = f
     shadow(s)
     shapes(s)
-    use_font(s, 1 | 14 << 8)
+    use_font(s, 1 | 14 << 8, 30)
     fill(c, c[C_SIZE], 0x14262c)
     spoil(s, c[C_SIZE])
 }
@@ -127,13 +130,22 @@ fn colour(s, i) { return get4(s[S_COLOURS], i * 4) }
 
 # ---- One message, or time to show what has changed
 fn turn(s) {
+    # Whoever asks without end does not keep the picture from being shown: it is, 60 times a second, whatever else there is to do
+    t = now()
+    if num(s, N_DAMAGED) > 0 and t - num(s, N_DREW) > FRAME { flush(s) return late(s) }
     until = 0
-    if num(s, N_DAMAGED) == 0 and num(s, N_WAITERS) == 0 { until = soonest(s) }
+    if num(s, N_DAMAGED) == 0 {
+        until = soonest(s)
+        if num(s, N_WAITERS) > 0 {
+            u = num(s, N_FLASH) + FRAME
+            if t >= u { return shown(s) }
+            if until < 0 or u < until { until = u }
+        }
+    }
     m = wait(until)
     if kind(m) == 0 {
         flush(s)
-        late(s)
-        return 0
+        return late(s)
     }
     w = what(m)
     if w == -2 { return gone(s, m) }
@@ -252,9 +264,10 @@ fn open(s, m) {
     n = colour(s, T_PAPER)
     if v >> 32 & BELOW { n = 0x14262c }
     if v >> 32 & GHOST { n = 0 }
+    w = smaller(larger(v & 0xffff, 40), wide)
+    h = smaller(larger(v >> 16 & 0xffff, 24), high)
     set8(b, 0, n | n << 32)
-    n = 8
-    while n < len(b) { paste(b, n, b[0 : smaller(n, len(b) - n)]) n += n }
+    paper_on(b, 8, h * wide * 4)
     s[S_SHEETS][i] = b
     r = i * WIN
     paste(t, r, bytes(WIN))
@@ -262,7 +275,7 @@ fn open(s, m) {
     set8(t, r + W_OWNER, get8(m, 0))
     set8(t, r + W_FLAGS, v >> 32 & 255)
     set8(t, r + W_STALL, get8(m, 64) & 255)
-    w = smaller(larger(v & 0xffff, 40), wide)
+    set8(t, r + W_ROWS, h)
     h = smaller(larger(v >> 16 & 0xffff, 1), high)
     p = arg(m, 2)
     if kind(p) != 1 { p = somewhere(s, w, h) }
@@ -275,6 +288,8 @@ fn open(s, m) {
     changed(s)
     return i
 }
+# What stands in the first n bytes of b stands in all of it up to e
+fn paper_on(b, n, e) { while n < e { paste(b, n, b[0 : smaller(n, e - n)]) n += n } }
 # A place for a new window: a little further than the last one
 fn windows_of(s, stall) { n = 0 for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 and get8(s[S_WIN], i * WIN + W_STALL) == stall { n += 1 } } return n }
 # Is the person just being asked something by the system? Then nothing out of a stall gets the keys instead
@@ -406,6 +421,16 @@ fn resize(s, i, b) {
     if b == o { return 0 }
     spoil(s, outer(s, i))
     set8(s[S_WIN], i * WIN + W_BOX, b)
+    # paper on the rows that nobody saw before
+    r = get8(s[S_WIN], i * WIN + W_ROWS)
+    if bh(b) > r {
+        w = num(s, N_WIDE) * 4
+        n = colour(s, T_PAPER)
+        p = s[S_SHEETS][i][r * w : bh(b) * w]
+        set8(p, 0, n | n << 32)
+        paper_on(p, 8, len(p))
+        set8(s[S_WIN], i * WIN + W_ROWS, bh(b))
+    }
     spoil(s, outer(s, i))
     if bw(b) != bw(o) or bh(b) != bh(o) { post(s, i, E_SIZE | bw(b) << 8 | bh(b) << 24) }
 }
@@ -485,7 +510,7 @@ fn theme(s, m, a) {
 
 # ---- Fonts
 # The place of font a (which | size << 8) in the list
-fn use_font(s, a) {
+fn use_font(s, a, most) {
     l = s[S_FONTS]
     size = a >> 8 & 255
     if size < 6 { size = 6 }
@@ -493,18 +518,36 @@ fn use_font(s, a) {
     which = a & 3
     for i in 0 .. 32 {
         if kind(l[i]) == 0 { break }
-        if l[i][F_FILE] == s[S_FACES][which] { if get4(l[i][F_SHEET], 0) == size { return i } }
+        if get4(l[i][F_SHEET], 0) == size and get4(l[i][F_SHEET], 20) == which { return i }
     }
-    if i == 31 { return 0 }
+    # There is no place for all sizes of all fonts. What works in a stall leaves some for the others. Then it is the nearest size there is
+    if i > most { return nearest(s, which, size) }
     b = sheet(F_SIZE)
+    if kind(b) == 0 { return nearest(s, which, size) }
     l[i] = font(s[S_FACES][which], size, b)
     set4(b, 16, i)
+    set4(b, 20, which)
     s[S_CANVAS][C_FONTS][i] = b
     return i
 }
+fn nearest(s, which, size) {
+    l = s[S_FONTS]
+    best = 0
+    d = 1000
+    for i in 0 .. 32 {
+        if kind(l[i]) == 0 { break }
+        k = get4(l[i][F_SHEET], 0) - size
+        if k < 0 { k = 0 - k }
+        if get4(l[i][F_SHEET], 20) != which { k += 500 }
+        if k < d { d = k best = i }
+    }
+    return best
+}
 fn lend_font(s, m, a) {
     if kind(a) != 1 { return reply(m, nil) }
-    return lend_to_read(m, s[S_FONTS][use_font(s, a)][F_SHEET])
+    n = 30
+    if get8(m, 64) & 255 != 0 { n = 17 }
+    return lend_to_read(m, s[S_FONTS][use_font(s, a, n)][F_SHEET])
 }
 fn missing(c, i, v) { return letter(c[C_MORE][i], v >> 2, v & 3) }
 
@@ -842,16 +885,17 @@ fn flush(s) {
     n = num(s, N_DAMAGED)
     put_num(s, N_DAMAGED, 0)
     for i in 0 .. n { compose(s, get8(s[S_DAMAGE], i * 8)) }
-    n = num(s, N_WAITERS)
-    if n == 0 { return 0 }
-    # at most 60 times a second
-    t = num(s, N_FLASH) + 16000000
-    if t > now() { wait_for(t) }
+    t = now()
+    put_num(s, N_DREW, t)
+    if num(s, N_WAITERS) > 0 and t >= num(s, N_FLASH) + FRAME { shown(s) }
+}
+# Those who wait until their picture is seen hear of it, at most 60 times a second. Nobody else waits for that
+fn shown(s) {
     put_num(s, N_FLASH, now())
+    n = num(s, N_WAITERS)
     put_num(s, N_WAITERS, 0)
     for i in 0 .. n { host(5, 3, get8(s[S_WAITERS], i * 8), 1) }
 }
-fn wait_for(t) { while now() < t { host(5, 23, t) } }
 fn compose(s, b) {
     o = s[S_ORDER]
     n = o[32]

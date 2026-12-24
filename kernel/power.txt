@@ -55,18 +55,64 @@ fn ask_server(k: write u64[K], t: write u64[T], g: gate, p, n) -> u64 needs p < 
     answer(k, p, 0, 0)
     return 0
 
+# Who is served next by p, and leaves the line: the first one. If that one works in a stall, somebody who does not goes first, but only
+# so many times in a row. 0 if nobody is there
+fn chosen(k: write u64[K], p) -> u64 needs p < P gives result < P
+    r = p << 7
+    q = k[r + FIRST]
+    if q >= P -> none
+    if q == 0 -> none
+    j = q << 7
+    x = k[j + STALL]
+    if x == 0 -> front
+    x = k[r + WAITED]
+    if x >= WAITEDMAX -> front
+    i = 0
+  link more
+    j = q << 7
+    x = k[j + STALL]
+    if x == 0 -> found
+    q = k[j + NEXT]
+    if q >= P -> front
+    if q == 0 -> front
+    i += 1
+    if i < P -> more
+  link front
+    k[r + WAITED] = 0
+    x = p << 7
+    x += FIRST
+    q = take(k, x)
+    return q
+  link found
+    x = k[r + WAITED]
+    x += 1
+    k[r + WAITED] = x
+    keep f = q
+    x = p << 7
+    x += FIRST
+    leave(k, q, x)
+    return f
+  link none
+    return 0
+
 # p waits for a message until a certain time. 0: it only looks
 fn wait(k: write u64[K], t: write u64[T], g: gate, p, until) needs p < P
     r = p << 7
     k[r + UNTIL] = until
     k[r + BUSY] = 0
+    # Signs come first, but never twice while somebody asks: otherwise whoever makes signs without end keeps all others from being answered
+    x = k[r + TURN]
+    k[r + TURN] = 0
+    if x == 0 -> signs
+    x = k[r + FIRST]
+    if x != 0 -> asked
+  link signs
     x = notice(k, t, g, p)
-    if x != 0 -> done
+    if x != 0 -> told
+  link asked
     i = 0
   link more
-    x = p << 7
-    x += FIRST
-    q = take(k, x)
+    q = chosen(k, p)
     if q == 0 -> none
     x = deliver(k, t, g, p, q)
     if x == 1 -> done
@@ -77,12 +123,12 @@ fn wait(k: write u64[K], t: write u64[T], g: gate, p, until) needs p < P
     i += 1
     if i < P -> more
   link none
+    # Its signs may still be there, and the end of q may have put something here
+    x = notice(k, t, g, p)
+    if x != 0 -> told
     r = p << 7
     u = k[r + UNTIL]
     if u == 0 -> nothing
-    # The end of q may have put something here
-    x = notice(k, t, g, p)
-    if x != 0 -> done
     r = p << 7
     k[r + STATE] = WAITS
     x = k[SOON]
@@ -91,6 +137,10 @@ fn wait(k: write u64[K], t: write u64[T], g: gate, p, until) needs p < P
     x = u if u < x else x
     k[SOON] = x
   link done
+    return
+  link told
+    r = p << 7
+    k[r + TURN] = 1
     return
   link nothing
     answer(k, p, 0, 0)

@@ -1,0 +1,74 @@
+# Test: greedy programs in a stall, one kind after the other, four of each at once. Meanwhile an ordinary program asks for what everybody
+# needs, and notes how long the longest wait was and what it did not get.
+use words, os, stall, desk, files, screen
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    while not host(5, 26, DESK) or not host(5, 26, WEIGH) { sleep(50000000) }
+    sleep(2 * SECOND)
+    f = "/stalls/greedy"
+    ask(FILES | FOLDER << 8, f, nil, nil)
+    p = bytes(32)
+    set8(p, 0, 1000) set8(p, 8, 1 << 30) set8(p, 16, 1000) set8(p, 24, 1000)
+    n = open_stall("greedy", 4 | 100000 << 16, p)
+    look("nobody")
+    for i in 1 .. 17 {
+        l = list(4)
+        for k in 0 .. 4 { l[k] = hog(i, n, f) }
+        # time for it to take what it wants
+        sleep(3 * SECOND)
+        look(decimal(i))
+        for k in 0 .. 4 { if l[k] >= 0 { host(5, 8, l[k]) } }
+        sleep(SECOND / 2)
+        # is all as before when they are gone?
+        look(join("after ", decimal(i)))
+        ask(FILES | REMOVE << 8, f, 1, nil)
+        ask(FILES | FOLDER << 8, f, nil, nil)
+    }
+    log("\nGREEDY DONE\n")
+    loop { wait(-1) }
+}
+fn hog(i, n, f) {
+    r = SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK
+    o = options("hog", r, 1 << 28, two(decimal(i), f))
+    paste(o, 64, f)
+    paste(o, 128, f)
+    set8(o, 232, n & 255)
+    return begin("hog", o)
+}
+fn look(t) {
+    # the longest wait for: the files, a window, the desk, a small file on the disk, memory
+    w = bytes(5 * 8)
+    no = bytes(5)
+    for i in 0 .. 15 {
+        for k in 0 .. 5 {
+            a = now()
+            if not one_of(k) { no[k] = no[k] + 1 }
+            a = now() - a
+            if a > get8(w, k * 8) { set8(w, k * 8, a) }
+        }
+        sleep(40000000)
+    }
+    o = join("\ngreedy ", t, ":")
+    for k in 0 .. 5 { o = join(o, " ", thing_(k), " ", decimal(get8(w, k * 8) / 1000000)) if no[k] > 0 { o = join(o, " (", decimal(no[k]), " REFUSED)") } }
+    # a size nobody has asked for before
+    n = 42
+    if t[0] >= '1' and t[0] <= '9' { n = 42 + number(t) }
+    b = ask(SCREEN | FONT << 8, 3 | n << 8, nil, nil)
+    s = 0
+    if kind(b) == 2 { s = get4(b, 0) }
+    log(join(o, " font ", decimal(s), " of ", decimal(n), "\n"))
+}
+fn thing_(k) {
+    if k == 0 { return "files" }
+    if k == 1 { return "window" }
+    if k == 2 { return "desk" }
+    if k == 3 { return "disk" }
+    return "memory"
+}
+fn one_of(k) {
+    if k == 0 { return kind(ask(FILES | FACTS << 8, "/settings", nil, nil)) == 2 }
+    if k == 1 { i = ask(SCREEN | OPEN << 8, 300 | 200 << 16 | BARE << 32, "x", nil) if kind(i) != 1 { return 0 } ask(SCREEN | SHOW << 8, i, nil, 1) ask(SCREEN | CLOSE << 8, i, nil, nil) return 1 }
+    if k == 2 { return kind(ask(DESK | GET << 8, "zone", nil, nil)) == 2 or 1 }
+    if k == 3 { return kind(write("/notes/greedy", "x")) == 1 }
+    return kind(sheet(4096)) == 2
+}

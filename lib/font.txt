@@ -1,6 +1,6 @@
 # Letters from TrueType outlines. A font of one size is a sheet that programs share. Letters are drawn into it when they
 # are first needed.
-#   0 size, 4 how far letters reach up, 8 height of a line, 12 where the next letter goes, 16 its number
+#   0 size, 4 how far letters reach up, 8 height of a line, 12 where the next letter goes, 16 its number, 20 which face
 #   64 for each character below 0x3000, at 4 places within a point, where its letter is, or 0. u32
 # A letter: 0 how far it moves on in 1/64 points, 2 where it starts + 256, 4 how far it reaches up + 256, 6 width,
 #   8 height, all u16. 10 how much of each point it covers, 0 to 255

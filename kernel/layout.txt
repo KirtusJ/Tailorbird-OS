@@ -150,6 +150,10 @@ const BUSY = PROCS + 26        # nanoseconds it ran since it last waited for a m
 const STALL = PROCS + 27       # the stall it works in
 const ON = PROCS + 28          # the core it runs on, and 1 more. 0: none
 const PARTOF = PROCS + 56       # the part of the system it was started from, and 1 more. 0: its program came from somewhere else
+const HELD = PROCS + 57         # how many sheets it has
+const WAITED = PROCS + 59       # how often those in stalls let others go first when they asked it
+const WAITEDMAX = 8
+const TURN = PROCS + 58         # 1: a sign was the last it got, so a question comes first now
 const WASON = PROCS + 55       # the core it ran on last, and 1 more
 const ROOT = PROCS + 29        # its second table, by number. 0: it has no memory
 const TOP = PROCS + 30         # its first table, by number
@@ -192,6 +196,11 @@ const AFTER = LEAVES + 6       # the next sheet of this process. They stand in t
 const KIDS = LEAVES + 7        # the first sheet that this one was lent to, and its next brother
 const BROTHER = LEAVES + 8
 const FREELEAF = 372             # the first free one, linked by AFTER
+const LEAFN = 373                # how many are in use
+# There are only so many of them for everybody, and an empty one costs its owner nothing. So nobody can have all, and stalls leave half for the others
+const HELDMAX = 1024
+const HELDSTALL = 128
+const LEAFSTALLS = 1024
 
 # ---- k: stalls, 64 words each: rooms with walls, in which programs work that are not fully trusted. Number 0 is the system itself
 const STALLS = 57344

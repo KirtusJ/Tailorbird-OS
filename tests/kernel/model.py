@@ -175,13 +175,20 @@ class Model:
         else: self.ask(p, q)
     def wait(self, p, until):
         q = self.p[p]; q.until = until & M64
-        if self.notice(p): return
+        late, q.turn = getattr(q, 'turn', False), False
+        if not (late and q.line) and self.notice(p): q.turn = True; return
+        if late and q.line and (q.signs or q.gones): self.counts['a question before a sign'] += 1
         while q.line:
-            a = q.line.popleft(); x = self.deliver(p, a)
+            a = q.line[0]
+            others = [x for x in q.line if not self.p[x].stall]
+            if self.p[a].stall and others and q.waited < 8: a = others[0]; q.waited += 1; self.counts['the system first'] += 1
+            else: q.waited = 0
+            q.line.remove(a); x = self.deliver(p, a)
             if x == 1: return
             if x == 2: self.end(a, 33)
+        if self.notice(p): q.turn = True; return
         if until == 0: self.answer(p, 0, 0); return
-        if not self.notice(p): q.state = WAITS
+        q.state = WAITS
     def sign(self, p, bits):
         q = self.p[p]
         if not p or not self.live(q) or q.state == ENDED: return
@@ -196,6 +203,11 @@ class Model:
     def record(self, p, n):
         if not 0 < n <= 0x20000000: return None
         n = n + 4095 & -4096; q = self.p[p]; a = PAPER
+        # nobody can have more than half of all, a program in a stall 128, and stalls get none when half of them are taken
+        if sum(len(x.sheets) for x in self.p[1:]) >= 2047: self.counts['no sheets left'] += 1; return None
+        if len(q.sheets) >= 1024: self.counts['too many sheets for one'] += 1; return None
+        if q.stall and len(q.sheets) >= 128: self.counts['too many sheets for one in a stall'] += 1; return None
+        if q.stall and sum(len(x.sheets) for x in self.p[1:]) >= 1024: self.counts['too few sheets left for stalls'] += 1; return None
         for s in q.sheets:
             if a + n + 4096 <= s.place: break
             a = s.place + s.long + 4096
@@ -253,7 +265,7 @@ class Test:
     def born(self, q, o, parent):
         m = self.m; m.serials += 1; q.serial = m.serials; q.parent = parent; q.state = LOADED; q.o = o; q.fresh = True
         q.rights, q.limit, q.level, q.flags, q.name, q.stall = o['rights'], o['limit'], o['level'], o['flags'], o['name'], o['stall']
-        q.scope = o['scope']; q.top = HEAP; q.end = HEAP + (q.limit << 12) - 32; q.signs = q.gones = 0; q.line = collections.deque(); q.sheets = []; q.todo = []; q.expect = None; q.on = None; q.doomed = None; q.value = 0; q.until = 0
+        q.scope = o['scope']; q.top = HEAP; q.end = HEAP + (q.limit << 12) - 32; q.signs = q.gones = 0; q.turn = False; q.waited = 0; q.line = collections.deque(); q.sheets = []; q.todo = []; q.expect = None; q.on = None; q.doomed = None; q.value = 0; q.until = 0
         q.term = m.stalls[q.stall].term; m.stalls[q.stall].members += 1; q.args = [0] * 4; q.kinds = [0] * 4; q.to = 0; q.kind = 0; q.time = 0; q.reason = 0; q.output = b''
     # ---- one event
     def event(self, core, what, words=()):

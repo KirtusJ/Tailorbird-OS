@@ -26,9 +26,13 @@ const HIGH = 32         # of the bar
 const N_APPS = 64
 const D_ROLL = 22       # rows of the menu that are scrolled away
 const D_BASE = 23       # the list the system came with. D_APPS has what was installed, too
+const D_MORE = 24       # there are more events
+const D_LISTED = 25     # when the list of windows was made last
 
 fn main() {
-    s = list(24)
+    s = list(26)
+    s[D_MORE] = 0
+    s[D_LISTED] = 0
     s[D_SURE] = ""
     s[D_KIDS] = bytes(128 * 16)
     s[D_SETS] = bytes(16384)
@@ -80,6 +84,9 @@ fn turn(s) {
     until = (host(0) / 60000 + 1) * 60000 - host(0)
     t = now() + until * 1000000
     if s[D_NOTEEND] > 0 and s[D_NOTEEND] < t { t = s[D_NOTEEND] }
+    # the list of windows is old, or there are more events than it took in one go: those who ask something come first
+    if s[D_LISTED] < 0 { t = 0 - s[D_LISTED] if now() >= t { list_windows(s) s[D_LISTED] = now() t = 0 } }
+    if s[D_MORE] { t = 0 }
     m = wait(t)
     if kind(m) == 0 {
         if s[D_NOTEEND] > 0 and now() >= s[D_NOTEEND] { note_off(s) }
@@ -93,17 +100,24 @@ fn turn(s) {
 }
 # Events of all windows of the desk
 fn happened(s) {
-    loop {
+    s[D_MORE] = 0
+    for i in 0 .. 32 {
         e = ask(SCREEN | EVENT << 8, 0, nil, nil)
         if kind(e) == 0 { return 0 }
         one_event(s, e)
     }
+    s[D_MORE] = 1
 }
 fn one_event(s, e) {
     w = e >> 56
     k = e & 255
     if w == s[D_BACK][G_WINDOW] {
-        if k == E_WINDOWS { return list_windows(s) }
+        # at most twenty times a second. Below 0: when it is to be done
+        if k == E_WINDOWS {
+            if s[D_LISTED] < 0 { return 0 }
+            if now() - s[D_LISTED] > SECOND / 20 { list_windows(s) s[D_LISTED] = now() } else { s[D_LISTED] = 0 - s[D_LISTED] - SECOND / 20 }
+            return 0
+        }
         if k == E_LAUNCH { return shortcut(s, e >> 8 & 255) }
         if k == E_THEME { return new_colours(s) }
         if k == E_DOWN and e >> 40 & 15 == 2 { return menu(s) }
@@ -244,7 +258,8 @@ fn answer(s, m, w) {
     here = stall_of(m)
     if here != 0 {
         # Something in a stall can say something, ask the person for a file, and know how it should look. Nothing else, and never without its mark
-        if w == NOTIFY { reply(m, 1) if kind(a) == 2 { notify(s, join("Stall ", decimal(here), ": ", a)) } return 0 }
+        # It does not push away what is there to be read
+        if w == NOTIFY { reply(m, 1) if s[D_NOTEEND] > now() { return 0 } if kind(a) == 2 { notify(s, join("Stall ", decimal(here), ": ", a)) } return 0 }
         if w != CHOOSE { return reply(m, nil) }
     }
     if get8(m, 56) & MANAGES == 0 and (w == SET or w == LAUNCH or w == OPENS or w == LEAVE) { return reply(m, nil) }

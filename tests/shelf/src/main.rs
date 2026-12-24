@@ -269,13 +269,17 @@ fn main() {
                 }
                 states.push(g);
             }
+            // Behind the end of a file nothing may lie that belonged to something else
+            let mut disk = w.disk.clone(); for (b, d) in &w.doubt { disk[b * BLOCK..][..d.len()].copy_from_slice(d) }
+            // (After a power cut old bytes of the disk can be there: the contents arrived, and the zeros behind them did not. Nobody can read them as a file)
+            if part == 0 && !cut && !sick { for (n, d) in states.last().unwrap() {
+                let Some(d) = d else { continue }; let t = d.len() % BLOCK; if t < 16 { continue }
+                // A block that arrived in part when the power failed can begin the same, and belongs to nobody. One of them has to be clean
+                let l: Vec<bool> = disk.chunks(BLOCK).filter(|b| b[..t] == d[d.len() - t..]).map(|b| b[t..].iter().all(|x| *x == 0)).collect();
+                assert!(l.contains(&true), "round {i}: behind the end of {n} lie bytes of something else"); tails += 1;
+            } }
             if cut || sick { cuts += cut as usize; w.fail() } else if w.r.below(2) == 0 { w.fail() }
             let now = look(&p, &mut w, &mut memory, &mut frames);
-            // Behind the end of a file nothing may lie that belonged to something else
-            for (n, d) in &now {
-                let Some(d) = d else { continue }; let t = d.len() % BLOCK; if t < 16 { continue }
-                for b in w.disk.chunks(BLOCK) { if b[..t] == d[d.len() - t..] { tails += 1; assert!(b[t..].iter().all(|x| *x == 0), "round {i}: behind the end of {n} lie bytes of something else") } }
-            }
             if let Some(k) = (promised..=last).find(|&k| states[k] == now) { if k < last { before += 1 } waiting += last - promised; f = now; continue }
             let mut found = false;
             let mut steps = 0;

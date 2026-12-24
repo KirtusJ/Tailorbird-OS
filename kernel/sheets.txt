@@ -11,6 +11,14 @@ fn record(k: write u64[K], p, n) -> u64 needs p < P gives result < LEAFMAX
     if f == 0 -> none
     if f >= LEAFMAX -> none
     r = p << 7
+    x = k[r + HELD]
+    if x >= HELDMAX -> none
+    y = k[r + STALL]
+    if y == 0 -> allowed
+    if x >= HELDSTALL -> none
+    x = k[LEAFN]
+    if x >= LEAFSTALLS -> none
+  link allowed
     c = k[r + SHEETS]
     b = 0
     a = PAPER
@@ -47,6 +55,13 @@ fn record(k: write u64[K], p, n) -> u64 needs p < P gives result < LEAFMAX
     k[i + AFTER] = c
     k[i + KIDS] = 0
     k[i + BROTHER] = 0
+    r = p << 7
+    x = k[r + HELD]
+    x += 1
+    k[r + HELD] = x
+    x = k[LEAFN]
+    x += 1
+    k[LEAFN] = x
     if b == 0 -> first
     if b >= LEAFMAX -> none
     i = b << 4
@@ -84,6 +99,16 @@ fn unrecord(k: write u64[K], c) needs c < LEAFMAX
   link first
     k[r + SHEETS] = n
   link free
+    x = k[r + HELD]
+    if x == 0 -> none
+    x -= 1
+    k[r + HELD] = x
+  link none
+    x = k[LEAFN]
+    if x == 0 -> free2
+    x -= 1
+    k[LEAFN] = x
+  link free2
     k[i + WHOSE] = 0
     x = k[FREELEAF]
     k[i + AFTER] = x

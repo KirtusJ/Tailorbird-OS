@@ -35,6 +35,11 @@ class Life(Test):
     # ---- which act comes next
     def plan(self, q):
         r, m = self.r, self.m
+        # on some machines there are programs that want sheets and nothing else, very many of them
+        if getattr(q, 'hoards', (0, 0))[0] != q.serial:
+            if not hasattr(m, 'greedy'): m.greedy = r.random() < .3
+            q.hoards = (q.serial, m.greedy and r.random() < (.4 if q.stall else .05))
+        if q.hoards[1] and q.limit >= 200 and r.random() < .995: self.ask(q, 5, 5, r.randrange(1, 4000), 0); return
         if q.top > HEAP + (q.limit << 11) - 200000 and q.limit > 200: q.todo.append(('stop', 7 << 8 | 1)); return
         if q.limit < 200 or q.stall and m.stalls[q.stall].tight:                   # it wants more than it can have
             q.todo.append(('write', HEAP + r.randrange(q.limit + 3) * 4096, b'x')); return
