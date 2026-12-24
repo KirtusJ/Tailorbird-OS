@@ -1,6 +1,7 @@
 # TLS 1.3 (RFC 9846), as a client: X25519 or P-256, ChaCha20-Poly1305 or AES-128-GCM, and SHA-256. The other side has to show a certificate that
-# leads to one of the roots in the system, is valid now, and has the name that was asked for.
-use os, net, words, crypto, aes
+# leads to one of the roots in the system, is valid now, and has the name that was asked for: see lib/trust.txt.
+# Everything has its place and its order here. What comes in another, or was not asked for, ends the connection.
+use os, net, words, crypto, aes, trust
 const T_C = 0           # the connection
 const T_IN = 1          # bytes that came
 const T_GOT = 2         # how many
@@ -24,10 +25,12 @@ const T_AES = 19        # the other side wants AES
 const T_FIRST = 20      # 64 random bytes of the first message
 const T_GROUP = 21      # 29 X25519, 23 P-256
 const T_COOKIE = 22
+const T_DONE = 23       # 1: the beginning is over
 
 # A secured connection to name, or a list whose T_WHY says what went wrong.
 fn secure(name, port, until) {
-    t = list(23)
+    t = list(24)
+    t[T_DONE] = 0
     t[T_AES] = 0
     t[T_FIRST] = random(64)
     t[T_GROUP] = 29
@@ -39,7 +42,7 @@ fn secure(name, port, until) {
     t[T_KOUT] = nil
     t[T_SIN] = 0
     t[T_SOUT] = 0
-    t[T_TALK] = bytes(200000)
+    t[T_TALK] = bytes(400000)
     t[T_TALKED] = 0
     t[T_MORE] = bytes(200000)
     t[T_MORES] = 0
@@ -85,6 +88,7 @@ fn nonce_(n, i) {
 fn record_in(t) {
     b = t[T_IN]
     loop {
+        if kind(t[T_WHY]) == 2 { return nil }
         n = t[T_GOT]
         if n >= 5 {
             l = get2b(b, 3)
@@ -93,19 +97,17 @@ fn record_in(t) {
                 k = b[0]
                 d = bytes(l)
                 paste(d, 0, b[5 : 5 + l])
-                if kind(t[T_KIN]) != 0 and k == 23 {
-                    if t[T_AES] { d = gcm_opened(t[T_KIN], nonce_(t[T_NIN], t[T_SIN]), b[0 : 5], d) } else { d = opened(t[T_KIN], nonce_(t[T_NIN], t[T_SIN]), b[0 : 5], d) }
-                    if kind(d) == 0 { return fail_(t, "the answer was changed on its way") }
-                    t[T_SIN] = t[T_SIN] + 1
-                    # the kind stands at the end, before zeros
-                    i = len(d)
-                    while i > 0 { i -= 1 if d[i] != 0 { break } }
-                    if i == 0 and len(d) == 0 { return fail_(t, "the answer makes no sense") }
-                    k = d[i]
-                    d = d[0 : i]
+                if kind(t[T_KIN]) != 0 and k != 20 {
+                    r = record_opened(t, k, b[0 : 5], d)
+                    if kind(r) == 0 { return nil }
+                    k = r[0]
+                    d = r[1]
                 }
                 paste(b, 0, b[5 + l : n])
                 t[T_GOT] = n - 5 - l
+                # this one means nothing, but some boxes on the way expect it. Only during the beginning, and only like this
+                if k == 20 { if t[T_DONE] or d != "\x01" { return fail_(t, "the answer makes no sense") } continue }
+                if k < 21 or k > 23 or len(d) > 16384 or len(d) == 0 and k != 23 or k == 21 and len(d) != 2 { return fail_(t, "the answer makes no sense") }
                 return two(k, d)
             }
         }
@@ -117,31 +119,63 @@ fn record_in(t) {
         t[T_GOT] = n + len(p)
     }
 }
+# From the moment there are keys nothing comes in the open any more: whoever sends something like that is somebody else. h: the head of the record
+fn record_opened(t, k, h, d) {
+    if k != 23 { return fail_(t, "the answer was changed on its way") }
+    if t[T_AES] { d = gcm_opened(t[T_KIN], nonce_(t[T_NIN], t[T_SIN]), h, d) } else { d = opened(t[T_KIN], nonce_(t[T_NIN], t[T_SIN]), h, d) }
+    if kind(d) == 0 { return fail_(t, "the answer was changed on its way") }
+    t[T_SIN] = t[T_SIN] + 1
+    # the kind stands at the end, before zeros
+    i = len(d)
+    if i > 16385 { return fail_(t, "the answer makes no sense") }
+    while i > 0 { i -= 1 if d[i] != 0 { break } }
+    if len(d) == 0 { return fail_(t, "the answer makes no sense") }
+    # 20 is never sent like this
+    if d[i] < 21 { return fail_(t, "the answer makes no sense") }
+    return two(d[i], d[0 : i])
+}
 
 # ---- Messages of the beginning: 1 kind, 3 length
-fn told(t, m) { paste(t[T_TALK], t[T_TALKED], m) t[T_TALKED] = t[T_TALKED] + len(m) }
+fn told(t, m) {
+    if t[T_TALKED] + len(m) > len(t[T_TALK]) { fail_(t, "the answer makes no sense") return 0 }
+    paste(t[T_TALK], t[T_TALKED], m)
+    t[T_TALKED] = t[T_TALKED] + len(m)
+    return 1
+}
 fn talk(t) { return sha256(t[T_TALK][0 : t[T_TALKED]]) }
+# More of what messages consist of. They can begin and end in the middle of a record
+fn message_part(t, d) {
+    if t[T_READ] == t[T_MORES] { t[T_READ] = 0 t[T_MORES] = 0 }
+    n = t[T_MORES]
+    if n + len(d) > len(t[T_MORE]) { fail_(t, "the answer makes no sense") return 0 }
+    paste(t[T_MORE], n, d)
+    t[T_MORES] = n + len(d)
+    return 1
+}
+# The next message, if all of it is here, otherwise nil. It lies there only until more comes
+fn message_here(t) {
+    b = t[T_MORE]
+    a = t[T_READ]
+    n = t[T_MORES]
+    if n - a < 4 or kind(t[T_WHY]) == 2 { return nil }
+    l = get4b(b, a) & 0xffffff
+    if l > 120000 { return fail_(t, "the answer makes no sense") }
+    if n - a < 4 + l { return nil }
+    t[T_READ] = a + 4 + l
+    return b[a : a + 4 + l]
+}
 fn message(t) {
     loop {
-        b = t[T_MORE]
-        a = t[T_READ]
-        n = t[T_MORES]
-        if n - a >= 4 {
-            l = get4b(b, a) & 0xffffff
-            if l > 120000 { return fail_(t, "the answer makes no sense") }
-            if n - a >= 4 + l { t[T_READ] = a + 4 + l return b[a : a + 4 + l] }
-        }
+        m = message_here(t)
+        if kind(m) == 2 { return m }
         r = record_in(t)
         if kind(r) == 0 { return nil }
-        if r[0] == 20 { continue }
         if r[0] == 21 { return fail_(t, alert_text(r[1])) }
-        if r[0] != 22 or n + len(r[1]) > len(b) { return fail_(t, "the answer makes no sense") }
-        paste(b, n, r[1])
-        t[T_MORES] = n + len(r[1])
+        if r[0] != 22 { return fail_(t, "the answer makes no sense") }
+        if not message_part(t, r[1]) { return nil }
     }
 }
 fn alert_text(d) {
-    if len(d) < 2 { return "the other side refused" }
     if d[1] == 40 or d[1] == 70 or d[1] == 71 { return "the other side only knows other ways to keep a secret" }
     if d[1] == 112 { return "the other side does not know this name" }
     return join3("the other side refused, reason ", decimal(d[1]), "")
@@ -160,12 +194,14 @@ fn hello(t, show) {
     # ChaCha20 first: without help from the processor it is faster
     paste(b, 71, "\0\x04\x13\x03\x13\x01\x01\0")
     at = 81
-    # its name
-    set2b(b, at + 2, len(n) + 5)
-    set2b(b, at + 4, len(n) + 3)
-    set2b(b, at + 7, len(n))
-    paste(b, at + 9, n)
-    at += 9 + len(n)
+    # its name. An address is none
+    if kind(address_of(n)) == 0 {
+        set2b(b, at + 2, len(n) + 5)
+        set2b(b, at + 4, len(n) + 3)
+        set2b(b, at + 7, len(n))
+        paste(b, at + 9, n)
+        at += 9 + len(n)
+    }
     paste(b, at, "\0\x2b\0\x03\x02\x03\x04")
     paste(b, at + 7, "\0\x0a\0\x06\0\x04\0\x1d\0\x17")
     paste(b, at + 17, "\0\x0d\0\x12\0\x10\x04\x03\x05\x03\x08\x04\x08\x05\x08\x06\x04\x01\x05\x01\x06\x01")
@@ -197,8 +233,10 @@ fn shared_secret(t) {
         if not record_out(t, 22, m) { return fail_(t, "the connection broke") }
         m = message(t)
         if kind(m) == 0 { return nil }
+        was = t[T_AES]
         p = their_share(t, m)
         if kind(p) == 0 { return nil }
+        if i and was != t[T_AES] { return fail_(t, "the answer makes no sense") }
         if kind(p) == 1 {
             if i { return fail_(t, "the answer makes no sense") }
             # what was said so far counts as its checksum
@@ -206,11 +244,11 @@ fn shared_secret(t) {
             t[T_TALKED] = 0
             told(t, "\xfe\0\0\x20")
             told(t, h)
-            told(t, m)
+            if not told(t, m) { return nil }
             record_out(t, 20, "\x01")
             continue
         }
-        told(t, m)
+        if not told(t, m) { return nil }
         if t[T_GROUP] == 29 { s = x25519(k, p) if count(s, 0) == 32 { s = nil } } else { s = p256(k, p) if kind(s) == 2 { s = s[1 : 33] } }
         if kind(s) == 0 { return fail_(t, "the answer makes no sense") }
         return s
@@ -229,6 +267,7 @@ fn shake(t) {
     keys_in(t, v)
     e = hmac(expand(e, "derived", none_, 32), zero)
     if not proof(t, v) { return 0 }
+    t[T_DONE] = 1
     h = talk(t)
     # our end of it. The byte before it means nothing, but some boxes on the way expect it.
     record_out(t, 20, "\x01")
@@ -245,6 +284,8 @@ fn shake(t) {
 data NINE = 09 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 fn key_of(t, v) { if t[T_AES] { return gcm_key(expand(v, "key", "", 16)) } return expand(v, "key", "", 32) }
 fn keys_in(t, v) {
+    # what was said with the old keys ends here, and not in the middle of a record
+    if t[T_READ] != t[T_MORES] { fail_(t, "the answer makes no sense") }
     t[T_SECRET] = v
     t[T_KIN] = key_of(t, v)
     t[T_NIN] = expand(v, "iv", "", 12)
@@ -264,53 +305,96 @@ fn their_share(t, m) {
     at = 39 + m[38]
     if at + 5 > len(m) { return fail_(t, "the answer makes no sense") }
     # our number comes back, and nothing is packed
-    if m[38] != 32 or m[at + 2] != 0 or m[39 : at] != t[T_FIRST][32 : 64] { return fail_(t, "the answer makes no sense") }
+    if get2b(m, 4) != 0x0303 or m[38] != 32 or m[at + 2] != 0 or m[39 : at] != t[T_FIRST][32 : 64] { return fail_(t, "the answer makes no sense") }
     k = get2b(m, at)
     if k != 0x1303 and k != 0x1301 { return fail_(t, "the other side only knows older ways to keep a secret") }
     t[T_AES] = k == 0x1301
-    end = at + 5 + get2b(m, at + 3)
-    at += 5
-    p = nil
-    new = 0
-    while at + 4 <= end and end <= len(m) {
-        k = get2b(m, at)
+    d = extension(m, at + 3, 43)
+    if kind(d) == 0 { return fail_(t, "the other side only knows an older TLS") }
+    if d != "\x03\x04" { return fail_(t, "the other side only knows an older TLS") }
+    k = "\0\x2b\0\x33"
+    if again_ { k = "\0\x2b\0\x33\0\x2c" }
+    if not only_these(m, at + 3, k) { return fail_(t, "the answer makes no sense") }
+    p = extension(m, at + 3, 51)
+    if again_ { return other_way(t, p, extension(m, at + 3, 44)) }
+    n = 32 + (t[T_GROUP] == 23) * 33
+    if kind(p) == 0 { return fail_(t, "the answer makes no sense") }
+    if len(p) != 4 + n { return fail_(t, "the answer makes no sense") }
+    if get2b(p, 0) != t[T_GROUP] or get2b(p, 2) != n { return fail_(t, "the answer makes no sense") }
+    return p[4 : 4 + n]
+}
+# p: the curve they want. c: something that has to be repeated. One of both, or there would be no reason to begin again
+fn other_way(t, p, c) {
+    if kind(p) == 2 {
+        if len(p) != 2 { return fail_(t, "the answer makes no sense") }
+        if get2b(p, 0) != 23 or t[T_GROUP] == 23 { return fail_(t, "the other side only knows other ways to keep a secret") }
+        t[T_GROUP] = 23
+    }
+    if kind(c) == 2 {
+        if len(c) < 3 or len(c) > 16000 { return fail_(t, "the answer makes no sense") }
+        if get2b(c, 0) != len(c) - 2 { return fail_(t, "the answer makes no sense") }
+        t[T_COOKIE] = copied(c)
+    }
+    if kind(p) == 0 and kind(c) == 0 { return fail_(t, "the answer makes no sense") }
+    return 1
+}
+# ---- Lists of extensions, which reach from `at` to the end of m: 2 length of all, then for each 2 kind, 2 length, its bytes
+# The bytes of the one of this kind, or nil
+fn extension(m, at, k) {
+    at += 2
+    while at + 4 <= len(m) {
         n = get2b(m, at + 2)
-        if at + 4 + n > end { break }
-        if k == 43 and n == 2 { new = get2b(m, at + 4) == 0x0304 }
-        if k == 44 and again_ { t[T_COOKIE] = copied(m[at + 4 : at + 4 + n]) p = 1 }
-        if k == 51 and again_ and n == 2 { p = get2b(m, at + 4) if p != 23 or t[T_GROUP] == 23 { return fail_(t, "the other side only knows other ways to keep a secret") } t[T_GROUP] = 23 p = 1 }
-        if k == 51 and not again_ and n > 4 { if get2b(m, at + 4) == t[T_GROUP] and n == 36 + (t[T_GROUP] == 23) * 33 { p = m[at + 8 : at + 4 + n] } }
+        if at + 4 + n > len(m) { return nil }
+        if get2b(m, at) == k { return m[at + 4 : at + 4 + n] }
         at += 4 + n
     }
-    if not new or kind(p) == 0 { return fail_(t, "the other side only knows an older TLS") }
-    return p
+    return nil
 }
-# Their certificate, the proof that it is theirs, and the end of their beginning
-fn proof(t, v) {
-    key = nil
-    signed_ = 0
-    loop {
-        m = message(t)
-        if kind(m) == 0 { return 0 }
-        k = m[0]
-        if k == 8 { told(t, m) continue }
-        if k == 13 { told(t, m) fail_(t, "it wants to know who you are") return 0 }
-        if k == 11 { key = trusted(t, m) if kind(key) == 0 { return 0 } told(t, m) continue }
-        if k == 15 {
-            if kind(key) == 0 { fail_(t, "the answer makes no sense") return 0 }
-            if not proven(m, key, talk(t)) { fail_(t, "the certificate is not theirs") return 0 }
-            signed_ = 1
-            told(t, m)
-            continue
-        }
-        if k == 20 {
-            if not signed_ or not same_bytes(m[4 : len(m)], hmac(expand(v, "finished", "", 32), talk(t))) { fail_(t, "the answer was changed on its way") return 0 }
-            told(t, m)
-            return 1
-        }
-        fail_(t, "the answer makes no sense")
-        return 0
+# Is the list written as it should be, with each at most once, and none but those in `these`, 2 bytes for each?
+fn only_these(m, at, these) {
+    if at + 2 > len(m) { return 0 }
+    if at + 2 + get2b(m, at) != len(m) { return 0 }
+    at += 2
+    had_ = 0
+    while at < len(m) {
+        if at + 4 > len(m) { return 0 }
+        i = 0
+        while i < len(these) { if these[i : i + 2] == m[at : at + 2] { break } i += 2 }
+        if i == len(these) or had_ >> i & 1 { return 0 }
+        had_ = had_ | 1 << i
+        at += 4 + get2b(m, at + 2)
     }
+    return at == len(m)
+}
+# The rest of their beginning, in its order: what they add, their certificate, the proof that it is theirs, and the end
+fn proof(t, v) {
+    m = message_of(t, 8)
+    if kind(m) == 0 { return 0 }
+    # the name was understood, curves for another time, and what is spoken
+    if not only_these(m, 4, "\0\0\0\x0a\0\x10") { fail_(t, "the answer makes no sense") return 0 }
+    p = extension(m, 4, 16)
+    if kind(p) == 2 { if p != "\0\x09\x08http/1.1" { fail_(t, "the answer makes no sense") return 0 } }
+    if not told(t, m) { return 0 }
+    m = message_of(t, 11)
+    if kind(m) == 0 { return 0 }
+    key = trusted(t, m)
+    if kind(key) == 0 or not told(t, m) { return 0 }
+    m = message_of(t, 15)
+    if kind(m) == 0 { return 0 }
+    if not proven(m, key, talk(t)) { fail_(t, "the certificate is not theirs") return 0 }
+    if not told(t, m) { return 0 }
+    m = message_of(t, 20)
+    if kind(m) == 0 { return 0 }
+    if not same_bytes(m[4 : len(m)], hmac(expand(v, "finished", "", 32), talk(t))) { fail_(t, "the answer was changed on its way") return 0 }
+    return told(t, m)
+}
+# The next message, which has to be of kind k
+fn message_of(t, k) {
+    m = message(t)
+    if kind(m) == 0 { return nil }
+    if m[0] == 13 and k == 11 { return fail_(t, "it wants to know who you are") }
+    if m[0] != k { return fail_(t, "the answer makes no sense") }
+    return m
 }
 fn proven(m, key, h) {
     if len(m) < 8 { return 0 }
@@ -321,8 +405,8 @@ fn proven(m, key, h) {
     for i in 0 .. 64 { s[i] = 32 }
     paste(s, 64, "TLS 1.3, server CertificateVerify\0")
     paste(s, 98, h)
-    # only the newer padding is allowed here
-    if k == 0x0403 or k == 0x0503 or k >= 0x0804 and k <= 0x0806 { return signed_by(key, k, m[8 : len(m)], s) }
+    # only the newer padding is allowed here, and to each curve belongs one hash. A key for P-256 has 91 bytes, one for P-384 has 120
+    if k == 0x0403 and len(key) == 91 or k == 0x0503 and len(key) == 120 or k >= 0x0804 and k <= 0x0806 { return signed_by(key, k, m[8 : len(m)], s) }
     return 0
 }
 
@@ -332,264 +416,58 @@ fn tell_(t, d) {
     while at < len(d) { n = smaller_(len(d) - at, 16000) if not record_out(t, 23, d[at : at + n]) { return 0 } at += n }
     return 1
 }
-# Some bytes, "" at the end, nil after a mistake
+# Some bytes, "" at the end, nil after a mistake. The end is only the end if they said so with their keys: otherwise somebody may have cut the line
 fn hear_(t) {
     loop {
         r = record_in(t)
         if kind(r) == 0 { return nil }
+        if r[0] == 22 { if not later(t, r[1]) { return nil } continue }
+        # nothing may come in the middle of a message
+        if t[T_READ] != t[T_MORES] { return fail_(t, "the answer makes no sense") }
         if r[0] == 23 { if len(r[1]) > 0 { return r[1] } continue }
-        if r[0] == 21 { if len(r[1]) == 2 { if r[1][1] == 0 { return "" } } return fail_(t, alert_text(r[1])) }
-        # tickets for a later time are not used. New keys are.
-        if r[0] == 22 and len(r[1]) == 5 { if r[1][0] == 24 {
-            keys_in(t, expand(t[T_SECRET], "traffic upd", "", 32))
-            # and ours, if they ask for it
-            if r[1][4] == 1 { record_out(t, 22, "\x18\0\0\x01\0") keys_out(t, expand(t[T_SECRETOUT], "traffic upd", "", 32)) }
-        } }
+        # 90: somebody there does not want any more. The end comes behind it
+        if r[1][1] == 0 { return "" }
+        if r[1][1] != 90 { return fail_(t, alert_text(r[1])) }
+    }
+}
+# Messages that come between the data. Tickets for a later time are not used. New keys are
+fn later(t, d) {
+    if not message_part(t, d) { return 0 }
+    loop {
+        m = message_here(t)
+        if kind(m) == 0 { return kind(t[T_WHY]) == 0 }
+        if m[0] == 4 { continue }
+        if m[0] != 24 or len(m) != 5 { fail_(t, "the answer makes no sense") return 0 }
+        if m[4] > 1 { fail_(t, "the answer makes no sense") return 0 }
+        ours = m[4]
+        keys_in(t, expand(t[T_SECRET], "traffic upd", "", 32))
+        # and ours, if they ask for it
+        if ours { record_out(t, 22, "\x18\0\0\x01\0") keys_out(t, expand(t[T_SECRETOUT], "traffic upd", "", 32)) }
     }
 }
 
-# ---- Certificates. A piece of DER: 1 kind, length, bytes. As a list: kind, its bytes, where the next one begins
-fn der(b, at) {
-    if at + 2 > len(b) { return nil }
-    n = b[at + 1]
-    i = at + 2
-    if n > 127 {
-        k = n & 127
-        if k == 0 or k > 4 or i + k > len(b) { return nil }
-        n = 0
-        while k > 0 { n = n << 8 | b[i] i += 1 k -= 1 }
-    }
-    if i + n > len(b) { return nil }
-    l = list(4)
-    l[0] = b[at]
-    l[1] = b[i : i + n]
-    l[2] = i + n
-    l[3] = b[at : i + n]
-    return l
-}
-# What a certificate says: a list, or nil
-const X_SIGNED = 0      # the bytes that are signed
-const X_HOW = 1         # name of the kind of signature
-const X_SEAL = 2
-const X_ISSUER = 3
-const X_SUBJECT = 4
-const X_FROM = 5        # days and seconds as YYYYMMDDHHMMSS
-const X_TO = 6
-const X_KEY = 7
-const X_NAMES = 8       # the part with its names
-const X_CA = 9          # it may sign others
-fn certificate(b) {
-    a = der(b, 0)
-    if kind(a) == 0 { return nil }
-    c = a[1]
-    s = der(c, 0)
-    if kind(s) == 0 { return nil }
-    x = list(10)
-    x[X_SIGNED] = s[3]
-    h = der(c, s[2])
-    if kind(h) == 0 { return nil }
-    x[X_HOW] = h[1]
-    v = der(c, h[2])
-    if kind(v) == 0 { return nil }
-    if v[0] != 3 or len(v[1]) < 2 { return nil }
-    x[X_SEAL] = v[1][1 : len(v[1])]
-    x[X_NAMES] = nil
-    x[X_CA] = 0
-    # inside: version, number, kind of signature, issuer, time, subject, key, more
-    t = s[1]
-    p = der(t, 0)
-    i = 0
-    at = 0
-    if kind(p) == 0 { return nil }
-    if p[0] == 0xa0 { at = p[2] }
-    while i < 7 {
-        p = der(t, at)
-        if kind(p) == 0 { return nil }
-        if i == 2 { x[X_ISSUER] = p[3] }
-        if i == 3 { if not times_of(x, p[1]) { return nil } }
-        if i == 4 { x[X_SUBJECT] = p[3] }
-        if i == 5 { x[X_KEY] = p[3] }
-        if i == 6 { break }
-        at = p[2]
-        i += 1
-        if i == 6 and at >= len(t) { return x }
-    }
-    if p[0] == 0xa3 { q = der(p[1], 0) if kind(q) == 3 { more_of(x, q[1]) } }
-    return x
-}
-fn times_of(x, b) {
-    for i in 0 .. 2 {
-        a = 0
-        if i { a = der(b, 0)[2] }
-        p = der(b, a)
-        if kind(p) == 0 { return 0 }
-        d = p[1]
-        y = 0
-        if p[0] == 23 { if len(d) < 13 { return 0 } y = 20000000000000 if d[0] >= '5' { y = 19000000000000 } y += number(d[0 : 12]) } else { if len(d) < 15 { return 0 } y = number(d[0 : 14]) }
-        x[X_FROM + i] = y
-    }
-    return 1
-}
-fn more_of(x, b) {
-    at = 0
-    while at < len(b) {
-        p = der(b, at)
-        if kind(p) == 0 { return 0 }
-        at = p[2]
-        k = der(p[1], 0)
-        if kind(k) == 0 { return 0 }
-        v = der(p[1], k[2])
-        if kind(v) == 3 { if v[0] == 1 { v = der(p[1], v[2]) } }
-        if kind(v) == 0 { return 0 }
-        q = der(v[1], 0)
-        if kind(q) == 0 { continue }
-        if k[1] == "\x55\x1d\x11" { x[X_NAMES] = q[1] }
-        if k[1] == "\x55\x1d\x13" and len(q[1]) > 2 { x[X_CA] = q[1][0 : 3] == "\x01\x01\xff" }
-    }
-}
-# Is this name among those of the certificate? *.name stands for one more part in front.
-fn named(x, n) {
-    b = x[X_NAMES]
-    if kind(b) != 2 { return 0 }
-    at = 0
-    while at < len(b) {
-        p = der(b, at)
-        if kind(p) == 0 { return 0 }
-        at = p[2]
-        if p[0] != 0x82 { continue }
-        d = p[1]
-        if alike(d, n) { return 1 }
-        if len(d) > 2 { if d[0] == '*' and d[1] == '.' { i = find(n, '.', 0) if i > 0 and i < len(n) { if alike(d[1 : len(d)], n[i : len(n)]) { return 1 } } } }
-    }
-    return 0
-}
-fn alike(a, b) { if len(a) != len(b) { return 0 } for i in 0 .. len(a) { if small_(a[i]) != small_(b[i]) { return 0 } } return 1 }
-# Is s the signature of m by the owner of key? k: the kind, as TLS numbers them
-fn signed_by(key, k, s, m) {
-    a = der(key, 0)
-    if kind(a) == 0 { return 0 }
-    h = der(a[1], 0)
-    if kind(h) == 0 { return 0 }
-    b = der(a[1], h[2])
-    if kind(b) == 0 { return 0 }
-    if b[0] != 3 or len(b[1]) < 60 { return 0 }
-    q = b[1][1 : len(b[1])]
-    bits_ = 256
-    if k >> 8 == 5 or k == 0x0805 { bits_ = 384 }
-    if k >> 8 == 6 or k == 0x0806 { bits_ = 512 }
-    o = der(h[1], 0)
-    if kind(o) == 0 { return 0 }
-    if k & 255 == 3 {
-        # on a curve
-        if o[1] != "\x2a\x86\x48\xce\x3d\x02\x01" or len(q) != 65 and len(q) != 97 { return 0 }
-        p = der(s, 0)
-        if kind(p) == 0 { return 0 }
-        r = der(p[1], 0)
-        if kind(r) == 0 { return 0 }
-        v = der(p[1], r[2])
-        if kind(v) == 0 { return 0 }
-        if len(r[1]) > 49 or len(v[1]) > 49 { return 0 }
-        return ecdsa(q, r[1], v[1], hash_of(bits_, m))
-    }
-    if o[1] != "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01" { return 0 }
-    p = der(q, 0)
-    if kind(p) == 0 { return 0 }
-    n = der(p[1], 0)
-    if kind(n) == 0 { return 0 }
-    e = der(p[1], n[2])
-    if kind(e) == 0 { return 0 }
-    if k >> 8 == 8 { return rsa_pss(n[1], e[1], s, two(m, bits_)) }
-    return rsa_plain(n[1], e[1], s, two(m, bits_))
-}
-# The kind of signature in a certificate, as TLS numbers them, or 0
-fn kind_of(h) {
-    o = der(h, 0)
-    if kind(o) == 0 { return 0 }
-    b = o[1]
-    if len(b) == 8 { if b[0 : 7] == "\x2a\x86\x48\xce\x3d\x04\x03" { if b[7] == 2 { return 0x0403 } if b[7] == 3 { return 0x0503 } if b[7] == 4 { return 0x0603 } } }
-    if len(b) == 9 { if b[0 : 8] == "\x2a\x86\x48\x86\xf7\x0d\x01\x01" { if b[8] == 11 { return 0x0401 } if b[8] == 12 { return 0x0501 } if b[8] == 13 { return 0x0601 } } }
-    return 0
-}
-fn time_now() {
-    d = date_of(host(0) / 86400000)
-    s = host(0) / 1000 % 86400
-    return d * 1000000 + s / 3600 * 10000 + s / 60 % 60 * 100 + s % 60
-}
-# Day n after 1970 as YYYYMMDD
-fn date_of(n) {
-    z = n + 719468
-    e = z / 146097
-    o = z % 146097
-    y = (o - o / 1460 + o / 36524 - o / 146096) / 365
-    d = o - (365 * y + y / 4 - y / 100)
-    p = (5 * d + 2) / 153
-    m = p + 3
-    y += e * 400
-    if m > 12 { m -= 12 y += 1 }
-    return y * 10000 + m * 100 + d - (153 * p + 2) / 5 + 1
-}
-# The key of whoever showed the certificates in m, if they lead to a root. Otherwise nil, and T_WHY says why.
+# ---- The certificates that they show
+# The key of whoever showed those in m, if they lead to a root. Otherwise nil, and T_WHY says why.
 fn trusted(t, m) {
     if len(m) < 8 { return fail_(t, "the answer makes no sense") }
-    at = 5 + m[4]
-    if at + 3 > len(m) { return fail_(t, "the answer makes no sense") }
-    end = at + 3 + (m[at] << 16 | get2b(m, at + 1))
-    if end != len(m) { return fail_(t, "the answer makes no sense") }
-    at += 3
+    if m[4] != 0 or 8 + (m[5] << 16 | get2b(m, 6)) != len(m) { return fail_(t, "the answer makes no sense") }
+    at = 8
     l = list(10)
     n = 0
-    while at + 3 <= end and n < 10 {
+    while at < len(m) {
+        if at + 3 > len(m) { return fail_(t, "the answer makes no sense") }
         k = m[at] << 16 | get2b(m, at + 1)
-        if at + 5 + k > end { break }
+        # nothing was asked for that could stand beside it
+        if at + 5 + k > len(m) { return fail_(t, "the answer makes no sense") }
+        if get2b(m, at + 3 + k) != 0 { return fail_(t, "the answer makes no sense") }
         x = certificate(m[at + 3 : at + 3 + k])
-        if kind(x) == 3 { l[n] = x n += 1 }
-        at += 3 + k
-        at += 2 + get2b(m, at)
+        # the first has to be readable. Others may be there for somebody else
+        if kind(x) == 3 and n < 10 { l[n] = x n += 1 }
+        if n == 0 { return fail_(t, "the certificate cannot be read") }
+        at += 5 + k
     }
     if n == 0 { return fail_(t, "the certificate cannot be read") }
-    if not named(l[0], t[T_NAME]) { return fail_(t, "the certificate is for another name") }
-    roots = host(5, 12, "roots", 0)
-    if kind(roots) != 2 { return fail_(t, "the system has no roots") }
-    when = time_now()
-    x = l[0]
-    for i in 0 .. 10 {
-        if when < x[X_FROM] { return fail_(t, "the certificate is not valid yet. Is the clock right?") }
-        if when > x[X_TO] { return fail_(t, "the certificate is not valid any more") }
-        # signed by a root?
-        k = kind_of(x[X_HOW])
-        if k == 0 { return fail_(t, "the certificate is signed in a way not known here") }
-        if by_root(roots, x, k) { return l[0][X_KEY] }
-        # by another one that was shown?
-        j = by_shown(l, n, x, k)
-        if j == 0 { return fail_(t, "the certificate does not lead to anybody this system trusts") }
-        x = l[j]
-    }
-    return fail_(t, "the certificate does not lead to anybody this system trusts")
-}
-fn by_root(roots, x, k) {
-    a = 0
-    loop {
-        key = root_key(roots, x[X_ISSUER], a)
-        if kind(key) == 0 { return 0 }
-        if signed_by(key, k, x[X_SEAL], x[X_SIGNED]) { return 1 }
-        a += 1
-    }
-}
-fn by_shown(l, n, x, k) {
-    for j in 1 .. n {
-        y = l[j]
-        if y[X_SUBJECT] == x[X_ISSUER] and y[X_CA] and y[X_SIGNED] != x[X_SIGNED] { if signed_by(y[X_KEY], k, x[X_SEAL], x[X_SIGNED]) { return j } }
-    }
-    return 0
-}
-# Roots: 2 bytes length of the name, 2 of the key, both. The one with this name after a others, or nil
-fn root_key(r, n, a) {
-    at = 0
-    while at + 4 <= len(r) {
-        i = get2(r, at)
-        k = get2(r, at + 2)
-        if r[at + 4 : at + 4 + i] == n { if a == 0 { return r[at + 4 + i : at + 4 + i + k] } a -= 1 }
-        at += 4 + i + k
-    }
-    return nil
+    why = believed(l, n, t[T_NAME])
+    if kind(why) == 2 { return fail_(t, why) }
+    return copied(l[0][X_KEY])
 }

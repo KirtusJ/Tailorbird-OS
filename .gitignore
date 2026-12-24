@@ -6,3 +6,4 @@ kernel.canary
 target/
 hall.humboldt
 hall.humboldt.canary
+tests/tmp/

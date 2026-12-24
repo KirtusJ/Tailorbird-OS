@@ -1,0 +1,77 @@
+# Every instruction in the gate that needs the rights of the processor, or tells or changes what programs should not. The kernel has none.
+# Compared with the bytes of the image by a decoder that shares nothing with our assembler: tests/outside/rights.py. A line more or less there is an error.
+# what | in which part of gate.s | how often | why
+clac | common | 1 | an interrupt came while it was open
+clac | entry | 1 | the memory of a program is closed again
+cli | FIRSTSTEPS | 1 | another core begins
+cli | dead | 1 | nothing can go on without what UEFI refused
+cli | nobody | 1 | and then none until the kernel was asked
+cli | ours | 1 | the machine is ours, and there is no table for interrupts yet
+cli | panic | 1 | the end after a mistake of the gate or the kernel
+hlt | dead | 1 | the same
+hlt | nobody | 1 | nobody wants to run: wait for an interrupt
+hlt | panic | 1 | the same
+in | ask | 3 | the kernel asks a port for a driver that has the right to it: 1, 2 or 4 bytes
+in | letter | 1 | is the serial line free?
+iretq | tokernel | 1 | back into a program
+lgdt | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+lgdt | core | 1 | segments of this core
+lidt | core | 1 | where interrupts go
+ltr | core | 1 | the stacks for interrupts of this core
+mov from cr0 | FIRSTSTEPS | 2 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov from cr0 | core | 1 | read-only pages count for the gate too, and there are caches
+mov from cr0 | leave | 1 | UEFI writes to its own pages, which may be read-only
+mov from cr2 | mistake | 1 | which address was wrong
+mov from cr2 | panic | 1 | the same, for the last line
+mov from cr3 | forget | 1 | the table is loaded again, so that nothing old is remembered
+mov from cr3 | ours | 1 | the first table begins as that of UEFI
+mov from cr3 | tokernel | 1 | does the next program have another table?
+mov from cr4 | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov from cr4 | core | 1 | the walls of the processor go up: SMEP, SMAP, UMIP, no clock
+mov from cr4 | ours | 1 | tables with five levels are not known here
+mov to cr0 | FIRSTSTEPS | 2 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov to cr0 | core | 1 | the same
+mov to cr0 | leave | 1 | the same
+mov to cr3 | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov to cr3 | anothercore | 1 | the same for another core
+mov to cr3 | forget | 1 | the same
+mov to cr3 | leave | 1 | the addresses that UEFI knows, to call it
+mov to cr3 | ours | 1 | the first own table
+mov to cr3 | shoot | 1 | its own core forgets by going to the common table
+mov to cr3 | tokernel | 1 | the table of who runs next
+mov to cr3 | upstairs | 1 | the common table
+mov to cr4 | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov to cr4 | core | 1 | the same
+mov to ds | FIRSTSTEPS | 2 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov to ds | core | 1 | segments: the processor insists on them
+mov to es | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov to es | core | 1 | segments: the processor insists on them
+mov to fs | core | 1 | segments: the processor insists on them
+mov to gs | core | 1 | segments: the processor insists on them
+mov to ss | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+mov to ss | core | 1 | segments: the processor insists on them
+out | leave | 2 | if UEFI does not switch off or start again: the two older ways
+out | letter | 1 | a letter to the serial line
+out | serial | 1 | how fast it is
+out | tell | 3 | the same, writing
+out | upstairs | 1 | the old interrupt controllers are silent
+rdmsr | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+rdmsr | apicread | 1 | the interrupt controller of large machines
+rdmsr | core | 2 | syscall on, interrupt controller on
+rdmsr | ours | 2 | where the interrupt controller lies, and pages that cannot run
+rdtsc | _start | 2 | how fast is the clock?
+rdtsc | chance | 1 | a little chance, mixed with that of the processor
+rdtsc | now | 1 | nanoseconds since the start
+retfq | core | 1 | into the new code segment
+stac | entry | 1 | the memory of a program is opened to read what it asks for
+sti | nobody | 1 | interrupts may come
+swapgs | common | 1 | an interrupt came out of a program
+swapgs | entry | 1 | a program came in by syscall
+swapgs | tokernel | 1 | back into a program
+wrmsr | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
+wrmsr | apic | 1 | the same, writing
+wrmsr | core | 8 | gs of this core and of programs, syscall and where it leads (4), kinds of memory, interrupt controller on
+wrmsr | forget_guesses | 1 | what the processor guessed for one stall is not there for the next (IBPB)
+wrmsr | ours | 1 | pages that cannot run
+wrmsr | signal | 1 | a sign to another core
+xsetbv | core | 2 | which vectors are kept
