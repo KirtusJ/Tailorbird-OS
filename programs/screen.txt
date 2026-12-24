@@ -376,6 +376,8 @@ fn close(s, i) {
     s[S_SHEETS][i] = nil
     if num(s, N_HELD) == i { put_num(s, N_HELD, -1) put_num(s, N_DRAG, 0) }
     if num(s, N_OVER) == i { put_num(s, N_OVER, -1) }
+    # the next window gets the same number, and nobody points at its buttons yet
+    if num(s, N_HOT) >> 8 == i { put_num(s, N_HOT, 0) }
     if num(s, N_FOCUS) == i { put_num(s, N_FOCUS, -1) focus(s, next_front(s, i)) }
     changed(s)
 }

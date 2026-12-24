@@ -9,6 +9,8 @@ noted|Written down! It's in your notes under What Taylor should remember, and yo
 bad_noted|That didn't get written down. The file would not take it.|That could not be written down. The file did not take it.
 nothing_known|Nothing so far. Tell me: remember that ...|Nothing. Tell me: remember that ...
 forgotten|Gone, the whole text, and I kept no copy.|That text is gone, and no copy of it was kept.
+back|Back as it was: {a}. Changed your mind? Say take it back once more.|{a} is as it was before. To go forward again, say take it back once more.
+bad_back|I could not bring that back: {a}.|That did not come back: {a}.
 round|Off on my round. What I find goes into your notes, under Taylors rounds.|I am looking. What I find goes into your notes, under Taylors rounds.
 thanks|Happy to help. What's next?|Glad it helps.
 on_it|On it!|I am on it.

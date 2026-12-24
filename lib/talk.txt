@@ -43,6 +43,7 @@ fn talk_hears(t, w) {
     if c == "model" { t[T_MODEL] = copied(x) if len(x) == 0 { say_line(t, "No model: only the kits are used.") } else { say_line(t, join("From now on: ", x)) } return 1 }
     if c == "keep" { t[T_KEEP] = smaller_(larger_(number(x), 0), 20) say_line(t, join("It looks at its work again ", decimal(t[T_KEEP]), " times.")) return 1 }
     if c == "care" { t[T_CARE] = x != "off" if t[T_CARE] { say_line(t, "Somebody else reads it before it is weighed.") } else { say_line(t, "Nobody else reads it before it is weighed.") } return 1 }
+    if c == "back" { v = ask(WEIGH | W_BACK << 8, x, nil, nil) if kind(v) != 2 { v = "nothing answered" } if starts(v, "+") { say_line(t, join("* It is as it was before: ", v[1 : len(v)])) } else { say_line(t, join("! ", v)) } return 1 }
     if c == "show" { t[T_SHOW] = x != "off" return 1 }
     if starts(w, "remember ") {
         d = read("/notes/What Taylor should remember.txt")

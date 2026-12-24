@@ -25,6 +25,7 @@ const N_RULES = 21      # of the firewall, see lib/wall.txt
 const N_PARTS = 22      # the names of all parts of the system
 const N_LOG = 23        # what was refused last: a list of 64 lines, then how many there were in all
 const N_SAID = 24       # when the journal was told last
+const N_WHAT = 27       # and what
 const N_PINGS = 20      # 8 x 32 bytes: token, until, number, when
 const N_CALLED = 25     # 64 bytes for each connection: what a stall called the other side, name:port. That is what it was allowed
 const N_GOAL = 26       # the same for the connection that begins now, or ""
@@ -85,13 +86,14 @@ const F_PSH = 8
 const F_ACK = 16
 
 fn main() {
-    s = list(27)
+    s = list(28)
     s[N_CALLED] = bytes(64 * 64)
     s[N_GOAL] = ""
     s[N_PARTS] = host(5, 13)
     s[N_LOG] = list(65)
     s[N_LOG][64] = 0
     s[N_SAID] = 0
+    s[N_WHAT] = ""
     s[N_RULES] = nil
     n = 0
     while not host(5, 26, CARD) and n < 150 { sleep(20000000) n += 1 }
@@ -551,12 +553,14 @@ fn passes(s, way, who, w) {
     if k == 0 { k = w[2] }
     if k > 0 { return 1 }
     t = join(way, " ", who, " ", l[2], " ", l[3])
+    # the same as last time, again and again, is said once in ten minutes
+    if t == s[N_WHAT] and now() - s[N_SAID] < 600 * SECOND { return 0 }
     o = s[N_LOG]
     n = o[64]
     o[n % 64] = join(decimal(host(0) / 1000), " ", t)
     o[64] = n + 1
     # the journal hears of it at most once in a second, so that nobody can fill it from outside
-    if now() - s[N_SAID] > SECOND { s[N_SAID] = now() host(5, 33, 65, n + 1, t[0 : smaller_(len(t), 31)]) }
+    if now() - s[N_SAID] > SECOND { s[N_SAID] = now() s[N_WHAT] = t host(5, 33, 65, n + 1, t[0 : smaller_(len(t), 31)]) }
     return 0
 }
 fn three(a, b, c) { l = list(3) l[0] = a l[1] = b l[2] = c return l }

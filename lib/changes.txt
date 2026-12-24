@@ -1,0 +1,89 @@
+# What is different between two texts, for a person to read: lines that begin with "-" are gone, with "+" new, with " " they stay, and "@ 120" says
+# that lines were left out and where it goes on. What is compared is decided in Canary (engine/compare.txt).
+use words, os
+const X_OLD = 0         # both texts
+const X_NEW = 1
+const X_W = 2           # what compare wrote
+const X_OUT = 3
+const X_LONG = 4
+const X_I = 5           # the next line of each: where it begins, and its number
+const X_J = 6
+const X_IN = 7
+const X_JN = 8
+const X_AFTER = 9       # so many lines that stay are still shown
+const X_SKIP = 10       # so many were not
+const X_BACK = 11       # where the last three of them begin
+const STAY = 1 << 62
+const ROOM_ = 3000000   # most numbers it gets to work with
+
+# A list: the lines as above, how many are new, how many are gone, 1 if the middle was too large and counts as changed altogether. nil: not compared
+fn changes(old, new) {
+    a = count(old, '\n') + 2
+    b = count(new, '\n') + 2
+    if a + b > ROOM_ / 2 { return nil }
+    k = a + b + 16 + a * b
+    if k > ROOM_ { k = ROOM_ }
+    w = sheet(k * 8)
+    set8(w, 0, get8(random_(), 0) >> 4 | 1)
+    n = host(5, "compare", old, new, w)
+    x = list(12)
+    x[X_OLD] = old
+    x[X_NEW] = new
+    x[X_W] = w
+    x[X_OUT] = bytes(4096)
+    for i in X_LONG .. 12 { x[i] = 0 }
+    if n != -1 { told_all(x) }
+    o = list(4)
+    o[0] = copied(x[X_OUT][0 : x[X_LONG]])
+    o[1] = get8(w, 16)
+    o[2] = get8(w, 24)
+    o[3] = get8(w, 48)
+    drop(w)
+    if n == -1 { return nil }
+    return o
+}
+fn random_() { return random(8) }
+fn told_all(x) {
+    w = x[X_W]
+    na = get8(w, 0)
+    nb = get8(w, 8)
+    a = get8(w, 32)
+    b = get8(w, 40)
+    while (x[X_IN] < na or x[X_JN] < nb) and x[X_LONG] < 400000 {
+        if x[X_IN] < na { if get8(w, (a + x[X_IN]) * 8) & STAY == 0 { shown(x, '-', x[X_OLD], x[X_I]) x[X_I] = after_line(x[X_OLD], x[X_I]) x[X_IN] = x[X_IN] + 1 continue } }
+        if x[X_JN] < nb { if get8(w, (b + x[X_JN]) * 8) & STAY == 0 { shown(x, '+', x[X_NEW], x[X_J]) x[X_J] = after_line(x[X_NEW], x[X_J]) x[X_JN] = x[X_JN] + 1 continue } }
+        stays(x)
+        x[X_I] = after_line(x[X_OLD], x[X_I])
+        x[X_J] = after_line(x[X_NEW], x[X_J])
+        x[X_IN] = x[X_IN] + 1
+        x[X_JN] = x[X_JN] + 1
+    }
+}
+fn after_line(t, at) { return least_of(find(t, '\n', at) + 1, len(t)) }
+fn least_of(a, b) { if a < b { return a } return b }
+fn stays(x) {
+    if x[X_AFTER] > 0 { x[X_AFTER] = x[X_AFTER] - 1 one_line(x, ' ', x[X_NEW], x[X_J]) return 0 }
+    x[X_SKIP] = x[X_SKIP] + 1
+    x[X_BACK] = (x[X_BACK] & 0x7fffffff) << 32 | x[X_J]
+}
+# A line that is different. Up to two before it are shown as well
+fn shown(x, c, t, at) {
+    n = x[X_SKIP]
+    if n > 2 { put_out(x, "@ ", decimal(x[X_JN] - 1)) }
+    if n > 1 { one_line(x, ' ', x[X_NEW], x[X_BACK] >> 32) }
+    if n > 0 { one_line(x, ' ', x[X_NEW], x[X_BACK] & 0xffffffff) }
+    x[X_SKIP] = 0
+    x[X_AFTER] = 2
+    one_line(x, c, t, at)
+}
+fn one_line(x, c, t, at) { h = bytes(1) h[0] = c put_out(x, h, t[at : find(t, '\n', at)]) }
+fn put_out(x, h, t) {
+    n = x[X_LONG]
+    k = n + len(h) + len(t) + 1
+    o = x[X_OUT]
+    if k > len(o) { p = bytes(k * 2) paste(p, 0, o[0 : n]) x[X_OUT] = p o = p }
+    paste(o, n, h)
+    paste(o, n + len(h), t)
+    o[k - 1] = '\n'
+    x[X_LONG] = k
+}

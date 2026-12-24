@@ -28,7 +28,7 @@ class Talk:
     def say(t, w): v.line(w)
     def asks(t, r, wait=40): return t.see(r + r'[\s\S]*?yes, no, or all.*\n', wait)      # a whole question of the checkweighman
     def check(t, c, w): c or t.fail(w)
-    def file(t, p): t.say('read ' + p); t.see(re.escape('> read ' + p) + r'\n', 5); time.sleep(.4); return t.log()
+    def file(t, p): t.say('read ' + p); t.see(re.escape('> read ' + p) + r'\n', 5); time.sleep(.4); return re.sub(r'^trial: .*\n|^\| .*\n', '', t.log(), flags=re.M)
 def Q(i): return M.asked[i] if i < len(M.asked) else ('', {}, {'messages': [{'role': 'user', 'content': ''}], 'system': ''})
 def talks(q): return [m['content'] for m in q[2]['messages'] if m['role'] == 'user']
 def system(q): return q[2].get('system') or q[2]['messages'][0]['content']
@@ -106,6 +106,20 @@ def signs(t=None):
 @case
 def changed(t=None):
     t = Talk('something that is there is changed', [piece('text', 'plan', 'buy rope\nand a lamp')]); t.say('change /notes/plan.txt: add a lamp'); m = t.see(r'Change "plan"[\s\S]*?(\d+) lines are new, (\d+) are gone[\s\S]*?yes, no, or all.*\n'); t.check(m and m.groups() == ('1', '0'), m and m.groups()); t.check('buy rope' in talks(Q(0))[0], 'it did not get it'); t.say('yes'); t.see(r'^\+ /notes/plan.txt'); t.check('and a lamp' in t.file('/notes/plan.txt'), 'the file')
+@case
+def back(t=None):
+    'what was there before a change comes back, and what was made of it as well; the changed lines are shown before'
+    t = Talk('back again', [piece('text', 'steps', 'one\ntwo\nthree\nfour\nfive\nsix\nseven')]); t.say('write a text about steps'); t.see(r'yes, no, or all'); t.say('yes'); m = t.see(r'^\+ (/notes/steps\S*)'); f = m and m[1]
+    t.say('back ' + str(f)); t.see('! nothing was kept of that')
+    M.files.append(piece('text', 'steps', 'one\ntwo\nthree\nfour\nfive\n6\nseven')); t.say(f'change {f}: a number for six'); t.see(r'Checksum \w+\n@ 4\n four\n five\n-six\n\+6\n seven\n  yes, no, or all'); t.say('yes'); t.see(r'^\+ /notes/steps')
+    t.check('6' in t.file(f), 'the change'); t.say('back'); t.see(r'\* It is as it was before: ' + re.escape(str(f))); t.check('six' in t.file(f) and '6' not in t.file(f).split('five')[-1], 'not the old one')
+    t.say('back ' + str(f)); t.see(r'\* It is as it was'); t.check('six' not in t.file(f), 'not forward again'); t.say('back /secret/x'); t.see('! nothing was kept')
+@case
+def back_app(t=None):
+    'the same with an application, whose program has to fit its text'
+    t = Talk('an application goes back', [good]); t.say('build me a small application'); t.see(r'yes, no, or all', 60); t.say('yes'); m = t.see(r'^\+ (/apps/\S+)', 60); f = m and m[1]
+    was = t.file(f'{f}/source.txt'); summed = t.file(f'{f}/sum'); M.files.append(good.replace('fn main() {', 'fn main() {\n    # looked at again', 1)); t.say(f'change {f}: say so'); m = t.see(r'\+    # looked at again[\s\S]*?yes, no, or all', 60); t.say('yes'); t.see(r'^\+ /apps/', 60)
+    t.check('looked at again' in t.file(f'{f}/source.txt'), 'the change'); t.say('back'); t.see(r'\* It is as it was before'); t.check(t.file(f'{f}/source.txt') == was and t.file(f'{f}/sum') == summed, 'not all of it is the old one')
 @case
 def stopped(t=None):
     t = Talk('stopped in the middle', ['=slow']); t.say('something long'); t.see(r'^\| # and on'); a = time.time(); t.say('stop'); t.see('^Tools down', 5); t.check(time.time() - a < 3, 'too slow'); time.sleep(.5); n = len(t.log()); time.sleep(1); t.check(len(t.log()) == n, 'it goes on')

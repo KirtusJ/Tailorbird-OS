@@ -100,7 +100,7 @@ fn weighed(s) {
     fact("ready", (now() - s[S_SINCE]) / 1000000)
     write("piece", s[S_TEXT])
     write("app.txt", join(s[S_TITLE], "\n", s[S_ABOUT], "\n", s[S_KIND], "\n"))
-    step_(s, "The checkweighman weighs it, and asks you")
+    step_(s, "The checkweighman asks you")
     r = ask(WEIGH | W_INSTALL << 8, nil, s[S_STEPS], nil)
     if kind(r) != 2 { s[S_WHY] = "nobody answered" return 0 }
     if starts(r, "+") { tell(B_DONE, r[1 : len(r)]) return 1 }

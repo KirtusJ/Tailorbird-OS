@@ -57,13 +57,15 @@ const W_STOP = 6        # halt stall a, or with 255 all. How many programs ended
 const W_RECORD = 7      # entries of the journal from number a on, as the kernel keeps them. For the desk and Tailorbird
 const W_REVIEW = 8      # the review b (text) of what lies in folder a is kept with it, when it is installed
 const W_RUN = 9         # start the application a. Its number, or text: why not. For the desk
-const W_REMOVE = 10     # the application a goes, with its files. For the desk
+const W_REMOVE = 10     # the application a goes, with its files, or the file a, if it begins with /. It is kept (W_BACK). For the desk
 const W_OPENED = 11     # all stalls that are open: for each a line: number, tab, term, tab, name, tab, kind, tab, programs in it
 const W_PROPOSE = 12    # a program from elsewhere: a its title and what it is about in two lines, b its text. It is tried in a stall, and then
                         # the person is asked. Its stall, or text: why not. For whoever in the system may ask the checkweighman
 const W_LOOK = 13       # may it read the file a (b 1), or see what lies in the folder a (b 2)? "+" and the contents, or text: why not
 const W_ANSWER = 14     # for the system without a desk (programs/console.txt), and nobody else: what is asked, as text, or nil. a 1 yes, 2 yes and for
                         # the whole folder, 0 no: that is the answer of the person to it
+const W_BACK = 15       # what was at a before it was changed or removed comes back, or with "" whatever was changed last. What is there now is
+                        # kept as well. "+" and the place, or text: why not. For whoever manages the system
 # What models can be asked: see programs/models.txt
 const M_ASK = 1
 const M_MORE = 2

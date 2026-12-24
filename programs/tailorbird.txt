@@ -36,7 +36,7 @@ const S_LAST = 30       # what was made last: its place, and its title
 const S_TITLE = 31
 const S_TARGET = 32     # what the next wish is about, if it is about something that is there
 const S_KEEP = 33       # so often she looks at her work again
-const S_REMOVE = 34     # what was clicked once to be removed
+const S_KEPT = 34       # which versions there are from before, as lines (lib/kept.txt)
 const S_QUESTION = 35   # a question of the model: who waits for the answer, or 0
 const S_NEXT = 36       # what comes when this is done, or ""
 const S_CARE = 37       # 1: somebody else reads it before it is weighed
@@ -170,6 +170,7 @@ fn about_her(s, p, w) {
         return voice_(s, "noted", "")
     }
     if p == "what do you remember" or p == "what do you know about me" { t = remembered() if len(t) == 0 { return voice_(s, "nothing_known", "") } return speak(s, t) }
+    if p == "undo" or p == "undo that" or p == "undo it" or p == "take it back" or p == "take that back" or p == "go back" or p == "put it back" { bring_back(s, "") return 1 }
     if p == "forget everything" { ask(FILES | REMOVE << 8, MEMORY, nil, nil) return voice_(s, "forgotten", "") }
     if p == "make a round" or p == "look after everything" or p == "is everything all right" { ask(14 | 5 << 8, nil, nil, nil) return voice_(s, "round", "") }
     if p == "thank you" or p == "thanks" { return voice_(s, "thanks", "") }
@@ -576,13 +577,15 @@ fn program(s, b) {
         y = by(r) + i * 18 - at
         v = decimal(i + 1)
         left(c, box(bx(r) + 34 - len(v) * n, y, 10, 18), v, 0x47657f)
-        coloured(c, bx(r) + 46, y, s[S_LINES][i])
+        if in_words(s[S_KIND]) { left(c, box(bx(r) + 46, y, 10, 18), s[S_LINES][i], 0xdbe6ee) } else { coloured(c, bx(r) + 46, y, s[S_LINES][i]) }
     }
     if s[S_STALL] != 0 and s[S_COUNT] > 0 and s[S_MOOD] == M_WORK { fill(c, box(bx(r) + 46, by(r) + all - at + 2, 8, 14), 0xf2c230) }
     c[C_CLIP] = k
 }
 data KEYS = " fn use const data if else while for in loop return break continue and or not nil "
 # A line of the program, with colours for its kinds of words
+# Only programs have words that mean something to a compiler
+fn in_words(k) { return k == "text" or k == "table" or k == "page" or k == "answer" }
 fn coloured(c, x, y, t) {
     n = width(c, "0")
     i = 0
@@ -637,6 +640,8 @@ fn applications(s) {
     g = s[S_G]
     d = read("/settings/made")
     if kind(d) != 2 { d = "" }
+    s[S_KEPT] = read("/kept/index")
+    if kind(s[S_KEPT]) != 2 { s[S_KEPT] = "" }
     n = count(d, '\n')
     pen(s, SANS, 15)
     if n == 0 { flowing(g, box(20, 76, 600, 60), "Nothing yet. What Taylor makes and you let in is listed here. It can be changed and removed again.", QUIET | 22 << 32) return 0 }
@@ -666,25 +671,57 @@ fn made_row(s, y, l) {
     w = g[G_WIDE] - 18
     pill(c, box(16, y, w - 32, 54), PANEL, 10)
     pen(s, BOLD, 15)
-    left(c, box(34, y + 4, 10, 24), fitting(c, piece_(l, 2), w - 380), WHITE)
+    left(c, box(34, y + 4, 10, 24), fitting(c, piece_(l, 2), w - 480), WHITE)
     pen(s, SANS, 13)
-    left(c, box(34, y + 27, 10, 20), fitting(c, join(piece_(l, 1), "   ", piece_(l, 0)), w - 380), QUIET)
+    left(c, box(34, y + 27, 10, 20), fitting(c, join(piece_(l, 1), "   ", piece_(l, 0)), w - 480), QUIET)
     pen(s, SANS, 14)
     r = 0
     if press(s, box(w - 304, y + 10, 80, 34), "Open", TEAL | 0x06202b << 32) { r = 1 }
     if press(s, box(w - 216, y + 10, 80, 34), "Change", 0x24486a | WHITE << 32) { r = 2 }
+    if starts_in(s[S_KEPT], piece_(l, 0)) { if press(s, box(w - 402, y + 10, 90, 34), "Go back", 0x24486a | WHITE << 32) { r = 4 } }
     if press(s, box(w - 128, y + 10, 92, 34), "Remove", 0x24486a | NOTWELL << 32) { r = 3 }
     return r
+}
+fn starts_in(d, p) { return where_is(d, join("|", p, "|"), 0, 0) >= 0 }
+# Shows what is at p now, as if it had just been made
+fn lay_out(s, p) {
+    k = "text"
+    f = p
+    if starts(p, "/apps/") { k = "app" f = join(p, "/source.txt") }
+    if starts(p, "/programs/") { k = "script" }
+    if starts(p, "/pictures/") { k = "picture" f = join(p, ".shapes") }
+    d = read(f)
+    if kind(d) != 2 { return 0 }
+    s[S_KIND] = k
+    s[S_FACTS] = ""
+    s[S_COUNT] = 0
+    s[S_PAINTED] = 0
+    at = 0
+    while at < len(d) and s[S_COUNT] < MOST { e = find(d, '\n', at) s[S_LINES][s[S_COUNT]] = plain_text(d[at : e]) s[S_COUNT] = s[S_COUNT] + 1 at = e + 1 }
+    s[S_SEEN] = s[S_COUNT]
+    s[S_AT] = 0
+}
+# What was there before the last change comes back. With "" it is whatever was changed or removed last
+fn bring_back(s, p) {
+    v = ask(WEIGH | W_BACK << 8, p, nil, nil)
+    if kind(v) != 2 { v = "nothing answered" }
+    if v[0] != '+' { return voice_(s, "bad_back", v) }
+    s[S_LAST] = copied(v[1 : len(v)])
+    s[S_TITLE] = title_at(s[S_LAST])
+    lay_out(s, s[S_LAST])
+    ask(DESK | NOTIFY << 8, join(s[S_TITLE], " is as it was before"), nil, nil)
+    voice_(s, "back", s[S_TITLE])
 }
 fn made_do(s, k, l) {
     p = piece_(l, 0)
     again(s[S_G])
     if k == 1 { return hands_on(s, 7, join(p, "|", piece_(l, 2))) }
     if k == 2 { s[S_TARGET] = p s[S_TAB] = 0 s[S_G][G_FIELD] = s[S_WISH] return speak(s, join("What should be different about ", piece_(l, 2), "?")) }
-    # twice, because it does not come back
-    if s[S_REMOVE] != p { s[S_REMOVE] = p ask(DESK | NOTIFY << 8, "Click Remove once more. It does not come back.", nil, nil) return 0 }
-    s[S_REMOVE] = ""
-    if starts(p, "/apps/") { ask(WEIGH | W_REMOVE << 8, p[6 : len(p)], nil, nil) } else { ask(FILES | REMOVE << 8, p, nil, nil) if ends(p, ".png") { ask(FILES | REMOVE << 8, join(p, ".shapes"), nil, nil) } }
+    if k == 4 { return bring_back(s, p) }
+    n = p
+    if starts(p, "/apps/") { n = p[6 : len(p)] }
+    if kind(ask(WEIGH | W_REMOVE << 8, n, nil, nil)) == 0 { ask(DESK | NOTIFY << 8, "It could not be removed. It is still there.", nil, nil) return 0 }
+    ask(DESK | NOTIFY << 8, "Removed. Tell Taylor \"take it back\", and it is there again.", nil, nil)
     d = read("/settings/made")
     o = ""
     at = 0
@@ -916,7 +953,7 @@ fn entry_text(e, k) {
     if k == 2 { return join("Program ", decimal(get8(e, 32) & 255), " began: ", words_of(e)) }
     if k == 3 { if a == 0 { return join("Program ", decimal(get8(e, 32) & 255), " ended as it should") } return join("Program ", decimal(get8(e, 32) & 255), " was ended, reason ", decimal(a)) }
     if k == 4 { return join("The stall was opened: ", words_of(e), ", for at most ", decimal(a), " programs") }
-    if k == 5 { return join("The stall was halted. ", decimal(a), " programs ended, and its grants are void") }
+    if k == 5 { if a == 1 { return "The stall was halted. One program ended, and its grants are void" } return join("The stall was halted. ", decimal(a), " programs ended, and its grants are void") }
     if k == 6 { return join("Grant ", decimal(a), " was given: ", act_text(b)) }
     if k == 7 { return join("Done with grant ", decimal(a), ": ", decimal(b), ", checksum ", hex_text(get4b_(e, 64), 8)) }
     if k == 8 { return join("Refused: ", act_text(b), ", ", refusal_text(a)) }

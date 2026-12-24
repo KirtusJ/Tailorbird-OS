@@ -4,7 +4,7 @@
 # This one stands between what works in a stall and everything outside of it. It opens stalls, asks the person, gives grants, puts finished
 # programs into the system, stops work, and takes the journal of the kernel to the disk. What it shows was computed here, from the bytes:
 # it compiles the program itself, and never repeats a claim of a builder without saying whose claim it is. No model has a part in this program.
-use os, gui, stall, files, words, make, crypto, icon, png, shapes
+use os, gui, stall, files, words, make, crypto, icon, png, shapes, changes, kept
 const S_ROOMS = 0
 const S_ASK = 1         # what is being decided, or nil. One thing at a time
 const S_SEEN = 2        # the last entry of the journal that is on the disk
@@ -39,6 +39,8 @@ const A_KIND = 16       # app, script, text, picture, table or page
 const A_PATH = 17       # where it would go
 const A_NEW = 18        # lines that are new, and lines that are gone, if it takes the place of something
 const A_GONE = 19
+const A_LINES = 22       # both, line by line (lib/changes.txt), or nil
+const A_ROLL = 23
 const A_WHAT = 20       # for a question whether it may do something: W_LOOK or W_CONNECT
 const A_MUCH = 21       # b of that
 const R_ALLOWED = 9     # what the person allowed this work, in lines. Nothing is asked twice
@@ -154,6 +156,7 @@ fn answer(s, m, w) {
     if w == W_WORK { return reply(m, work(s, a, b, int(m, 2))) }
     if w == W_RUN { return reply(m, run(s, a)) }
     if w == W_REMOVE { return reply(m, removed(a)) }
+    if w == W_BACK { return reply(m, taken_back(a)) }
     if w == W_OPENED { return reply(m, open_rooms(s)) }
     return reply(m, nil)
 }
@@ -337,9 +340,40 @@ fn run(s, a) {
 }
 fn removed(a) {
     if kind(a) != 2 { return nil }
+    if len(a) == 0 { return nil }
+    if a[0] == '/' {
+        k = kind_at(a)
+        if len(k) == 0 or keep_it(a, k, title_of(a)) < 1 { return nil }
+        host(5, 33, 66, 0, last_of(a))
+        if k == "picture" { ask(FILES | REMOVE << 8, join(a, ".shapes"), nil, nil) }
+        return ask(FILES | REMOVE << 8, a, nil, nil)
+    }
     if folder_name(a) != a { return nil }
+    f = join("/apps/", a)
+    if keep_it(f, "app", title_of(f)) < 0 { return nil }
     host(5, 33, 66, 0, a)
-    return ask(FILES | REMOVE << 8, join("/apps/", a), 1, nil)
+    return ask(FILES | REMOVE << 8, f, 1, nil)
+}
+# As it stands in the list of what was let in
+fn title_of(p) {
+    d = read("/settings/made")
+    if kind(d) == 2 { i = where_is(d, join(p, "|"), 0, 0) if i >= 0 { return kept_piece(d[i : find(d, '\n', i)], 2) } }
+    return last_of(p)
+}
+# The person wants back what was there before. a: its place, or "" for whatever was changed last
+fn taken_back(a) {
+    if kind(a) != 2 { a = "" }
+    l = newest_kept(a)
+    v = go_back(copied(a))
+    if starts(v, "+") {
+        host(5, 33, 67, 0, last_of(v))
+        x = list(20)
+        x[A_PATH] = kept_piece(l, 1)
+        x[A_KIND] = kept_piece(l, 2)
+        x[A_TITLE] = kept_piece(l, 3)
+        note_made(x)
+    }
+    return v
 }
 fn hex_of(b) { o = bytes(len(b) * 2) for i in 0 .. len(b) { paste(o, i * 2, hex_text(b[i], 2)) } return o }
 
@@ -365,7 +399,7 @@ fn install(s, m, here) {
     if kind(more) != 2 { return reply(m, join("this library is not one of the system: ", miss[0])) }
     # A script runs beside other files. If one of them is called like a library it uses, it would get that one, and what is weighed here is not what runs
     if k == "script" { if libraries(t, "/programs", miss) != more { return reply(m, "a file in /programs is called like a library this script uses, and would be taken instead. It has to do without that library") } }
-    a = list(22)
+    a = list(24)
     a[A_KIND] = copied(k)
     a[A_CHILD] = 0
     a[A_TOKEN] = get8(m, 0)
@@ -418,47 +452,17 @@ fn path_for(a, target) {
     b = before_text(target)
     if kind(b) != 2 { return 0 }
     b = b[third_line(b) + 1 : len(b)]
-    a[A_NEW] = lines_only_in(a[A_TEXT], b)
-    a[A_GONE] = lines_only_in(b, a[A_TEXT])
+    d = changes(b, a[A_TEXT])
+    a[A_ROLL] = 0
+    a[A_NEW] = 0
+    a[A_GONE] = 0
+    if kind(d) == 3 { a[A_LINES] = d[0] a[A_NEW] = d[1] a[A_GONE] = d[2] }
 }
 fn free_file(f, n, e) {
     o = join(n, e)
     k = 2
     while is_there_(join(f, o)) and k < 1000 { o = join(n, "-", decimal(k), e) k += 1 }
     return o
-}
-# How many lines of a are not anywhere in b. Lines are found by a number made from them, and compared
-fn lines_only_in(a, b) {
-    h = bytes(16384 * 4)
-    at = 0
-    # what is longer than 12000 lines is compared only so far
-    n = 0
-    while at < len(b) and n < 12000 {
-        n += 1
-        e = find(b, '\n', at)
-        i = line_number(b[at : e])
-        while get4(h, i * 4) != 0 { i = i + 1 & 16383 }
-        set4(h, i * 4, at + 1)
-        at = e + 1
-    }
-    n = 0
-    at = 0
-    while at < len(a) {
-        e = find(a, '\n', at)
-        if not has_line(h, b, a[at : e]) { n += 1 }
-        at = e + 1
-    }
-    return n
-}
-fn line_number(l) { v = 5381 for i in 0 .. len(l) { v = v * 33 + l[i] & 0xffffffff } return (v ^ v >> 15) & 16383 }
-fn has_line(h, b, l) {
-    i = line_number(l)
-    loop {
-        p = get4(h, i * 4)
-        if p == 0 { return 0 }
-        if b[p - 1 : find(b, '\n', p - 1)] == l { return 1 }
-        i = i + 1 & 16383
-    }
 }
 fn given(b) { x = sheet(len(b) + 1) paste(x, 0, b) return x[0 : len(b)] }
 # The compiler or the translator is done
@@ -491,7 +495,8 @@ fn question(s) {
     z = ask(SCREEN | WIDTH << 8, nil, nil, nil)
     h = 520
     if a[A_KIND] == "may" { h = 300 }
-    a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(68, ((z >> 16) - h) / 2 + 17), 640, h), FIXED | ABOVE)
+    if kind(a[A_LINES]) == 2 { h = smaller(690, (z >> 16) - 90) }
+    a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(66, ((z >> 16) - h) / 2 + 17), 640, h), FIXED | ABOVE)
     a[A_SINCE] = now()
     attend(a[A_WINDOW])
     paint(s)
@@ -516,7 +521,7 @@ fn may(s, m, w, ab) {
     if w == W_LOOK { if a[0] != '/' { return reply(m, "the name of a file begins with /") } if starts(a, "/secret") { return reply(m, "nobody can allow that") } }
     if is_allowed(r, line_of_may(w, a)) { return reply(m, allowed_result(s, get8(m, 64), three_of(w, a, ab[1]))) }
     if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }
-    q = list(22)
+    q = list(24)
     q[A_KIND] = "may"
     q[A_CHILD] = 0
     q[A_TOKEN] = get8(m, 0)
@@ -648,7 +653,18 @@ fn from_console(s, m, a) {
     if q[A_KIND] == "may" { return join(q[A_TITLE], "\n  ", clean(q[A_PATH], 250), "\n  ", q[A_ABOUT], "\n") }
     t = join("Put \"", q[A_TITLE], "\" into your system?")
     if q[A_NEW] >= 0 { t = join("Change \"", q[A_TITLE], "\"?") }
-    return join(t, "\n  ", q[A_ABOUT], "\n  ", q[A_KIND], ", ", text_fact(q, ""), "\n  It goes to ", q[A_PATH], "\n  Checksum ", hex_of(q[A_SUM]), "\n")
+    return join(t, "\n  ", q[A_ABOUT], "\n  ", q[A_KIND], ", ", text_fact(q, ""), "\n  It goes to ", q[A_PATH], "\n  Checksum ", hex_of(q[A_SUM]), "\n", some_lines(q[A_LINES]))
+}
+# The first 60 lines of what changes, for a screen of letters
+fn some_lines(d) {
+    if kind(d) != 2 { return "" }
+    at = 0
+    n = 0
+    while at < len(d) and n < 60 { at = find(d, '\n', at) + 1 n += 1 }
+    t = copied(d[0 : at])
+    for i in 0 .. len(t) { if t[i] < 32 and t[i] != 10 or t[i] == 127 { t[i] = ' ' } }
+    if at < len(d) { return join(t, "  and ", decimal(count(d[at : len(d)], '\n')), " lines more\n") }
+    return t
 }
 # Was message m sent by the part of the system with this name?
 fn is_part(m, name) {
@@ -696,9 +712,9 @@ fn paint(s) {
     left(c, box(36, y + 6, 200, 22), "What its builder says about it", faint)
     face(g, SANS | 14 << 8)
     flowing(g, box(36, y + 28, 568, 40), a[A_ABOUT], ink_ | 20 << 32)
-    if a[A_KIND] == "app" { weighed_app(g, a, 182) } else { weighed_piece(g, a, 182) }
-    face(g, SANS | 15 << 8)
     y = 470
+    if kind(a[A_LINES]) == 2 { y = g[G_HIGH] - 50 weighed_change(g, a, 182) } else { if a[A_KIND] == "app" { weighed_app(g, a, 182) } else { weighed_piece(g, a, 182) } }
+    face(g, SANS | 15 << 8)
     no = button(g, box(20, y, 110, 34), "Not now")
     look = button(g, box(140, y, 140, 34), "Read the text")
     # Whoever was just typing or clicking somewhere else has not decided anything yet
@@ -732,6 +748,47 @@ fn weighed_app(g, a, y) {
     flowing(g, box(342, y + 34, 266, 84), "see your other files\nuse the network, or ask a model\nstart or stop other programs\nlisten to keys meant for others", ink_ | 21 << 32)
     y += 132
     left(c, box(24, y, 500, 20), "Whether it does what you wanted, only you can say. You can try it in its window first.", faint)
+}
+# Something that is there would become something else: every line that would be different
+fn weighed_change(g, a, y) {
+    c = g[G_C]
+    card(g, box(20, y, 600, 74))
+    face(g, SANS | 13 << 8)
+    fact_(g, y + 6, "What changes", join(text_fact(a, "")))
+    t = "It is only kept. It cannot do anything by itself."
+    if a[A_KIND] == "app" { t = "Its rights stay as they are: a stall of its own, no network, none of your other files." }
+    if a[A_KIND] == "script" { t = "It compiles. It runs only when you start it, and then without any right." }
+    fact_(g, y + 28, "It may", t)
+    fact_(g, y + 50, "And back", "What is there now is kept. You can go back to it at any time.")
+    b = box(20, y + 84, 600, g[G_HIGH] - y - 146)
+    card(g, b)
+    r = inner(b, 4)
+    n = count(a[A_LINES], '\n')
+    a[A_ROLL] = scroll(g, r, a[A_ROLL] + wheel(g, r) * 51, n * 17 | bh(r) << 32)
+    face(g, MONO | 12 << 8)
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, box(bx(r), by(r), bw(r) - 12, bh(r)))
+    if n == 0 { left(c, box(34, by(r) + 4, 10, 17), "Not one line is different.", tint(g, T_FAINT)) }
+    at = 0
+    y = by(r) - a[A_ROLL]
+    d = a[A_LINES]
+    while at < len(d) and y < by(r) + bh(r) {
+        e = find(d, '\n', at)
+        if y > by(r) - 17 { changed_line(g, y, d[at : e]) }
+        y += 17
+        at = e + 1
+    }
+    c[C_CLIP] = old
+}
+# The sign says it as well as the colour, for whoever sees no red or green
+fn changed_line(g, y, l) {
+    c = g[G_C]
+    k = tint(g, T_INK)
+    if l[0] == '@' { return left(c, box(34, y, 10, 17), join("line ", l[2 : len(l)]), tint(g, T_FAINT)) }
+    if l[0] == '+' { veil(c, box(24, y, 584, 17), 0x2f9d6a, 46) }
+    if l[0] == '-' { veil(c, box(24, y, 584, 17), 0xd4553c, 42) }
+    if l[0] == ' ' { k = tint(g, T_FAINT) } else { left(c, box(34, y, 10, 17), l[0 : 1], k) }
+    left(c, box(50, y, 10, 17), clean(l[1 : len(l)], 200), k)
 }
 fn text_fact(a, more) {
     t = join(decimal(count(a[A_TEXT], '\n') + (a[A_TEXT][len(a[A_TEXT]) - 1] != '\n')), " lines, ", decimal(len(a[A_TEXT])), " bytes", more)
@@ -809,6 +866,8 @@ fn put_in(s) {
     paste(o, 64, f)
     n = host(5, 29, a[A_TOKEN], o)
     if n <= 0 { return drop_it(s, "it was not allowed any more") }
+    # what is there now can be had back. If it cannot be kept, it is not replaced either
+    if a[A_NEW] >= 0 { if keep_it(f, a[A_KIND], title_of(f)) < 0 { return drop_it(s, "the disk did not take what was there before") } }
     if a[A_KIND] != "app" { return put_piece(s, a) }
     ok = 1
     ok = ok & put_file(f, "/source.txt", a[A_TEXT])

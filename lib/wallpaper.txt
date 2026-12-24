@@ -97,10 +97,10 @@ fn earth(c, night, ground, k) {
     veil(c, box(0, ground, w, 1), 0xffffff, 30)
     top = ground + (h - ground) * 40 / 100
     high = (h - ground) * 24 / 100
-    veil(c, box(0, top, w, high), 0x081522, 150 - night * 60)
+    veil(c, box(0, top, w, high), 0x081522, 84 + night * 10)
     old = c[C_CLIP]
     n = larger(64, w / 15)
-    for i in 0 .. w / n + 1 { lamp(c, box(i * n - n / 3, top + high / 7, n * 74 / 100, high * 6 / 7), lump(i, 3) / 24 + 62 + night * 40) c[C_CLIP] = old }
+    for i in 0 .. w / n + 1 { lamp(c, box(i * n - n / 3, top + high / 7, n * 74 / 100, high * 6 / 7), lump(i, 3) / 24 + 34 + night * 60) c[C_CLIP] = old }
 }
 fn lamp(c, b, a) {
     c[C_CLIP] = common(c[C_CLIP], b)

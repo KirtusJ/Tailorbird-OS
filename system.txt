@@ -123,6 +123,8 @@ file lib/os.txt lib/os.txt
 file lib/picture.txt lib/picture.txt
 file lib/pieces.txt lib/pieces.txt
 file lib/shapes.txt lib/shapes.txt
+file lib/changes.txt lib/changes.txt
+file lib/kept.txt lib/kept.txt
 file lib/tools.txt lib/tools.txt
 file lib/voice.txt lib/voice.txt
 file lib/talk.txt lib/talk.txt

@@ -1,0 +1,74 @@
+# What was there before something was changed or removed. The checkweighman keeps it, so that a person can go back, and forward again.
+# /kept/index has a line for each: number|place|kind|title|when (milliseconds since 1970). /kept/NUMBER/ has the files. The newest line is the last.
+use files, words
+const KEPT_MOST = 40
+data PARTS_ = "source.txt\0code\0program\0sum\0review.txt\0app\0"
+fn kept_index() { d = read("/kept/index") if kind(d) != 2 { return "" } return d }
+fn kept_piece(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return copied(l[at : find(l, '|', at)]) }
+fn joined_(a, b, c, d) { o = bytes(len(a) + len(b) + len(c) + len(d)) paste(o, 0, a) paste(o, len(a), b) paste(o, len(a) + len(b), c) paste(o, len(a) + len(b) + len(c), d) return o }
+# Copies what lies at p. Its number, 0 if there is nothing, or -1 if the disk did not take it: then nothing may be replaced
+fn keep_it(p, kind_, title) {
+    d = kept_index()
+    n = 1
+    if len(d) > 0 { at = len(d) - 1 while at > 0 { if d[at - 1] == '\n' { break } at -= 1 } n = number(kept_piece(d[at : find(d, '\n', at)], 0)) + 1 }
+    k = copy_all(p, joined_("/kept/", decimal(n), "", ""), kind_)
+    if k < 1 { return k }
+    # the line comes last: what has none is not there
+    l = joined_(decimal(n), "|", p, "|")
+    l = joined_(l, kind_, "|", title)
+    d = joined_(d, l, joined_("|", decimal(host(0)), "", ""), "\n")
+    while count(d, '\n') > KEPT_MOST { e = find(d, '\n', 0) + 1 old = kept_piece(d[0 : e], 0) d = d[e : len(d)] ask(FILES | REMOVE << 8, joined_("/kept/", old, "", ""), 1, nil) }
+    if kind(write("/kept/index", d)) == 0 { return -1 }
+    return n
+}
+# From one place to another. An application is a folder with six files, and the one that the desk looks for comes last. How many files, or -1
+fn copy_all(from, to, kind_) {
+    if kind_ == "app" {
+        n = 0
+        at = 0
+        for i in 0 .. 6 {
+            e = find(PARTS_, 0, at)
+            f = joined_("/", PARTS_[at : e], "", "")
+            at = e + 1
+            d = read(joined_(from, f, "", ""))
+            if kind(d) != 2 { if i == 4 { continue } if n == 0 { return 0 } return -1 }
+            if kind(write(joined_(to, f, "", ""), d)) == 0 { return -1 }
+            n += 1
+        }
+        return n
+    }
+    a = from
+    b = to
+    if starts(from, "/kept/") { a = joined_(from, "/thing", "", "") } else { b = joined_(to, "/thing", "", "") }
+    d = read(a)
+    if kind(d) != 2 { return 0 }
+    if kind_ == "picture" {
+        x = read(joined_(a, ".shapes", "", ""))
+        if kind(x) == 2 { if kind(write(joined_(b, ".shapes", "", ""), x)) == 0 { return -1 } }
+    }
+    if kind(write(b, d)) == 0 { return -1 }
+    return 1
+}
+# The line about the newest that was kept of p, or of anything if p is ""
+fn newest_kept(p) {
+    d = kept_index()
+    r = ""
+    at = 0
+    while at < len(d) {
+        e = find(d, '\n', at)
+        l = d[at : e]
+        if len(p) == 0 or kept_piece(l, 1) == p { r = l }
+        at = e + 1
+    }
+    return copied(r)
+}
+# Puts it back. What is there now is kept first, so that doing it twice changes nothing. "+" and the place, or why not
+fn go_back(p) {
+    l = newest_kept(p)
+    if len(l) == 0 { return "nothing was kept of that" }
+    p = kept_piece(l, 1)
+    k = kept_piece(l, 2)
+    if keep_it(p, k, kept_piece(l, 3)) < 0 { return "the disk did not take it" }
+    if copy_all(joined_("/kept/", kept_piece(l, 0), "", ""), p, k) < 1 { return "the disk did not take it" }
+    return joined_("+", p, "", "")
+}
