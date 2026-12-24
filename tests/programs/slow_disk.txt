@@ -1,0 +1,41 @@
+# Test: a disk that answers after the driver gave up, and the orders after that (tests/slow_disk.py). Disk 1 has the number of each sector in all of it
+use os, disk, words
+fn try_(b, how, at, k) {
+    if how == READ { paste(b, 0, bytes(4096)) }
+    t = now()
+    r = ask(DISK | how << 8, 1 | k << 8, at, 0)
+    w = "read "
+    if how == WRITE { w = "write " }
+    a = "refused"
+    if kind(r) == 1 { a = "done" }
+    log(join("SLOW: ", w, decimal(at)))
+    log(join(": ", a, " after ", decimal((now() - t) / 1000000)))
+    log(join(" ms, there is ", decimal(get8(b, 0)), "\n"))
+}
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    sleep(6 * SECOND)
+    b = ask(DISK | BUFFER << 8, nil, nil, nil)
+    n = ask(DISK | DISKS << 8, nil, nil, nil)
+    log(join("SLOW: disks ", decimal(n), "\n"))
+    try_(b, READ, 100, 1)
+    log("SLOW: slow please\n") sleep(3 * SECOND)
+    try_(b, READ, 1000, 1024)
+    try_(b, READ, 200, 1)
+    log("SLOW: fast please\n") sleep(4 * SECOND)
+    log(join("SLOW: later there is ", decimal(get8(b, 0)), "\n"))
+    log("SLOW: slow please\n") sleep(3 * SECOND)
+    try_(b, READ, 1000, 1024)
+    sleep(SECOND)
+    set8(b, 0, 777)
+    try_(b, WRITE, 400, 1)
+    t = now() r = ask(DISK | FLUSH << 8, 1, nil, nil)
+    log(join("SLOW: make safe: ", decimal(kind(r)), join(" after ", decimal((now() - t) / 1000000), " ms\n")))
+    log("SLOW: look now\n") sleep(SECOND)
+    try_(b, READ, 300, 1)
+    log("SLOW: fast please\n") sleep(4 * SECOND)
+    try_(b, READ, 500, 1)
+    try_(b, READ, 501, 1)
+    try_(b, READ, 502, 1)
+    log("SLOW: end\n")
+}
