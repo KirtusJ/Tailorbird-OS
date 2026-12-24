@@ -1,27 +1,5 @@
 # ---- Sheets: memory that stays where it is, and that two can see
 
-# The number of the sheet of p in which place a lies, or 0
-fn sheet(k: read u64[K], p, a) -> u64 needs p < P gives result < LEAFMAX
-    r = p << 7
-    c = k[r + SHEETS]
-    n = 0
-  link more
-    if c >= LEAFMAX -> none
-    if c == 0 -> none
-    i = c << 4
-    b = k[i + PLACE]
-    if a < b -> none
-    d = k[i + LONG]
-    b += d
-    if a < b -> found
-    c = k[i + AFTER]
-    n += 1
-    if n < LEAFMAX -> more
-  link none
-    return 0
-  link found
-    return c
-
 # A new record for n bytes of p, at the first place where nothing else is. A free page stays between two sheets. 0 if there is none
 fn record(k: write u64[K], p, n) -> u64 needs p < P gives result < LEAFMAX
     if n == 0 -> none
@@ -231,10 +209,7 @@ fn less(keep k: write u64[K], keep t: write u64[T], keep p, keep a, keep n) need
     f = x >> 12
     f &= 0xffffff
     unframe(k, f)
-    r = p << 7
-    x = k[r + PAGES]
-    x -= 1
-    k[r + PAGES] = x
+    uncounted(k, p, 1)
   link next
     a += 4096
     if n <= 4096 -> done

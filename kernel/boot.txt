@@ -1,0 +1,468 @@
+# ---- The beginning. The gate calls `boot` once, before anything else, while the addresses are still the physical ones. It has put what
+# it knows into k: the map of memory as UEFI gives it (into SAID), the numbers from BOOTS on, facts about the machine, PARCEL, CORES, EXITS.
+# Afterwards it calls `begins`, with the new page tables in use
+
+# Is memory of this kind (1 to 14, as UEFI counts) ours? 0 no, 1 yes, but something lies there (this system itself), 2 yes, and it is free
+fn memory_kind(x) -> u64 gives result <= 2
+    if x == 7 -> free
+    if x == 3 -> free
+    if x == 4 -> free
+    if x == 1 -> ours
+    if x == 2 -> ours
+    return 0
+  link ours
+    return 1
+  link free
+    return 2
+
+# This system uses frames f to e: no driver can have them mapped
+fn range(k: write u64[K], f, e)
+    n = k[RANGEN]
+    if n == 0 -> new
+    if n > 64 -> done
+    i = n + n
+    x = k[i + RANGEEND]
+    if x == f -> longer
+    # When there is no place for one more, the last one reaches as far as needed. Too much is only refused, never too little
+    if n == 64 -> longer
+  link new
+    i = n + n
+    k[i + RANGES] = f
+    k[i + RANGES + 1] = e
+    n += 1
+    k[RANGEN] = n
+    return
+  link longer
+    x = k[i + RANGEEND]
+    x = e if e > x else x
+    k[i + RANGEEND] = x
+  link done
+    return
+
+# Frames f to e are free
+fn free_frames(k: write u64[K], f, e)
+    e = e if e < FRAMEMAX else FRAMEMAX
+    n = k[FREE]
+    one = 1
+  link more
+    if f >= e -> done
+    if f >= FRAMEMAX -> done
+    i = f >> 6
+    x = k[i + FRAMES]
+    y = f & 63
+    if y != 0 -> single
+    if x != 0 -> single
+    y = f + 64
+    if y > e -> single
+    k[i + FRAMES] = 0xffffffffffffffff
+    n += 64
+    f += 64
+    -> more
+  link single
+    y = one << f
+    z = x & y
+    if z != 0 -> next
+    x |= y
+    k[i + FRAMES] = x
+    n += 1
+  link next
+    f += 1
+    -> more
+  link done
+    k[FREE] = n
+    return
+
+# One item of the map: frames f to e, of kind how
+fn map_item(k: write u64[K], f, e, how)
+    if how == 0 -> done
+    if f >= e -> done
+    range(k, f, e)
+    if how != 2 -> done
+    # Nothing below 1 MiB, and nothing in or behind the region of the gate
+    f = f if f > 256 else 256
+    x = k[LIMITS]
+    e = e if e < x else x
+    if f >= e -> done
+    free_frames(k, f, e)
+    x = 1 << 20
+    e = e if e < x else x
+    if f >= e -> done
+    x = e - f
+    y = k[BIGGESTN]
+    if x <= y -> done
+    k[BIGGESTN] = x
+    k[BIGGEST] = e
+  link done
+    return
+
+fn map_read(k: write u64[K])
+    i = 0
+  link more
+    x = k[MAPLONG]
+    y = k[MAPITEM]
+    y += i
+    if y > x -> done
+    if i > 65472 -> done
+    w = i >> 3
+    x = k[w + SAID]
+    x &= 0xffffffff
+    how = memory_kind(x)
+    f = k[w + SAID + 1]
+    f = f >> 12
+    e = k[w + SAID + 3]
+    e += f
+    map_item(k, f, e, how)
+    x = k[MAPITEM]
+    x = x if x > 40 else 40
+    i += x
+    -> more
+  link done
+    return
+
+# 32 MiB in one piece for devices, below 4 GiB, since some cannot reach further. 0 if there is no such piece
+fn pool_found(k: write u64[K]) -> u64 gives result <= 1
+    x = k[BIGGESTN]
+    if x < 16384 -> no
+    x = k[BIGGEST]
+    if x > 0x100000 -> no
+    if x < 16384 -> no
+    x -= 8192
+    x = x >> 6
+    x = x << 6
+    k[POOL] = x
+    k[POOLS] = 8192
+    i = x >> 6
+    e = i + 128
+  link more
+    k[i + FRAMES] = 0
+    i += 1
+    if i < e -> more
+    x = k[FREE]
+    x -= 8192
+    k[FREE] = x
+    return 1
+  link no
+    return 0
+
+# The bits above the bits: for n words from `from` on, one bit each from `to` on: 1 if the word is not 0
+fn above(k: write u64[K], from, to, n) needs n <= FRAMES, from <= FRAMES, to <= FRAMES
+    i = 0
+    one = 1
+  link more
+    if i >= n -> done
+    x = from + i
+    x = k[x]
+    if x == 0 -> next
+    j = i >> 6
+    j += to
+    y = k[j]
+    b = one << i
+    y |= b
+    k[j] = y
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# Entry e of the tables leads to a new table. Its number, or 0
+fn under(k: write u64[K], t: write u64[T], e) -> u64 needs e < T gives result < 4096
+    n = table(k, t)
+    if n == 0 -> no
+    x = n << 12
+    y = k[TABLES]
+    x += y
+    x |= 3
+    t[e] = x
+  link no
+    return n
+
+# All memory that this system uses, up to its own region, appears from the middle of the addresses on: to be written, never to be run
+fn all_memory(k: write u64[K], t: write u64[T]) -> u64 gives result <= 1
+    n1 = under(k, t, 256)
+    if n1 == 0 -> no
+    g2 = 0
+    f = 0
+  link more
+    x = k[LIMITS]
+    if f >= x -> done
+    x = f & 0x3ffff
+    if x != 0 -> block
+    e = f >> 18
+    if e >= 512 -> done
+    x = n1 << 9
+    e += x
+    g2 = under(k, t, e)
+    if g2 == 0 -> no
+  link block
+    x = f + 512
+    x = used(k, f, x)
+    if x == 0 -> next
+    e = f >> 9
+    e &= 511
+    x = g2 << 9
+    e += x
+    x = f << 12
+    x |= 0x83
+    y = 1 << 63
+    x |= y
+    t[e] = x
+  link next
+    f += 512
+    if f < FRAMEMAX -> more
+  link done
+    return 1
+  link no
+    return 0
+
+# What stands at page i of the region of the gate
+fn gate_page(k: read u64[K], i) -> u64
+    x = k[REGION]
+    x += i
+    x = x << 12
+    y = k[CODES]
+    if i < y -> code
+    y = k[STACKAT]
+    if i < y -> data
+    z = i - y
+    y = k[STACKN]
+    y = y << 2
+    if z >= y -> data
+    # Below each stack there is a page that nobody can touch
+    z &= 3
+    if z == 0 -> nothing
+  link data
+    x |= 3
+    y = 1 << 63
+    x |= y
+    return x
+  link code
+    x |= 1
+    return x
+  link nothing
+    return 0
+
+# The gate, k and t appear at the top of the addresses, and the interrupt controller of the processor behind them
+fn gate_window(k: write u64[K], t: write u64[T]) -> u64 gives result <= 1
+    n1 = under(k, t, 511)
+    if n1 == 0 -> no
+    e = n1 << 9
+    e += 510
+    n2 = under(k, t, e)
+    if n2 == 0 -> no
+    i = 0
+    n3 = 0
+  link more
+    x = k[REGIONS]
+    if i >= x -> done
+    if i >= 0x40000 -> no
+    x = i & 511
+    if x != 0 -> one
+    e = n2 << 9
+    x = i >> 9
+    e += x
+    n3 = under(k, t, e)
+    if n3 == 0 -> no
+  link one
+    x = gate_page(k, i)
+    e = n3 << 9
+    y = i & 511
+    e += y
+    t[e] = x
+    i += 1
+    -> more
+  link done
+    e = n1 << 9
+    e += 511
+    n2 = under(k, t, e)
+    if n2 == 0 -> no
+    e = n2 << 9
+    n3 = under(k, t, e)
+    if n3 == 0 -> no
+    x = k[APICAT]
+    x |= 0x1b
+    y = 1 << 63
+    x |= y
+    e = n3 << 9
+    t[e] = x
+    return 1
+  link no
+    return 0
+
+fn table_bits(k: write u64[K])
+    i = 0
+  link more
+    k[i + TABLEMAP] = 0xffffffffffffffff
+    i += 1
+    if i < 64 -> more
+    # number 0 is the common one
+    k[TABLEMAP] = 0xfffffffffffffffe
+    k[TABLESUM] = 0xffffffffffffffff
+    return
+
+fn leaf_row(k: write u64[K])
+    i = 1
+  link more
+    j = i << 4
+    i += 1
+    x = i if i < LEAFMAX else 0
+    k[j + AFTER] = x
+    if i < LEAFMAX -> more
+    k[FREELEAF] = 1
+    return
+
+# The names, places and lengths of all parts this system came with, from the beginning of the parcel. 0 if something there cannot be
+fn parts_read(k: write u64[K], g: gate) -> u64 gives result <= 1
+    a = k[PARCEL]
+    x = g.bring(a, 0, 8256)
+    x = k[SCRATCH]
+    if x != 0x31534f4252494154 -> no
+    n = k[SCRATCH + 1]
+    if n > 128 -> no
+    k[PARTN] = n
+    n = n << 3
+    m = k[PARCELS]
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= 1024 -> done
+    x = k[i + SCRATCH + 8]
+    k[i + PARTS] = x
+    i += 1
+    -> more
+  link done
+    # is each inside of the parcel?
+    i = 0
+  link each
+    if i >= n -> yes
+    if i >= 1024 -> yes
+    a = k[i + PARTS + 4]
+    x = k[i + PARTS + 5]
+    if a > m -> no
+    a = m - a
+    if x > a -> no
+    a = k[i + PARTS + 6]
+    x = k[i + PARTS + 7]
+    if a > m -> no
+    a = m - a
+    if x > a -> no
+    i += 8
+    -> each
+  link yes
+    return 1
+  link no
+    return 0
+
+# 0, or what is missing: 1 a map of memory, 2 a large piece of it, 3 tables, 4 parts, 5 the receiver or the first program
+fn boot(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
+    k[SOON] = NEVER
+    k[STALLS] = 1
+    k[STALLS + 1] = 1
+    k[STALLS + 3] = 0
+    k[STALLS + 4] = 128
+    k[STALLS + 6] = FRAMEMAX
+    leaf_row(k)
+    x = k[REGION]
+    k[LIMITS] = x
+    if x > FRAMEMAX -> memory
+    map_read(k)
+    # The log lies where the map was
+    i = 0
+  link clear
+    k[i + SAID] = 0
+    i += 1
+    if i < 8192 -> clear
+    x = k[FREE]
+    if x < 32768 -> memory
+    x = pool_found(k)
+    if x == 0 -> piece
+    x = k[FREE]
+    k[ALLFREE] = x
+    above(k, FRAMES, FRAMES1, FRAMES)
+    above(k, FRAMES1, FRAMES2, 4096)
+    above(k, FRAMES2, FRAMES3, 64)
+    table_bits(k)
+    x = all_memory(k, t)
+    if x == 0 -> tables
+    x = gate_window(k, t)
+    if x == 0 -> tables
+    x = t[256]
+    k[UPPER] = x
+    x = t[511]
+    k[UPPER + 1] = x
+    x = parts_read(k, g)
+    if x == 0 -> parts
+    stirred(k, g)
+    x = k[MACHINE + 12]
+    k[RANDOM] = x
+    return 0
+  link memory
+    return 1
+  link piece
+    return 2
+  link tables
+    return 3
+  link parts
+    return 4
+
+# The receiver comes with the system, and is the one program that is not received
+fn receiver_ready(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 1
+    x = bodied(k, t, JUDGE)
+    if x == 0 -> no
+    r = JUDGE << 7
+    k[r + LEVEL] = 1
+    k[r + LIMIT] = 0x10000
+    k[r + SERIAL] = 0
+    k[r + NAME] = 0x7265766965636572
+    k[SHORT + 8] = 0x7265766965636572
+    k[SHORT + 9] = 0
+    k[SHORT + 10] = 0
+    k[SHORT + 11] = 0
+    i = part(k)
+    if i >= 128 -> no
+    i = i << 3
+    n = k[i + PARTS + 5]
+    k[SHIPPED] = n
+    a = k[i + PARTS + 4]
+    x = ship(k, t, g, JUDGE, a, FILE)
+    if x == 0 -> no
+    a = k[i + PARTS + 6]
+    n = k[i + PARTS + 7]
+    x = judging(k, t, g, 0, a, n)
+    if x == 0 -> no
+    x = doored(k, t, g)
+    if x == 0 -> no
+    x = sealed(k, t, JUDGE)
+    return x
+  link no
+    return 0
+
+# The first process has every right, and starts all others. 0, or 5 if that is not possible
+fn begins(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
+    x = receiver_ready(k, t, g)
+    if x == 0 -> no
+    i = 0
+  link clear
+    k[i + OPTIONS] = 0
+    i += 1
+    if i < 32 -> clear
+    k[OPTIONS] = 0x1dfffffff
+    k[OPTIONS + 1] = 0x10000000
+    k[OPTIONS + 2] = NEVER
+    k[OPTIONS + 3] = 1
+    k[OPTIONS + 4] = 0x7472617473
+    k[SHORT + 8] = 0x7472617473
+    k[SHORT + 9] = 0
+    k[SHORT + 10] = 0
+    k[SHORT + 11] = 0
+    i = part(k)
+    if i >= 128 -> no
+    k[LOADSPART] = i
+    k[RIGHTS] = 0x1dfffffff
+    q = prepared(k, t, g, 0)
+    k[RIGHTS] = 0
+    if q == 0 -> no
+    x = entry_of(k, 0x100, 0, 0, 0, 0)
+    return 0
+  link no
+    return 5

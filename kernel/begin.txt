@@ -91,33 +91,10 @@ fn ship(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, from, 
   link none
     return 0
 
-# A place for a new process: its number, or 0. With its first two page tables
-fn born(keep k: write u64[K], keep t: write u64[T]) -> u64 gives result < P
-    p = k[NEWEST]
-    p &= 127
-    n = 0
-  link more
-    p += 1
-    p = p if p < JUDGE else 1
-    r = p << 7
-    x = k[r + STATE]
-    if x == 0 -> free
-    n += 1
-    if n < P -> more
-  link none
-    return 0
-  link free
-    k[NEWEST] = p
-    keep q = p
-    i = r
-    e = i + 128
-  link clear
-    k[i + PROCS] = 0
-    i += 1
-    if i < e -> clear
-    n = table(k, t)
-    if n == 0 -> none
-    keep a = n
+# The first two page tables of p, and the register that leads to them. 0 if there are none left
+fn bodied(k: write u64[K], t: write u64[T], q) -> u64 needs q < P gives result <= 1
+    a = table(k, t)
+    if a == 0 -> none
     n = table(k, t)
     if n == 0 -> back
     r = q << 7
@@ -138,10 +115,38 @@ fn born(keep k: write u64[K], keep t: write u64[T]) -> u64 gives result < P
     x += y
     i = q << 9
     k[i + CR3] = x
-    return q
+    return 1
   link back
     untable(k, a)
+  link none
     return 0
+
+# A place for a new process: its number, or 0. With its first two page tables
+fn born(k: write u64[K], t: write u64[T]) -> u64 gives result < P
+    p = k[NEWEST]
+    p &= 127
+    n = 0
+  link more
+    p += 1
+    p = p if p < JUDGE else 1
+    r = p << 7
+    x = k[r + STATE]
+    if x == 0 -> free
+    n += 1
+    if n < P -> more
+  link none
+    return 0
+  link free
+    k[NEWEST] = p
+    i = r
+    e = i + 128
+  link clear
+    k[i + PROCS] = 0
+    i += 1
+    if i < e -> clear
+    x = bodied(k, t, p)
+    if x == 0 -> none
+    return p
 
 # Its registers, so that it starts from the beginning of its code
 fn started(k: write u64[K], p, steps) needs p < P
@@ -285,7 +290,7 @@ fn stall_for(k: read u64[K], p, s) -> u64 needs p < P gives result <= 64
     return 64
 
 # The record of the new process q, which p starts, from the options. 0 if it cannot be
-fn recorded(keep k: write u64[K], keep q, keep p) -> u64 needs q < P, p < P gives result <= 1
+fn recorded(k: write u64[K], q, p) -> u64 needs q < P, p < P gives result <= 1
     s = k[OPTIONS + 29]
     s = stall_for(k, p, s)
     if s >= STALLMAX -> no
@@ -405,7 +410,14 @@ fn judging(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, kee
     x = k[JUDGED]
     x += 4160
     less(k, t, JUDGE, INPUT, x)
+    # Nothing is left of what it knew of the one before
     less(k, t, JUDGE, 0, FILE)
+    less(k, t, JUDGE, OUTPUT, 0x10000000)
+    r = JUDGE << 7
+    x = k[r + LIMIT]
+    x = x << 12
+    less(k, t, JUDGE, HEAP, x)
+    less(k, t, JUDGE, STACK, STACKS)
     stale(k, g, JUDGE)
     x = n + 80
     x = more(k, t, g, JUDGE, INPUT, x)
@@ -456,14 +468,10 @@ fn sealed(keep k: write u64[K], keep t: write u64[T], keep q) -> u64 needs q < P
     y = x & PRESENT
     if y == 0 -> no
     k[PASSED] = x
-    r = JUDGE << 7
-    y = k[r + PAGES]
-    y -= 1
-    k[r + PAGES] = y
+    uncounted(k, JUDGE, 1)
+    # It counts for q, and is never refused: it was there already
+    uncounted(k, q, 0xffffffffffffffff)
     r = q << 7
-    y = k[r + PAGES]
-    y += 1
-    k[r + PAGES] = y
     root = k[r + ROOT]
     a = CODE
     a += b
@@ -561,9 +569,59 @@ fn filled(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, an,
   link no
     return 0
 
+# A new process becomes what the options say, with part LOADSPART of the system, or if that is 128 with what p gave. Its machine code
+# lies before the receiver then. Its number, or 0
+fn prepared(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P gives result < P
+    q = born(k, t)
+    if q == 0 -> no
+    x = recorded(k, q, p)
+    if x == 0 -> dead
+    r = p << 7
+    v = k[r + ASKED1]
+    x = k[LOADSPART]
+    if x >= 128 -> own
+    x = x << 3
+    v = k[x + PARTS + 5]
+    v = v << 32
+    y = k[x + PARTS + 4]
+    v |= y
+  link own
+    c = k[r + ASKED3]
+    x = q << 8
+    x |= p
+    x = filled(k, t, g, x, v, c)
+    if x == 0 -> back
+    x = k[LOADSPART]
+    if x >= 128 -> own2
+    x = x << 3
+    a = k[x + PARTS + 6]
+    n = k[x + PARTS + 7]
+    x = judging(k, t, g, 0, a, n)
+    -> put
+  link own2
+    r = p << 7
+    v = k[r + ASKED2]
+    n = v >> 32
+    a = v & 0xffffffff
+    x = judging(k, t, g, p, a, n)
+  link put
+    if x == 0 -> back
+    r = q << 7
+    k[r + STATE] = LOADED
+    k[JUDGING] = q
+    ahead(k, JUDGE)
+    return q
+  link back
+    unborn(k, q)
+    -> no
+  link dead
+    forget(k, q)
+  link no
+    return 0
+
 # p starts a program: a its name, or itself with b its machine code. c the options, and behind them the inputs. Nobody else may be
 # before the receiver. Its answer is the token of the new process, or -1
-fn load(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p) needs p < P
+fn load(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
     r = p << 7
     x = k[r + KINDS]
     y = x >> 24
@@ -598,54 +656,11 @@ fn load(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p) needs 
     x &= 0xffff
     if x != 0x202 -> no
   link place
-    x = born(k, t)
-    if x == 0 -> no
-    keep q = x
-    x = recorded(k, q, p)
-    if x == 0 -> dead
-    r = p << 7
-    v = k[r + ASKED1]
-    x = k[LOADSPART]
-    if x >= 128 -> own
-    x = x << 3
-    v = k[x + PARTS + 5]
-    v = v << 32
-    y = k[x + PARTS + 4]
-    v |= y
-  link own
-    c = k[r + ASKED3]
-    x = q << 8
-    x |= p
-    x = filled(k, t, g, x, v, c)
-    if x == 0 -> back
-    # its machine code goes before the receiver
-    x = k[LOADSPART]
-    if x >= 128 -> own2
-    x = x << 3
-    a = k[x + PARTS + 6]
-    n = k[x + PARTS + 7]
-    x = judging(k, t, g, 0, a, n)
-    -> put
-  link own2
-    r = p << 7
-    v = k[r + ASKED2]
-    n = v >> 32
-    a = v & 0xffffffff
-    x = judging(k, t, g, p, a, n)
-  link put
-    if x == 0 -> back
-    r = q << 7
-    k[r + STATE] = LOADED
-    k[JUDGING] = q
-    ahead(k, JUDGE)
+    q = prepared(k, t, g, p)
+    if q == 0 -> no
     x = token(k, q)
     answer(k, p, x, 1)
     return
-  link back
-    unborn(k, q)
-    -> no
-  link dead
-    forget(k, q)
   link no
     answer(k, p, 0xffffffffffffffff, 1)
     return

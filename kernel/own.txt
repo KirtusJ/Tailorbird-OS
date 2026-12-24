@@ -1,0 +1,60 @@
+# ---- What belongs to a process, whether it has touched it yet or not
+
+# The number of the sheet of p in which place a lies, or 0
+fn sheet(k: read u64[K], p, a) -> u64 needs p < P gives result < LEAFMAX
+    r = p << 7
+    c = k[r + SHEETS]
+    n = 0
+  link more
+    if c >= LEAFMAX -> none
+    if c == 0 -> none
+    i = c << 4
+    b = k[i + PLACE]
+    if a < b -> none
+    d = k[i + LONG]
+    b += d
+    if a < b -> found
+    c = k[i + AFTER]
+    n += 1
+    if n < LEAFMAX -> more
+  link none
+    return 0
+  link found
+    return c
+
+# Can p have a page at place a? Its frames, its output, its heap, its stack and sheets of plain memory come as they are touched
+fn own(keep k: read u64[K], p, a) -> u64 needs p < P gives result <= 1
+    if a >= SPACE -> no
+    if a >= STACK -> stack
+    if a >= HEAP -> heap
+    if a >= PAPER -> paper
+    if a >= OUTPUT -> output
+    if a < 0x10000 -> no
+    x = FRAME1 + FRAMESIZE
+    if a < x -> yes
+    -> no
+  link output
+    x = OUTPUT + 0x10000000
+    if a < x -> yes
+    -> no
+  link stack
+    x = STACK + STACKS
+    if a < x -> yes
+    -> no
+  link heap
+    r = p << 7
+    x = k[r + LIMIT]
+    x = x << 12
+    x += HEAP
+    if a < x -> yes
+    -> no
+  link paper
+    c = sheet(k, p, a)
+    if c == 0 -> no
+    c = c << 4
+    x = k[c + SORT]
+    if x == 1 -> yes
+  link no
+    return 0
+  link yes
+    return 1

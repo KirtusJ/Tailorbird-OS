@@ -21,6 +21,44 @@ fn stale(k: write u64[K], g: gate, p) needs p < P
   link done
     return
 
+# One more page for p. 0 if it, or the stall it works in, has all it can have
+fn counted(k: write u64[K], p) -> u64 needs p < P gives result <= 1
+    r = p << 7
+    x = k[r + PAGES]
+    y = k[r + LIMIT]
+    if x >= y -> no
+    s = k[r + STALL]
+    s &= 63
+    if s == 0 -> own
+    s = s << 6
+    u = k[s + USED]
+    y = k[s + USEMAX]
+    if u >= y -> no
+    u += 1
+    k[s + USED] = u
+  link own
+    x += 1
+    k[r + PAGES] = x
+    return 1
+  link no
+    return 0
+
+# n pages less
+fn uncounted(k: write u64[K], p, n) needs p < P
+    r = p << 7
+    x = k[r + PAGES]
+    x -= n
+    k[r + PAGES] = x
+    s = k[r + STALL]
+    s &= 63
+    if s == 0 -> done
+    s = s << 6
+    x = k[s + USED]
+    x -= n
+    k[s + USED] = x
+  link done
+    return
+
 # A page with zeros for place a of p, if there is none yet. 0 if it gets no more
 fn page(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a) -> u64 needs p < P gives result <= 1
     r = p << 7
@@ -32,12 +70,8 @@ fn page(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a) -> 
     x = t[e]
     x &= PRESENT
     if x != 0 -> there
-    r = p << 7
-    x = k[r + PAGES]
-    y = k[r + LIMIT]
-    if x >= y -> none
-    x += 1
-    k[r + PAGES] = x
+    x = counted(k, p)
+    if x == 0 -> none
     # some stay free for the kernel
     y = k[FREE]
     if y < 512 -> back
@@ -51,10 +85,7 @@ fn page(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a) -> 
   link there
     return 1
   link back
-    r = p << 7
-    x = k[r + PAGES]
-    x -= 1
-    k[r + PAGES] = x
+    uncounted(k, p, 1)
   link none
     return 0
 
@@ -104,13 +135,27 @@ fn seen(k: write u64[K], t: write u64[T], p, keep a) -> u64 needs p < P
   link none
     return x
 
+# The same. Memory that belongs to p and was never touched is made: it is full of zeros, and p can give it to others like any other
+fn reach(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, keep a) -> u64 needs p < P
+    x = seen(k, t, p, a)
+    if x != 0 -> done
+    x = own(k, p, a)
+    if x == 0 -> none
+    x = page(k, t, g, p, a)
+    if x == 0 -> none
+    x = seen(k, t, p, a)
+  link done
+    return x
+  link none
+    return 0
+
 # n bytes from place a of p come to place k[AT] of the scratch. 0 if they are not all there
 fn fetch(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a, n) -> u64 needs p < P gives result <= 1
     keep b = a
     keep m = n
   link again
     if m == 0 -> done
-    s = seen(k, t, p, b)
+    s = reach(k, t, g, p, b)
     if s == 0 -> none
     k[PASSED] = s
     x = rest(b, m)
@@ -171,7 +216,7 @@ fn move(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, keep 
     if n == 0 -> done
     p = pq & 127
     a: u32 = ab
-    s = seen(k, t, p, a)
+    s = reach(k, t, g, p, a)
     if s == 0 -> none
     k[PASSED] = s
     p = pq >> 8

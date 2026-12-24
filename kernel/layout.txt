@@ -37,10 +37,12 @@ const DRAINED = 47              # and how many of them are on the disk
 const MACHINE = 48              # 16 facts about the machine
 const PARTS = 7168              # 128 records of 8 words: the parts this system came with. Name (4), program, length, machine code, length
 const RANGES = 640              # 64 pairs: memory that programs can get, from frame to frame
+const RANGEEND = RANGES - 1
 const RANGEN = 367              # how many pairs
 const GIVEN = 368                # how many grants were given
 const POOLED = 369              # what is left of the times at which devices spoke up, and how many of them there were
 const POOLN = 370
+const MISSED = 371               # how often something was refused because the journal was full
 const PARTN = 366               # how many
 const PORTS = 64                # who is server 0 to 31
 const WHO = 96                  # who gets interrupt i, 256 of them
@@ -80,8 +82,25 @@ const CHANCEN = 958
 const SHIPFROM = 948            # ship
 const SHIPTO = 949
 const SHIPPED = 950
+const OUTLONG = 959             # outcome: how much output there is
+const SPOKE = 960               # event: which device
 const NOTED = 944               # 4 words for the next entry of the journal
 const SPOKEN = 911              # how long the line is that is being put together
+
+# What the gate found out before it called `boot`: how long the map of memory is, how long each of its items, where the gate, k and t lie in
+# one piece (as a frame), how many of those frames are code, where the stacks of the cores begin there and how many there are (4 frames each,
+# the first of which nobody can touch), how many frames in all, and where the interrupt controller of the processor lies
+const BOOTS = 992
+const MAPLONG = BOOTS + 0
+const MAPITEM = BOOTS + 1
+const REGION = BOOTS + 2
+const CODES = BOOTS + 3
+const STACKAT = BOOTS + 4
+const STACKN = BOOTS + 5
+const REGIONS = BOOTS + 6
+const APICAT = BOOTS + 7
+const BIGGEST = BOOTS + 8       # boot: where the largest free piece below 4 GiB ends, and how large it is
+const BIGGESTN = BOOTS + 9
 
 # ---- k: cores, 64 words each. The gate finds its own by the register gs, and knows the places up to 31
 const CPUS = 1024
@@ -117,6 +136,7 @@ const LIMIT = PROCS + 14       # pages it can have
 const REASON = PROCS + 15      # why it ended
 const VALUE = PROCS + 16
 const KIND = PROCS + 17
+const JUDGE_KIND = 24465        # of the receiver: KIND + JUDGE * 128
 const WHAT = PROCS + 18        # what it asked for: what, a, b, c
 const ASKED1 = PROCS + 19
 const ASKED2 = PROCS + 20
@@ -201,6 +221,9 @@ const GBY = GRANTS + 7          # who gave it
 const GNUMBER = GRANTS + 8
 const GDIGEST = GRANTS + 10     # 4 words: the checksum of exactly these contents, or 0
 const GTHING = GRANTS + 16      # 8 words: the file, the folder, the address
+# What can be allowed. Which purse it is paid from: see spend
+#    1 write a file   2 remove one   3 give it another name   4 make a folder   5 start a program outside of the stall
+#    16 connect to an address   17 send bytes there   32 ask a model
 
 # ---- k: the journal, 1024 entries of 16 words
 const JOURNAL = 61440           # number, time, what, stall | term << 8, who, by whom, two numbers, 4 words, 4 words of checksum

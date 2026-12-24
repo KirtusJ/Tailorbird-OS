@@ -1,0 +1,183 @@
+# ---- New sheets, and sheets that somebody else sees too
+
+# p gets a sheet of n bytes. how 1: in one piece, for a device. Its place | length << 32, or 0
+fn paper(keep k: write u64[K], keep t: write u64[T], keep g: gate, p, keep n, how) -> u64 needs p < P
+    if n == 0 -> none
+    if n > 0x20000000 -> none
+    k[LENDER] = how
+    # machine code reads up to 16 bytes behind the end
+    x = n + 16
+    x = record(k, p, x)
+    if x == 0 -> none
+    keep c = x
+    c = c << 4
+    x = k[LENDER]
+    if x != 1 -> done
+    m = k[c + LONG]
+    m = m >> 12
+    x = piece(k, m)
+    if x >= 8192 -> back
+    y = k[POOL]
+    x += y
+    k[c + PHYSICAL] = x
+    k[c + SORT] = 4
+    x = x << 12
+    k[LAYFROM] = x
+    x = 0x8000000000000207
+    k[LAYING] = x
+    p = k[c + WHOSE]
+    p &= 127
+    p = p << 7
+    root = k[p + ROOT]
+    a = k[c + PLACE]
+    x = k[c + LONG]
+    x = lay(k, t, root, a, x)
+    if x == 0 -> lost
+    # what was there before is nobody's business
+    keep i = 0
+  link clear
+    m = k[c + LONG]
+    m = m >> 12
+    if i >= m -> done
+    x = k[c + PHYSICAL]
+    x += i
+    x = g.zero(x)
+    i += 1
+    -> clear
+  link done
+    x = k[c + PLACE]
+    y = n << 32
+    x |= y
+    return x
+  link lost
+    x = c >> 4
+    if x >= LEAFMAX -> none
+    lose(k, t, g, x)
+    -> none
+  link back
+    x = c >> 4
+    if x >= LEAFMAX -> none
+    unrecord(k, x)
+  link none
+    return 0
+
+# The sheet that c was already lent to q as, or 0
+fn lent_as(k: read u64[K], c, q) -> u64 needs c < LEAFMAX gives result < LEAFMAX
+    i = c << 4
+    d = k[i + KIDS]
+    m = 0
+  link more
+    if d >= LEAFMAX -> none
+    if d == 0 -> none
+    i = d << 4
+    x = k[i + WHOSE]
+    if x == q -> found
+    d = k[i + BROTHER]
+    m += 1
+    if m < LEAFMAX -> more
+  link none
+    return 0
+  link found
+    return d
+
+# The pages of sheet c appear in sheet d as well. how 1: only to be read. 0 if there is no memory for the tables
+fn shown(keep k: write u64[K], keep t: write u64[T], keep c, keep d, how) -> u64 needs c < LEAFMAX, d < LEAFMAX gives result <= 1
+    c = c << 4
+    d = d << 4
+    x = WRITES if how != 1 else 0
+    k[LAYING] = x
+    keep o = 0
+  link more
+    x = k[c + LONG]
+    if o >= x -> done
+    p = k[c + WHOSE]
+    p &= 127
+    a = k[c + PLACE]
+    a += o
+    x = entry(k, t, p, a)
+    if x == 0 -> none
+    # the frame and the kind of memory it is, but not the right to write
+    y = x & 0x800ffffffffff09d
+    x = k[LAYING]
+    y |= x
+    y |= LENT
+    k[LAYFROM] = y
+    p = k[d + WHOSE]
+    p &= 127
+    p = p << 7
+    root = k[p + ROOT]
+    a = k[d + PLACE]
+    a += o
+    e = walk(k, t, root, a, 1)
+    if e == 0 -> none
+    x = k[LAYFROM]
+    t[e] = x
+    o += 4096
+    -> more
+  link done
+    return 1
+  link none
+    return 0
+
+# The sheet that begins at place a of p, if it can be lent, or 0. All its pages are there afterwards
+fn lendable(keep k: write u64[K], t: write u64[T], g: gate, keep p, keep a) -> u64 needs p < P gives result < LEAFMAX
+    keep tt = t
+    keep gg = g
+    x = sheet(k, p, a)
+    if x == 0 -> none
+    keep c = x
+    i = c << 4
+    x = k[i + PLACE]
+    if x != a -> none
+    x = k[i + SORT]
+    if x == 2 -> none
+    if x != 1 -> whole
+    n = k[i + LONG]
+    x = more(k, tt, gg, p, a, n)
+    if x == 0 -> none
+  link whole
+    return c
+  link none
+    return 0
+
+# The sheet at place v of p appears at q. pq: p | q << 8. how 1: q can only read it. Its place there | length << 32, or 0.
+# What was lent cannot be lent again
+fn lend(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep pq, v, how) -> u64
+    k[LENDER] = how
+    p = pq & 127
+    a = v & 0xffffffff
+    x = lendable(k, t, g, p, a)
+    drop how, v, p, a
+    if x == 0 -> none
+    keep c = x
+    q = pq >> 8
+    q &= 127
+    x = lent_as(k, c, q)
+    if x != 0 -> found
+    i = c << 4
+    n = k[i + LONG]
+    q = pq >> 8
+    q &= 127
+    x = record(k, q, n)
+    drop q, n
+    if x == 0 -> none
+    keep d = x
+    i = d << 4
+    k[i + SORT] = 2
+    k[i + FROM] = c
+    j = c << 4
+    x = k[j + KIDS]
+    k[i + BROTHER] = x
+    k[j + KIDS] = d
+    x = k[LENDER]
+    x = shown(k, t, c, d, x)
+    if x == 0 -> lost
+    x = d
+  link found
+    i = x << 4
+    x = k[i + PLACE]
+    return x
+  link lost
+    lose(k, t, g, d)
+  link none
+    return 0

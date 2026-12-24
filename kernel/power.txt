@@ -1,0 +1,875 @@
+# ---- What a program asks for: host(power, ...), and most of all host(5, what, a, b, c). Each function gives 0 when it is done, or the
+# reason for which p ends: 33 something it gave is not there, 39 it has no right to this, 43 it wants to end
+#
+#    1 ask server (what >> 8 & 255) for what >> 16    2 wait until a    3 answer message a with b    4 the same, b is a sheet and is lent
+#    5 a sheet of a bytes, b 1: in one piece    6 give back sheet a    7 start program a with code b and options c    8 end process a
+#    9 how process a ended    10 be server a    11 all processes    12 part a, b 1: its machine code, 2: how long it is    13 their names
+#    14 what was logged    15 to 19 devices    20 fact a about the machine    21 the clock    22 switch off    23 nothing until a
+#    24 process a can use folders b and c    25 a sign b for process a    26 is there a server a?
+#    27 open a stall    28 give a grant    29 commit    30 halt    31 read the journal    32 it is on the disk    33 a note
+#    34 take back a grant    35 close a stall    36 a stall    37 a grant    38 fill a purse
+
+# Value i of what p asked, if it is a number. Otherwise 0
+fn whole(k: read u64[K], p, i) -> u64 needs p < P, i <= 3
+    r = p << 7
+    x = k[r + KINDS]
+    y = i << 3
+    x = x >> y
+    x &= 255
+    if x != 1 -> no
+    r += i
+    x = k[r + WHAT]
+    return x
+  link no
+    return 0
+
+# Value i, if it is bytes: place | length << 32. Otherwise -1
+fn some_bytes(k: read u64[K], p, i) -> u64 needs p < P, i <= 3
+    r = p << 7
+    x = k[r + KINDS]
+    y = i << 3
+    x = x >> y
+    x &= 255
+    if x != 2 -> no
+    r += i
+    x = k[r + WHAT]
+    return x
+  link no
+    return 0xffffffffffffffff
+
+# The process with this token, or 0
+fn known(k: read u64[K], who) -> u64 gives result < P
+    q = who & 255
+    if q >= JUDGE -> no
+    if q == 0 -> no
+    r = q << 7
+    x = k[r + SERIAL]
+    y = who >> 8
+    if x != y -> no
+    x = k[r + STATE]
+    if x == 0 -> no
+    if x == GOES -> no
+    return q
+  link no
+    return 0
+
+# p asks q, and waits until it has an answer
+fn ask_process(k: write u64[K], t: write u64[T], g: gate, p, q) -> u64 needs p < P, q < P
+    r = p << 7
+    k[r + TO] = q
+    k[r + STATE] = ASKS
+    q = q << 7
+    x = k[q + STATE]
+    if x == WAITS -> now
+    x = q + FIRST
+    line(k, p, x)
+    return 0
+  link now
+    q = q >> 7
+    x = deliver(k, t, g, q, p)
+    x = 33 if x == 2 else 0
+    return x
+
+# p asks server n
+fn ask_server(k: write u64[K], t: write u64[T], g: gate, p, n) -> u64 needs p < P
+    if n >= 32 -> none
+    q = k[n + PORTS]
+    if q == 0 -> none
+    if q >= P -> none
+    if q == p -> none
+    x = ask_process(k, t, g, p, q)
+    return x
+  link none
+    answer(k, p, 0, 0)
+    return 0
+
+# p waits for a message until a certain time. 0: it only looks
+fn wait(k: write u64[K], t: write u64[T], g: gate, p, until) needs p < P
+    r = p << 7
+    k[r + UNTIL] = until
+    k[r + BUSY] = 0
+    x = notice(k, t, g, p)
+    if x != 0 -> done
+    i = 0
+  link more
+    x = p << 7
+    x += FIRST
+    q = take(k, x)
+    if q == 0 -> none
+    x = deliver(k, t, g, p, q)
+    if x == 1 -> done
+    if x != 2 -> next
+    # It gave something that is not there
+    x = end(k, t, g, q, 33)
+  link next
+    i += 1
+    if i < P -> more
+  link none
+    r = p << 7
+    u = k[r + UNTIL]
+    if u == 0 -> nothing
+    # The end of q may have put something here
+    x = notice(k, t, g, p)
+    if x != 0 -> done
+    r = p << 7
+    k[r + STATE] = WAITS
+    x = k[SOON]
+    r = p << 7
+    u = k[r + UNTIL]
+    x = u if u < x else x
+    k[SOON] = x
+  link done
+    return
+  link nothing
+    answer(k, p, 0, 0)
+    return
+
+# Value 2 of p, which is bytes, goes to q: copied, or lent as a sheet. Its place there | length << 32, or 0
+fn passed(k: write u64[K], t: write u64[T], g: gate, p, q, how) -> u64 needs p < P, q < P
+    r = p << 7
+    v = k[r + ASKED2]
+    pq = q << 8
+    pq |= p
+    if how != 0 -> lent
+    n = v >> 32
+    a = room(k, t, g, q, n)
+    if a == 0 -> no
+    b = a << 32
+    x = v & 0xffffffff
+    b |= x
+    n = v >> 32
+    x = move(k, t, g, pq, b, n)
+    if x == 0 -> no
+    -> yes
+  link lent
+    x = whole(k, p, 3)
+    a = lend(k, t, g, pq, v, x)
+    if a == 0 -> no
+  link yes
+    x = v >> 32
+    x = x << 32
+    x |= a
+    return x
+  link no
+    return 0
+
+# p answers the message with token a. how 1: with a sheet
+fn reply(k: write u64[K], t: write u64[T], g: gate, p, how) needs p < P
+    who = whole(k, p, 1)
+    q = asker(k, p, who)
+    if q == 0 -> gone
+    r = p << 7
+    x = k[r + KINDS]
+    x = x >> 16
+    s = x & 255
+    v = k[r + ASKED2]
+    if s == 1 -> give_it
+    if s != 2 -> nil
+    v = passed(k, t, g, p, q, how)
+    if v == 0 -> nil
+    s = 2
+    -> give_it
+  link nil
+    v = 0
+    s = 0
+  link give_it
+    answer(k, q, v, s)
+    answer(k, p, 1, 1)
+    return
+  link gone
+    answer(k, p, 0, 1)
+    return
+
+# 9: how process a ended, which p started: reason, value, kind and time, and behind them its output. Its number is free then
+fn outcome(k: write u64[K], t: write u64[T], g: gate, p, a) needs p < P
+    q = a & 255
+    if q == 0 -> no
+    if q >= JUDGE -> no
+    r = q << 7
+    x = k[r + STATE]
+    if x != ENDED -> no
+    x = k[r + PARENT]
+    if x != p -> no
+    # how much output is there? Its first values say where it ends
+    k[OUTLONG] = 0
+    x = k[r + REASON]
+    if x != 0 -> put
+    k[SHORT] = OUTPUT
+    k[AT] = SHORTS
+    x = fetch(k, t, g, q, 16, 8)
+    n = k[SHORT]
+    n -= OUTPUT
+    n = n if n <= 0x10000000 else 0
+    k[OUTLONG] = n
+  link put
+    x = k[OUTLONG]
+    x += 32
+    o = room(k, t, g, p, x)
+    if o != 0 -> there
+    k[OUTLONG] = 0
+    o = room(k, t, g, p, 32)
+    if o == 0 -> lost
+  link there
+    r = q << 7
+    x = k[r + REASON]
+    k[SCRATCH] = x
+    x = k[r + VALUE]
+    k[SCRATCH + 1] = x
+    x = k[r + KIND]
+    k[SCRATCH + 2] = x
+    x = k[r + TIME]
+    k[SCRATCH + 3] = x
+    k[AT] = 0
+    x = store(k, t, g, p, o, 32)
+    n = k[OUTLONG]
+    if n == 0 -> tell
+    pq = p << 8
+    pq |= q
+    b = o + 32
+    b = b << 32
+    b |= OUTPUT
+    x = move(k, t, g, pq, b, n)
+    if x == 0 -> lost
+  link tell
+    n = k[OUTLONG]
+    n += 32
+    n = n << 32
+    n |= o
+    answer(k, p, n, 2)
+    forget(k, q)
+    return
+  link lost
+    forget(k, q)
+  link no
+    answer(k, p, 0, 0)
+    return
+
+# 8: process a ends, or p itself
+fn stopped(k: write u64[K], t: write u64[T], g: gate, p, a) -> u64 needs p < P
+    if a == 0 -> self
+    q = known(k, a)
+    if q == 0 -> no
+    if q == p -> self
+    r = q << 7
+    x = k[r + PARENT]
+    if x == p -> may_it
+    x = may(k, p, SEES)
+    if x == 0 -> right
+  link may_it
+    x = end(k, t, g, q, 43)
+    answer(k, p, 1, 1)
+    return 0
+  link no
+    answer(k, p, 0, 1)
+    return 0
+  link self
+    return 43
+  link right
+    return 39
+
+# What the list says about process q: 16 words from word i of the scratch on
+fn described(k: write u64[K], q, i) needs q < P, i <= 496
+    r = q << 7
+    x = k[r + STATE]
+    k[i + SCRATCH + 1] = x
+    x = k[r + SERIAL]
+    x = x << 8
+    x |= q
+    k[i + SCRATCH] = x
+    x = k[r + LEVEL]
+    k[i + SCRATCH + 2] = x
+    x = k[r + PARENT]
+    k[i + SCRATCH + 3] = x
+    x = k[r + RIGHTS]
+    k[i + SCRATCH + 4] = x
+    x = k[r + TIME]
+    k[i + SCRATCH + 5] = x
+    x = k[r + BUSY]
+    k[i + SCRATCH + 6] = x
+    x = k[r + PAGES]
+    k[i + SCRATCH + 7] = x
+    x = k[r + LIMIT]
+    k[i + SCRATCH + 8] = x
+    x = k[r + TERM]
+    x = x << 8
+    y = k[r + STALL]
+    x |= y
+    k[i + SCRATCH + 9] = x
+    x = k[r + ON]
+    k[i + SCRATCH + 10] = x
+    x = k[r + BEGAN]
+    k[i + SCRATCH + 11] = x
+    j = 0
+  link name
+    y = r + j
+    x = k[y + NAME]
+    y = i + j
+    k[y + SCRATCH + 12] = x
+    j += 1
+    if j < 4 -> name
+    return
+
+fn described_some(k: write u64[K], q) needs q <= 96
+    i = 0
+  link more
+    j = q + i
+    x = i << 4
+    described(k, j, x)
+    i += 1
+    if i < 32 -> more
+    return
+
+# 11: all processes, 128 bytes for each of 128 numbers
+fn listed(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
+    a = room(k, t, g, p, 16384)
+    if a == 0 -> no
+    q = 0
+  link some
+    described_some(k, q)
+    k[AT] = 0
+    x = q << 7
+    x += a
+    x = store(k, t, g, p, x, 4096)
+    if x == 0 -> no
+    q += 32
+    if q <= 96 -> some
+    x = 16384 << 32
+    x |= a
+    answer(k, p, x, 2)
+    return
+  link no
+    answer(k, p, 0, 0)
+    return
+
+# 12: part a of the system, or its machine code, or only how long it is
+fn part_of(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
+    v = some_bytes(k, p, 1)
+    x = named(k, t, g, p, v)
+    if x == 0 -> no
+    x = part(k)
+    if x >= 128 -> no
+    i = x << 3
+    b = whole(k, p, 2)
+    if b == 2 -> long
+    b = 2 if b == 1 else 0
+    i += b
+    n = k[i + PARTS + 5]
+    k[SHIPPED] = n
+    a = room(k, t, g, p, n)
+    if a == 0 -> no
+    f = k[i + PARTS + 4]
+    x = ship(k, t, g, p, f, a)
+    if x == 0 -> no
+    n = k[i + PARTS + 5]
+    n = n << 32
+    n |= a
+    answer(k, p, n, 2)
+    return
+  link long
+    x = k[i + PARTS + 5]
+    answer(k, p, x, 1)
+    return
+  link no
+    answer(k, p, 0, 0)
+    return
+
+# 13: the names of all parts, a zero behind each, and one more at the end
+fn part_names(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
+    b: u8[] = k + 57344
+    c: u8[] = k + 622592
+    n = 0
+    i = 0
+  link more
+    x = k[PARTN]
+    if i >= x -> done
+    if i >= 128 -> done
+    j = 0
+  link letters
+    y = i << 6
+    y += j
+    x = b[y]
+    if x == 0 -> next
+    if n >= 4090 -> next
+    c[n] = x
+    n += 1
+    j += 1
+    if j < 31 -> letters
+  link next
+    if n >= 4090 -> done
+    c[n] = 0
+    n += 1
+    i += 1
+    -> more
+  link done
+    c[n] = 0
+    n += 1
+    give(k, t, g, p, n)
+    return
+
+# How much of the log there is, and at which place the oldest letter stands
+fn log_long(k: read u64[K]) -> u64 gives result <= 65536
+    w = k[LOGGED]
+    w = 65536 if w > 65536 else w
+    return w
+fn log_first(k: read u64[K]) -> u64 gives result <= 65535
+    w = k[LOGGED]
+    f = w & 65535
+    f = f if w > 65536 else 0
+    return f
+
+# 14: the last 64 KiB of what was said
+fn log_of(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
+    n = log_long(k)
+    a = room(k, t, g, p, n)
+    if a == 0 -> no
+    f = log_first(k)
+    x = f + 16384
+    k[AT] = x
+    n = log_long(k)
+    n -= f
+    x = store(k, t, g, p, a, n)
+    if x == 0 -> no
+    k[AT] = 16384
+    f = log_first(k)
+    n = log_long(k)
+    x = a + n
+    x -= f
+    x = store(k, t, g, p, x, f)
+    if x == 0 -> no
+    n = log_long(k)
+    n = n << 32
+    n |= a
+    answer(k, p, n, 2)
+    return
+  link no
+    answer(k, p, 0, 0)
+    return
+
+# Folder j of q (0 to read, 8 to write) becomes what p gave as value i, and never more than p has itself
+fn folder_for(k: write u64[K], t: write u64[T], g: gate, p, q, ij) needs p < P, q < P
+    i = ij & 3
+    v = some_bytes(k, p, i)
+    n = v >> 32
+    if n > 63 -> done
+    x = SHORTS + 64
+    k[AT] = x
+    j = 0
+  link clear
+    k[j + SHORT + 8] = 0
+    j += 1
+    if j < 8 -> clear
+    v &= 0xffffffff
+    x = fetch(k, t, g, p, v, n)
+    if x == 0 -> done
+    r = q << 7
+    x = ij & 8
+    r += x
+    j = 0
+  link copy
+    x = k[j + SHORT + 8]
+    y = r + j
+    k[y + SCOPE] = x
+    j += 1
+    if j < 8 -> copy
+    x = ij & 8
+    narrowed(k, q, p, x)
+  link done
+    return
+
+# 24: process a can read what is in folder b and write in folder c. Only one that p started, or that waits for an answer of p
+fn folders(k: write u64[K], t: write u64[T], g: gate, p, a) -> u64 needs p < P
+    x = may(k, p, STARTS)
+    if x == 0 -> right
+    q = known(k, a)
+    if q == 0 -> no
+    r = q << 7
+    x = k[r + PARENT]
+    if x == p -> yes
+    x = asker(k, p, a)
+    if x == 0 -> no
+  link yes
+    folder_for(k, t, g, p, q, 2)
+    folder_for(k, t, g, p, q, 11)
+    answer(k, p, 1, 1)
+    return 0
+  link no
+    answer(k, p, 0, 1)
+    return 0
+  link right
+    return 39
+
+# 25: a sign b, 0 to 31, for process a
+fn nudge(k: write u64[K], t: write u64[T], g: gate, p, a) -> u64 needs p < P
+    x = may(k, p, SERVES)
+    if x == 0 -> right
+    q = known(k, a)
+    if q == 0 -> no
+    b = whole(k, p, 2)
+    b &= 31
+    one = 1
+    b = one << b
+    sign(k, t, g, q, b)
+    answer(k, p, 1, 1)
+    return 0
+  link no
+    answer(k, p, 0, 1)
+    return 0
+  link right
+    return 39
+
+# 10: p is server n from now on. Nobody can take the place of one that is there
+fn served(k: write u64[K], p, n) -> u64 needs p < P
+    x = may(k, p, SERVES)
+    if x == 0 -> right
+    if n >= 32 -> no
+    x = k[n + PORTS]
+    if x == p -> yes
+    if x != 0 -> no
+    k[n + PORTS] = p
+  link yes
+    answer(k, p, 1, 1)
+    return 0
+  link no
+    answer(k, p, 0, 1)
+    return 0
+  link right
+    return 39
+
+# 20: fact a about the machine. Programs in a stall only hear what does not tell where things are
+fn fact(k: write u64[K], p, a) needs p < P
+    if a == 5 -> free
+    if a == 6 -> all
+    if a == 11 -> cores
+    r = p << 7
+    x = k[r + STALL]
+    if x != 0 -> no
+    if a >= 16 -> no
+    x = k[a + MACHINE]
+    -> give_it
+  link free
+    x = k[FREE]
+    -> give_it
+  link all
+    x = k[ALLFREE]
+    -> give_it
+  link cores
+    x = k[CORES]
+    -> give_it
+  link no
+    x = 0
+  link give_it
+    answer(k, p, x, 1)
+    return
+
+# What is written to the log: p says it, or its parent hears it
+fn logs(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P
+    r = p << 7
+    x = k[r + FLAGS]
+    x &= 2
+    if x == 0 -> itself
+    q = k[r + PARENT]
+    if q == 0 -> itself
+    if q >= P -> itself
+    x = k[r + WHAT]
+    k[r + ASKED1] = x
+    x = k[r + KINDS]
+    x &= 255
+    x = x << 8
+    x |= 1
+    k[r + KINDS] = x
+    x = 0xffff0001
+    k[r + WHAT] = x
+    x = ask_process(k, t, g, p, q)
+    return x
+  link itself
+    v = some_bytes(k, p, 0)
+    n = v >> 32
+    if n > 65536 -> done
+    a = v & 0xffffffff
+  link more
+    if n == 0 -> done
+    m = 4096 if n > 4096 else n
+    k[AT] = 0
+    x = fetch(k, t, g, p, a, m)
+    if x == 0 -> stray
+    y = 4096 if n > 4096 else n
+    record_said(k, g, y)
+    y = 4096 if n > 4096 else n
+    a += y
+    n -= y
+    -> more
+  link done
+    answer(k, p, 0, 0)
+    return 0
+  link stray
+    return 33
+
+# Powers 3 and 4, read and write: files are the business of server 1, which gets the values one place further on
+fn filed(k: write u64[K], t: write u64[T], g: gate, p, n) -> u64 needs p < P
+    r = p << 7
+    x = k[r + ASKED2]
+    k[r + ASKED3] = x
+    x = k[r + ASKED1]
+    k[r + ASKED2] = x
+    x = k[r + WHAT]
+    k[r + ASKED1] = x
+    n -= 2
+    n = n << 16
+    n |= 0x101
+    k[r + WHAT] = n
+    x = k[r + KINDS]
+    x = x << 8
+    x &= 0xffffff00
+    x |= 1
+    k[r + KINDS] = x
+    x = ask_server(k, t, g, p, 1)
+    return x
+
+# Numbers 1 to 14
+fn ordinary(k: write u64[K], t: write u64[T], g: gate, p, what, a) -> u64 needs p < P
+    if what == 2 -> wait
+    if what == 3 -> reply
+    if what == 4 -> lend
+    if what == 5 -> paper
+    if what == 6 -> drop
+    if what == 7 -> begin
+    if what == 8 -> stop
+    if what == 9 -> result
+    if what == 10 -> serve
+    if what == 11 -> list
+    if what == 12 -> part
+    if what == 13 -> names
+    if what == 14 -> log
+    return 39
+  link wait
+    wait(k, t, g, p, a)
+    return 0
+  link reply
+    reply(k, t, g, p, 0)
+    return 0
+  link lend
+    reply(k, t, g, p, 1)
+    return 0
+  link paper
+    b = whole(k, p, 2)
+    if b != 1 -> plain
+    x = may(k, p, DEVICES)
+    if x == 0 -> right
+  link plain
+    x = paper(k, t, g, p, a, b)
+    y = 2 if x != 0 else 0
+    answer(k, p, x, y)
+    return 0
+  link drop
+    v = some_bytes(k, p, 1)
+    v &= 0xffffffff
+    x = sheet(k, p, v)
+    if x == 0 -> done
+    dropped(k, t, g, x)
+  link done
+    answer(k, p, 0, 0)
+    return 0
+  link begin
+    x = may(k, p, STARTS)
+    if x == 0 -> right
+    begin(k, t, g, p)
+    return 0
+  link stop
+    x = stopped(k, t, g, p, a)
+    return x
+  link result
+    outcome(k, t, g, p, a)
+    return 0
+  link serve
+    x = served(k, p, a)
+    return x
+  link list
+    x = may(k, p, SEES)
+    if x == 0 -> right
+    listed(k, t, g, p)
+    return 0
+  link part
+    part_of(k, t, g, p)
+    return 0
+  link names
+    part_names(k, t, g, p)
+    return 0
+  link log
+    x = may(k, p, SEES)
+    if x == 0 -> right
+    log_of(k, t, g, p)
+    return 0
+  link right
+    return 39
+
+# Numbers 15 to 26
+fn machine(k: write u64[K], t: write u64[T], g: gate, p, what, a) -> u64 needs p < P
+    if what == 20 -> fact
+    if what == 22 -> switch
+    if what == 23 -> sleep
+    if what == 24 -> folders
+    if what == 25 -> nudge
+    if what == 26 -> there
+    x = device(k, t, g, p, what)
+    return x
+  link fact
+    fact(k, p, a)
+    return 0
+  link switch
+    x = may(k, p, SWITCHES)
+    if x == 0 -> right
+    x = g.leave(a)
+    answer(k, p, 0, 0)
+    return 0
+  link sleep
+    r = p << 7
+    k[r + UNTIL] = a
+    k[r + STATE] = SLEEPS
+    x = k[SOON]
+    x = a if a < x else x
+    k[SOON] = x
+    return 0
+  link folders
+    x = folders(k, t, g, p, a)
+    return x
+  link nudge
+    x = nudge(k, t, g, p, a)
+    return x
+  link there
+    if a >= 32 -> none
+    x = k[a + PORTS]
+    x = 1 if x != 0 else 0
+    answer(k, p, x, 1)
+    return 0
+  link none
+    answer(k, p, 0, 1)
+    return 0
+  link right
+    return 39
+
+# Numbers 27 to 38: stalls, grants, the journal
+fn governed(k: write u64[K], t: write u64[T], g: gate, p, what, a) -> u64 needs p < P
+    if what == 27 -> open
+    if what == 28 -> give
+    if what == 29 -> commit
+    if what == 30 -> halt
+    if what == 31 -> read
+    if what == 32 -> drained
+    if what == 33 -> note
+    if what == 34 -> take
+    if what == 35 -> close
+    if what == 36 -> record
+    if what == 37 -> record
+    if what == 38 -> purse
+    return 39
+  link open
+    x = stall_open(k, t, g, p)
+    return x
+  link give
+    x = grant_give(k, t, g, p)
+    return x
+  link commit
+    x = committed(k, t, g, p, a)
+    return x
+  link halt
+    x = stall_halt(k, t, g, p, a)
+    return x
+  link read
+    x = journal_read(k, t, g, p, a)
+    return x
+  link drained
+    x = journal_drained(k, p, a)
+    return x
+  link note
+    x = note(k, t, g, p, a)
+    return x
+  link take
+    x = grant_take(k, p, a)
+    return x
+  link close
+    b = whole(k, p, 2)
+    x = stall_close(k, p, a, b)
+    return x
+  link record
+    x = record_of(k, t, g, p, a, what)
+    return x
+  link purse
+    x = purse_set(k, p, a)
+    return x
+
+# Power 5
+fn asked(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P
+    w = whole(k, p, 0)
+    a = whole(k, p, 1)
+    what = w & 255
+    if what == 1 -> server
+    if what <= 14 -> first
+    if what <= 26 -> second
+    x = governed(k, t, g, p, what, a)
+    return x
+  link first
+    x = ordinary(k, t, g, p, what, a)
+    return x
+  link second
+    x = machine(k, t, g, p, what, a)
+    return x
+  link server
+    n = w >> 8
+    n &= 255
+    if n >= 16 -> right
+    x = 256 << n
+    x = may(k, p, x)
+    if x == 0 -> right
+    x = ask_server(k, t, g, p, n)
+    return x
+  link right
+    return 39
+
+# p asks for power n
+fn power(k: write u64[K], t: write u64[T], g: gate, p, n) -> u64 needs p < P
+    if n > 7 -> right
+    x = 1 << n
+    x = may(k, p, x)
+    if x == 0 -> right
+    if n == 0 -> time
+    if n == 1 -> random
+    if n == 2 -> log
+    if n <= 4 -> file
+    if n == 5 -> system
+    if n == 6 -> programs
+  link right
+    return 39
+  link time
+    x = whole(k, p, 0)
+    y = k[NOW]
+    if x == 1 -> since
+    d = 1000000
+    y = y / d
+    z = k[EPOCH]
+    y += z
+  link since
+    answer(k, p, y, 1)
+    return 0
+  link random
+    x = whole(k, p, 0)
+    chances(k, t, g, p, x)
+    return 0
+  link log
+    x = logs(k, t, g, p)
+    return x
+  link file
+    x = filed(k, t, g, p, n)
+    return x
+  link system
+    x = asked(k, t, g, p)
+    return x
+  link programs
+    # other programs: the business of server 9
+    x = whole(k, p, 0)
+    if x > 14 -> right
+    x = x << 16
+    x |= 0x901
+    r = p << 7
+    k[r + WHAT] = x
+    x = ask_server(k, t, g, p, 9)
+    return x

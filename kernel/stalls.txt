@@ -94,21 +94,27 @@ fn grant_for(keep k: read u64[K], s) -> u64 needs s < STALLMAX gives result <= 8
   link found
     return i
 
-# One act and n bytes out of the purse of stall s: both, or if there is not enough of one, neither
+# One act out of the first purse of stall s, and n out of the one for this kind of act: both, or if there is not enough of one, neither.
+# Acts 0 to 15 change files: n counts bytes written. 16 to 31 send something: bytes sent. 32 to 47 ask a model: words
 fn spend(k: write u64[K], s, n) -> u64 needs s < STALLMAX gives result <= 1
     s = s << 6
     a = k[s + PURSE]
     b = k[s + PURSE + 1]
     if b >= a -> no
-    c = k[s + PURSE + 2]
-    d = k[s + PURSE + 3]
+    x = k[SCRATCH]
+    x = x >> 4
+    if x > 2 -> no
+    x += x
+    s2 = s + x
+    c = k[s2 + PURSE + 2]
+    d = k[s2 + PURSE + 3]
     if d > c -> no
     c -= d
     if n > c -> no
     b += 1
     k[s + PURSE + 1] = b
     d += n
-    k[s + PURSE + 3] = d
+    k[s2 + PURSE + 3] = d
     return 1
   link no
     return 0
@@ -210,4 +216,8 @@ fn commit(keep k: write u64[K], keep p, keep who) -> u64 needs p < P
     x = refused(k, s, who, 3)
     return x
   link full
+    # How often this happened is written down when there is room again
+    x = k[MISSED]
+    x += 1
+    k[MISSED] = x
     return 0xfffffffffffffffc

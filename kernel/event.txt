@@ -1,0 +1,254 @@
+# ---- The way in. The gate calls this whenever something happened on core c, with the lock held and the registers of the program that
+# ran there already in k. The answer is who runs there now, or 0
+
+# The program that ran on core c until now does so no longer. Its number, or 0
+fn came_back(k: write u64[K], c) -> u64 needs c < CPUMAX gives result < P
+    i = c << 6
+    p = k[i + CUR]
+    k[i + CUR] = 0
+    if p >= P -> none
+    if p == 0 -> none
+    r = p << 7
+    now = k[NOW]
+    x = k[i + SINCE]
+    now -= x
+    x = k[r + TIME]
+    x += now
+    k[r + TIME] = x
+    x = k[r + BUSY]
+    x += now
+    k[r + BUSY] = x
+    k[r + ON] = 0
+    return p
+  link none
+    return 0
+
+# p touched something that is not there. If it is its own, it gets it, and some more behind it, since that is likely to follow
+fn touched(k: write u64[K], t: write u64[T], g: gate, p, a) -> u64 needs p < P
+    x = own(k, p, a)
+    if x == 0 -> no
+    x = page(k, t, g, p, a)
+    if x == 0 -> less_
+    i = 1
+  link more
+    a += 4096
+    x = own(k, p, a)
+    if x == 0 -> yes
+    x = page(k, t, g, p, a)
+    if x == 0 -> yes
+    i += 1
+    if i < 16 -> more
+  link yes
+    ahead(k, p)
+    return 0
+  link less_
+    return 37
+  link no
+    return 42
+
+# " touched 1234 at 56: ": for the record, places counted from where the memory and the code of the program begin
+table TOUCHED: u8 = 32 116 111 117 99 104 101 100 32 32 97 116 32 32 109 105 115 116 97 107 101 32
+
+fn touched_said(k: write u64[K], a, n)
+    i = a
+    e = a + n
+  link more
+    if i >= e -> done
+    if i >= 22 -> done
+    q = TOUCHED
+    c = q[i]
+    letter(k, c)
+    i += 1
+    -> more
+  link done
+    return
+
+# A mistake of p on core c: vector, address, code and place are in the record of the core. The reason for which it ends, or 0
+fn fault(k: write u64[K], t: write u64[T], g: gate, p, c) -> u64 needs p < P, c < CPUMAX
+    i = c << 6
+    v = k[i + EVENT]
+    if v != 14 -> bad
+    x = k[i + EVENT + 2]
+    x &= 1
+    if x != 0 -> bad
+    a = k[i + EVENT + 1]
+    if a < BASE -> bad
+    a -= BASE
+    x = touched(k, t, g, p, a)
+    if x != 42 -> done
+  link bad
+    if p == JUDGE -> silent
+    name(k, p)
+    touched_said(k, 13, 9)
+    i = c << 6
+    x = k[i + EVENT]
+    number(k, x)
+    touched_said(k, 0, 9)
+    i = c << 6
+    x = k[i + EVENT + 1]
+    x -= BASE
+    number(k, x)
+    touched_said(k, 9, 4)
+    i = c << 6
+    x = k[i + EVENT + 3]
+    y = BASE + CODE
+    x -= y
+    x -= 64
+    number(k, x)
+    said(k, g)
+  link silent
+    x = 42
+  link done
+    return x
+
+# What p asked for on core c goes to its record
+fn asks(k: write u64[K], p, c) -> u64 needs p < P, c < CPUMAX
+    i = c << 6
+    r = p << 7
+    x = k[i + EVENT + 1]
+    x &= 0xffffffff
+    k[r + KINDS] = x
+    x = k[i + EVENT + 2]
+    k[r + WHAT] = x
+    x = k[i + EVENT + 3]
+    k[r + ASKED1] = x
+    x = k[i + EVENT + 4]
+    k[r + ASKED2] = x
+    x = k[i + EVENT + 5]
+    k[r + ASKED3] = x
+    # where in the program that was, for the record if it ends
+    x = k[i + EVENT + 6]
+    k[r + VALUE] = x
+    n = k[i + EVENT]
+    return n
+
+# It ended: its value and the kind of that go to its record
+fn ending(k: write u64[K], p, c) -> u64 needs p < P, c < CPUMAX
+    i = c << 6
+    r = p << 7
+    x = k[i + EVENT + 1]
+    k[r + KIND] = x
+    x = k[i + EVENT]
+    k[r + VALUE] = x
+    return x
+
+# The receiver came back from core c. what 1: its time was over, 3: it is done. Anything else is no yes
+fn receiver(k: write u64[K], t: write u64[T], g: gate, c, what) needs c < CPUMAX
+    if what == 1 -> again
+    if what == 6 -> again
+    if what == 5 -> mistake
+    v = 0
+    if what != 3 -> done
+    # The only way to a yes: its first function gave back the number 1
+    v = ending(k, JUDGE, c)
+    x = k[JUDGE_KIND]
+    v = 0 if x != 1 else v
+    v = 0 if v != 1 else v
+  link done
+    judged(k, t, g, v)
+    return
+  link again
+    behind(k, JUDGE)
+    return
+  link mistake
+    v = fault(k, t, g, JUDGE, c)
+    if v == 0 -> out
+    v = 0
+    -> done
+  link out
+    return
+
+# What happened to p, which ran on core c
+fn happened(k: write u64[K], t: write u64[T], g: gate, p, c, what) needs p < P, c < CPUMAX
+    if p == 0 -> done
+    if p == JUDGE -> judge
+    # Somebody ended it while it ran
+    r = p << 7
+    d = k[r + DOOMED]
+    if d != 0 -> doom
+    if what == 2 -> asks
+    if what == 3 -> returned
+    if what == 4 -> stops
+    if what == 5 -> mistake
+    if what == 6 -> goes_on
+    behind(k, p)
+    return
+  link goes_on
+    ahead(k, p)
+    return
+  link asks
+    n = asks(k, p, c)
+    x = power(k, t, g, p, n)
+    -> ends
+  link returned
+    x = ending(k, p, c)
+    x = end(k, t, g, p, 0)
+    return
+  link stops
+    x = ending(k, p, c)
+    x &= 255
+    x = 1 if x == 0 else x
+    -> ends
+  link mistake
+    x = fault(k, t, g, p, c)
+    -> ends
+  link doom
+    k[r + DOOMED] = 0
+    x = d - 1
+    x = end(k, t, g, p, x)
+    return
+  link ends
+    if x == 0 -> done
+    x = end(k, t, g, p, x)
+  link done
+    return
+  link judge
+    receiver(k, t, g, c, what)
+    return
+
+# Device i of 256 wants something
+fn device_spoke(k: write u64[K], t: write u64[T], g: gate, i)
+    now = k[NOW]
+    moment(k, g, now)
+    if i >= 256 -> done
+    p = k[i + WHO]
+    if p >= P -> done
+    if p == 0 -> done
+    one = 1
+    b = one << i
+    sign(k, t, g, p, b)
+  link done
+    return
+
+# what: 0 core c is ready, 1 the time is over or another core called, 2 the program asks for a power, 3 its first function returned,
+# 4 it stopped itself, 5 it made a mistake, 6 a device. now: nanoseconds since the start
+fn event(k: write u64[K], t: write u64[T], g: gate, c, what, now) -> u64 needs c < CPUMAX gives result < P
+    k[HERE] = c
+    k[NOW] = now
+    p = came_back(k, c)
+    x = c << 6
+    x = k[x + EVENT]
+    k[SPOKE] = x
+    happened(k, t, g, p, c, what)
+    if what != 6 -> time
+    x = k[SPOKE]
+    device_spoke(k, t, g, x)
+  link time
+    now = k[NOW]
+    x = k[SOON]
+    if now < x -> on
+    wake(k, now)
+  link on
+    x = gone(k, t, g)
+    p = choose(k, c)
+    # As long as there is memory to give back, a core with nothing else to do comes back for it soon
+    if x == 0 -> out
+    if p != 0 -> out
+    i = c << 6
+    x = k[NOW]
+    x += 20000
+    y = k[i + DEADLINE]
+    x = y if y < x else x
+    k[i + DEADLINE] = x
+  link out
+    return p
