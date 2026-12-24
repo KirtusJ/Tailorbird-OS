@@ -40,6 +40,10 @@ Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github
 | F28 | Nine pairs of colours had too little contrast for text | C1, `tests/contrast.py` | yes | Darker and lighter greys |
 | F29 | Something that was replaced or removed could not be had back | C1, by [the comparison](05_Quality.md) | yes, `tests/talk.py`, back and back app | It is kept first |
 
+| F30 | **A man in the middle without a key could cut a page short, and it counted as whole.** Three ways: a goodbye in the open, one changed bit, a cut line | Claude 2 (issue 3) | yes: `tests/outside/bad_servers.py`, 56 servers, 0 wrong. Run again by C1 after the merge | An answer that did not come to its end is none |
+| F31 | **What a CA may sign was not looked at**, nor what a certificate is for, nor what is critical and unknown. 1,100 of 9,799 chains of x509-limbo were wrongly taken | Claude 2 | yes: `tests/outside/chains.py`. 19 are left, each explained in [the findings](claude-2/02_Findings.md) | `lib/trust.txt` |
+| F32 | Signatures in more than one form were taken: 168 of Wycheproof's 7,803 | Claude 2 | yes: `tests/outside/vectors.py`, 0 now, run again by C1 with a fresh copy | One form only |
+
 **Not confirmed:** in the file with what Taylor should remember (R3) a sentence is scrambled, as if the mark for typing had jumped. A sentence of 270 letters, typed here with the pointer over the field, arrived as it was. A click in the middle of typing does what is seen there, and is no fault.
 
 What R3 shows, as somebody else's observation and not ours: the way of Anthropic with a model behind it, a table, a picture, a script, an application of 644 lines, a repair after a mistake the compiler found, and a change of something that was there. None of it was watched here.

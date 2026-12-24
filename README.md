@@ -41,7 +41,7 @@ The drivers, the file system, TLS and the desk began as programs of [Humboldt OS
 
 ## Build and start it
 
-With the command `humboldt` of Humboldt's `main`, and `canary` made from Canary's branch `compiled`:
+With the command `humboldt` of Humboldt's `main`, and `canary` made from Canary's branch `compiled` (at `6f50d1d` or later):
 
 ```
 sh kernel/make.sh CANARY kernel.canary

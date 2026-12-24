@@ -18,6 +18,8 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
 | Writing files | power cuts, damaged writes and disks that refuse, played by a judge: some hundred disks. The same on a whole system was not tried |
 | Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
+| Whom the system believes on the network | by Claude 2, and run again by Claude 1: 7,803 questions of Wycheproof, 9,799 chains of x509-limbo (19 wrongly taken, explained), 56 servers that break one rule each, 3,207 keys nobody would make who means well. `run.py tls` and `damaged` |
+| The same bytes from two builds | commit `1bbcefd`, built by two sessions in two workshops from Humboldt `32e42db` and Canary `023aed6`: kernel `07ebe845…`, image `f6c417ad…`, the same in both. Not from inside the system yet |
 | Libraries that calculate | against OpenSSL, zlib and Pillow (`tests/library/compare.py`) |
 
 Drawing, on this machine: a veil over 1280 × 800 1.3 ms (was 5.8), a button with round corners 0.75 µs (was 6.6).
@@ -33,8 +35,8 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - **Changing an installed application** makes a new one beside it. Scripts, texts, tables, pages and pictures are changed in place.
 - **Work on a schedule** ("every morning ..."). Rounds are all there is.
 - **The guide** in the system still describes Humboldt OS, and the page about the history of coal miners is not written.
-- **C2**: `gate/rights.txt` and the comparison with an independent decoder. **C12**: the same image from two builds, and from inside. Somebody else reports the first of both (R1, R2).
-- Older tests that did not run here since the move: `desk`, `attack`, `stuck`, `late`, `wheel`, `pages`, `fat`, `tls`, `lossy`, `damaged`, `itself` of `tests/run.py`, and the machines behind the first twenty. The processors without `rdrand` failed before their repair and were not started again.
+- **C12**: the image from inside the system.
+- Older tests that did not run here since the move: `desk`, `attack`, `stuck`, `late`, `wheel`, `pages`, `fat`, `lossy`, `itself` of `tests/run.py`, and the machines behind the first twenty. The processors without `rdrand` failed before their repair and were not started again.
 - The stages of the review that need separate readers.
 
 ## Known gaps in what is there
