@@ -31,11 +31,13 @@ C = [('whoever has a certificate can sign others', 'trust.txt', 'if not y[X_CA] 
 def said(judge, d, data, only):
     r = subprocess.run([sys.executable, f'{HERE}/{judge}', H, data, d, only], capture_output=True, text=True, env={**os.environ, 'SHOW': '99999'}); return r.stdout + r.stderr
 seen = 0; first = {}
+ONLY = sys.argv[4] if len(sys.argv) > 4 else ''
 for judge, data, faults in (('vectors.py', W, V), ('chains.py', L, C)):
+    faults = [f for f in faults if ONLY in f[0]]
     for name, f, a, b, only in faults:
         if (judge, only) not in first: first[judge, only] = said(judge, LIB, data, only)
         d = tempfile.mkdtemp(); [shutil.copy(x, d) for x in glob.glob(LIB + '*.txt')]; t = open(d + '/' + f).read()
         if t.count(a) != 1: print(f'{"CANNOT BE PLANTED":18}', name, t.count(a)); continue
         open(d + '/' + f, 'w').write(t.replace(a, b)); s = said(judge, d, data, only); ok = s != first[judge, only]; seen += ok
         n = len(set(s.split('\n')) ^ set(first[judge, only].split('\n'))); print(f'{"noticed" if ok else "NOT NOTICED":18}', name, f'({n} lines differ)', flush=True); shutil.rmtree(d)
-n = len(V) + len(C); print(seen, 'of', n, 'noticed'); sys.exit(seen != n)
+n = len([f for f in V + C if ONLY in f[0]]); print(seen, 'of', n, 'noticed'); sys.exit(seen != n)
