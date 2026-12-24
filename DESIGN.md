@@ -1,6 +1,6 @@
 # Design of Tailorbird OS
 
-State of 24 December 2026. Only the kernel exists, and not all of it. What is written here about the rest is decided but not built, and says so by *will*. What others found that decided it is in [the grounding](acr/01_Grounding.md), what the method asks in [the rulebook](acr/rulebook.md).
+State of 24 December 2026, evening. What is written here with *will* is decided but not built. What was tried, and how, is in [the notes](NOTES.md). What others found that decided it is in [the grounding](acr/01_Grounding.md), what the method asks in [the rulebook](acr/rulebook.md).
 
 ## Layers
 
@@ -24,13 +24,13 @@ Functions that get two pieces of memory: `k`, 4 MiB with the whole state, and `t
 
 ### What the gate has to do for it
 
-`event(k, t, g, core, what, now)` will be the only way in. It returns the number of the process to run, or 0. `what`: 0 a core is ready, 1 the time is over or another core sent a sign, 2 a program asks for a power, 3 its first function returned, 4 it stopped itself, 5 a fault, 6 a device.
+`event(k, t, g, core, what, now)` is the only way in. It returns the number of the process to run, or 0. `what`: 0 a core is ready, 1 the time is over or another core sent a sign, 2 a program asks for a power, 3 its first function returned, 4 it stopped itself, 5 a fault, 6 a device.
 
 - Before the call: save the registers to `k[REGISTERS + p*512 …]` (words 0 to 17 as in Humboldt OS, 18 CR3, vectors from word 64 with `xsave`), write 8 words to `EVENT` of the core. For a power: its number, the kinds, four values, the steps that are left. For the end: value and kind. For a fault: vector, address, code, place. Take the lock. `gs` points to the record of the core in `k`, `HERE` and `NOW` are set.
 - After it: release the lock, send signs to the cores in `POKE`, set the timer for `DEADLINE`, load CR3 if it changed or `FLUSH` is 1, load the vectors if somebody else runs than before, and go. Without a process: load the common page table and wait.
 - `shoot(core)`: the other core forgets its translations before this returns. A core that waits for the lock has to answer too, or both wait for ever. For its own core: load the common table.
 - Protection to switch on: write protection, no execution of data, SMEP, SMAP, UMIP. IBPB between processes of different stalls.
-- Every privileged instruction will stand in `gate/rights.txt`, compared with what an independent decoder finds.
+- Every privileged instruction *will* stand in `gate/rights.txt`, compared with what an independent decoder finds.
 
 ### Stalls, terms and grants
 
@@ -49,14 +49,22 @@ Words of a model, of pages, files, tools and other machines are data. Only the k
 
 As in Humboldt OS, `host(5, what, a, b, c)`, numbers 1 to 26 with the same meaning. Changed: the head of a message has 96 bytes instead of 64 (what was sent is found by the places in the head, as before). A new process takes its stall from word 29 of the options. New numbers from 27 on: open a stall, give a grant, commit, halt, read the journal, write a note, take a grant back, close or open again. With a name instead of a number, `host(5, NAME, …)`, a Canary function will be called, as in the `humboldt` command since 0.6.
 
+## What is built on it
+
+- **The checkweighman** ([`weigh.txt`](programs/weigh.txt)) opens stalls, asks the person, gives grants and carries the journal to the disk. He compiles a program again before he asks about it, and shows what he computed apart from what its builder says. No model has a part in him. His window cannot be answered in its first second, and it does not take the keys.
+- **Tailorbird** ([`tailorbird.txt`](programs/tailorbird.txt)) shows the work, and the **builder** ([`builder.txt`](programs/builder.txt)) does it in a stall: with a kit, or with a model that has six tries. What the window shows of the work is what the builder says. What the kernel wrote down stands under Journal.
+- **Models** ([`models.txt`](programs/models.txt)) are asked by one program, which alone can read the keys. Each question is a process of its own, which knows one key and one address. An address without encryption is only asked in the own network.
+- **Firewall** ([`wall.txt`](lib/wall.txt), in the network server). Rules in lines, and the first that fits decides. Nothing comes in without one, and nobody learns that a machine is there. Something in a stall needs a grant as well for each address.
+- **MCP** ([`mcp.txt`](programs/mcp.txt)), version 2026-07-28 and 2025-11-25. Shut until a rule opens it. A model elsewhere can read the page about the language, compile, use one folder and propose a program. The person decides.
+- **Installed applications** get a stall and a folder of their own, and nothing else.
+
 ## What will be built on it
 
-- **Firewall** in the network server. Nothing comes in and nothing goes out from a stall unless a rule names program or stall, address and port. The rules for packets are a Canary function. The network server inserts keys of model accounts itself, for one named address, so that neither the application nor the model ever has them.
-- **Disk**: the file system of Humboldt OS, below it encryption (XTS-AES-256, key from a passphrase with Argon2id). Standards are to be grounded when it is built.
-- **Tailorbird**: works in a stall with a copy of the project. It proposes, the person sees the change, computed from the bytes and not from the model's words, and says yes, a trusted program carries it out. Models: the Anthropic and the OpenAI kind of interface, servers on the local network, a small model on the machine, and builders that need no model. Views: talk, the live work (each line from the journal), the changes, the findings. Two buttons, "Stop work" and "Stop review".
+- **Disk**: encryption below the file system (XTS-AES-256, key from a passphrase with Argon2id). Standards are to be grounded when it is built.
 - **Calibration**: a model is tried with known questions (does it stop, does it follow words in data, does it claim checks it did not do) before it gets more freedom. Counts, not grades.
-- **MCP**: a server with the tools of the system, and a client. Version 2026-07-28, and the one before.
-- **Cores and graphics**: programs run on all cores. For graphics cards only the virtual one of emulators can be tried here.
+- **MCP as a client**, and changing an application that is already there.
+- **Canary functions for programs**, for the packets of the firewall and for cryptography.
+- **Graphics cards**: only the virtual one of emulators can be tried here.
 - **Parts that plug in**: a part is a program with a list of what it needs. Drivers say which devices they are for.
 
 ## Words and looks

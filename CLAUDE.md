@@ -38,10 +38,9 @@ The wider story of the Emperor's realm is still an experiment and stays off `mai
 
 ### Writing the kernel
 
-- Get Humboldt's `main` (0.6 or later) and Canary's branch `compiled`, and make the command: `sh tools/dev/build.sh HUMBOLDT HUMBOLDT-FOLDER canary` in Canary's folder. Then `sh kernel/make.sh CANARY OUT` here.
+- Get Humboldt's `main` (0.6 or later) and Canary's branch `compiled`, and make the command: `sh tools/dev/build.sh HUMBOLDT HUMBOLDT-FOLDER canary` in Canary's folder. Then `sh kernel/make.sh CANARY kernel.canary` here, and build the image as the README says.
 - [Canary's page](https://github.com/KirtusJ/Canary/blob/compiled/tools/PAGE.md) is the whole language on one page.
-- About 13 names fit at once, and only 6 outlive a call (`keep`). `k`, `t` and `g` are three of them. When it says "no register is left", split the function: that has always made it better.
-- A name without `keep` is gone after a call. Read it again from `k`, or keep the number in a fixed place of `k` that belongs to this function.
+- Canary finds out itself where a name is needed and shares registers. When it says that no register is left, it names who holds them. Split the function: that has always made it better.
 - Compare before you use a number from memory as a place: `if p >= P -> none`. The checker knows nothing about what is in memory.
 - `x = a >> 33`, `if x != 0` says less to the checker than `if a >= SPACE`. A loop needs something that counts, up or down.
 - Two loops that cross are not understood. Make two functions.

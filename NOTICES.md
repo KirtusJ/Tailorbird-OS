@@ -1,6 +1,6 @@
 # Notices
 
-Humboldt OS is under the [MIT license](LICENSE). These parts come from others.
+The drivers, the file system, the network, TLS and most programs began in Humboldt OS, which is under the [MIT license](LICENSE-Humboldt-OS). These parts come from others.
 
 **Letters.** IBM Plex Sans, Serif and Mono, unchanged. Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". [SIL Open Font License 1.1](assets/fonts/OFL.txt).
 
@@ -16,4 +16,6 @@ Humboldt OS is under the [MIT license](LICENSE). These parts come from others.
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-**The map behind the windows** is calculated, not taken from anywhere. Alexander von Humboldt climbed Chimborazo in 1802, though not to the top. The mountain has 6,263 meters. The land around it is invented.
+**Taylor** is drawn after [her picture](https://github.com/KirtusJ/tailorbird/blob/main/tailorbird.svg) in Kirtus Justus' project Tailorbird. [`taylor.py`](assets/make/taylor.py) turns it into the 13 pictures of her movements.
+
+**The valley and the mine behind the windows** are drawn by [`wallpaper.txt`](lib/wallpaper.txt) from a few numbers. There is no such place.
