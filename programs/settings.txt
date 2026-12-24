@@ -50,9 +50,18 @@ fn look(g, c) {
     v = choice(g, box(174, 98, 240, 34), "Day\0Night\0", dark_)
     if v == 0 { set_to("theme", "light") again(g) }
     if v == 1 { set_to("theme", "dark") again(g) }
+    text(c, xy(174, 166), "Tailorbird speaks", tint(g, T_INK))
+    v = read("/settings/voice")
+    plain_ = 0
+    if kind(v) == 2 { plain_ = starts(v, "plain") }
+    v = choice(g, box(174, 178, 240, 34), "As Taylor\0Plainly\0", plain_)
+    if v == 0 { write("/settings/voice", "taylor\n") again(g) }
+    if v == 1 { write("/settings/voice", "plain\n") again(g) }
     face(g, SANS | 14 << 8)
-    text(c, xy(174, 166), "The valley and the mine behind the windows are drawn when", tint(g, T_FAINT))
-    text(c, xy(174, 186), "the machine starts. There is no such place.", tint(g, T_FAINT))
+    text(c, xy(174, 236), "This is about its own sentences. What a model says is", tint(g, T_FAINT))
+    text(c, xy(174, 256), "shown as it comes, and no model is told how to speak.", tint(g, T_FAINT))
+    text(c, xy(174, 306), "The valley and the mine behind the windows are drawn", tint(g, T_FAINT))
+    text(c, xy(174, 326), "when the machine starts. There is no such place.", tint(g, T_FAINT))
 }
 fn keyboard(g, c) {
     head(g, c, "Keyboard")

@@ -8,7 +8,8 @@ State of 24 December 2026, evening. What is written here with *will* is decided 
 |---|---|---|---|
 | Gate | Emperor machine code, from lines that Humboldt's own assembler (`as.hb`) turns into bytes | ring 0 | nothing. It does what needs the rights of the processor |
 | Kernel | Canary | ring 0, called by the gate | who runs, who gets memory, who may do what, and what is written down |
-| Programs | Humboldt, with Canary functions where speed counts | ring 3, each in memory of its own | everything else: disks, files, network, screen, desk, Tailorbird |
+| Hall | Canary, behind a border in machine code | ring 3, the same pages in every program | what Tailorbird does next, how an answer is read, checksums |
+| Programs | Humboldt | ring 3, each in memory of its own | everything else: disks, files, network, screen, desk, Tailorbird |
 
 The old [Humboldt OS](https://github.com/KirtusJ/Humboldt-OS) had its kernel as a Humboldt program and 11 KB of assembler. Here the kernel is Canary. Tables, page tables, copying and starting are its business, so the gate gets smaller. The programs of Humboldt OS (drivers, file system, TLS 1.3, desk, web) will be carried over and adapted.
 

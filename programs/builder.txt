@@ -52,7 +52,13 @@ fn main(wish, model, most, folder) {
     while do_ > 0 and do_ < DO_DONE { do_ = done_(s, do_) }
     if do_ == DO_DONE { return 0 }
     step_(s, "")
-    tell(B_FAILED, s[S_WHY])
+    # why the engine gave up, and what was wrong last
+    y = get8(s[S_COURSE], 88)
+    w = s[S_WHY]
+    if y == 2 { w = join("the words it was given are used up. What was wrong last: ", w) }
+    if y == 3 and get8(s[S_COURSE], 72) == 1 { w = join("after ", decimal(get8(s[S_COURSE], 80)), " tries it still does not work: ", w) }
+    if y == 5 { w = "it wanted to use tools again and again, and came to no result" }
+    tell(B_FAILED, w)
     return 1
 }
 fn word_no(t, n) { at = 0 while n > 0 and at < len(t) { at = find(t, ' ', at) + 1 n -= 1 } if at >= len(t) { return 0 } return larger_(number(t[at : len(t)]), 0) }

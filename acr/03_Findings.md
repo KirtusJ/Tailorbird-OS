@@ -13,7 +13,7 @@ Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github
 | F3 | The same question with a wrong kind of value stopped the desk. It was started again, but its windows were gone | C1 | yes, try 106 as it was first written | Try 115. `tests/hostile.sh` fails if any part of the system stops |
 | F4 | A firewall rule that ended with the bytes 13 and 10, as Windows writes them, was not understood and had no effect | R1 | yes: 1,233 of 12,000 answers wrong once the judge writes such lines | 13 stands between words like a space. `tests/wall.py` |
 | F5 | After a name was looked up, the rule for the address behind it was not asked for a ping | R1 | by reading | `resolved` in `programs/net.txt`. **No test yet** |
-| F6 | What had just been installed could not be opened by name until somebody had opened the menu | R1 | by reading | The desk looks again before it says no. **No test yet** |
+| F6 | What had just been installed could not be opened by name until somebody had opened the menu | R1 | by reading | The desk looks again before it says no. `tests/programs` has none; the way in lines cannot show it. Seen by eye: "open it" right after installing |
 | F7 | A checkout on Windows changes the ends of lines, and then the kernel is refused | R1 | not here, there is no Windows | `.gitattributes` |
 | F8 | A line in the window of the checkweighman was cut off, and a window of fixed size stood beside the middle of its half | R1 | in the pictures of R1 | Shorter, and in the middle. Seen by eye |
 | F9 | `tests/hostile.sh` read only the last 3,000 letters of the log. With more tries than before it would have been content with the last ones | C1 | yes: 50 tries counted of 80 | The program says how many there were, and the test compares |
@@ -29,6 +29,10 @@ Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github
 | F19 | A program in a stall could push away messages of the desk with its own | R2 | by reading | It cannot replace one that is still to be read |
 | F20 | **"It compiles" was said of a script that did not compile where it went.** An example in `/programs` had the name of a library and was taken instead of it | R3 | yes, by reading and from the picture | The example has another name, and the checkweighman compares with the place where a script goes |
 | F21 | What a builder says about his work was cut off without a sign of it | R3 | in the pictures | "..." at the end. "Read the text" shows the rest |
+
+| F22 | What a stall was allowed to send was compared with the number of the other computer, although it had been allowed by its name. So nothing could have been sent | C1 | by reading | The network remembers what a stall called the other side. `tests/talk.py`, the network |
+| F23 | The word budget of a model was charged with the longest answer there could be: used up after six questions | C1 | yes, in `tests/talk.py` | What was really written counts, by the server that sees it. The kernel still counts before, as a second limit |
+| F24 | A table that ends with an empty line was refused | C1 | yes, `tests/talk.py` | Empty lines at the end are no rows |
 
 **Not confirmed:** in the file with what Taylor should remember (R3) a sentence is scrambled, as if the mark for typing had jumped. A sentence of 270 letters, typed here with the pointer over the field, arrived as it was. A click in the middle of typing does what is seen there, and is no fault.
 
@@ -46,6 +50,8 @@ A test that has never failed says little. What was planted, and whether it was n
 | `tests/wall.py` | 13 not understood | yes |
 | `tests/hostile.sh` | the system as it was: F1 and F3 | yes |
 | `tests/kernel/model.py` | 27 faults in copies of the kernel | 27, once each is tried with several beginnings. With one beginning and 60,000 events six were missed |
+| `tests/course.py` | 12 mistakes in what is done next | 12 |
+| `tests/answer.py` | 7 mistakes in how an answer is read | 7. One only after answers with more than eight tools were added |
 | `tests/greedy.sh` | the system as it was: F13, F15, F16 | yes |
 
 What `tests/shelf` cannot find: anything between the files and the real disk, that is the drivers. It plays the disk itself.

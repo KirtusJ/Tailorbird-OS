@@ -1,56 +1,61 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, about 19:40 UTC. Delete what is no longer true.
+Written by Claude 1 on 24 December 2026, about 21:30 UTC. Delete what is no longer true.
 
 ## What works, in the emulator
 
-Each of these ran in QEMU without hardware support, with two cores and 1 GiB unless it says otherwise. Nothing ran on a real computer.
+Each of these ran in QEMU without hardware support, with two cores and 1 GiB unless it says otherwise. Nothing ran on a real computer. All of it is a check of our own work, except where [the findings](acr/03_Findings.md) name others.
 
 | | How it was tried |
 |---|---|
-| Kernel: 206 functions in Canary, each accepted and each always ends | `kernel/make.sh` |
-| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 23 planted faults, all noticed |
-| Start with 1, 2, 4 and 8 cores | a small test system, before the desk was there |
-| Desk, menu, settings, Tailorbird, applications | by hand, with pictures. **Not tried since they moved here:** terminal, files, text, web, pictures, drawing, calculator, clock, Thin Ice, guide, sticks |
-| A wish becomes an application, from a kit | "a shopping list with milk, bread and apples": ready to try after 2.3 s, of which 2.0 s are the trial. Installed, and started from the menu |
-| The same with a model, with a wrong first answer that it had to repair | with a stand-in that answers from files (`tests/model_server.py`), in the way of OpenAI. **No real model was asked. The way of Anthropic, and TLS to it, were not tried** |
-| A hostile program in a stall, and an ordinary one that asks for too much | 81 ways out, none open. **Four were open at first**, three of them found by a reader: see [the findings](acr/03_Findings.md) |
-| Writing files | power cuts and disks that refuse, played by a judge: `tests/shelf`, some hundred disks. The same on a whole system was not tried |
-| Firewall | 12,000 questions against a second reading of the rules. A knock from outside at a closed port gets no answer |
-| MCP, 2026-07-28 and 2025-11-25 | 61 questions from outside, and a proposal up to the question to the person |
+| Kernel: 208 functions in Canary, each accepted and each always ends | `kernel/make.sh` |
+| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 29 planted faults, all noticed (each with up to six beginnings) |
+| The hall: functions in Canary for all programs | 1,400 results, 22 wrong calls (`tests/hall.sh`) |
+| The engine of Tailorbird | all reachable states, 60,000 answers, 20,000 pairs of texts, each against a second reading |
+| Tailorbird in lines | 22 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, hostile wishes. **No real model was asked by us, and no conversation went over TLS.** Others report one with a model behind it (R3 in the findings) |
+| Tailorbird with windows | by eye: building, installing, opening, placing windows, the switch for the voice. The windows for permissions were not looked at yet |
+| Hostile programs | 81 ways, none open |
+| Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
+| Writing files | power cuts, damaged writes and disks that refuse, played by a judge: some hundred disks. The same on a whole system was not tried |
+| Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
+| Libraries that calculate | against OpenSSL, zlib and Pillow (`tests/library/compare.py`) |
+
+Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a second, 1,335 with four programs at once, SHA-256 31 to 44 MB/s, a question to the kernel 6 µs, a call into the hall 0.65 µs, a window opens in 15 ms.
 
 ## What is missing from what was asked for
 
 - **Encryption of the disk.** Nothing is encrypted. Whoever has the disk can read everything, with the keys for models.
-- **Graphics cards.** Nothing is there.
-- **Calibration.** Nothing is there: no trial of a model with known questions before it gets work.
-- **MCP client.** Tailorbird cannot use tools of others yet.
-- **Changing an application** that is installed. A wish always makes a new one.
-- **Canary functions for programs.** Programs cannot call them yet, so cryptography and the firewall are Humboldt.
-- **Power cuts** were tried on the file system alone, not on a whole system with its drivers.
-- **The guide** in the system still describes Humboldt OS.
-- **The page about the history of coal miners**, with its sources.
-- **C12**, the same image from two systems, was not tried.
-- **`gate/rights.txt`** and the comparison with an independent decoder (C2).
-- The stages steelman, strawman and demolition of [the review](acr/README.md). No separate reader has seen this yet.
-- Tests that were copied from Humboldt OS and not adapted: `desk.py`, `fat.py`, `lossy.py`, `pages.py`, `sources.py`, `tls/`, `web/`. `run.py`, `library/` and `shelf/` run.
+- **The windows in Canary.** Drawing is Humboldt still. The hall is there for it.
+- **Graphics cards**, sound, wireless, sleep, scripts in the browser. Nothing is there.
+- **Calibration.** No trial of a model with known questions before it gets work.
+- **MCP client.** Tailorbird cannot use the tools of others yet.
+- **Changing an installed application** makes a new one beside it. Scripts, texts, tables, pages and pictures are changed in place.
+- **The checkweighman shows how many lines changed, and not which.** `engine/compare.txt` can say it.
+- **Work on a schedule** ("every morning ..."). Rounds are all there is.
+- **The guide** in the system still describes Humboldt OS, and the page about the history of coal miners is not written.
+- **C2**: `gate/rights.txt` and the comparison with an independent decoder. **C12**: the same image from two builds, and from inside. Somebody else reports the first of both (R1, R2).
+- Older tests that did not run here since the move: `desk`, `attack`, `stuck`, `late`, `wheel`, `pages`, `fat`, `tls`, `lossy`, `damaged`, `itself` of `tests/run.py`, and the machines behind the first twenty. The processors without `rdrand` failed before their repair and were not started again.
+- The stages of the review that need separate readers.
 
 ## Known gaps in what is there
 
-- A program in a stall can open files that lie in its own folder only, but it can read all of `/system`. That is meant, since those are the public sources.
+- A program in a stall can read all of `/system`. That is meant, since those are the public sources.
+- What a model gets to read with a yes can tell it what to do. The page for models says that such text is material and not orders, but nothing enforces that. What is enforced: every step outside of the stall needs another yes.
 - MCP speaks without encryption. The token can be read on the line. The settings say so.
-- The first connection to `models` over TLS uses the clock of the machine, which is taken to be right.
-- The disk of a stall is limited by an eighth of the disk that has to stay free, not by a number for each stall.
-- How long the longest call of the kernel takes was not measured. The checker shows nothing about two cores. One core is inside at a time, and the gate has to keep that.
+- The first connection over TLS uses the clock of the machine, which is taken to be right.
+- After a power cut old bytes of the disk can stand behind the end of a file. No program can read them.
+- There are 31 places for fonts and sizes until the next start. Whoever comes too late gets the nearest size.
+- The checker shows nothing about two cores. One core is in the kernel at a time, and the gate has to keep that.
 - The trial says "two seconds without a fault". That is all it shows.
 
 ## Next steps
 
-1. Go through the older programs by hand, and adapt their tests.
-2. Encryption of the disk, then power cuts.
-3. Calibration, then the client for MCP.
-4. The guide and the history page.
-5. Separate readers for the demolition, findings, final checks on one frozen image.
+1. Drawing in Canary, then the changed lines in the window of the checkweighman.
+2. The older tests, one after the other, and quality assurance of the windows.
+3. Encryption of the disk.
+4. Calibration, and the client for MCP.
+5. The guide and the history page.
+6. Separate readers for the demolition, findings, final checks on one frozen image.
 
 ## Decisions worth knowing
 
@@ -60,6 +65,11 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 - `/secret/NAME` belongs to the part NAME of the system, and to nobody else. The file server keeps that.
 - What the display of Tailorbird shows may lag behind the work. The work never waits for it.
 - Take `join` from the language. `flowing` in `lib/gui.txt` puts text into lines.
+- What works in a stall lets the system go first, up to eight times in a row. A question follows a sign if somebody asks. Both in `kernel/power.txt`.
+- A program that listens to events takes a bounded number in one go, and then answers questions. The desk and the screen learned that the hard way.
+- `course` decides, the builder does. If something should happen in another order, change `engine/course.txt` and its second reading in `tests/course.py`.
+- Who counts words is the server for models, because it sees them. The purse in the kernel is the outer limit.
+- Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
 
 ## The family
 
