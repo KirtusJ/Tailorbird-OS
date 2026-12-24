@@ -62,8 +62,8 @@ const N_DREW = 208      # when the canvas was put together last
 const N_CHORD = 192     # when Ctrl with C, X or V was pressed last, and in which window
 const N_CHORDIN = 200
 
-data LIGHT = f0 f7 fa 00 dc e9 ef 00 b8 ca d3 00 2f 2b 1d 00 7c 7a 6c 00 7a 61 17 00 ff ff ff 00 e6 e2 cc 00 ff ff ff 00 4a 7a 4f 00 24 7f b9 00 35 4b b3 00 2c 26 14 00 ea f2 f5 00 00 00 00 00 00 00 00 00
-data DARK = 20 1d 15 00 2b 27 1d 00 46 40 32 00 d8 e4 e9 00 a3 a1 93 00 be a6 4f 00 18 15 0c 00 4f 45 23 00 19 16 0f 00 80 b5 8d 00 51 a6 dd 00 5f 7a e0 00 18 15 0e 00 ea f2 f5 00 00 00 00 00 00 00 00 00
+data LIGHT = f0 f7 fa 00 dc e9 ef 00 b8 ca d3 00 2f 2b 1d 00 62 5f 50 00 7a 61 17 00 ff ff ff 00 e6 e2 cc 00 ff ff ff 00 4a 7a 4f 00 24 7f b9 00 35 4b b3 00 2c 26 14 00 ea f2 f5 00 00 00 00 00 00 00 00 00
+data DARK = 20 1d 15 00 2b 27 1d 00 46 40 32 00 d8 e4 e9 00 bb b9 ac 00 be a6 4f 00 18 15 0c 00 4f 45 23 00 19 16 0f 00 80 b5 8d 00 51 a6 dd 00 5f 7a e0 00 18 15 0e 00 ea f2 f5 00 00 00 00 00 00 00 00 00
 # Keys 0 to 57, without and with shift
 data US = "\0\0\x31234567890-=\0\0qwertyuiop[]\0\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 "
 data USUP = "\0\0!@#$%^&*()_+\0\0QWERTYUIOP{}\0\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 "

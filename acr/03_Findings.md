@@ -34,6 +34,12 @@ Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github
 | F23 | The word budget of a model was charged with the longest answer there could be: used up after six questions | C1 | yes, in `tests/talk.py` | What was really written counts, by the server that sees it. The kernel still counts before, as a second limit |
 | F24 | A table that ends with an empty line was refused | C1 | yes, `tests/talk.py` | Empty lines at the end are no rows |
 
+| F25 | **A damaged file of settings kept the desk from starting**, and with it the whole system: it was read behind its end | C1, by a wrong file in a test | yes: `tests/damaged_settings.py`, 16 systems with nine damaged files each, none wrong since | The desk stops reading there |
+| F26 | The journal got the same refusal every three seconds, from the system's own MCP server, which asks whether its door may open. Whatever mattered was lost among them | C1, by looking at the page | by eye | The same refusal is noted once in ten minutes |
+| F27 | The close button of a new window was red, though nobody pointed at it: windows get the numbers of closed ones | C1, by looking | by eye | It is forgotten when a window closes |
+| F28 | Nine pairs of colours had too little contrast for text | C1, `tests/contrast.py` | yes | Darker and lighter greys |
+| F29 | Something that was replaced or removed could not be had back | C1, by [the comparison](05_Quality.md) | yes, `tests/talk.py`, back and back app | It is kept first |
+
 **Not confirmed:** in the file with what Taylor should remember (R3) a sentence is scrambled, as if the mark for typing had jumped. A sentence of 270 letters, typed here with the pointer over the field, arrived as it was. A click in the middle of typing does what is seen there, and is no fault.
 
 What R3 shows, as somebody else's observation and not ours: the way of Anthropic with a model behind it, a table, a picture, a script, an application of 644 lines, a repair after a mistake the compiler found, and a change of something that was there. None of it was watched here.

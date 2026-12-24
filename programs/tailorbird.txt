@@ -51,7 +51,7 @@ const QUIET = 0x9fb4c8
 const TEAL = 0x41bad7
 const AMBER = 0xe3a24b
 const WELL = 0x8fe0c2
-const NOTWELL = 0xf08a72
+const NOTWELL = 0xf4978a
 const M_REST = 0
 const M_WORK = 1
 const M_WAIT = 2
@@ -380,12 +380,12 @@ fn building(s) {
     if len(s[S_TARGET]) > 0 { hint = join("What should be different about ", title_at(s[S_TARGET]), "?") }
     go = entry(s, box(24, h - 62, w - 416, 38), s[S_WISH], hint)
     pen(s, SANS, 14)
-    if press(s, box(w - 384, h - 62, 130, 38), model_label(s), 0x24486a | WHITE << 32) { s[S_MODEL] = (s[S_MODEL] + 1) % (model_count(s) + 1) if s[S_MODEL] == 0 { s[S_KEEP] = 0 s[S_CARE] = 0 } again(g) }
+    if press(s, box(w - 384, h - 62, 130, 38), model_label(s), 0x1e3f5e | WHITE << 32) { s[S_MODEL] = (s[S_MODEL] + 1) % (model_count(s) + 1) if s[S_MODEL] == 0 { s[S_KEEP] = 0 s[S_CARE] = 0 } again(g) }
     k = QUIET
     t = "Once"
     if s[S_CARE] { t = "Checked" k = 0xf2c230 }
     if s[S_KEEP] > 0 { t = join("Again, ", decimal(s[S_KEEP]), "x") }
-    if press(s, box(w - 246, h - 62, 82, 38), t, 0x24486a | k << 32) { keep_at_it(s) again(g) }
+    if press(s, box(w - 246, h - 62, 82, 38), t, 0x1e3f5e | k << 32) { keep_at_it(s) again(g) }
     if s[S_STALL] == 0 { if press(s, box(w - 156, h - 62, 132, 38), "Tell Taylor", 0xf2c230 | 0x2b2410 << 32) or go { hear(s) again(g) } }
     else {
         if press(s, box(w - 156, h - 62, 132, 38), "Stop the work", NOTWELL | 0x33120a << 32) { stop_work(s, 1) again(g) }
@@ -463,7 +463,7 @@ fn said(s, i, b) {
     k = WHITE
     x = bx(b)
     w = bw(b)
-    if t[0] == 'P' { x += 24 w -= 24 pill(c, box(x, y + 3, w, h - 6), 0x24486a, 9) }
+    if t[0] == 'P' { x += 24 w -= 24 pill(c, box(x, y + 3, w, h - 6), 0x1e3f5e, 9) }
     pen(s, SANS, 14)
     flowing(s[S_G], box(x + 10, y + 8, w - 20, h), talked(t), k | 19 << 32)
 }
@@ -576,7 +576,7 @@ fn program(s, b) {
     for i in at / 18 .. smaller(s[S_SEEN], (at + bh(r)) / 18 + 1) {
         y = by(r) + i * 18 - at
         v = decimal(i + 1)
-        left(c, box(bx(r) + 34 - len(v) * n, y, 10, 18), v, 0x47657f)
+        left(c, box(bx(r) + 34 - len(v) * n, y, 10, 18), v, 0x7491aa)
         if in_words(s[S_KIND]) { left(c, box(bx(r) + 46, y, 10, 18), s[S_LINES][i], 0xdbe6ee) } else { coloured(c, bx(r) + 46, y, s[S_LINES][i]) }
     }
     if s[S_STALL] != 0 and s[S_COUNT] > 0 and s[S_MOOD] == M_WORK { fill(c, box(bx(r) + 46, by(r) + all - at + 2, 8, 14), 0xf2c230) }
@@ -677,9 +677,9 @@ fn made_row(s, y, l) {
     pen(s, SANS, 14)
     r = 0
     if press(s, box(w - 304, y + 10, 80, 34), "Open", TEAL | 0x06202b << 32) { r = 1 }
-    if press(s, box(w - 216, y + 10, 80, 34), "Change", 0x24486a | WHITE << 32) { r = 2 }
-    if starts_in(s[S_KEPT], piece_(l, 0)) { if press(s, box(w - 402, y + 10, 90, 34), "Go back", 0x24486a | WHITE << 32) { r = 4 } }
-    if press(s, box(w - 128, y + 10, 92, 34), "Remove", 0x24486a | NOTWELL << 32) { r = 3 }
+    if press(s, box(w - 216, y + 10, 80, 34), "Change", 0x1e3f5e | WHITE << 32) { r = 2 }
+    if starts_in(s[S_KEPT], piece_(l, 0)) { if press(s, box(w - 402, y + 10, 90, 34), "Go back", 0x1e3f5e | WHITE << 32) { r = 4 } }
+    if press(s, box(w - 128, y + 10, 92, 34), "Remove", 0x1e3f5e | NOTWELL << 32) { r = 3 }
     return r
 }
 fn starts_in(d, p) { return where_is(d, join("|", p, "|"), 0, 0) >= 0 }
@@ -748,7 +748,7 @@ fn with_you(s) {
         for i in 0 .. 4 {
             t = "15 minutes" m = 15
             if i == 1 { t = "1 hour" m = 60 } if i == 2 { t = "4 hours" m = 240 } if i == 3 { t = "1 day" m = 1440 }
-            k = 0x24486a
+            k = 0x1e3f5e
             if m == n { k = 0x2f6d92 }
             if press(s, box(130 + i * 112, y - 4, 104, 34), t, k | WHITE << 32) { she(s, join("rounds ", decimal(m))) }
         }
@@ -758,7 +758,7 @@ fn with_you(s) {
     pen(s, SANS, 14)
     t = "She moves"
     if setting("movement", "yes") == "no" { t = "She does not move" }
-    if press(s, box(20, y + 6, 190, 36), t, 0x24486a | WHITE << 32) { m = "no" if t != "She moves" { m = "yes" } ask(DESK | SET << 8, "movement", m, nil) ask(14 | 4 << 8, nil, nil, nil) again(g) }
+    if press(s, box(20, y + 6, 190, 36), t, 0x1e3f5e | WHITE << 32) { m = "no" if t != "She moves" { m = "yes" } ask(DESK | SET << 8, "movement", m, nil) ask(14 | 4 << 8, nil, nil, nil) again(g) }
     left(c, box(224, y + 6, 10, 36), "For whoever is disturbed by movement: she is then simply where she should be.", QUIET)
     t = remembered()
     if len(t) == 0 { t = "nothing yet. Tell her: remember that ..." }
@@ -780,7 +780,7 @@ fn a_way(s, y, w) {
     now_ = setting("taylor", "call")
     on = now_ == v or starts(v, "rounds") and starts(now_, "rounds")
     k = PANEL
-    if on { k = 0x24486a } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
+    if on { k = 0x1e3f5e } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
     pill(c, b, k, 10)
     disc(c, 72, (y + 22) * 2, QUIET | 14 << 32)
     disc(c, 72, (y + 22) * 2, k | 11 << 32)
@@ -819,7 +819,7 @@ fn models(s) {
     pen(s, SANS, 14)
     entry(s, box(16, y, 150, 36), f[0], "name")
     kind_ = piece_(line_text(f[1]), 0)
-    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x24486a | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else { line_set(f[1], "anthropic") } again(g) }
+    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x1e3f5e | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else { line_set(f[1], "anthropic") } again(g) }
     entry(s, box(302, y, g[G_WIDE] - 318, 36), f[2], "address, https://...")
     y += 44
     entry(s, box(16, y, 278, 36), f[3], "what it is called there")
@@ -827,7 +827,7 @@ fn models(s) {
     entry(s, box(460, y, g[G_WIDE] - 476, 36), f[5], "key (stays as it is if this is empty)")
     y += 48
     if press(s, box(16, y, 150, 36), "Keep it", TEAL | 0x06202b << 32) { keep_model(s) }
-    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x24486a | NOTWELL << 32) { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) s[S_PICK] = 0 models_read(s) again(g) } }
+    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x1e3f5e | NOTWELL << 32) { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) s[S_PICK] = 0 models_read(s) again(g) } }
 }
 fn model_row(s, i, y) {
     g = s[S_G]
@@ -836,7 +836,7 @@ fn model_row(s, i, y) {
     l = model_line(s, i)
     b = box(16, y, g[G_WIDE] - 32, 46)
     k = PANEL
-    if s[S_PICK] == i + 1 { k = 0x24486a } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
+    if s[S_PICK] == i + 1 { k = 0x1e3f5e } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
     pill(c, b, k, 9)
     pen(s, BOLD, 14)
     left(c, box(32, y, 10, 46), piece_(l, 0), WHITE)
@@ -938,8 +938,8 @@ fn entry_line(s, b, e) {
     if stall != 0 { w = WHITE }
     if what_ == 8 or what_ == 5 { w = AMBER }
     x = bx(b) + 6
-    left(c, box(x, by(b), 10, 22), decimal(get8(e, 0)), 0x47657f)
-    left(c, box(x + 60, by(b), 10, 22), seconds(get8(e, 8)), 0x47657f)
+    left(c, box(x, by(b), 10, 22), decimal(get8(e, 0)), 0x7491aa)
+    left(c, box(x + 60, by(b), 10, 22), seconds(get8(e, 8)), 0x7491aa)
     t = "system"
     if stall != 0 { t = join("stall ", decimal(stall)) }
     left(c, box(x + 140, by(b), 10, 22), t, QUIET)

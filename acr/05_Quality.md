@@ -7,10 +7,10 @@ Read were the public documents of the others, in excerpts, and not their product
 | | What the others offer | Here today | Missing |
 |---|---|---|---|
 | Q1 **A boundary, and questions at its edge** | Codex separates the two: [a sandbox sets the technical limits, a policy says when to stop and ask](https://developers.openai.com/codex/concepts/sandboxing). [Claude Code does it with the means of the operating system](https://docs.claude.com/en/docs/claude-code/sandboxing) | the same division, made by the kernel for every program: stall, grants, purses. 81 hostile tries, none open | nobody else has tried to break it |
-| Q2 **Consent before a tool runs** | [MCP asks hosts for it](https://modelcontextprotocol.io/specification/2026-07-28.md), and to take descriptions of tools as untrusted. [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet) warns of tools that change after they were approved | each step outside of the stall is asked for, with all of its values. A yes belongs to a checksum and a term, so a changed thing needs a new one | the windows for it were not looked at |
+| Q2 **Consent before a tool runs** | [MCP asks hosts for it](https://modelcontextprotocol.io/specification/2026-07-28.md), and to take descriptions of tools as untrusted. [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet) warns of tools that change after they were approved | each step outside of the stall is asked for, with all of its values. A yes belongs to a checksum and a term, so a changed thing needs a new one | nobody else has tried it |
 | Q3 **Few questions, but the right ones** | Anthropic reports [84 % fewer questions](https://www.anthropic.com/research/claude-code-sandboxing) in its own use, after the sandbox came | inside of a stall nothing is asked | how many questions a usual task takes was not counted |
-| Q4 **See what changed, line by line** | [Codex: a pane with the differences, comments on lines, and parts can be refused](https://developers.openai.com/codex/app/review) | the number of changed lines | **the lines themselves** |
-| Q5 **Take it back** | [Claude Code keeps a state before each request](https://code.claude.com/docs/en/checkpointing), and either the files or the conversation can go back to it | nothing | **all of it** |
+| Q4 **See what changed, line by line** | [Codex: a pane with the differences, comments on lines, and parts can be refused](https://developers.openai.com/codex/app/review) | every changed line, with the ones around it, before the yes, in the window and in lines of text. A judge makes the new text again from what is shown: 900 pairs, none wrong | comments on single lines, and saying yes to a part |
+| Q5 **Take it back** | [Claude Code keeps a state before each request](https://code.claude.com/docs/en/checkpointing), and either the files or the conversation can go back to it | the version before each change and each removal is kept, 40 of them, and comes back by one click or by saying so. Doing it twice goes forward again. If the old version cannot be kept, it is not replaced | going back several steps at once; the conversation does not go back |
 | Q6 **Know what was done** | [OpenAI: logs of requests, approvals and network, which a company can collect](https://openai.com/index/running-codex-safely/) | a journal in the kernel, chained by checksums, on the disk | a way to hand it out in a form other tools read |
 | Q7 **Rules from whoever is responsible** | [Codex: requirements a user cannot override](https://developers.openai.com/codex/enterprise/managed-configuration) | settings for one person | a file of rules that settings cannot widen |
 | Q8 **Several tasks at a time** | [Codex: threads side by side, each with its own copy of the files](https://developers.openai.com/codex/app/features) | a queue, one after the other | tasks side by side |
@@ -31,4 +31,9 @@ Read were the public documents of the others, in excerpts, and not their product
 
 ## Order
 
-Q4 and Q5 first, since a person cannot answer for a change they cannot see or undo. Then Taylor's emblem and the look, then Q9, Q6, Q7. Q8 last, and perhaps not in 1.0.0.
+Q4 and Q5 came first, since a person cannot answer for a change they cannot see or undo. Then Taylor's emblem and the look. Q9, Q6 and Q7 are next. Q8 last, and perhaps not in 1.0.0.
+
+## State of the look, 24 December 2026
+
+`tests/look.sh` goes through 29 views with a stand-in for a model, by day and by night, at 1280 × 800. All were looked at by their maker, not by anybody else. `tests/contrast.py` computes 2: at first 9 pairs were too low, now none of those it knows is. Taylor's emblem and wordmark are "of the family" by the family's program (6). **Not done:** a second size of screen, 3 (everything with the keyboard), and the icons of the other programs, which are flat and not enamel.
+

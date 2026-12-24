@@ -14,6 +14,10 @@ It starts to a desk in about three seconds there, with windows, files, a termina
 
 ![The checkweighman asks whether a finished program may go into the system](docs/asks.png)
 
+If something is changed, every line that would be different is shown first, and what was there before can be had back:
+
+![A changed text, line by line](docs/change-night.png)
+
 ## What happens when you ask for something
 
 1. The work begins in a **stall**: a room without network, without your files, and with limits. The mark on its windows is yellow, and no program can remove it.

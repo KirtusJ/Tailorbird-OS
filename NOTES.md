@@ -12,25 +12,25 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 29 planted faults, all noticed (each with up to six beginnings) |
 | The hall: functions in Canary for all programs | 1,400 results, 22 wrong calls (`tests/hall.sh`) |
 | The engine of Tailorbird | all reachable states, 60,000 answers, 20,000 pairs of texts, each against a second reading |
-| Tailorbird in lines | 22 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, hostile wishes. **No real model was asked by us, and no conversation went over TLS.** Others report one with a model behind it (R3 in the findings) |
-| Tailorbird with windows | by eye: building, installing, opening, placing windows, the switch for the voice. The windows for permissions were not looked at yet |
+| Tailorbird in lines | 24 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, hostile wishes. **No real model was asked by us, and no conversation went over TLS.** Others report one with a model behind it (R3 in the findings) |
+| Tailorbird with windows | by eye, with `tests/look.sh`: 29 views by day and by night, among them permissions, changed lines and going back. At one size of screen |
 | Hostile programs | 81 ways, none open |
 | Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
 | Writing files | power cuts, damaged writes and disks that refuse, played by a judge: some hundred disks. The same on a whole system was not tried |
 | Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
 | Libraries that calculate | against OpenSSL, zlib and Pillow (`tests/library/compare.py`) |
 
+Drawing, on this machine: a veil over 1280 × 800 1.3 ms (was 5.8), a button with round corners 0.75 µs (was 6.6).
+
 Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a second, 1,335 with four programs at once, SHA-256 31 to 44 MB/s, a question to the kernel 6 µs, a call into the hall 0.65 µs, a window opens in 15 ms.
 
 ## What is missing from what was asked for
 
 - **Encryption of the disk.** Nothing is encrypted. Whoever has the disk can read everything, with the keys for models.
-- **The windows in Canary.** Drawing is Humboldt still. The hall is there for it.
 - **Graphics cards**, sound, wireless, sleep, scripts in the browser. Nothing is there.
 - **Calibration.** No trial of a model with known questions before it gets work.
 - **MCP client.** Tailorbird cannot use the tools of others yet.
 - **Changing an installed application** makes a new one beside it. Scripts, texts, tables, pages and pictures are changed in place.
-- **The checkweighman shows how many lines changed, and not which.** `engine/compare.txt` can say it.
 - **Work on a schedule** ("every morning ..."). Rounds are all there is.
 - **The guide** in the system still describes Humboldt OS, and the page about the history of coal miners is not written.
 - **C2**: `gate/rights.txt` and the comparison with an independent decoder. **C12**: the same image from two builds, and from inside. Somebody else reports the first of both (R1, R2).
@@ -50,10 +50,10 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 
 ## Next steps
 
-1. Drawing in Canary, then the changed lines in the window of the checkweighman.
+1. The client for MCP (Q9 of [the comparison](acr/05_Quality.md)), the journal in a form that other tools read (Q6), and rules that settings cannot widen (Q7).
 2. The older tests, one after the other, and quality assurance of the windows.
 3. Encryption of the disk.
-4. Calibration, and the client for MCP.
+4. Calibration.
 5. The guide and the history page.
 6. Separate readers for the demolition, findings, final checks on one frozen image.
 
@@ -69,6 +69,9 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - A program that listens to events takes a bounded number in one go, and then answers questions. The desk and the screen learned that the hard way.
 - `course` decides, the builder does. If something should happen in another order, change `engine/course.txt` and its second reading in `tests/course.py`.
 - Who counts words is the server for models, because it sees them. The purse in the kernel is the outer limit.
+- What was replaced or removed lies in `/kept`, 40 versions, with `/kept/index`. Only the checkweighman writes there (`lib/kept.txt`).
+- Loops over points are in `hall/draw.txt`. `lib/draw.txt` decides where. `tests/library/drawing.sh` compares them with the loops before.
+- Taylor's pictures are made by `assets/make/taylor.py` (4 minutes) and read by `lib/sprite.txt`. Her emblem is made by `design/render.py`.
 - Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
 
 ## The family

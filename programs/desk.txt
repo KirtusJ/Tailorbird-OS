@@ -71,6 +71,8 @@ fn remember(s) {
     at = 0
     while at < len(d) {
         e = find(d, 0, at)
+        # a file that is damaged or cut off must not keep the desk from starting
+        if e + 1 >= len(d) { break }
         n = find(d, 0, e + 1)
         if n >= len(d) { break }
         k = d[at : e]
