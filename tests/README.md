@@ -23,6 +23,9 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `hostile.sh HUMBOLDT KERNEL` | 66 ways out of a stall, and 15 to more than an ordinary program may ([`intruder.txt`](programs/intruder.txt)). It counts whether all of them were tried, and whether a part of the system stopped |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 61 questions, among them damaged ones, wrong tokens and names of files elsewhere |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
+| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 22 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Both interfaces, both voices |
+| `greedy.sh HUMBOLDT KERNEL` | sixteen kinds of greedy programs, four of each at once, and the longest time others have to wait |
+| `hall.sh HUMBOLDT KERNEL` | the functions in Canary that all programs share: results, speed, and 22 wrong calls |
 | [`model_server.py`](model_server.py) | a stand-in for a model. It answers from files, breaks off, or never ends |
 
 ## Parts of it, without an emulator
@@ -30,6 +33,8 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | | |
 |---|---|
 | `wall.py [ROUNDS] [SEED]` | the rules of the firewall against a second reading of them |
+| `course.py CANARY`, `course_faults.py CANARY`, `answer.py CANARY`, `compare.py CANARY` | the engine of Tailorbird, each part against a second reading in Python |
+| `voice.py` | both versions of what Taylor says: the same facts, no jokes about what went wrong, no flattery, and nothing of it in what models are told |
 | `shelf/run.sh HUMBOLDT [ROUNDS] [SEED]` | the file system, with a disk that the test plays: writes that were not made safe get lost, arrive in part or in another order, and some disks refuse. Needs Rust |
 | `json_.py [RUNS] [SEED]` | the reader for JSON against the one of Python. It takes a few damaged numbers that Python refuses, such as 01 |
 

@@ -17,7 +17,7 @@ fn main() {
     c[C_LOOKED] = 0
     t = talk_begins()
     if port_in(PORT + 5) == 0xff { log("console: there is no serial line\n") return 1 }
-    say_as("hello", "")
+    say_as(t, "hello", "")
     log(join("console ready after ", decimal(now() / 1000000), " ms\n"))
     loop {
         m = wait(now() + 10000000)
@@ -27,11 +27,11 @@ fn main() {
         if now() - c[C_LOOKED] > SECOND / 5 { c[C_LOOKED] = now() talk_looks(t) }
     }
 }
-fn say_line(x) { log(join(x, "\n")) }
+fn say_line(t, x) { log(join(x, "\n")) }
 fn typed(c, t, b) {
     l = c[C_LINE]
     n = c[C_LONG]
-    if b == 13 or b == 10 { if n == 0 { return 0 } w = copied(l[0 : n]) c[C_LONG] = 0 say_line(join("> ", w)) return order(t, trim(w)) }
+    if b == 13 or b == 10 { if n == 0 { return 0 } w = copied(l[0 : n]) c[C_LONG] = 0 say_line(t, join("> ", w)) return order(t, trim(w)) }
     if b == 8 or b == 127 { if n > 0 { c[C_LONG] = n - 1 } return 0 }
     if b < 32 or n == len(l) { return 0 }
     l[n] = b
@@ -43,17 +43,17 @@ fn order(t, w) {
     x = trim(w[smaller_(e + 1, len(w)) : len(w)])
     i = find(x, ' ', 0)
     y = trim(x[smaller_(i + 1, len(x)) : len(x)])
-    if w == "help" { return say_line(HELP) }
-    if c == "read" and len(x) > 0 { if x[0] == '/' { d = read(x) if kind(d) != 2 { return say_line("! There is no such file.") } return say_line(lines_only(d)) } }
-    if c == "list" and len(x) > 0 { if x[0] == '/' { return say_line(names(x)) } }
-    if c == "write" and len(x) > 0 { if x[0] == '/' { if kind(write(x[0 : i], put_lines(y))) == 0 { return say_line("! It could not be written.") } return say_line("written") } }
-    if c == "remove" and len(x) > 0 { if x[0] == '/' { if kind(ask(FILES | REMOVE << 8, x, 1, nil)) == 0 { return say_line("! It could not be removed.") } return say_line("removed") } }
-    if c == "move" and len(y) > 0 { if x[0] == '/' { if kind(ask(FILES | RENAME << 8, x[0 : i], y, nil)) == 0 { return say_line("! It could not be moved.") } return say_line("moved") } }
-    if c == "key" and len(y) > 0 { if kind(ask(MODELS | M_KEY << 8, x[0 : i], y, nil)) == 0 { return say_line("! It could not be kept.") } return say_line("kept") }
-    if w == "made" { d = read("/settings/made") if kind(d) != 2 { d = "Nothing yet." } return say_line(d) }
-    if w == "journal" { return journal() }
-    if w == "stalls" { d = ask(WEIGH | W_OPENED << 8, nil, nil, nil) if kind(d) != 2 { d = "" } return say_line(join("stalls:\n", d)) }
-    if w == "version" { return say_line("Tailorbird OS 0.1, without a desk") }
+    if w == "help" { return say_line(t, HELP) }
+    if c == "read" and len(x) > 0 { if x[0] == '/' { d = read(x) if kind(d) != 2 { return say_line(t, "! There is no such file.") } return say_line(t, lines_only(d)) } }
+    if c == "list" and len(x) > 0 { if x[0] == '/' { return say_line(t, names(x)) } }
+    if c == "write" and len(x) > 0 { if x[0] == '/' { if kind(write(x[0 : i], put_lines(y))) == 0 { return say_line(t, "! It could not be written.") } return say_line(t, "written") } }
+    if c == "remove" and len(x) > 0 { if x[0] == '/' { if kind(ask(FILES | REMOVE << 8, x, 1, nil)) == 0 { return say_line(t, "! It could not be removed.") } return say_line(t, "removed") } }
+    if c == "move" and len(y) > 0 { if x[0] == '/' { if kind(ask(FILES | RENAME << 8, x[0 : i], y, nil)) == 0 { return say_line(t, "! It could not be moved.") } return say_line(t, "moved") } }
+    if c == "key" and len(y) > 0 { if kind(ask(MODELS | M_KEY << 8, x[0 : i], y, nil)) == 0 { return say_line(t, "! It could not be kept.") } return say_line(t, "kept") }
+    if w == "made" { d = read("/settings/made") if kind(d) != 2 { d = "Nothing yet." } return say_line(t, d) }
+    if w == "journal" { return journal(t) }
+    if w == "stalls" { d = ask(WEIGH | W_OPENED << 8, nil, nil, nil) if kind(d) != 2 { d = "" } return say_line(t, join("stalls:\n", d)) }
+    if w == "version" { return say_line(t, "Tailorbird OS 0.1, without a desk") }
     if w == "off" or w == "restart" { sleep(SECOND / 5) return host(5, 22, (w == "off") * 2) }
     talk_hears(t, w)
 }
@@ -68,8 +68,8 @@ fn names(x) {
     return o
 }
 # The last entries of the journal of the kernel
-fn journal() {
+fn journal(t) {
     d = host(5, 31, 1)
-    if kind(d) != 2 { return say_line("! The journal cannot be read.") }
-    say_line(join("journal: ", decimal(len(d) / 128), " entries"))
+    if kind(d) != 2 { return say_line(t, "! The journal cannot be read.") }
+    say_line(t, join("journal: ", decimal(len(d) / 128), " entries"))
 }

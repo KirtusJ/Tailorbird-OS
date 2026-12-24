@@ -9,7 +9,7 @@ It starts to a desk in about three seconds there, with windows, files, a termina
 ## What happens when you ask for something
 
 1. The work begins in a **stall**: a room without network, without your files, and with limits. The mark on its windows is yellow, and no program can remove it.
-2. A builder writes the program, from one of six kits or with a model that you chose. Taylor shows each step and each line.
+2. A builder writes it, from a kit or with a model that you chose: a program, a text, a picture, a table, a page, a review, or just an answer. Taylor shows each step and each line.
 3. It is compiled and tried in the stall. Its window is open, so you can try it too.
 4. The **checkweighman**, a program without any model in it, compiles it once more and asks you. It shows what it computed from the bytes, and separately what the builder says.
 5. If you say yes, it is in your list of programs. It gets a stall of its own there as well.
@@ -22,6 +22,7 @@ It starts to a desk in about three seconds there, with windows, files, a termina
 |---|---|---|
 | [Gate](gate) | machine code, by the assembler of [Humboldt](https://github.com/KirtusJ/Humboldt) | what needs the rights of the processor |
 | [Kernel](kernel) | [Canary](https://github.com/KirtusJ/Canary) | memory, processes, messages, stalls, grants, and a journal in which each entry carries the checksum of the one before |
+| [Engine](engine) of Tailorbird, and [the hall](hall) | Canary | what Tailorbird does next, how answers of models are read, checksums. Every program can call these functions without the kernel |
 | [Programs](programs), [libraries](lib), [kits](kits) | Humboldt | everything else, each in memory of its own |
 
 The drivers, the file system, TLS and the desk began as programs of [Humboldt OS](https://github.com/KirtusJ/Humboldt-OS).
@@ -32,11 +33,20 @@ With the command `humboldt` of Humboldt's `main`, and `canary` made from Canary'
 
 ```
 sh kernel/make.sh CANARY kernel.canary
+sh hall/make.sh CANARY HUMBOLDT "$PWD/hall.humboldt"
 humboldt run build.txt system.txt --read . --allow programs --allow log --memory 1800000000 --steps 1000000000000 --output tailorbird.img
 qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -cpu max -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive format=raw,file=tailorbird.img,if=virtio -nic user,model=virtio-net-pci
 ```
 
 Do not write the image to a disk that holds something you need.
+
+## Without windows
+
+Tailorbird can be used in lines of text as well: `tailorbird a shopping list with milk` in the terminal. If the file `/settings/start` says `console`, the system starts without a desk, and the whole conversation runs over the serial line, questions of the checkweighman included. Whoever has that line has the computer, as with the desk: there is no password in front of either.
+
+## With a model
+
+Under Models in Tailorbird's window, or in `/settings/models`: one line for each, `name|anthropic or openai|address|what it is called there|words at most`. The second kind is what llama.cpp, Ollama, vLLM and LM Studio offer on a computer of your own. A model can look into the sources of this system, and for your files, folders and the network it has to ask you each time. Its words are shown as they come; how Taylor speaks is only about the system's own sentences, and can be switched off.
 
 ## Where to read on
 

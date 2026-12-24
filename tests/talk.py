@@ -99,7 +99,7 @@ def tools_without_end(t=None):
 @case
 def words_run_out(t=None):
     'what was really written counts, even if the other side says it was little'
-    t = Talk('the words are used up', [piece('table', 'T', 'a\n' + 'x,y\n' * 100000), piece('text', 'T', 'x')]); t.say('show off'); t.say('a long table'); t.see('^! .*fields'); t.see('^! Nothing went into.*used up'); t.check(len(M.asked) == 1, 'it was asked again'); t.say('show on')
+    t = Talk('the words are used up', [piece('table', 'T', 'a\n' + 'x,y\n' * 100000), piece('text', 'T', 'x')]); t.say('show off'); t.say('a long table'); t.see('^! Nothing went into.*used up.*fields'); t.check(len(M.asked) == 1, 'it was asked again'); t.say('show on')
 @case
 def signs(t=None):
     t = Talk('signs that would move the mark on a screen', ['Look: \x1b[2J\x1b[H\x07 gone?\n']); t.say('say something'); t.see('^Look: '); t.check('\x1b' not in t.log() and '\x07' not in t.log(), 'they came through')
@@ -122,4 +122,5 @@ def the_voice(t=None):
 for f in ALL:
     if only and not any(w in f.__name__ for w in only): continue
     a = time.time(); n = len(bad); f(); print('good ' if len(bad) == n else 'WRONG', f.__name__.replace('_', ' '), f'{time.time() - a:.1f} s', flush=True)
-s = [l for l in v.log().splitlines() if 'stopped:' in l and not re.search('stopped: 4[34]', l)]      # 43 and 44: ended on purpose; print('parts that stopped:', s); v.end(); print(f'{len(bad)} wrong'); sys.exit(bool(bad or s))
+s = [l for l in v.log().splitlines() if 'stopped:' in l and not re.search('stopped: 4[34]', l)]      # 43 and 44: ended on purpose
+print('parts that stopped:', s); v.end(); print(f'{len(bad)} wrong'); sys.exit(bool(bad or s))

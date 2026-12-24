@@ -19,6 +19,10 @@ This task comes first. Beside it runs a second one: take the whole Emperor famil
 Taylor is a subject of the Emperor, and so are Scarlett and the others of her brand.
 The wider story of the Emperor's realm is still an experiment and stays off `main` for now.
 
+Later on the same day he added: work towards a full 1.0.0, with a broad focus. Tailorbird is not only for building: it can review, audit and talk, with whatever model is plugged in, and send what it makes elsewhere. Speed, cores and writing to the disk are hard problems to be solved. Taylor comes alive and leaves her window. **The engine of Tailorbird is written in Canary (and Emperor where useful), Humboldt is the glue and does the scripting, and the windows are Humboldt and Canary.** There is a way without windows. She has a voice of her own, chipper and practical, with plain speech as a setting. It never speaks over the model and costs no time. Quality assurance runs on the system and on the windows become important later. The review of the language family is closed; the languages are worked on where this system needs it. His judgement on how to get there: "Your judgement wins out here, not my rigid instructions."
+
+Reviews by others come as issues in this repository. They are checked against the system here before anything is repaired, and written into [the findings](acr/03_Findings.md) with who found them. Their programs are never run.
+
 ## Rules that he set, and that still count
 
 - Push to `main` when it is prudent, in all repositories of the family. Small, fully tested things go there; unfinished ones stay on a branch. Emperor's own `main` only by pull request or in own branches (`canary`, `humboldt-os`).
@@ -35,6 +39,14 @@ The wider story of the Emperor's realm is still an experiment and stays off `mai
 - **The machine of a session is small** (2 cores, no KVM seen, about 10 minutes for one command in the foreground). Programs left running are stopped a few minutes after a reply. Commit early.
 - Commits: `git -c user.name=Claude -c user.email=noreply@anthropic.com commit`. Pushes sometimes print "push negotiation failed" and succeed anyway. Look at the branch afterwards. Branches cannot be deleted from here (403). `gh` works with REST, not with GraphQL.
 - Many sites are closed for the shell. Web pages are read with the web tools.
+
+### Trying it
+
+`T=…; python3 tests/vm.py IMAGE ACTION…` for the windows. For everything about Tailorbird take the way in lines first: `sh tests/console.sh HUMBOLDT KERNEL.canary OUT.img`, then `python3 tests/talk.py OUT.img`. It takes less than a minute and tries 22 conversations. Then `tests/hostile.sh`, `tests/greedy.sh` (6 minutes), `tests/hall.sh`, `tests/shelf/run.sh`, `tests/kernel/model.py`.
+
+### Writing the hall and the engine
+
+`sh hall/make.sh CANARY HUMBOLDT "$PWD/hall.humboldt"` makes them, and says which functions programs can call: up to three values, no needs. The image takes them out of that file. All names in `hall/` and `engine/` share one space.
 
 ### Writing the kernel
 
