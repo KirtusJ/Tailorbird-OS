@@ -208,7 +208,7 @@ fn launch(s, name, a) {
     if i < 0 { return nil }
     if name[0] == '@' {
         # The checkweighman starts it, in a stall. The desk does not wait for him: he may just be telling the desk something
-        o = options("open", MANAGES | 1 << 8 + WEIGH | 1 << 8 + DESK, 1 << 20, one(name[1 : len(name)]))
+        o = options("open", SYSTEM | MANAGES | 1 << 8 + WEIGH | 1 << 8 + DESK, 1 << 20, one(name[1 : len(name)]))
         return begin("open", o)
     }
     l = app(s, i)

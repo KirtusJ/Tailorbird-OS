@@ -71,6 +71,9 @@ fn main(wish) {
         if kind(m) == 2 { if what(m) >= 0 { n = told(s, m) } }
         if not turn_on(s) { break }
         # many lines come at once: they are all taken before anything is drawn
+        # What the person did was drawn already, and must not count twice
+        g[G_EVENT] = 0
+        if kind(m) == 0 { watch(s) }
         if n { ahead(s) draw(s) }
     }
     if s[S_STALL] != 0 { ask(WEIGH | W_STOP << 8, s[S_STALL], nil, nil) }
@@ -122,6 +125,16 @@ fn stop_work(s, say_) {
     mood(s, M_STOP)
     s[S_SAYS] = "I could not find out whether everything stopped. Look at the program System."
     if kind(n) == 1 { s[S_SAYS] = join("Stopped. ", decimal(n), " programs in the stall were ended, and nothing they were allowed is worth anything any more.") }
+}
+# Is anybody still at work there? A builder that was ended by a fault says nothing any more
+fn watch(s) {
+    if s[S_STALL] == 0 { return 0 }
+    r = host(5, 36, s[S_STALL] & 255)
+    if kind(r) == 2 { if get8(r, 0) == 1 and get8(r, 8) == s[S_STALL] >> 8 and get8(r, 24) > 0 { return 0 } }
+    s[S_STALL] = 0
+    s[S_END] = now()
+    mood(s, M_STOP)
+    s[S_SAYS] = "The work ended before it was done, and nobody said why. Nothing went into your system."
 }
 # 1 if something is to be drawn now
 fn told(s, m) {

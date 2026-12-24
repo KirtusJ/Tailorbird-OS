@@ -94,7 +94,7 @@ fn room(s, r, p, o) {
     if n == 0 { return "there is no free stall" }
     r[R_STALL] = n
     r[R_END] = 0
-    set8(o, 232, n)
+    set8(o, 232, n & 255)
     r[R_FIRST] = begin(p, o)
     s[S_ROOMS][i] = r
     if r[R_FIRST] < 0 { r[R_END] = 1 return "it could not be started" }
@@ -207,7 +207,7 @@ fn work(s, a, b, words) {
     x[0] = a
     x[1] = b
     x[2] = decimal(words)
-    o = options("builder", TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + MAKER | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + TAILOR, 1 << 28, x)
+    o = options("builder", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + MAKER | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + TAILOR, 1 << 28, x)
     paste(o, 64, f)
     paste(o, 128, f)
     r = list(7)
@@ -244,7 +244,7 @@ fn run(s, a) {
     x = two(sheet(len(p)), sheet(len(c)))
     paste(x[0], 0, p)
     paste(x[1], 0, c)
-    o = options(a, TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, 1 << 28, none())
+    o = options(a, SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, 1 << 28, none())
     paste(o, 64, join(f, "/files"))
     paste(o, 128, join(f, "/files"))
     r = list(7)

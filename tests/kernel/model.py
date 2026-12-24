@@ -21,7 +21,7 @@ JUDGE = 127
 READY, WAITS, ASKS, LOADED, ENDED, SLEEPS, GOES = 1, 2, 3, 4, 5, 6, 7
 NEVER = 2 ** 63 - 1
 STARTS, DEVICES, SERVES, SEES, SWITCHES, HALTS, GIVES, OPENS = [1 << i for i in (24, 25, 26, 27, 28, 30, 31, 32)]
-ALL = 0x1dfffffff
+ALL = 0x1ffffffff
 MB = 1 << 20
 class Wrong(Exception): pass
 def check(ok, *say):

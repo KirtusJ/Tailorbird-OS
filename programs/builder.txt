@@ -90,7 +90,7 @@ fn done(p, most) {
 fn trial(s, x, lines, more) {
     step_(s, "A trial in the stall")
     if s[S_TRIAL] > 0 { host(5, 8, s[S_TRIAL]) s[S_TRIAL] = 0 }
-    o = options(join("trial: ", s[S_TITLE]), TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, 1 << 28, none())
+    o = options(join("trial: ", s[S_TITLE]), SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, 1 << 28, none())
     f = join(s[S_FOLDER], "/files")
     paste(o, 64, f)
     paste(o, 128, f)

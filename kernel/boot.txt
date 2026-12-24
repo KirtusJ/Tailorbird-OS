@@ -448,7 +448,7 @@ fn begins(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
     k[i + OPTIONS] = 0
     i += 1
     if i < 32 -> clear
-    k[OPTIONS] = 0x1dfffffff
+    k[OPTIONS] = 0x1ffffffff
     k[OPTIONS + 1] = 0x10000000
     k[OPTIONS + 2] = NEVER
     k[OPTIONS + 3] = 1
@@ -460,7 +460,7 @@ fn begins(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
     i = part(k)
     if i >= PARTMAX -> no
     k[LOADSPART] = i
-    k[RIGHTS] = 0x1dfffffff
+    k[RIGHTS] = 0x1ffffffff
     q = prepared(k, t, g, 0)
     k[RIGHTS] = 0
     if q == 0 -> no

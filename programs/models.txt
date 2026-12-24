@@ -137,7 +137,7 @@ fn begun(s, m, name, talk) {
     x[1] = talk
     x[2] = decimal(words)
     x[3] = trim(key)
-    o = options("model", RANDOMS | TIMES | 1 << 8 + NET | 1 << 8 + MODELS, 1 << 27, x)
+    o = options("model", SYSTEM | RANDOMS | TIMES | 1 << 8 + NET | 1 << 8 + MODELS, 1 << 27, x)
     paste(o, 64, "/-")
     paste(o, 128, "/-")
     p = begin("models", o)
