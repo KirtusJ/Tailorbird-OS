@@ -78,9 +78,10 @@ fn map_item(k: write u64[K], f, e, how)
     if f >= e -> done
     range(k, f, e)
     if how != 2 -> done
-    # Nothing below 1 MiB, and nothing in or behind the region of the gate
+    # Nothing below 1 MiB, and nothing in or behind the parts, which lie right below the region of the gate
     f = f if f > 256 else 256
-    x = k[LIMITS]
+    x = k[PARCEL]
+    x = x >> 12
     e = e if e < x else x
     if f >= e -> done
     free_frames(k, f, e)
@@ -467,3 +468,50 @@ fn begins(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
     return 0
   link no
     return 5
+
+# The numbers of the cores that can be used go to their records, from the table of ACPI that lists them. me: the one that runs this, which
+# is number 0. How many there are
+fn cores_in(a: read u8[n], n, k: write u64[K], me) -> u64 gives result <= CPUMAX
+    i = 44
+    c = 1
+    k[CPUS + 5] = me
+  link more
+    if i >= n -> done
+    left = n - i
+    if left < 8 -> done
+    if left < 16 -> last
+    kind = a[i]
+    size = a[i + 1]
+    if size < 2 -> done
+    if kind == 0 -> small
+    if kind == 9 -> large
+    -> next
+  link last
+    # the last one can be a short one
+    kind = a[i]
+    size = a[i + 1]
+    if size < 2 -> done
+    if kind != 0 -> next
+  link small
+    id = a[i + 3]
+    there = a[i + 4]
+    -> found
+  link large
+    p: u8[] = a + i
+    q: u32[] = p + 0
+    id = q[1]
+    there = p[8]
+  link found
+    # bit 0: it is there. Bit 1 alone: it could be added later
+    there &= 1
+    if there == 0 -> next
+    if id == me -> next
+    if c >= CPUMAX -> done
+    x = c << 6
+    k[x + CPUS + 5] = id
+    c += 1
+  link next
+    i += size
+    -> more
+  link done
+    return c

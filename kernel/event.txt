@@ -224,6 +224,9 @@ fn device_spoke(k: write u64[K], t: write u64[T], g: gate, i)
 # 4 it stopped itself, 5 it made a mistake, 6 a device. now: nanoseconds since the start
 fn event(k: write u64[K], t: write u64[T], g: gate, c, what, now) -> u64 needs c < CPUMAX gives result < P
     k[HERE] = c
+    # The clocks of two cores can differ by a little. Time never goes back here
+    x = k[NOW]
+    now = now if now > x else x
     k[NOW] = now
     p = came_back(k, c)
     x = c << 6

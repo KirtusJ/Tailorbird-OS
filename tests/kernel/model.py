@@ -53,8 +53,8 @@ class Real:
         head[0:8] = b'TAIRBOS1'; head[8:16] = struct.pack('<Q', len(parts))
         for i, (name, program, code) in enumerate(parts):
             struct.pack_into('<32sQQQQ', head, 64 + 64 * i, name.encode(), at_ + len(body), len(program), at_ + len(body) + len(program), len(code)); body += program + code
-        self.m[0x1000 << 12:(0x1000 << 12) + 8256 + len(body)] = bytes(head) + body
-        k[29], k[30] = 0x1000 << 12, 8256 + len(body)
+        self.parcel = self.region - (8256 + len(body) + 4095 >> 12); at_ = self.parcel << 12; self.m[at_:at_ + 8256 + len(body)] = bytes(head) + body
+        k[29], k[30] = at_, 8256 + len(body)
         for i in range(8): k[36 + i] = 0x1111111111111111 * (i + 1)
         for i in range(16): k[48 + i] = 1000 + i
         k[48 + 12] = 1
@@ -370,7 +370,7 @@ class Test:
         if not self.events:
             pool = range(k[27], k[27] + k[28]); should = set()
             for kind, f, n in real.map:
-                if kind in (3, 4, 7): should.update(range(max(f, 256), min(f + n, real.region)))
+                if kind in (3, 4, 7): should.update(range(max(f, 256), min(f + n, real.parcel)))
             check(free == should - set(pool), 'the free frames at the start'); check(set(pool) <= should and k[27] + k[28] <= 1 << 20, 'the pool'); self.pool = set(pool)
             tables[0] = 0; real.l.tables(k[25], tables); self.common = bytearray(4096)
             # tables behind the upper half

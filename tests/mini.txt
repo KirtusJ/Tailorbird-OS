@@ -1,0 +1,2 @@
+own receiver 0
+program start tests/programs/first.txt

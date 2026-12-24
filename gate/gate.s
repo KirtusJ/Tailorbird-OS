@@ -1,0 +1,1780 @@
+# The gate of Tailorbird OS: all code that runs with the rights of the processor and is not the kernel. x86-64, started by UEFI.
+# It decides nothing. It starts the machine and its cores, lets programs run and catches them again, asks the kernel what comes next, and
+# does the few things for it that need these rights. The kernel (kernel/, in Canary) lies inside of this file, at KMOD, as its checker took it.
+# Humboldt's assembler makes the bytes: tools/as.hb. The names O_... and KLEN come from the module of the kernel.
+.intel_syntax noprefix
+
+# ---- Addresses
+.set BASE,   0x200000000                # where a program finds its memory. Every program has its own there
+.set CODE,   0x1c0010000                # its machine code
+.set DM,     0xffff800000000000         # memory that programs and the kernel use, as the doors see it
+.set HIGH,   0xffffffff80000000         # the gate, k and t
+.set APIC,   0xffffffffc0000000
+.set CORES,  64                         # at most
+.set JUDGE,  127                        # the receiver
+.set KPAGES, 1024                       # k: 4 MiB
+.set TPAGES, 4096                       # t: 16 MiB
+.set VECTORS, 96                        # 32 of the processor, then
+.set TIMER,  32                         # the timer, devices from 33 to 63,
+.set CALLED, 94                         # another core calls,
+.set NOTHING_, 95                       # and one for nothing
+
+# ---- k, in bytes. See kernel/layout.txt
+.set K_TABLES, 25 * 8
+.set K_PARCEL, 29 * 8
+.set K_EXITS, 36 * 8
+.set K_CORES, 45 * 8
+.set K_MACHINE, 48 * 8
+.set K_KEY, 352 * 8
+.set K_BOOTS, 992 * 8
+.set K_CPUS, 1024 * 8                   # 512 bytes for each core
+.set K_PROCS, 8192 * 8                  # 1024 for each process
+.set K_STALL, 27 * 8                    # in there: its stall
+.set K_SCRATCH, 77824 * 8
+.set K_SAID, 79872 * 8
+.set K_REGS, 131072 * 8                 # 4096 for each process
+# Registers of a process, in the order in which they lie there
+.set RAX_, 0
+.set RBX_, 8
+.set RCX_, 16
+.set RDX_, 24
+.set RSI_, 32
+.set RDI_, 40
+.set RBP_, 48
+.set R8_, 56
+.set R9_, 64
+.set R10_, 72
+.set R11_, 80
+.set R12_, 88
+.set R13_, 96
+.set R14_, 104
+.set R15_, 112
+.set RIP_, 120
+.set FLAGS_, 128
+.set RSP_, 136
+.set CR3_, 144
+.set VEC_, 512
+
+# ---- What a core finds behind gs: its record in k. The kernel uses the places it names in its layout, the gate those with C_ here
+.set CUR, 0                             # who runs, or 0
+.set C_NUMBER, 16
+.set C_RSP, 24
+.set C_STACK, 32
+.set C_APIC, 40
+.set C_VEC, 48                          # whose vectors are in the registers, or 0
+.set C_STALL, 56                        # in which stall the last program worked
+.set EVENT, 64
+.set DEADLINE, 128
+.set POKE, 136
+.set FLUSH, 144
+.set C_SHOOT, 160                       # 1: another core waits until this one has forgotten what it knows of the page tables
+.set C_IDLE, 168
+.set C_RECOVER, 176                     # 1: it reads what a program gave
+.set C_WHAT, 184
+.set C_REGS, 192                        # where the registers of who runs go
+.set C_TICKET, 200
+
+.set P, 1
+.set W, 2
+
+.macro big reg, value
+    movabs \reg, \value
+.endm
+
+.text
+# ---- The beginning of the file: a jump to where UEFI enters, and at 16 what the builder wants to know
+top:
+    jmp   _start
+    .balign 16
+    .quad DATABASE, DATAEND
+    .balign 4096
+KMOD:
+    .zero KLEN
+    .balign 64, 0xcc
+.set K_event, KMOD + O_event
+.set K_boot, KMOD + O_boot
+.set K_begins, KMOD + O_begins
+.set K_cores_in, KMOD + O_cores_in
+.set K_zero_frame, KMOD + O_zero_frame
+.set K_carry_bytes, KMOD + O_carry_bytes
+.set K_bring_bytes, KMOD + O_bring_bytes
+.set K_send_bytes, KMOD + O_send_bytes
+
+# ---- UEFI: rcx is this program, rdx the table of the system. All calls until `ours` follow its convention.
+_start:
+    push  rbx
+    push  rbp
+    push  rsi
+    push  rdi
+    push  r12
+    push  r13
+    push  r14
+    push  r15
+    sub   rsp, 72
+    mov   [rip + IMAGE], rcx
+    mov   r15, rdx                      # system table
+    mov   r14, [rdx + 96]               # boot services
+    mov   rax, [rdx + 88]
+    mov   [rip + RUNTIME], rax
+    lea   rax, [rip + top]
+    mov   [rip + WHERE], rax            # where this file lies
+    # no watchdog
+    xor   ecx, ecx
+    xor   edx, edx
+    xor   r8d, r8d
+    xor   r9d, r9d
+    call  [r14 + 256]
+    # The picture
+    lea   rcx, [rip + GOPID]
+    xor   edx, edx
+    lea   r8, [rsp + 40]
+    call  [r14 + 320]                   # LocateProtocol
+    test  rax, rax
+    jnz   1f
+    mov   r12, [rsp + 40]
+    call  picture
+1:  # 32 bytes that nobody can guess, if the machine has them to give
+    lea   rcx, [rip + RNGID]
+    xor   edx, edx
+    lea   r8, [rsp + 40]
+    call  [r14 + 320]
+    test  rax, rax
+    jnz   1f
+    mov   rcx, [rsp + 40]
+    xor   edx, edx
+    mov   r8d, 32
+    lea   r9, [rip + SEED]
+    call  [rcx + 8]                     # GetRNG
+    test  rax, rax
+    jnz   1f
+    mov   qword ptr [rip + INFO + 8 * 12], 1
+1:  # The tables of ACPI
+    mov   rcx, [r15 + 104]
+    mov   rdx, [r15 + 112]
+1:  test  rcx, rcx
+    jz    2f
+    mov   rax, [rdx]
+    cmp   rax, [rip + ACPIID]
+    jne   3f
+    mov   rax, [rdx + 8]
+    cmp   rax, [rip + ACPIID + 8]
+    jne   3f
+    mov   rax, [rdx + 16]
+    mov   [rip + INFO + 8 * 4], rax
+3:  add   rdx, 24
+    dec   rcx
+    jmp   1b
+2:  # Four pages below 640 KiB, for the first steps of the other cores
+    mov   ecx, 1                        # not above
+    mov   edx, 2                        # data of this program
+    mov   r8d, 4
+    lea   r9, [rip + LOW]
+    mov   qword ptr [r9], 0x9f000 - 1
+    call  [r14 + 40]                    # AllocatePages
+    test  rax, rax
+    jz    1f
+    mov   qword ptr [rip + LOW], 0      # then there is only one core
+1:  # How fast is the clock of the processor? UEFI knows how long 50 ms are.
+    rdtsc
+    shl   rdx, 32
+    or    rax, rdx
+    mov   rbx, rax
+    mov   ecx, 50000
+    call  [r14 + 248]                   # Stall
+    rdtsc
+    shl   rdx, 32
+    or    rax, rdx
+    sub   rax, rbx
+    mov   ecx, 20
+    mul   rcx
+    mov   [rip + INFO + 8 * 7], rax     # ticks in a second
+    mov   rcx, rax
+    # factor = 2^32 * 10^9 / ticks
+    mov   rdx, 1000000000
+    mov   rax, rdx
+    shl   rax, 32
+    shr   rdx, 32
+    div   rcx
+    mov   [rip + FACTOR], rax
+    # The map of memory, and goodbye. The map can change until the very end, so this is tried again if it did.
+    mov   ebx, 8
+4:  lea   rcx, [rip + MAPSIZE]
+    mov   qword ptr [rcx], OFFSET MAPEND - MAP
+    lea   rdx, [rip + MAP]
+    lea   r8, [rip + MAPKEY]
+    lea   r9, [rip + MAPITEM]
+    lea   rax, [rip + MAPVERSION]
+    mov   [rsp + 32], rax
+    call  [r14 + 56]                    # GetMemoryMap
+    test  rax, rax
+    jnz   dead
+    mov   rcx, [rip + IMAGE]
+    mov   rdx, [rip + MAPKEY]
+    call  [r14 + 232]                   # ExitBootServices
+    test  rax, rax
+    jz    ours
+    dec   ebx
+    jnz   4b
+dead:
+    cli
+    hlt
+    jmp   dead
+
+# Choose how the screen is set. r12: the graphics protocol. The present mode is right on most machines. A small one is
+# replaced by the largest that has at most 1920 x 1200.
+picture:
+    push  rbx
+    push  rbp
+    push  rsi
+    push  rdi
+    sub   rsp, 56
+    mov   rbp, [r12 + 24]               # mode
+    mov   rax, [rbp + 8]
+    cmp   dword ptr [rax + 4], 1024
+    jb    1f
+    cmp   dword ptr [rax + 12], 1
+    jbe   8f
+1:  xor   ebx, ebx                      # mode by mode
+    xor   esi, esi                      # the most points so far
+    or    edi, -1
+2:  cmp   ebx, [rbp]
+    jae   5f
+    mov   rcx, r12
+    mov   edx, ebx
+    lea   r8, [rsp + 40]
+    lea   r9, [rsp + 48]
+    call  [r12]                         # QueryMode
+    test  rax, rax
+    jnz   4f
+    mov   rcx, [rsp + 48]
+    cmp   dword ptr [rcx + 12], 1
+    ja    4f
+    mov   eax, [rcx + 4]
+    mov   edx, [rcx + 8]
+    cmp   eax, 1920
+    ja    4f
+    cmp   edx, 1200
+    ja    4f
+    imul  eax, edx
+    cmp   eax, esi
+    jbe   4f
+    mov   esi, eax
+    mov   edi, ebx
+4:  inc   ebx
+    jmp   2b
+5:  cmp   edi, -1
+    je    8f
+    mov   rcx, r12
+    mov   edx, edi
+    call  [r12 + 8]                     # SetMode
+8:  mov   rbp, [r12 + 24]
+    mov   rax, [rbp + 8]
+    mov   rdx, [rbp + 24]
+    mov   [rip + INFO], rdx             # where the picture lies
+    mov   edx, [rax + 4]
+    mov   ecx, [rax + 8]
+    shl   rcx, 32
+    or    rdx, rcx
+    mov   [rip + INFO + 8], rdx         # width, height
+    mov   edx, [rax + 32]
+    mov   ecx, [rax + 12]
+    shl   rcx, 32
+    or    rdx, rcx
+    mov   [rip + INFO + 16], rdx        # points in a line, 1 if blue comes first
+    mov   rdx, [rbp + 32]
+    mov   [rip + INFO + 24], rdx        # size
+    add   rsp, 56
+    pop   rdi
+    pop   rsi
+    pop   rbp
+    pop   rbx
+    ret
+
+# ---- The machine is ours. The addresses are still the physical ones
+ours:
+    cli
+    cld
+    lea   rsp, [rip + STACKEND]
+    call  serial
+    mov   rax, cr4
+    test  eax, 1 << 12
+    lea   rsi, [rip + FIVE]
+    jnz   panic
+    # The region: the highest place in free memory below 64 GiB where the gate, k and t fit, from a multiple of 2 MiB on, and right below
+    # it the parts this system came with (r11 bytes). UEFI likes to load them to where the kernel could not reach them
+    mov   rax, [rip + WHERE]
+    mov   r11, [rax + OFFSET DATAEND + 16]
+    add   r11, 4095
+    and   r11, -4096
+    lea   rsi, [rip + MAP]
+    mov   r8, rsi
+    add   r8, [rip + MAPSIZE]
+    xor   ebx, ebx                      # the best so far
+1:  cmp   rsi, r8
+    jae   3f
+    cmp   dword ptr [rsi], 7
+    jne   2f
+    mov   rax, [rsi + 24]
+    shl   rax, 12
+    add   rax, [rsi + 8]                # where it ends
+    big   rcx, 0x1000000000
+    cmp   rax, rcx
+    cmova rax, rcx
+    sub   rax, REGIONS * 4096
+    jb    2f
+    and   rax, -0x200000
+    mov   rcx, rax
+    sub   rcx, r11
+    jb    2f
+    cmp   rcx, [rsi + 8]
+    jb    2f
+    cmp   rax, 0x1000000
+    jb    2f
+    cmp   rax, rbx
+    cmova rbx, rax
+2:  add   rsi, [rip + MAPITEM]
+    jmp   1b
+3:  test  rbx, rbx
+    lea   rsi, [rip + SMALL]
+    jz    panic
+    mov   [rip + REGION], rbx
+    # The stacks, k and the first page table are empty
+    lea   rdi, [rbx + STACKS]
+    mov   ecx, (CORES * 4 + KPAGES + 1) * 512
+    xor   eax, eax
+    rep   stosq
+    # What the kernel has to know
+    lea   rbp, [rbx + KAT]
+    mov   eax, 1
+    cpuid
+    mov   [rip + FEATURES], ecx
+    shr   ebx, 24
+    mov   [rip + INFO + 8 * 10], rbx    # number of this core
+    mov   rbx, [rip + REGION]
+    test  ecx, 1 << 30
+    jz    1f
+    mov   qword ptr [rip + INFO + 8 * 12], 1
+1:  xor   ecx, ecx
+    mov   eax, 7
+    cpuid
+    mov   [rip + FEATURES7], ebx
+    mov   [rip + FEATURES7C], ecx
+    mov   [rip + FEATURES7D], edx
+    test  ebx, 1 << 18
+    jz    1f
+    mov   qword ptr [rip + INFO + 8 * 12], 1
+1:  mov   rbx, [rip + REGION]
+    lea   rsi, [rip + MAP]
+    lea   rdi, [rbp + K_SAID]
+    mov   ecx, (MAPEND - MAP) / 8
+    rep   movsq
+    lea   rsi, [rip + INFO]
+    lea   rdi, [rbp + K_MACHINE]
+    mov   ecx, 16
+    rep   movsq
+    lea   rsi, [rip + EXITS]
+    lea   rdi, [rbp + K_EXITS]
+    mov   ecx, 8
+    rep   movsq
+    lea   rsi, [rip + SEED]
+    lea   rdi, [rbp + K_KEY]
+    mov   ecx, 4
+    rep   movsq
+    mov   ecx, 0x1b
+    rdmsr
+    mov   [rip + APICBASE], eax
+    shl   rdx, 32
+    or    rax, rdx
+    and   rax, -4096
+    mov   [rbp + K_BOOTS + 56], rax
+    mov   rax, [rip + MAPSIZE]
+    mov   [rbp + K_BOOTS], rax
+    mov   rax, [rip + MAPITEM]
+    mov   [rbp + K_BOOTS + 8], rax
+    mov   rax, rbx
+    shr   rax, 12
+    mov   [rbp + K_BOOTS + 16], rax
+    mov   qword ptr [rbp + K_BOOTS + 24], (DATABASE - top) / 4096
+    mov   qword ptr [rbp + K_BOOTS + 32], STACKS / 4096
+    mov   qword ptr [rbp + K_BOOTS + 40], CORES
+    mov   qword ptr [rbp + K_BOOTS + 48], REGIONS
+    lea   rax, [rbx + TAT]
+    mov   [rbp + K_TABLES], rax
+    mov   rsi, [rip + WHERE]
+    add   rsi, OFFSET DATAEND
+    mov   rcx, [rsi + 16]
+    mov   [rbp + K_PARCEL + 8], rcx
+    mov   rdi, rbx
+    sub   rdi, r11
+    mov   [rbp + K_PARCEL], rdi
+    mov   rcx, r11
+    shr   rcx, 3
+    rep   movsq
+    # Which cores are there?
+    call  count_cores
+    # The kernel makes order in all of this, and the page tables
+    mov   qword ptr [rip + SEES], 0
+    mov   [rip + KHERE], rbp
+    call  doors
+    mov   rdi, rbp
+    lea   rsi, [rbx + TAT]
+    lea   rdx, [rip + DOORS]
+    call  K_boot
+    lea   rsi, [rip + NOBOOT]
+    test  eax, eax
+    jnz   panic
+    # The gate itself goes to where nobody else can reach it
+    mov   rsi, [rip + WHERE]
+    mov   rdi, rbx
+    mov   ecx, (DATAEND - top) / 8
+    rep   movsq
+    # Pages that cannot run exist from now on. Then a first table in which both places are there, and up
+    mov   ecx, 0xc0000080
+    rdmsr
+    or    eax, 0x801
+    wrmsr
+    mov   rdi, [rip + LOW]
+    test  rdi, rdi
+    lea   rsi, [rip + SMALL]
+    jz    panic
+    add   rdi, 4096
+    mov   rdx, rdi
+    mov   rsi, cr3
+    and   rsi, -4096
+    mov   ecx, 512
+    rep   movsq
+    lea   rsi, [rbx + TAT]
+    mov   rax, [rsi + 256 * 8]
+    mov   [rdx + 256 * 8], rax
+    mov   rax, [rsi + 511 * 8]
+    mov   [rdx + 511 * 8], rax
+    mov   cr3, rdx
+    lea   rax, [rip + upstairs]
+    sub   rax, [rip + WHERE]
+    big   rcx, HIGH
+    add   rax, rcx
+    jmp   rax
+
+# The numbers of all cores, this one first, go to their records. rbp: k
+count_cores:
+    push  rbx
+    mov   rax, [rip + INFO + 8 * 10]
+    mov   [rbp + K_CPUS + C_APIC], rax
+    mov   qword ptr [rbp + K_CORES], 1
+    mov   rsi, [rip + INFO + 8 * 4]
+    test  rsi, rsi
+    jz    9f
+    mov   ebx, 4                        # how long an entry is
+    mov   edi, [rsi + 16]
+    cmp   byte ptr [rsi + 15], 2
+    jb    1f
+    mov   rax, [rsi + 24]
+    test  rax, rax
+    jz    1f
+    mov   rdi, rax
+    mov   ebx, 8
+1:  test  rdi, rdi
+    jz    9f
+    mov   ecx, [rdi + 4]
+    add   rcx, rdi                      # its end
+    add   rdi, 36
+2:  lea   rax, [rdi + rbx]
+    cmp   rax, rcx
+    ja    9f
+    mov   rsi, [rdi]
+    cmp   ebx, 8
+    je    3f
+    mov   esi, esi
+3:  cmp   dword ptr [rsi], 0x43495041   # APIC
+    je    4f
+    add   rdi, rbx
+    jmp   2b
+4:  mov   rdi, rsi
+    mov   esi, [rdi + 4]
+    mov   rdx, rbp
+    mov   rcx, [rip + INFO + 8 * 10]
+    call  K_cores_in
+    mov   [rbp + K_CORES], rax
+9:  pop   rbx
+    ret
+
+# What the kernel can ask for, as addresses
+doors:
+    lea   rdi, [rip + DOORS]
+    lea   rsi, [rip + DOORAT]
+    lea   rdx, [rip + top]
+    mov   ecx, 10
+1:  mov   eax, [rsi]
+    add   rax, rdx
+    mov   [rdi], rax
+    add   rsi, 4
+    add   rdi, 8
+    dec   ecx
+    jnz   1b
+    ret
+
+# ---- From here on the gate runs at the top of the addresses
+upstairs:
+    big   rsp, HIGH + STACKS + 4 * 4096
+    big   rbp, HIGH + KAT
+    mov   [rip + KHERE], rbp
+    big   rax, DM
+    mov   [rip + SEES], rax
+    mov   rax, [rbp + K_TABLES]
+    mov   [rip + COMMON], rax
+    mov   cr3, rax
+    call  doors
+    call  traps
+    xor   ecx, ecx
+    call  core
+    # The old interrupt controllers are silent
+    lea   rsi, [rip + SILENT]
+    mov   ecx, 10
+1:  movzx edx, byte ptr [rsi]
+    mov   al, [rsi + 1]
+    out   dx, al
+    add   rsi, 2
+    dec   ecx
+    jnz   1b
+    # The timer: how many of its ticks are 10 ms?
+    mov   ecx, 0x320
+    mov   eax, 0x10000 + TIMER
+    call  apic
+    call  now
+    mov   rbx, rax
+    mov   ecx, 0x380
+    or    eax, -1
+    call  apic
+6:  call  now
+    sub   rax, rbx
+    cmp   rax, 10000000
+    jb    6b
+    mov   rbx, rax
+    mov   ecx, 0x390
+    call  apicread
+    not   eax
+    shl   rax, 32
+    xor   edx, edx
+    div   rbx
+    mov   [rip + TICKS], rax            # ticks in a nanosecond, times 2^32
+    mov   ecx, 0x380
+    xor   eax, eax
+    call  apic
+    mov   ecx, 0x320
+    mov   eax, TIMER
+    call  apic
+    lea   rsi, [rip + HELLO]
+    call  say
+    mov   rdi, rbp
+    big   rsi, HIGH + TAT
+    lea   rdx, [rip + DOORS]
+    call  K_begins
+    lea   rsi, [rip + NOFIRST]
+    test  eax, eax
+    jnz   panic
+    call  others
+    xor   eax, eax
+    jmp   tokernel
+
+# ---- One core. ecx: its number
+core:
+    push  rbx
+    push  rbp
+    push  r12
+    mov   r12d, ecx
+    big   rbp, HIGH + KAT + K_CPUS
+    mov   eax, ecx
+    shl   eax, 9
+    add   rbp, rax                      # its record
+    mov   [rbp + C_NUMBER], rcx
+    mov   eax, ecx
+    shl   eax, 14
+    big   rbx, HIGH + STACKS + 4 * 4096
+    add   rbx, rax
+    mov   [rbp + C_STACK], rbx
+    # Segments. The processor insists on them, each core on its own
+    mov   eax, r12d
+    shl   eax, 7
+    lea   rdi, [rip + TSSES]
+    add   rdi, rax
+    mov   [rdi + 4], rbx                # the stack for interrupts
+    lea   rax, [rbx - 2 * 4096]
+    mov   [rdi + 36], rax               # and one for what must not happen
+    mov   word ptr [rdi + 102], 104     # no program can use a port
+    mov   rax, rdi
+    mov   ecx, r12d
+    shl   ecx, 6
+    lea   rdi, [rip + GDTS]
+    add   rdi, rcx
+    lea   rsi, [rip + GDT]
+    push  rdi
+    mov   ecx, 7
+    rep   movsq
+    pop   rdi
+    mov   edx, eax
+    shl   rdx, 16
+    big   rcx, 0xffffff0000
+    and   rdx, rcx
+    mov   ecx, eax
+    shr   ecx, 24
+    shl   rcx, 56
+    or    rdx, rcx
+    big   rcx, 0x0000890000000067
+    or    rdx, rcx
+    mov   [rdi + 0x28], rdx
+    shr   rax, 32
+    mov   [rdi + 0x30], rax
+    sub   rsp, 16
+    mov   word ptr [rsp + 6], 55
+    mov   [rsp + 8], rdi
+    lgdt  [rsp + 6]
+    add   rsp, 16
+    lea   rax, [rip + 1f]
+    push  8
+    push  rax
+    retfq
+1:  mov   eax, 0x10
+    mov   ds, eax
+    mov   es, eax
+    mov   ss, eax
+    xor   eax, eax
+    mov   fs, eax
+    mov   gs, eax
+    mov   eax, 0x28
+    ltr   ax
+    lidt  [rip + IDTR]
+    # gs leads to the record of this core here, and nowhere in programs
+    mov   ecx, 0xc0000101
+    mov   rax, rbp
+    mov   rdx, rbp
+    shr   rdx, 32
+    wrmsr
+    inc   ecx
+    xor   eax, eax
+    xor   edx, edx
+    wrmsr
+    # Programs come in by syscall
+    mov   ecx, 0xc0000080
+    rdmsr
+    or    eax, 0x801                    # syscall, and pages that cannot run
+    wrmsr
+    mov   ecx, 0xc0000081
+    xor   eax, eax
+    mov   edx, 0x00100008
+    wrmsr
+    mov   ecx, 0xc0000082
+    lea   rax, [rip + entry]
+    mov   rdx, rax
+    shr   rdx, 32
+    wrmsr
+    mov   ecx, 0xc0000084
+    mov   eax, 0x47700                  # no interrupts, no traps, forward, no access to the memory of programs
+    xor   edx, edx
+    wrmsr
+    # Kinds of memory: number 4 is for pictures
+    mov   ecx, 0x277
+    mov   eax, 0x00070406
+    mov   edx, 0x00070401
+    wrmsr
+    mov   rax, cr0
+    and   eax, ~0x6000000c              # caches on, no emulation of the numeric unit
+    or    eax, 0x10022                  # write protection counts for the gate and the kernel too
+    mov   cr0, rax
+    # What the processor offers to keep programs where they belong. No page is global, none is numbered, programs cannot count
+    mov   rax, cr4
+    and   eax, ~0x30180
+    or    eax, 0x644                    # vectors, reports of broken hardware, no clock for programs but the one they can ask for
+    test  dword ptr [rip + FEATURES7C], 1 << 2
+    jz    1f
+    or    eax, 1 << 11                  # they cannot ask where the tables are (UMIP)
+1:  test  dword ptr [rip + FEATURES7], 1 << 7
+    jz    1f
+    or    eax, 1 << 20                  # code of programs never runs with the rights of the gate (SMEP)
+1:  test  dword ptr [rip + FEATURES7], 1 << 20
+    jz    1f
+    or    eax, 1 << 21                  # and their memory is only read where that is said (SMAP)
+    mov   byte ptr [rip + FENCED], 1
+1:  test  dword ptr [rip + FEATURES], 1 << 26
+    jz    1f
+    or    eax, 1 << 18
+1:  mov   cr4, rax
+    fninit
+    test  dword ptr [rip + FEATURES], 1 << 26
+    jz    3f
+    # Which vectors are kept: the old ones, those of 32 bytes, and those of 64 if there is room for them
+    xor   ecx, ecx
+    mov   eax, 13
+    cpuid
+    and   eax, 0xe7
+    mov   r12d, eax
+    xor   edx, edx
+    xor   ecx, ecx
+    xsetbv
+    xor   ecx, ecx
+    mov   eax, 13
+    cpuid
+    cmp   ebx, 4096 - VEC_
+    jbe   2f
+    and   r12d, 7
+    mov   eax, r12d
+    xor   edx, edx
+    xor   ecx, ecx
+    xsetbv
+2:  mov   [rip + KEPT], r12d
+3:  # Its interrupt controller
+    mov   ecx, 0x1b
+    rdmsr
+    or    eax, 0x800
+    wrmsr
+    mov   ecx, 0xf0
+    mov   eax, 0x100 + NOTHING_
+    call  apic
+    mov   ecx, 0x80
+    xor   eax, eax
+    call  apic
+    mov   ecx, 0x3e0
+    mov   eax, 3                        # the timer counts every 16th
+    call  apic
+    mov   ecx, 0x320
+    mov   eax, TIMER
+    call  apic
+    pop   r12
+    pop   rbp
+    pop   rbx
+    ret
+
+# Where interrupts and mistakes go
+traps:
+    lea   rdi, [rip + IDT]
+    lea   rsi, [rip + VECTOR0]
+    xor   ecx, ecx
+2:  mov   rax, rsi
+    mov   [rdi], ax
+    mov   word ptr [rdi + 2], 8
+    mov   edx, 0x8e00
+    cmp   ecx, 2
+    je    3f
+    cmp   ecx, 8
+    je    3f
+    cmp   ecx, 18
+    jne   4f
+3:  mov   edx, 0x8e01                   # these three have a stack of their own
+4:  mov   [rdi + 4], dx
+    shr   rax, 16
+    mov   [rdi + 6], ax
+    shr   rax, 16
+    mov   [rdi + 8], eax
+    mov   dword ptr [rdi + 12], 0
+    add   rdi, 16
+    add   rsi, 16
+    inc   ecx
+    cmp   ecx, VECTORS
+    jb    2b
+    lea   rcx, [rip + IDT]
+    mov   [rip + IDTR + 2], rcx
+    ret
+
+# ---- The other cores. rbp: k
+others:
+    push  rbx
+    push  r12
+    push  r13
+    mov   r13d, 1                       # how many there are
+    mov   r12d, [rbp + K_CORES]
+    cmp   r12d, 1
+    jbe   9f
+    mov   rdi, [rip + LOW]
+    big   rax, DM
+    add   rdi, rax
+    # Their first steps: from the beginnings of the processor to here
+    push  rdi
+    lea   rsi, [rip + FIRSTSTEPS]
+    mov   ecx, FIRSTEND - FIRSTSTEPS
+    rep   movsb
+    pop   rdi
+    mov   eax, [rip + LOW]
+    add   [rdi + STEP1 - FIRSTSTEPS], eax
+    add   [rdi + STEP2 - FIRSTSTEPS], eax
+    add   [rdi + STEP3 - FIRSTSTEPS], eax
+    add   [rdi + STEP4 - FIRSTSTEPS], eax
+    # and their first page tables: the lowest 2 MiB as they are, and the gate
+    lea   rdx, [rdi + 4096]
+    push  rdi
+    mov   rdi, rdx
+    xor   eax, eax
+    mov   ecx, 3 * 512
+    rep   stosq
+    pop   rdi
+    mov   rcx, [rip + LOW]
+    lea   rax, [rcx + 2 * 4096 + P + W]
+    mov   [rdx], rax
+    add   rax, 4096
+    mov   [rdx + 4096], rax
+    mov   qword ptr [rdx + 2 * 4096], P + W + 0x80
+    big   rsi, HIGH + TAT
+    mov   rax, [rsi + 511 * 8]
+    mov   [rdx + 511 * 8], rax
+    # All of them begin anew
+    mov   ebx, 1
+1:  mov   ecx, 0x4500
+    call  signal
+    inc   ebx
+    cmp   ebx, r12d
+    jb    1b
+    mov   eax, 10000000
+    call  pause_
+    # and one after the other comes here
+    mov   ebx, 1
+2:  mov   [rip + COMING], ebx
+    mov   byte ptr [rip + HASCOME], 0
+    mov   ecx, [rip + LOW]
+    shr   ecx, 12
+    or    ecx, 0x4600
+    push  rcx
+    call  signal
+    mov   eax, 1000000
+    call  waited
+    pop   rcx
+    cmp   byte ptr [rip + HASCOME], 0
+    jne   3f
+    call  signal
+    mov   eax, 200000000
+    call  waited
+    cmp   byte ptr [rip + HASCOME], 0
+    je    4f
+3:  inc   r13d
+    mov   byte ptr [rip + GOON], 1
+5:  pause
+    cmp   byte ptr [rip + GOON], 0
+    jne   5b
+4:  inc   ebx
+    cmp   ebx, r12d
+    jb    2b
+    mov   [rip + STARTED], r12d
+9:  mov   [rbp + K_CORES], r13
+    pop   r13
+    pop   r12
+    pop   rbx
+    ret
+# So many nanoseconds
+pause_:
+    push  rbx
+    mov   ebx, eax
+    call  now
+    add   rbx, rax
+1:  pause
+    call  now
+    cmp   rax, rbx
+    jb    1b
+    pop   rbx
+    ret
+# The same, or until the core has come
+waited:
+    push  rbx
+    mov   ebx, eax
+    call  now
+    add   rbx, rax
+1:  pause
+    cmp   byte ptr [rip + HASCOME], 0
+    jne   2f
+    call  now
+    cmp   rax, rbx
+    jb    1b
+2:  pop   rbx
+    ret
+# Signal ecx for core ebx
+signal:
+    push  rdx
+    push  rax
+    mov   eax, ebx
+    shl   eax, 9
+    big   rdx, HIGH + KAT + K_CPUS + C_APIC
+    mov   edx, [rdx + rax]
+    test  dword ptr [rip + APICBASE], 0x400
+    jnz   2f
+    push  rcx
+    shl   edx, 24
+    mov   eax, edx
+    mov   ecx, 0x310
+    call  apic
+    pop   rax
+    push  rax
+    mov   ecx, 0x300
+    call  apic
+1:  pause
+    mov   ecx, 0x300
+    call  apicread
+    test  eax, 1 << 12
+    jnz   1b
+    pop   rcx
+    pop   rax
+    pop   rdx
+    ret
+2:  mov   eax, ecx
+    push  rcx
+    mov   ecx, 0x830
+    wrmsr
+    pop   rcx
+    pop   rax
+    pop   rdx
+    ret
+
+# The first steps of another core, copied to one of the low pages. It begins with 16 bits, goes to 32 and then to 64.
+.balign 16
+FIRSTSTEPS:
+    .byte 0xfa                          # cli
+    .byte 0x8c, 0xc8, 0x8e, 0xd8        # mov ax, cs / mov ds, ax
+    .byte 0x66, 0x0f, 0x01, 0x16        # lgdt
+    .word FIRSTGDTR - FIRSTSTEPS
+    .byte 0x0f, 0x20, 0xc0              # mov eax, cr0
+    .byte 0x66, 0x83, 0xc8, 0x01        # or eax, 1
+    .byte 0x0f, 0x22, 0xc0              # mov cr0, eax
+    .byte 0x66, 0xea                    # jmp far, to 32 bits
+STEP1:
+    .long FIRST32 - FIRSTSTEPS
+    .word 8
+FIRST32:
+    .byte 0x66, 0xb8, 0x10, 0x00        # mov ax, 16
+    .byte 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xd0
+    .byte 0x0f, 0x20, 0xe0              # mov eax, cr4
+    .byte 0x83, 0xc8, 0x20              # or eax, 32: large pages tables
+    .byte 0x0f, 0x22, 0xe0              # mov cr4, eax
+    .byte 0xb8                          # mov eax, the first page table
+STEP2:
+    .long 4096
+    .byte 0x0f, 0x22, 0xd8              # mov cr3, eax
+    .byte 0xb9, 0x80, 0x00, 0x00, 0xc0  # mov ecx, 0xc0000080
+    .byte 0x0f, 0x32                    # rdmsr
+    .byte 0x0d, 0x00, 0x09, 0x00, 0x00  # or eax, 0x900: 64 bits, and pages that cannot run
+    .byte 0x0f, 0x30                    # wrmsr
+    .byte 0x0f, 0x20, 0xc0              # mov eax, cr0
+    .byte 0x25, 0xff, 0xff, 0xff, 0x9f  # and eax, ~0x60000000: caches on
+    .byte 0x0d, 0x00, 0x00, 0x01, 0x80  # or eax, 0x80010000
+    .byte 0x0f, 0x22, 0xc0              # mov cr0, eax
+    .byte 0xea                          # jmp far, to 64 bits
+STEP3:
+    .long FIRST64 - FIRSTSTEPS
+    .word 24
+FIRST64:
+    big   rax, HIGH + anothercore - top
+    jmp   rax
+    .balign 8
+FIRSTGDT:
+    .quad 0, 0x00cf9a000000ffff, 0x00cf92000000ffff, 0x00af9a000000ffff
+FIRSTGDTR:
+    .word 31
+STEP4:
+    .long FIRSTGDT - FIRSTSTEPS
+FIRSTEND:
+anothercore:
+    mov   rax, [rip + COMMON]
+    mov   cr3, rax
+    mov   ecx, [rip + COMING]
+    mov   eax, ecx
+    shl   eax, 14
+    big   rsp, HIGH + STACKS + 4 * 4096
+    add   rsp, rax
+    call  core
+    mov   byte ptr [rip + HASCOME], 1
+1:  pause
+    cmp   byte ptr [rip + GOON], 0
+    je    1b
+    mov   byte ptr [rip + GOON], 0
+    xor   eax, eax
+    jmp   tokernel
+
+# ---- The clock, the timer, the serial line
+# Nanoseconds since the start: rax
+now:
+    push  rdx
+    rdtsc
+    shl   rdx, 32
+    or    rax, rdx
+    mul   qword ptr [rip + FACTOR]
+    shrd  rax, rdx, 32
+    pop   rdx
+    ret
+# Register ecx of the local interrupt controller = eax. Large machines have it among the registers of the processor.
+apic:
+    test  dword ptr [rip + APICBASE], 0x400
+    jnz   1f
+    push  rdx
+    big   rdx, APIC
+    mov   [rdx + rcx], eax
+    pop   rdx
+    ret
+1:  push  rdx
+    xor   edx, edx
+    shr   ecx, 4
+    add   ecx, 0x800
+    wrmsr
+    pop   rdx
+    ret
+apicread:
+    push  rdx
+    test  dword ptr [rip + APICBASE], 0x400
+    jnz   1f
+    big   rdx, APIC
+    mov   eax, [rdx + rcx]
+    pop   rdx
+    ret
+1:  shr   ecx, 4
+    add   ecx, 0x800
+    rdmsr
+    mov   eax, eax
+    pop   rdx
+    ret
+serial:
+    lea   rsi, [rip + SERIAL]
+    mov   ecx, 7
+1:  movzx edx, byte ptr [rsi]
+    add   edx, 0x3f8
+    mov   al, [rsi + 1]
+    out   dx, al
+    add   rsi, 2
+    dec   ecx
+    jnz   1b
+    ret
+# A text that ends with 0
+say:
+    lodsb
+    test  al, al
+    jz    1f
+    call  letter
+    jmp   say
+1:  ret
+letter:
+    push  rcx
+    push  rdx
+    push  rax
+    mov   ecx, 100000
+1:  mov   edx, 0x3fd
+    in    al, dx
+    test  al, 0x20
+    jnz   2f
+    dec   ecx
+    jnz   1b
+2:  pop   rax
+    mov   edx, 0x3f8
+    out   dx, al
+    pop   rdx
+    pop   rcx
+    ret
+hex:
+    push  rcx
+    push  rbx
+    mov   rbx, rax
+    mov   ecx, 16
+1:  rol   rbx, 4
+    mov   eax, ebx
+    and   eax, 15
+    cmp   eax, 10
+    jb    2f
+    add   eax, 39
+2:  add   eax, 48
+    call  letter
+    dec   ecx
+    jnz   1b
+    mov   al, 32
+    call  letter
+    pop   rbx
+    pop   rcx
+    ret
+# The end: rsi says why, eax what the kernel said. What the stack holds follows, and the picture gets a line in the colour of rust.
+panic:
+    cli
+    push  rax
+    push  rsi
+    lea   rsi, [rip + OOPS]
+    call  say
+    pop   rsi
+    call  say
+    pop   rax
+    call  hex
+    mov   rax, cr2
+    call  hex
+    xor   ebp, ebp
+1:  mov   rax, [rsp + rbp * 8]
+    call  hex
+    inc   ebp
+    cmp   ebp, 24
+    jb    1b
+    mov   al, 10
+    call  letter
+2:  hlt
+    jmp   2b
+
+# ---- One core at a time is in the kernel. They come in the order in which they asked. Whoever waits still answers those who want it to
+# forget page tables, since the one inside may be waiting for just that
+lock_:
+    mov   eax, 1
+    lock xadd [rip + NEXTTICKET], eax
+    mov   gs:[C_TICKET], eax
+1:  cmp   eax, [rip + SERVED]
+    je    2f
+    call  forget
+    pause
+    mov   eax, gs:[C_TICKET]
+    jmp   1b
+2:  ret
+unlock:
+    inc   dword ptr [rip + SERVED]
+    ret
+# This core forgets what it knows of the page tables, if somebody waits for that
+forget:
+    cmp   qword ptr gs:[C_SHOOT], 0
+    je    1f
+    push  rax
+    mov   rax, cr3
+    mov   cr3, rax
+    pop   rax
+    mov   qword ptr gs:[C_SHOOT], 0
+1:  ret
+
+# ---- Into the kernel. eax says what happened, and EVENT of this core has more
+tokernel:
+    mov   gs:[C_WHAT], rax
+    # The vectors of the program that ran are kept, unless it only asked for something and may well go on in a moment
+    mov   rbx, gs:[C_VEC]
+    cmp   eax, 2
+    jne   1f
+    cmp   ebx, JUDGE
+    jne   2f
+1:  call  keepvectors
+2:  call  lock_
+    call  now
+    mov   r9, rax
+    big   rdi, HIGH + KAT
+    big   rsi, HIGH + TAT
+    lea   rdx, [rip + DOORS]
+    mov   rcx, gs:[C_NUMBER]
+    mov   r8, gs:[C_WHAT]
+    call  K_event
+    mov   ebx, eax                      # who runs now
+    # Somebody else? Then the vectors of the one before are kept, before another core can let it run
+    cmp   rbx, gs:[C_VEC]
+    je    1f
+    call  keepvectors
+1:  # The page tables change while nobody else is in the kernel: afterwards the old ones may be gone
+    mov   rax, [rip + COMMON]
+    test  ebx, ebx
+    jz    2f
+    mov   ecx, ebx
+    shl   ecx, 12
+    big   rdi, HIGH + KAT + K_REGS
+    add   rdi, rcx
+    mov   gs:[C_REGS], rdi
+    mov   rax, [rdi + CR3_]
+2:  mov   rcx, cr3
+    cmp   rax, rcx
+    jne   3f
+    cmp   qword ptr gs:[FLUSH], 0
+    je    4f
+3:  mov   cr3, rax
+4:  xor   eax, eax
+    mov   gs:[FLUSH], rax
+    mov   r14, gs:[POKE]
+    mov   gs:[POKE], rax
+    mov   r15, gs:[DEADLINE]
+    # in which stall does it work?
+    mov   ecx, ebx
+    shl   ecx, 10
+    big   rdi, HIGH + KAT + K_PROCS + K_STALL
+    mov   r12, [rdi + rcx]
+    call  unlock
+    # Cores that have nothing to do hear that there is something now
+    test  r14, r14
+    jz    6f
+    push  rbx
+5:  bsf   rbx, r14
+    btr   r14, rbx
+    mov   ecx, 0x4000 + CALLED
+    call  signal
+    test  r14, r14
+    jnz   5b
+    pop   rbx
+6:  # When to come back at the latest
+    xor   eax, eax
+    big   rcx, 0x7fffffffffffffff
+    cmp   r15, rcx
+    jae   9f
+    test  r15, r15
+    jz    9f
+    call  now
+    sub   r15, rax
+    mov   eax, 1
+    jbe   9f
+    mov   rax, r15
+    mul   qword ptr [rip + TICKS]
+    shrd  rax, rdx, 32
+    shr   rdx, 32
+    mov   ecx, 0xffffffff
+    jnz   7f
+    cmp   rax, rcx
+    jbe   8f
+7:  mov   eax, ecx
+8:  cmp   eax, 1
+    adc   eax, 0
+9:  mov   ecx, 0x380
+    call  apic
+    test  ebx, ebx
+    jz    nobody
+    # A program of another stall: nothing it could learn from the guesses of the processor about the one before
+    cmp   r12, gs:[C_STALL]
+    je    1f
+    mov   gs:[C_STALL], r12
+    call  forget_guesses
+1:  cmp   rbx, gs:[C_VEC]
+    je    2f
+    mov   gs:[C_VEC], rbx
+    mov   rdi, gs:[C_REGS]
+    mov   eax, [rip + KEPT]
+    xor   edx, edx
+    test  eax, eax
+    jz    3f
+    xrstor64 [rdi + VEC_]
+    jmp   2f
+3:  fxrstor64 [rdi + VEC_]
+2:  # And it runs. Interrupts are on there
+    mov   rdi, gs:[C_REGS]
+    push  0x1b
+    push  qword ptr [rdi + RSP_]
+    mov   rax, [rdi + FLAGS_]
+    and   eax, 0xcd5
+    or    eax, 0x202
+    push  rax
+    push  0x23
+    push  qword ptr [rdi + RIP_]
+    mov   rax, [rdi + RAX_]
+    mov   rbx, [rdi + RBX_]
+    mov   rcx, [rdi + RCX_]
+    mov   rdx, [rdi + RDX_]
+    mov   rsi, [rdi + RSI_]
+    mov   rbp, [rdi + RBP_]
+    mov   r8,  [rdi + R8_]
+    mov   r9,  [rdi + R9_]
+    mov   r10, [rdi + R10_]
+    mov   r11, [rdi + R11_]
+    mov   r12, [rdi + R12_]
+    mov   r13, [rdi + R13_]
+    mov   r14, [rdi + R14_]
+    mov   r15, [rdi + R15_]
+    mov   rdi, [rdi + RDI_]
+    swapgs
+    iretq
+# Nobody: this core sleeps until something happens
+nobody:
+    mov   qword ptr gs:[C_IDLE], 1
+1:  sti                                 # takes effect behind the next instruction
+    hlt
+    cli
+    jmp   1b
+# The vectors in the registers go to the record of the program they belong to
+keepvectors:
+    mov   rcx, gs:[C_VEC]
+    test  ecx, ecx
+    jz    2f
+    mov   qword ptr gs:[C_VEC], 0
+    shl   ecx, 12
+    big   rdi, HIGH + KAT + K_REGS
+    add   rdi, rcx
+    mov   eax, [rip + KEPT]
+    xor   edx, edx
+    test  eax, eax
+    jz    1f
+    xsave64 [rdi + VEC_]
+2:  ret
+1:  fxsave64 [rdi + VEC_]
+    ret
+forget_guesses:
+    test  dword ptr [rip + FEATURES7D], 1 << 26
+    jz    1f
+    mov   ecx, 0x49                     # where jumps went (IBPB)
+    mov   eax, 1
+    xor   edx, edx
+    wrmsr
+1:  test  dword ptr [rip + FEATURES7D], 1 << 10
+    jz    2f
+    push  0x10
+    .byte 0x0f, 0x00, 0x2c, 0x24        # verw [rsp]: what lies in its buffers
+    pop   rax
+2:  ret
+
+# ---- Back from a program
+# It asks for something, stops, or has ended. rcx is behind the instruction that it used.
+entry:
+    swapgs
+    mov   gs:[C_RSP], rsp
+    mov   rsp, gs:[C_STACK]
+    push  rdi
+    mov   rdi, gs:[C_REGS]
+    pop   [rdi + RDI_]
+    mov   [rdi + RAX_], rax
+    mov   [rdi + RBX_], rbx
+    mov   [rdi + RIP_], rcx
+    and   qword ptr [rdi + RCX_], 0
+    mov   [rdi + RDX_], rdx
+    mov   [rdi + RSI_], rsi
+    mov   [rdi + RBP_], rbp
+    mov   [rdi + R8_], r8
+    mov   [rdi + R9_], r9
+    mov   [rdi + R10_], r10
+    mov   [rdi + R11_], r11
+    mov   [rdi + R12_], r12
+    mov   [rdi + R13_], r13
+    mov   [rdi + R14_], r14
+    mov   [rdi + R15_], r15
+    mov   rsi, gs:[C_RSP]
+    mov   [rdi + RSP_], rsi
+    mov   qword ptr [rdi + FLAGS_], 0x202
+    big   rsi, BASE + CODE
+    sub   rcx, rsi
+    cmp   rcx, 16
+    jae   4f
+    # The end: at 0 it stopped, at 8 its first function returned.
+    mov   gs:[EVENT], rax
+    mov   gs:[EVENT + 8], rdx
+    mov   eax, 4
+    cmp   ecx, 8
+    jb    tokernel
+    mov   eax, 3
+    jmp   tokernel
+    # A power: edx is its number. Its values lie in the next frame.
+4:  mov   edx, edx
+    mov   gs:[EVENT], rdx
+    mov   gs:[EVENT + 48], r13
+    big   rsi, BASE + 88
+    mov   ebx, ebx
+    add   rsi, rbx
+    mov   qword ptr gs:[C_RECOVER], 1
+    cmp   byte ptr [rip + FENCED], 0
+    je    5f
+    stac
+5:  mov   eax, [rsi + 128]
+    mov   r8, [rsi]
+    mov   r9, [rsi + 8]
+    mov   r10, [rsi + 16]
+    mov   r11, [rsi + 24]
+    cmp   byte ptr [rip + FENCED], 0
+    je    6f
+    clac
+6:  mov   qword ptr gs:[C_RECOVER], 0
+    mov   gs:[EVENT + 8], rax
+    mov   gs:[EVENT + 16], r8
+    mov   gs:[EVENT + 24], r9
+    mov   gs:[EVENT + 32], r10
+    mov   gs:[EVENT + 40], r11
+    mov   eax, 2
+    jmp   tokernel
+
+# Interrupts and mistakes. On the stack: number, code, and what the processor put there.
+common:
+    cmp   qword ptr [rsp], 2
+    je    broken
+    cmp   qword ptr [rsp], 8
+    je    broken
+    cmp   qword ptr [rsp], 18
+    je    broken
+    cld
+    cmp   byte ptr [rip + FENCED], 0
+    je    1f
+    clac
+1:  test  byte ptr [rsp + 24], 3
+    jz    inside
+    swapgs
+    push  rdi
+    mov   rdi, gs:[C_REGS]
+    pop   [rdi + RDI_]
+    mov   [rdi + RAX_], rax
+    mov   [rdi + RBX_], rbx
+    mov   [rdi + RCX_], rcx
+    mov   [rdi + RDX_], rdx
+    mov   [rdi + RSI_], rsi
+    mov   [rdi + RBP_], rbp
+    mov   [rdi + R8_], r8
+    mov   [rdi + R9_], r9
+    mov   [rdi + R10_], r10
+    mov   [rdi + R11_], r11
+    mov   [rdi + R12_], r12
+    mov   [rdi + R13_], r13
+    mov   [rdi + R14_], r14
+    mov   [rdi + R15_], r15
+    pop   rbx                           # number
+    pop   rbp                           # code
+    pop   [rdi + RIP_]
+    pop   rax
+    pop   [rdi + FLAGS_]
+    pop   [rdi + RSP_]
+    pop   rax
+    mov   rcx, [rdi + RIP_]
+    cmp   ebx, 32
+    jae   arrived
+# A mistake of a program: rbx which, rbp the code, rcx where
+mistake:
+    mov   rax, cr2
+    mov   gs:[EVENT], rbx
+    mov   gs:[EVENT + 8], rax
+    mov   gs:[EVENT + 16], rbp
+    mov   gs:[EVENT + 24], rcx
+    mov   eax, 5
+    jmp   tokernel
+# Interrupt ebx has arrived
+arrived:
+    cmp   ebx, NOTHING_
+    je    1f
+    mov   ecx, 0xb0
+    xor   eax, eax
+    call  apic
+    cmp   ebx, CALLED
+    jne   2f
+    call  forget
+    jmp   1f
+2:  cmp   ebx, TIMER
+    je    1f
+    mov   gs:[EVENT], rbx
+    mov   eax, 6
+    jmp   tokernel
+1:  mov   eax, 1
+    jmp   tokernel
+# It happened in the gate itself: while it sleeps, while it reads what a program gave, or because it is wrong.
+inside:
+    cmp   qword ptr [rsp], 32
+    jb    1f
+    cmp   qword ptr gs:[C_IDLE], 0
+    je    broken
+    mov   rbx, [rsp]
+    mov   qword ptr gs:[C_IDLE], 0
+    mov   rsp, gs:[C_STACK]
+    jmp   arrived
+1:  cmp   qword ptr [rsp], 14
+    jne   broken
+    cmp   qword ptr gs:[C_RECOVER], 0
+    je    broken
+    mov   qword ptr gs:[C_RECOVER], 0
+    mov   ebx, 14
+    mov   rbp, [rsp + 8]
+    mov   rsp, gs:[C_STACK]
+    mov   rdi, gs:[C_REGS]
+    mov   rcx, [rdi + RIP_]
+    jmp   mistake
+broken:
+    push  rax
+    push  rbx
+    push  rcx
+    push  rdx
+    lea   rsi, [rip + GATEFAULT]
+    jmp   panic
+
+# ---- The doors. The kernel calls them with the values in rdi, rsi, rdx, and takes the answer from rax. What copies is Canary again,
+# and gets all memory below the region of the gate, and nothing else
+zero:
+    mov   rdx, rdi
+    mov   rdi, [rip + SEES]
+    mov   rsi, [rip + REGION]
+    shr   rsi, 3
+    jmp   K_zero_frame
+bring:
+    mov   r8, rsi
+    mov   r9, rdx
+    mov   rcx, rdi
+    call  sees
+    jmp   K_bring_bytes
+send:
+    mov   r8, rsi
+    mov   r9, rdx
+    mov   rcx, rdi
+    call  sees
+    jmp   K_send_bytes
+sees:
+    mov   rdi, [rip + SEES]
+    mov   rsi, [rip + REGION]
+    mov   rdx, [rip + KHERE]
+    add   rdx, K_SCRATCH
+    ret
+carry:
+    mov   r8, rdx
+    mov   rcx, rsi
+    mov   rdx, rdi
+    mov   rdi, [rip + SEES]
+    mov   rsi, [rip + REGION]
+    jmp   K_carry_bytes
+# Core rdi forgets what it knows of the page tables, and comes to the kernel when it can. This one: it leaves those of the program it ran
+shoot:
+    cmp   rdi, gs:[C_NUMBER]
+    jne   1f
+    mov   rax, [rip + COMMON]
+    mov   cr3, rax
+    ret
+1:  cmp   rdi, CORES
+    jae   9f
+    push  rbx
+    push  r12
+    mov   ebx, edi
+    mov   eax, edi
+    shl   eax, 9
+    big   r12, HIGH + KAT + K_CPUS + C_SHOOT
+    add   r12, rax
+    mov   qword ptr [r12], 1
+    mfence
+    mov   ecx, 0x4000 + CALLED
+    call  signal
+    call  now
+    mov   rbx, rax
+2:  pause
+    cmp   qword ptr [r12], 0
+    je    3f
+    call  now
+    sub   rax, rbx
+    mov   ecx, 2000000000
+    cmp   rax, rcx
+    jb    2b
+    lea   rsi, [rip + NOANSWER]
+    jmp   panic
+3:  pop   r12
+    pop   rbx
+9:  xor   eax, eax
+    ret
+# A number that nobody can guess, as far as the processor has one
+chance:
+    rdtsc
+    shl   rdx, 32
+    or    rax, rdx
+    mov   ecx, 200
+    test  dword ptr [rip + FEATURES7], 1 << 18
+    jz    2f
+1:  rdseed rdx
+    jc    3f
+    pause
+    dec   ecx
+    jnz   1b
+2:  test  dword ptr [rip + FEATURES], 1 << 30
+    jz    4f
+    mov   ecx, 100
+5:  rdrand rdx
+    jc    3f
+    dec   ecx
+    jnz   5b
+    jmp   4f
+3:  xor   rax, rdx
+4:  ret
+# rsi letters from place rdi of the scratch, for the serial line
+sayit:
+    mov   ecx, esi
+    mov   rsi, [rip + KHERE]
+    add   rsi, K_SCRATCH
+    add   rsi, rdi
+1:  test  ecx, ecx
+    jz    2f
+    lodsb
+    call  letter
+    dec   ecx
+    jmp   1b
+2:  xor   eax, eax
+    ret
+# rsi bytes from port rdi
+ask:
+    mov   edx, edi
+    xor   eax, eax
+    cmp   esi, 2
+    je    1f
+    ja    2f
+    in    al, dx
+    ret
+1:  in    ax, dx
+    ret
+2:  in    eax, dx
+    ret
+tell:
+    mov   rax, rdx
+    mov   edx, edi
+    cmp   esi, 2
+    je    1f
+    ja    2f
+    out   dx, al
+    ret
+1:  out   dx, ax
+    ret
+2:  out   dx, eax
+    ret
+# Start the machine again (0), or switch it off (2). UEFI does it, and wants to see memory as it was
+leave:
+    mov   r12, rdi
+    # the others stop
+    mov   ebx, 0
+1:  cmp   rbx, gs:[C_NUMBER]
+    je    2f
+    mov   ecx, 0x4500
+    call  signal
+2:  inc   ebx
+    cmp   ebx, [rip + STARTED]
+    jb    1b
+    # The first 4 GiB as they are, with pages of 2 MiB
+    lea   rdi, [rip + PLAINTABLES]
+    lea   rbx, [rip + top]
+    mov   r8, [rip + REGION]
+    lea   rax, [rdi + 4096 + P + W]
+    sub   rax, rbx
+    add   rax, r8
+    mov   [rdi], rax
+    big   rsi, HIGH + TAT
+    mov   rax, [rsi + 256 * 8]
+    mov   [rdi + 256 * 8], rax
+    mov   rax, [rsi + 511 * 8]
+    mov   [rdi + 511 * 8], rax
+    lea   rdx, [rdi + 4096]
+    lea   rax, [rdi + 2 * 4096 + P + W]
+    sub   rax, rbx
+    add   rax, r8
+    mov   ecx, 4
+3:  mov   [rdx], rax
+    add   rax, 4096
+    add   rdx, 8
+    dec   ecx
+    jnz   3b
+    lea   rdx, [rdi + 2 * 4096]
+    mov   eax, P + W + 0x80
+    mov   ecx, 2048
+4:  mov   [rdx], rax
+    add   rax, 0x200000
+    add   rdx, 8
+    dec   ecx
+    jnz   4b
+    mov   rax, rdi
+    sub   rax, rbx
+    add   rax, r8
+    mov   cr3, rax
+    mov   rax, cr0
+    and   eax, ~0x10000
+    mov   cr0, rax
+    mov   ecx, r12d
+    xor   edx, edx
+    xor   r8d, r8d
+    xor   r9d, r9d
+    mov   rax, [rip + RUNTIME]
+    sub   rsp, 40
+    and   rsp, -16
+    call  [rax + 104]
+    mov   al, 6                         # if it does not: the reset register of the chipset, then the keyboard's
+    mov   edx, 0xcf9
+    out   dx, al
+    mov   al, 0xfe
+    out   0x64, al
+    jmp   dead
+
+# ---- The first 64 bytes of a program's code. At 0 it stops, at 8 it ends, at 16 it asks for a power.
+.balign 8
+EXITS:
+    syscall
+    ud2
+    .balign 8, 0xcc
+    syscall
+    ud2
+    .balign 8, 0xcc
+    movq  xmm5, r11                     # syscall uses r11 and rcx
+    syscall
+    movq  r11, xmm5
+    pxor  xmm5, xmm5
+    xor   ecx, ecx
+    ret
+    .balign 64, 0xcc
+
+.balign 16
+VECTOR0:
+.set n, 0
+.rept VECTORS
+    .balign 16
+    .if n == 8 || (n >= 10 && n <= 14) || n == 17 || n == 21 || n == 29 || n == 30
+    .else
+    push  0
+    .endif
+    push  n
+    jmp   common
+    .set n, n + 1
+.endr
+
+.balign 4
+DOORAT: .long zero - top, bring - top, send - top, carry - top, shoot - top, chance - top, sayit - top, ask - top, tell - top, leave - top
+GOPID:
+    .long 0x9042a9de
+    .word 0x23dc, 0x4a38
+    .byte 0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a
+RNGID:
+    .long 0x3152bca5
+    .word 0xeade, 0x433d
+    .byte 0x86, 0x2e, 0xc0, 0x1c, 0xdc, 0x29, 0x1f, 0x44
+ACPIID:
+    .long 0x8868e871
+    .word 0xe4f1, 0x11d3
+    .byte 0xbc, 0x22, 0x00, 0x80, 0xc7, 0x3c, 0x88, 0x81
+SERIAL: .byte 1, 0, 3, 0x80, 0, 1, 1, 0, 3, 3, 2, 0xc7, 4, 3
+SILENT: .byte 0x20, 0x11, 0xa0, 0x11, 0x21, 0x50, 0xa1, 0x58, 0x21, 4, 0xa1, 2, 0x21, 1, 0xa1, 1, 0x21, 0xff, 0xa1, 0xff
+HELLO:  .asciz "The gate is open.\r\n"
+OOPS:   .asciz "\r\nTailorbird OS has to stop. "
+FIVE:   .asciz "This computer was started with page tables of five steps, which the gate does not know.\r\n"
+SMALL:  .asciz "There is not enough memory in one piece.\r\n"
+NOBOOT: .asciz "The kernel could not begin: 1 no memory, 2 none for devices, 3 no tables, 4 the parts are damaged.\r\n"
+NOFIRST: .asciz "The first program could not be started.\r\n"
+NOANSWER: .asciz "Another core does not answer.\r\n"
+GATEFAULT: .asciz "The gate or the kernel made a fault.\r\n"
+
+# ---- Data
+.data
+.balign 4096
+DATABASE:
+GDT:
+    .quad 0, 0x00af9a000000ffff, 0x00cf92000000ffff, 0x00cff2000000ffff, 0x00affa000000ffff, 0, 0
+IDTR:
+    .word VECTORS * 16 - 1
+    .quad 0
+.balign 64
+NEXTTICKET: .long 0
+    .balign 64
+SERVED: .long 0
+    .balign 64
+DOORS:  .fill 16, 8, 0
+IMAGE:  .quad 0
+RUNTIME: .quad 0
+WHERE:  .quad 0
+LOW:    .quad 0
+REGION: .quad 0                         # where the region of the gate begins. All memory for others lies below
+KHERE:  .quad 0                         # where the gate finds k
+SEES:   .quad 0                         # and address 0
+COMMON: .quad 0                         # the page tables for when no program runs
+MAPSIZE: .quad 0
+MAPKEY: .quad 0
+MAPITEM: .quad 0
+MAPVERSION: .quad 0
+FACTOR: .quad 0
+TICKS:  .quad 0
+SEED:   .fill 4, 8, 0
+APICBASE: .long 0
+FEATURES: .long 0
+FEATURES7: .long 0
+FEATURES7C: .long 0
+FEATURES7D: .long 0
+KEPT:   .long 0                         # which vectors xsave keeps
+COMING: .long 0
+STARTED: .long 1
+FENCED: .byte 0                         # 1: the memory of programs has to be opened before it is read
+HASCOME: .byte 0
+GOON:   .byte 0
+    .balign 8
+# 0 picture, 1 width and height, 2 points in a line and order of colours, 3 its size, 4 ACPI, 7 ticks in a second, 10 number of the first core,
+# 12: 1 if there is chance in this machine
+INFO:   .fill 16, 8, 0
+.balign 16
+IDT:    .fill VECTORS * 16, 1, 0
+GDTS:   .fill CORES * 64, 1, 0
+TSSES:  .fill CORES * 128, 1, 0
+MAP:    .fill 0xc000, 1, 0
+MAPEND:
+    .fill 0x4000, 1, 0
+STACKEND:
+    .quad 0
+.balign 4096
+PLAINTABLES: .fill 6 * 4096, 1, 0
+DATAEND:
+.set STACKS, DATAEND - top                  # 4 pages for each core, the first of which is not there
+.set KAT, STACKS + CORES * 4 * 4096
+.set TAT, KAT + KPAGES * 4096
+.set REGIONS, (TAT + TPAGES * 4096) / 4096
