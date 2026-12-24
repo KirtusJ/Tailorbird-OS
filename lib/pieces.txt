@@ -1,0 +1,167 @@
+# What can be made besides applications, without any model: tables, calendars, letters and pictures of simple things.
+# Each function gives the text of the piece. Dates are computed and pictures are put together from shapes.
+use words, desk
+
+# ---- A table: the names of its columns, and rows to fill in. columns: one in each line
+fn csv_field(t) {
+    if find(t, ',', 0) == len(t) and find(t, '"', 0) == len(t) { return t }
+    o = "\""
+    for i in 0 .. len(t) { if t[i] == '"' { o = join(o, "\"\"") } else { o = join(o, t[i : i + 1]) } }
+    return join(o, "\"")
+}
+fn a_table(columns, rows) {
+    o = ""
+    n = 0
+    at = 0
+    while at < len(columns) {
+        e = find(columns, '\n', at)
+        if n > 0 { o = join(o, ",") }
+        o = join(o, csv_field(columns[at : e]))
+        n += 1
+        at = e + 1
+    }
+    o = join(o, "\n")
+    for i in 0 .. rows { for k in 1 .. n { o = join(o, ",") } o = join(o, "\n") }
+    return o
+}
+
+# ---- A calendar for one month, as a page
+data MONTHS_ = "January\0February\0March\0April\0May\0June\0July\0August\0September\0October\0November\0December\0"
+fn name_of_month(m) { at = 0 while m > 1 { at = find(MONTHS_, 0, at) + 1 m -= 1 } return MONTHS_[at : find(MONTHS_, 0, at)] }
+fn days_in(y, m) {
+    if m == 2 { return 28 + (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)) }
+    return 31 - (m == 4 or m == 6 or m == 9 or m == 11)
+}
+# 0 Monday to 6 Sunday, for the first of this month
+fn first_day(y, m) {
+    if m < 3 { y -= 1 m += 12 }
+    d = 365 * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5
+    # the first of March of the year 0 was a Wednesday
+    return (d + 2) % 7
+}
+fn a_calendar(y, m) {
+    t = join(name_of_month(m), " ", decimal(y))
+    o = join("<html><head><title>", t, "</title></head><body>\n<h1>", t, "</h1>\n<table>\n<tr><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr>\n")
+    d = 1 - first_day(y, m)
+    n = days_in(y, m)
+    while d <= n {
+        o = join(o, "<tr>")
+        for i in 0 .. 7 { if d < 1 or d > n { o = join(o, "<td></td>") } else { o = join(o, "<td>", decimal(d), "</td>") } d += 1 }
+        o = join(o, "</tr>\n")
+    }
+    return join(o, "</table>\n</body></html>\n")
+}
+# The month and year that w names: year << 8 | month. Without a name it is this month, and without a year the next one of that name
+fn month_in(w, today) {
+    y = today >> 32
+    m = today >> 24 & 255
+    k = 0
+    for i in 1 .. 13 { if where_is(w, name_of_month(i), 0, 1) >= 0 { k = i } }
+    if k == 0 and where_is(w, "next month", 0, 1) >= 0 { k = m % 12 + 1 }
+    if k > 0 { if k < m { y += 1 } m = k }
+    for i in 0 .. len(w) {
+        if i + 4 > len(w) { break }
+        v = number(w[i : i + 4])
+        if v > 1599 and v < 3000 and (i == 0 or not digit_(w[larger_(i, 1) - 1])) { y = v break }
+    }
+    return y << 8 | m
+}
+fn digit_(c) { return c >= '0' and c <= '9' }
+
+# ---- A letter to fill in
+fn a_letter(who, about, today) {
+    if len(who) == 0 { who = "..." }
+    d = join(decimal(today >> 16 & 255), " ", name_of_month(today >> 24 & 255), " ", decimal(today >> 32))
+    return join("[your name]\n[your address]\n\n", d, "\n\nDear ", who, ",\n\nI am writing to you about ", about, ".\n\n[What happened, or what you need, in two or three sentences.]\n\n[What you would like them to do, and by when.]\n\nWith kind regards,\n\n[your name]\n")
+}
+
+# ---- Pictures: shapes in a square of 1000 units, as lib/icon.txt paints them
+# What is wrong with the shape in line l, or "". Numbers from 0 to 1000, and only as many as belong to it
+fn wrong_shape(l) {
+    if len(l) < 12 { return "this is no colour and shape" }
+    if l[0] != '#' or l[7] != ' ' { return "a line begins with a colour like #a0b1c2 and a space" }
+    for i in 1 .. 7 { c = l[i] | 32 if (c < '0' or c > '9') and (c < 'a' or c > 'f') { return "this is no colour" } }
+    if l[8] != 'M' and l[8] != 'O' { return "a shape begins with M or O" }
+    n = 0
+    i = 9
+    while i < len(l) {
+        c = l[i]
+        if digit_(c) {
+            v = 0
+            while i < len(l) { if not digit_(l[i]) { break } v = v * 10 + l[i] - 48 i += 1 if v > 1000 { return "a number is larger than 1000" } }
+            n += 1
+            continue
+        }
+        if c != ' ' and c != ',' and (l[8] == 'O' or c != 'M' and c != 'L' and c != 'C' and c != 'Z') { return "only M L C Z O, whole numbers and spaces can be in a shape" }
+        i += 1
+    }
+    if l[8] == 'O' and n != 3 or l[8] == 'M' and (n < 6 or n & 1 == 1) { return "the numbers do not make a shape" }
+    return ""
+}
+data THINGS_ = "sun\0moon\0house\0tree\0mountain\0boat\0star\0heart\0flower\0bird\0"
+fn thing_name(i) { at = 0 while i > 0 { at = find(THINGS_, 0, at) + 1 i -= 1 } if at >= len(THINGS_) { return nil } return THINGS_[at : find(THINGS_, 0, at)] }
+fn is_in(w, t) { i = where_is(w, t, 0, 1) if i < 0 { return 0 } if i > 0 { if small_(w[i - 1]) >= 'a' and small_(w[i - 1]) <= 'z' { return 0 } } return 1 }
+# "" if it knows nothing of what is asked for
+fn a_picture(w) {
+    n = 0
+    for i in 0 .. 10 { n += is_in(w, thing_name(i)) }
+    if n == 0 { return "" }
+    night = is_in(w, "moon") or is_in(w, "night") or is_in(w, "star")
+    sky_ = "#bfe0ee M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z\n"
+    if night { sky_ = "#14263c M 0 0 L 1000 0 L 1000 1000 L 0 1000 Z\n" }
+    ground = "#7fae5c M 0 760 C 250 690 420 790 640 740 C 800 706 900 730 1000 750 L 1000 1000 L 0 1000 Z\n"
+    if is_in(w, "boat") { ground = "#2f7fa3 M 0 700 C 160 670 330 730 500 700 C 670 670 840 730 1000 700 L 1000 1000 L 0 1000 Z\n" }
+    o = sky_
+    # what is far away comes first, and the rest side by side
+    if is_in(w, "mountain") { o = join(o, "#7d93a3 M 40 770 L 330 300 L 610 770 Z\n#ffffff M 330 300 L 262 410 L 330 390 L 400 418 Z\n#93a7b5 M 420 770 L 700 390 L 980 770 Z\n") }
+    if is_in(w, "sun") { o = join(o, "#f7d774 O 800 190 118\n#f2c230 O 800 190 92\n") }
+    if is_in(w, "moon") { o = join(o, "#efe9c8 O 800 190 88\n#14263c O 762 168 78\n") }
+    if is_in(w, "star") { for i in 0 .. 9 { o = join(o, a_star(90 + i * 211 % 860, 80 + i * 137 % 380, 16 + i * 7 % 15)) } }
+    o = join(o, ground)
+    k = 0
+    m = is_in(w, "house") + is_in(w, "tree") + is_in(w, "boat") + is_in(w, "heart") + is_in(w, "flower") + is_in(w, "bird")
+    for i in 2 .. 10 {
+        if i == 4 or i == 6 or not is_in(w, thing_name(i)) { continue }
+        o = join(o, a_thing(i, 1000 * (2 * k + 1) / (2 * m)))
+        k += 1
+    }
+    return o
+}
+fn a_star(x, y, r) {
+    d = r / 4
+    o = join("#f7e7a1 M ", pt(x, y - r), " L ", pt(x + d, y - d), " L ", pt(x + r, y), " L ", pt(x + d, y + d))
+    return join(o, " L ", pt(x, y + r), " L ", pt(x - d, y + d), " L ", pt(x - r, y), " L ", pt(x - d, y - d), " Z\n")
+}
+# Thing i with its middle at x
+fn a_thing(i, x) {
+    if i == 2 { return shifted("#c98f5f M -150 560 L 150 560 L 150 820 L -150 820 Z\n#a8452f M -190 570 L 0 400 L 190 570 Z\n#5b3a26 M -35 680 L 35 680 L 35 820 L -35 820 Z\n#f6e3a2 M -115 620 L -60 620 L -60 680 L -115 680 Z\n#f6e3a2 M 60 620 L 115 620 L 115 680 L 60 680 Z\n", x) }
+    if i == 3 { return shifted("#7a5230 M -22 640 L 22 640 L 30 840 L -30 840 Z\n#4f8a4b O 0 540 120\n#5f9c58 O -70 600 84\n#5f9c58 O 74 604 80\n", x) }
+    if i == 5 { return shifted("#7a4a2c M -170 690 L 170 690 L 110 780 L -110 780 Z\n#7a5230 M -8 380 L 8 380 L 8 690 L -8 690 Z\n#f4f1e6 M 18 400 L 160 660 L 18 660 Z\n#d9604c M -18 450 L -120 660 L -18 660 Z\n", x) }
+    if i == 7 { return shifted("#d8453f M 0 720 C -210 560 -190 400 -90 400 C -40 400 -10 430 0 470 C 10 430 40 400 90 400 C 190 400 210 560 0 720 Z\n", x) }
+    if i == 8 { return shifted("#4f8a4b M -8 600 L 8 600 L 10 840 L -10 840 Z\n#e27d9a O 0 490 50\n#e27d9a O 66 540 50\n#e27d9a O 40 616 50\n#e27d9a O -40 616 50\n#e27d9a O -66 540 50\n#f2c230 O 0 562 42\n", x) }
+    if i == 9 { return shifted("#7fae5c M -120 560 C -60 470 60 470 110 560 C 60 660 -60 660 -120 560 Z\n#f1f4e4 O -110 520 52\n#24384c M -155 520 L -210 540 L -150 548 Z\n#0c2033 O -122 512 9\n#5f8f4e M 90 540 L 220 440 L 200 500 L 120 590 Z\n#e3a24b M -10 640 L -2 640 L -4 720 L -12 720 Z\n#e3a24b M 30 640 L 38 640 L 36 720 L 28 720 Z\n", x) }
+    return ""
+}
+# Shapes around x = 0 go to x. Of each pair of numbers the first is moved
+fn shifted(t, x) {
+    o = ""
+    at = 0
+    n = 0
+    while at < len(t) {
+        e = at
+        while e < len(t) { if t[e] == ' ' or t[e] == '\n' { break } e += 1 }
+        p = t[at : e]
+        if t[at] == 'O' { n = 100 }
+        if digit_(t[at]) or t[at] == '-' {
+            if n % 2 == 0 and n != 102 { v = number(p) if t[at] == '-' { v = 0 - number(p[1 : len(p)]) } p = decimal(larger_(0, smaller_(1000, v + x))) }
+            # a circle has one number more: how large it is
+            n += 1
+            if n == 103 { n = 0 }
+        }
+        o = join(o, p, t[e : e + 1])
+        if t[e] == '\n' { n = 0 }
+        at = e + 1
+    }
+    return o
+}
+fn pt(x, y) { return join(decimal(larger_(0, x)), " ", decimal(larger_(0, y))) }

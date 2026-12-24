@@ -20,7 +20,7 @@ fn main() {
     s[S_LEVEL] = 0
     s[S_MAP] = bytes(W * H)
     s[S_BACK] = bytes(1000)
-    s[S_BIRD] = host(5, 12, "humboldt.icon", 0)
+    s[S_BIRD] = host(5, 12, "alex.icon", 0)
     begin_level(s)
     while step(g, EVER) { picture(g, s) }
 }

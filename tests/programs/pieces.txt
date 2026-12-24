@@ -1,0 +1,8 @@
+# Test: a: which, b: the words. The piece
+use pieces
+fn main(a, b) {
+    if a == "calendar" { k = month_in(b, 2026 << 32 | 12 << 24 | 24 << 16) put(a_calendar(k >> 8, k & 255)) }
+    if a == "picture" { put(a_picture(b)) }
+    if a == "table" { put(a_table(b, 3)) }
+    if a == "letter" { put(a_letter("Mr Fox", b, 2026 << 32 | 12 << 24 | 24 << 16)) }
+}

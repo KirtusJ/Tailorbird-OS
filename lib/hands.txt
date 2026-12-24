@@ -1,0 +1,179 @@
+# What the person wants done with the desk, in plain words, as a script for Taylor (programs/taylor.txt). No model has a part in this.
+#   script_for("open files and text side by side", s)   the script, or "" if this is about something else
+# s: a list: all programs as the desk lists them, all windows as the screen lists them, and the title of what was made last
+use words, plain
+const H_APPS = 0
+const H_WINDOWS = 1
+const H_LAST = 2
+const H_LASTPATH = 3
+fn script_for(t, s) {
+    t = plain_(t)
+    if len(t) == 0 or len(t) > 200 { return "" }
+    p = side_by_side(t, s)
+    if len(p) > 0 { return p }
+    # several things, one after the other: only if all of them are about the desk
+    o = ""
+    at = 0
+    verb = ""
+    while at < len(t) {
+        e = next_part(t, at)
+        x = trim(t[at : e & 0xffff])
+        at = e >> 16
+        if len(x) == 0 { continue }
+        l = one_thing(x, s)
+        # "open files and text": the word in front counts for the second one, too
+        if len(l) == 0 and len(verb) > 0 { l = one_thing(join(verb, " ", x), s) }
+        if len(l) == 0 { return "" }
+        verb = first_word(x)
+        o = join(o, l)
+    }
+    return o
+}
+fn first_word(t) { return t[0 : find(t, ' ', 0)] }
+# Where this part ends | where the next one begins << 16
+fn next_part(t, at) {
+    best = len(t) | len(t) << 16
+    for i in 0 .. 5 {
+        w = divider(i)
+        k = where_is(t, w, at, 0)
+        if k >= 0 and k < (best & 0xffff) { best = k | k + len(w) << 16 }
+    }
+    return best
+}
+data DIVIDERS = ", and then \0 and then \0, then \0, \0 and \0"
+fn divider(i) { at = 0 while i > 0 { at = find(DIVIDERS, 0, at) + 1 i -= 1 } return DIVIDERS[at : find(DIVIDERS, 0, at)] }
+fn one_thing(t, s) {
+    if t == "come here" or t == "come out" or t == "come" or t == "fly" { return "bar\nsay Here I am.\n" }
+    if t == "go home" or t == "go back" or t == "come back" or t == "go away" { return "home\n" }
+    if t == "show me around" or t == "give me a tour" or t == "show me the desk" { return tour() }
+    if t == "make it dark" or t == "dark" or t == "dark mode" or t == "night" or t == "night mode" or t == "make it night" { return "theme dark\n" }
+    if t == "make it light" or t == "light" or t == "light mode" or t == "day" or t == "make it day" or t == "make it bright" { return "theme light\n" }
+    if t == "what is running" or t == "what runs" or t == "what's running" or t == "show me what is running" { return "open monitor\nsit System\n" }
+    if t == "tidy up" or t == "tidy up the desk" or t == "clean up the desk" { return tidy_up(s) }
+    if t == "dance" or t == "cheer" { return "bar\ncheer\ncheer\n" }
+    v = first_word(t)
+    x = trim(t[len(v) : len(t)])
+    if v == "open" or v == "start" or v == "launch" { return opening(x, s) }
+    if v == "close" or v == "quit" { w = window_for(x, s) if len(w) == 0 { return "" } return join("close ", w, "\n") }
+    if v == "sit" or v == "go" { if starts(x, "on ") or starts(x, "to ") { w = window_for(trim(x[3 : len(x)]), s) if len(w) > 0 { return join("sit ", w, "\n") } } return "" }
+    if v == "put" or v == "move" or v == "make" { return putting(x, s) }
+    return ""
+}
+fn opening(x, s) {
+    if x == "it" or x == "that" { if len(s[H_LASTPATH]) == 0 { return "" } return open_path(s[H_LASTPATH], s[H_LAST]) }
+    a = app_for(x, s[H_APPS])
+    if len(a) == 0 { return "" }
+    return join("open ", a, "\n")
+}
+# Something that was made: an application by its name, a file with the program for its kind
+fn open_path(p, title) {
+    if starts(p, "/apps/") { return join("open @", p[6 : len(p)], "\nsit ", title, "\n") }
+    if ends(p, ".png") { return join("open pictures ", p, "\nsit ", last_part(p), "\n") }
+    if ends(p, ".html") { return join("open web ", p, "\n") }
+    return join("open text ", p, "\nsit ", last_part(p), "\n")
+}
+fn last_part(p) { i = len(p) while i > 0 { if p[i - 1] == '/' { break } i -= 1 } return p[i : len(p)] }
+fn without_the(x) { if starts(x, "the ") { x = x[4 : len(x)] } if starts(x, "my ") { x = x[3 : len(x)] } for k in 0 .. 3 { w = " window" if k == 1 { w = " program" } if k == 2 { w = " app" } if ends(x, w) { x = x[0 : len(x) - len(w)] } } return trim(x) }
+# The name of the program that x means: its title, or the beginning of it if that is clear
+fn app_for(x, l) {
+    x = without_the(x)
+    if len(x) < 2 { return "" }
+    if x == "browser" { return "web" }
+    if x == "tailorbird" { return "" }
+    best = ""
+    n = 0
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        if e > at + 2 { if l[at] != '#' {
+            i = find(l, '|', at)
+            k = find(l, '|', i + 1)
+            t = l[i + 1 : smaller_(k, e)]
+            if len(t) == len(x) and where_is(t, x, 0, 1) == 0 { return l[at : i] }
+            if len(t) > len(x) and where_is(t, x, 0, 1) == 0 { best = l[at : i] n += 1 }
+        } }
+        at = e + 1
+    }
+    if n == 1 { return best }
+    return ""
+}
+# The title of the window that x means, or ""
+fn window_for(x, s) {
+    x = without_the(x)
+    if x == "it" or x == "that" { x = s[H_LAST] }
+    if len(x) < 2 { return "" }
+    l = s[H_WINDOWS]
+    for turn in 0 .. 2 {
+        at = 0
+        while at < len(l) {
+            t = l[at + 8 : find(l, 0, at + 8)]
+            k = where_is(t, x, 0, 1)
+            if k == 0 or turn == 1 and k > 0 { return t }
+            at += 64
+        }
+    }
+    return ""
+}
+data PLACES = "to the left\0left\0to the right\0right\0on the left\0left\0on the right\0right\0left\0left\0right\0right\0in the middle\0middle\0to the middle\0middle\0in the upper left\0upper-left\0in the upper right\0upper-right\0in the lower left\0lower-left\0in the lower right\0lower-right\0top left\0upper-left\0top right\0upper-right\0bottom left\0lower-left\0bottom right\0lower-right\0full screen\0full\0full\0full\0as large as possible\0full\0large\0full\0"
+fn putting(x, s) {
+    at = 0
+    while at < len(PLACES) {
+        e = find(PLACES, 0, at)
+        f = find(PLACES, 0, e + 1)
+        w = PLACES[at : e]
+        if ends(x, w) and len(x) > len(w) + 1 {
+            if x[len(x) - len(w) - 1] == ' ' {
+                t = window_for(x[0 : len(x) - len(w) - 1], s)
+                if len(t) == 0 { return "" }
+                return join("put ", t, "\t", PLACES[e + 1 : f], "\n")
+            }
+        }
+        at = f + 1
+    }
+    return ""
+}
+# "files and text side by side", "put the clock next to files"
+fn side_by_side(t, s) {
+    k = 5
+    if ends(t, " side by side") { t = t[0 : len(t) - 13] i = where_is(t, " and ", 0, 0) } else { i = where_is(t, " next to ", 0, 0) k = 9 }
+    if i < 0 { return "" }
+    a = t[0 : i]
+    b = t[i + k : len(t)]
+    o = 0
+    for n in 0 .. 3 { w = "put " if n == 1 { w = "open " } if n == 2 { w = "move " } if starts(a, w) { a = a[len(w) : len(a)] } }
+    p = beside(a, "left", s)
+    q = beside(b, "right", s)
+    if len(p) == 0 or len(q) == 0 { return "" }
+    return join(p, q)
+}
+fn beside(x, where_to, s) {
+    w = window_for(x, s)
+    if len(w) > 0 { return join("put ", w, "\t", where_to, "\n") }
+    a = app_for(x, s[H_APPS])
+    if len(a) == 0 { return "" }
+    return join("open ", a, "\nput \t", where_to, "\n")
+}
+# All windows get a place of their own: up to four corners
+fn tidy_up(s) {
+    l = s[H_WINDOWS]
+    n = 0
+    at = 0
+    while at < len(l) { n += (l[at + 2] & 1) == 0 at += 64 }
+    if n == 0 { return "say There is nothing to tidy.\n" }
+    o = ""
+    k = 0
+    at = 0
+    while at < len(l) and k < 4 {
+        if l[at + 2] & 1 == 0 {
+            p = "middle"
+            if n == 2 { p = "left" if k == 1 { p = "right" } }
+            if n > 2 { p = corner(k) }
+            o = join(o, "put ", l[at + 8 : find(l, 0, at + 8)], "\t", p, "\n")
+            k += 1
+        }
+        at += 64
+    }
+    return o
+}
+fn corner(k) { if k == 0 { return "upper-left" } if k == 1 { return "upper-right" } if k == 2 { return "lower-left" } return "lower-right" }
+fn tour() { return "bar\nsay This is your desk. I show you four things.\nwait 3500\nfly 150 126\ntap\nsay Here are all programs. The key with the window on it opens them, too.\nwait 5000\nfly 640 126\nsay Open windows stand up here. A click brings one to the front.\nwait 4500\nfly 985 660\nsay Down here are the stalls. What I build is tried in one before it may touch anything of yours.\nwait 6000\nbar\nsay And I am in the program Tailorbird. Tell me what you need, in your own words.\nwait 5000\nhome\n" }

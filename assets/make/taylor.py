@@ -72,6 +72,24 @@ FRAMES = {
  'stop0': ({'arm': swing(-46), 'head': [('turn', -5, N), ('move', 0, 1.5)], 'tail': [('turn', 24, T)]}, 1)}
 for name, (m, closed) in FRAMES.items():
     t = '# Taylor, ' + name + '. Made by assets/make/taylor.py\n' + frame(m, closed); open(OUT + name + '.icon', 'w').write(t)
+keep = PARTS; PARTS = [p for p in PARTS if p[0] == 'branch']; open(OUT + 'away.icon', 'w').write('# Her branch while she is out. Made by assets/make/taylor.py\n' + frame({})); PARTS = keep
+# Outside of her window she has no branch. Flying, her legs are drawn in, and a wing goes up and down
+WING = {'up': 'M116 74 q2 -34 40 -58 q12 14 6 30 q-8 24 -22 34 z', 'mid': 'M114 72 q26 -20 58 -14 q4 14 -12 22 q-20 8 -40 4 z', 'down': 'M114 74 q0 30 34 50 q14 -10 12 -28 q-4 -18 -20 -26 z'}
+FLY = {'all': [('turn', 7, (127, 82)), ('move', 0, -6)], 'tail': [('turn', 38, T)], 'arm': swing(-28), 'head': [('turn', 4, N)]}
+def out(m, closed=False, wing=None, legs=True):
+    global PARTS
+    keep = PARTS
+    if not legs: PARTS = [p for p in PARTS if p[0] != 'legs']
+    if wing: PARTS = PARTS + [('wing', 'fill', WING[wing], '#5f8f4e', DARK, 2.5)]
+    o = frame(m, closed, False); PARTS = keep; return o
+lift = lambda m, y: m | {'all': m.get('all', []) + [('move', 0, y)]}
+OUT_ = {'fly0': out(lift(FLY, 3), 0, 'up', 0), 'fly1': out(FLY, 0, 'mid', 0), 'fly2': out(lift(FLY, -3), 0, 'down', 0), 'fly3': out(FLY, 0, 'mid', 0)}
+for a in 'rest0 rest1 rest2 rest3 work0 work1 work2 work3 wait0 wait1 done0 done1 stop0'.split(): OUT_['sit_' + a] = out(*FRAMES[a])
+OUT_['sleep0'] = out({'head': [('turn', -14, N), ('move', 3, 7)], 'arm': swing(-60), 'tail': [('turn', 30, T)]}, 1)
+OUT_['point0'] = out({'arm': swing(14), 'head': [('turn', -4, N)], 'tail': [('turn', -8, T)]}); OUT_['point1'] = out({'arm': swing(4), 'head': [('turn', -8, N)]})
+with open(OUT + 'out.icons', 'w') as f:
+    f.write('# Taylor outside of her window, one picture behind the other. Made by assets/make/taylor.py\n')
+    for name, t in OUT_.items(): f.write('= ' + name + '\n' + t)
 # her head alone, for small places
 def head(q=1.0, ox=0, oy=0):
     o = ''

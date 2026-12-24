@@ -4,10 +4,11 @@
 # This one stands between what works in a stall and everything outside of it. It opens stalls, asks the person, gives grants, puts finished
 # programs into the system, stops work, and takes the journal of the kernel to the disk. What it shows was computed here, from the bytes:
 # it compiles the program itself, and never repeats a claim of a builder without saying whose claim it is. No model has a part in this program.
-use os, gui, stall, files, words, make, crypto
+use os, gui, stall, files, words, make, crypto, icon, png, pieces
 const S_ROOMS = 0
 const S_ASK = 1         # what is being decided, or nil. One thing at a time
 const S_SEEN = 2        # the last entry of the journal that is on the disk
+const S_TARGET = 4      # of the work that is just beginning
 const S_PAGE = 3        # that part of the journal, as it is on the disk
 const ROOMS = 32
 const R_STALL = 0       # its number | term << 8
@@ -16,6 +17,7 @@ const R_NAME = 2
 const R_FOLDER = 3
 const R_FIRST = 4       # the process that was started in it
 const R_PURSE = 6
+const R_TARGET = 7      # what is to be changed: its place in the files, or ""
 const R_END = 5         # it is over, and closed as soon as nothing is left in it
 const A_TOKEN = 0       # who waits for the answer
 const A_ROOM = 1
@@ -33,10 +35,15 @@ const A_WINDOW = 12
 const A_SINCE = 13      # when the window was opened
 const A_MARK = 14       # the entry of the journal
 const A_REVIEW = 15
+const A_KIND = 16       # app, script, text, picture, table or page
+const A_PATH = 17       # where it would go
+const A_NEW = 18        # lines that are new, and lines that are gone, if it takes the place of something
+const A_GONE = 19
 const PAGE = 512        # entries in one file
 
 fn main() {
-    s = list(4)
+    s = list(5)
+    s[S_TARGET] = ""
     s[S_ROOMS] = list(ROOMS)
     s[S_SEEN] = 0
     s[S_PAGE] = bytes(PAGE * 128)
@@ -196,15 +203,52 @@ fn free_name(folder, t) {
 }
 # Work on a new application begins. a: the wish of the person, b: name of a model or "", words: how many it may answer in all.
 # The person pressed the button for that in Tailorbird's window, which belongs to the system
+# words: tokens | how often it should look at its work again << 32
 fn work(s, a, b, words) {
     if kind(a) != 2 { return nil }
     if kind(b) != 2 { b = "" }
     if len(b) > 40 { return "that is no model" }
     if starts(b, "=") { return nil }
+    # a wish can be about something that is there: its place stands in the first line
+    p = ""
+    if starts(a, "=change ") {
+        e = find(a, '\n', 0)
+        p = copied(a[8 : e])
+        a = copied(a[smaller(e + 1, len(a)) : len(a)])
+        if kind(before_text(p)) != 2 { return "what is to be changed is not there" }
+    }
+    s[S_TARGET] = p
     return in_stall(s, a, b, words)
+}
+# What lies at p, with its kind and title in front, as a builder gets it. Only things that he could have made
+fn before_text(p) {
+    if starts(p, "/apps/") {
+        t = read(join(p, "/source.txt"))
+        d = read(join(p, "/app"))
+        if kind(t) != 2 or kind(d) != 2 { return nil }
+        return join("KIND: app\nTITLE: ", first_line(d), "\n\n", t)
+    }
+    k = kind_at(p)
+    if len(k) == 0 { return nil }
+    t = nil
+    if k == "picture" { t = read(join(p, ".shapes")) } else { t = read(p) }
+    if kind(t) != 2 { return nil }
+    if len(t) > 400000 { return nil }
+    n = last_of(p)
+    return join("KIND: ", k, "\nTITLE: ", n[0 : find(n, '.', 0)], "\n\n", t)
+}
+fn kind_at(p) {
+    if starts(p, "/pictures/") and ends(p, ".png") { return "picture" }
+    if starts(p, "/programs/") and ends(p, ".txt") { return "script" }
+    if not starts(p, "/notes/") { return "" }
+    if ends(p, ".csv") { return "table" }
+    if ends(p, ".html") { return "page" }
+    if ends(p, ".txt") or ends(p, ".md") { return "text" }
+    return ""
 }
 # A program that somebody else wrote, and sent here
 fn propose(s, a, p) {
+    s[S_TARGET] = ""
     if kind(a) != 2 or kind(p) != 2 { return nil }
     for i in 0 .. ROOMS { r = s[S_ROOMS][i] if kind(r) == 3 { if r[R_KIND] == 3 and not r[R_END] { return "Something that came before is still being looked at" } } }
     return in_stall(s, a, "=given", p)
@@ -214,20 +258,23 @@ fn in_stall(s, a, b, w) {
     n = free_name("/stalls/", a[0 : smaller(smaller(len(a), find(a, '\n', 0)), 24)])
     f = join("/stalls/", n)
     if kind(ask(FILES | FOLDER << 8, f, nil, nil)) == 0 { return "there is no room on the disk" }
+    if len(s[S_TARGET]) > 0 { write(join(f, "/before.txt"), before_text(s[S_TARGET])) }
     x = list(4)
     x[3] = f
     x[0] = a
     x[1] = b
     x[2] = w
-    if kind(w) == 1 { x[2] = decimal(w) }
+    if kind(w) == 1 { x[2] = join(decimal(w & 0xffffffff), " ", decimal(w >> 32)) w = w & 0xffffffff }
     o = options("builder", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + MAKER | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + TAILOR, 1 << 28, x)
     paste(o, 64, f)
     paste(o, 128, f)
-    r = list(7)
+    r = list(8)
+    r[R_TARGET] = ""
     r[R_KIND] = 1
     if kind(w) == 2 { r[R_KIND] = 3 }
     r[R_NAME] = n
     r[R_FOLDER] = f
+    r[R_TARGET] = s[S_TARGET]
     words = 0
     if kind(w) == 1 { words = w }
     r[R_PURSE] = purse(1000, 1 << 26, 0, words)
@@ -263,7 +310,8 @@ fn run(s, a) {
     o = options(a, SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, 1 << 28, none())
     paste(o, 64, join(f, "/files"))
     paste(o, 128, join(f, "/files"))
-    r = list(7)
+    r = list(8)
+    r[R_TARGET] = ""
     r[R_KIND] = 2
     r[R_NAME] = a
     r[R_FOLDER] = f
@@ -288,29 +336,37 @@ fn install(s, m, here) {
     if here == 0 or kind(r) != 3 or not still(m) { return reply(m, nil) }
     if r[R_KIND] == 2 { return reply(m, nil) }
     if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }
-    t = read(join(r[R_FOLDER], "/program.txt"))
+    t = read(join(r[R_FOLDER], "/piece"))
     d = read(join(r[R_FOLDER], "/app.txt"))
-    if kind(t) != 2 or kind(d) != 2 { return reply(m, "there has to be program.txt and app.txt") }
+    if kind(t) != 2 or kind(d) != 2 { return reply(m, "there has to be piece and app.txt") }
     if len(t) > 400000 { return reply(m, "the program is too long") }
+    k = trim(d[third_line(d) : len(d)])
+    if where_is(" app script text picture table page ", join(" ", k, " "), 0, 0) < 0 { return reply(m, "this is no kind of thing that can go into the system") }
+    if k != "app" and k != "script" { if not only_text(t) { return reply(m, "there are signs in it that no text has") } }
+    if k == "picture" { if not only_shapes(t) { return reply(m, "there is something in it that is no shape") } }
     miss = list(1)
     # Only libraries of the system. If the builder has written one of its own, it is not used, and it says so here
-    more = libraries(t, "/system/lib", miss)
+    more = ""
+    if k == "app" or k == "script" { more = libraries(t, "/system/lib", miss) }
     if kind(more) != 2 { return reply(m, join("this library is not one of the system: ", miss[0])) }
-    a = list(16)
+    a = list(20)
+    a[A_KIND] = copied(k)
+    a[A_CHILD] = 0
     a[A_TOKEN] = get8(m, 0)
     a[A_ROOM] = r
     a[A_TEXT] = copied(t)
     a[A_MORE] = more
     a[A_TITLE] = clean(first_line(d), 40)
     e = smaller(find(d, '\n', 0) + 1, len(d))
-    a[A_ABOUT] = clean(d[e : len(d)], 300)
+    a[A_ABOUT] = clean(d[e : smaller(find(d, '\n', e), len(d))], 300)
     if len(a[A_TITLE]) == 0 { a[A_TITLE] = "Without a name" }
-    a[A_NAME] = free_name("/apps/", a[A_TITLE])
+    path_for(a, r[R_TARGET])
     a[A_SUM] = sha256(a[A_TEXT])
     a[A_WINDOW] = nil
     a[A_REVIEW] = arg(m, 1)
     if kind(a[A_REVIEW]) == 2 { a[A_REVIEW] = copied(a[A_REVIEW]) } else { a[A_REVIEW] = "" }
     a[A_STAGE] = 1
+    if k != "app" and k != "script" { a[A_STAGE] = 3 s[S_ASK] = a return question(s) }
     a[A_CHILD] = start_compiler(given(a[A_TEXT]), given(more))
     s[S_ASK] = a
     if a[A_CHILD] < 0 { drop_it(s, "the compiler cannot be started") }
@@ -318,8 +374,75 @@ fn install(s, m, here) {
 # Text of others: no signs that do something, and no lines that could look like a part of this window
 fn clean(t, most) {
     t = copied(t[0 : smaller(len(t), most)])
-    for i in 0 .. len(t) { if t[i] < 32 or t[i] == 127 { t[i] = ' ' } }
+    for i in 0 .. len(t) { if t[i] < 32 or t[i] == 127 or t[i] == '|' { t[i] = ' ' } }
     return trim(t)
+}
+fn third_line(d) { e = find(d, '\n', 0) + 1 return smaller(find(d, '\n', smaller(e, len(d))) + 1, len(d)) }
+fn only_shapes(t) { at = 0 while at < len(t) { e = find(t, '\n', at) l = trim(t[at : e]) at = e + 1 if len(l) == 0 { continue } if starts(l, "# ") { continue } if len(wrong_shape(l)) > 0 { return 0 } } return 1 }
+# Text in UTF-8 has no signs below 32 but the ends of lines and tabs
+fn only_text(t) { for i in 0 .. len(t) { if t[i] < 32 and t[i] != 10 and t[i] != 13 and t[i] != 9 { return 0 } } return 1 }
+# Where it goes. If something is changed it stays where it is, but only if it stays what it is
+fn path_for(a, target) {
+    k = a[A_KIND]
+    a[A_NEW] = -1
+    if k == "app" { a[A_NAME] = free_name("/apps/", a[A_TITLE]) a[A_PATH] = join("/apps/", a[A_NAME]) }
+    else {
+        f = "/notes/"
+        e = ".txt"
+        if k == "picture" { f = "/pictures/" e = ".png" }
+        if k == "script" { f = "/programs/" }
+        if k == "table" { e = ".csv" }
+        if k == "page" { e = ".html" }
+        a[A_NAME] = free_file(f, folder_name(a[A_TITLE]), e)
+        a[A_PATH] = join(f, a[A_NAME])
+    }
+    if len(target) == 0 { return 0 }
+    if starts(target, "/apps/") { if k != "app" { return 0 } a[A_NAME] = copied(target[6 : len(target)]) } else { if kind_at(target) != k { return 0 } a[A_NAME] = last_of(target) }
+    a[A_PATH] = target
+    b = before_text(target)
+    if kind(b) != 2 { return 0 }
+    b = b[third_line(b) + 1 : len(b)]
+    a[A_NEW] = lines_only_in(a[A_TEXT], b)
+    a[A_GONE] = lines_only_in(b, a[A_TEXT])
+}
+fn free_file(f, n, e) {
+    o = join(n, e)
+    k = 2
+    while is_there_(join(f, o)) and k < 1000 { o = join(n, "-", decimal(k), e) k += 1 }
+    return o
+}
+# How many lines of a are not anywhere in b. Lines are found by a number made from them, and compared
+fn lines_only_in(a, b) {
+    h = bytes(16384 * 4)
+    at = 0
+    # what is longer than 12000 lines is compared only so far
+    n = 0
+    while at < len(b) and n < 12000 {
+        n += 1
+        e = find(b, '\n', at)
+        i = line_number(b[at : e])
+        while get4(h, i * 4) != 0 { i = i + 1 & 16383 }
+        set4(h, i * 4, at + 1)
+        at = e + 1
+    }
+    n = 0
+    at = 0
+    while at < len(a) {
+        e = find(a, '\n', at)
+        if not has_line(h, b, a[at : e]) { n += 1 }
+        at = e + 1
+    }
+    return n
+}
+fn line_number(l) { v = 5381 for i in 0 .. len(l) { v = v * 33 + l[i] & 0xffffffff } return (v ^ v >> 15) & 16383 }
+fn has_line(h, b, l) {
+    i = line_number(l)
+    loop {
+        p = get4(h, i * 4)
+        if p == 0 { return 0 }
+        if b[p - 1 : find(b, '\n', p - 1)] == l { return 1 }
+        i = i + 1 & 16383
+    }
 }
 fn given(b) { x = sheet(len(b) + 1) paste(x, 0, b) return x[0 : len(b)] }
 # The compiler or the translator is done
@@ -342,7 +465,13 @@ fn made(s) {
     if get8(r, 0) != 0 or get8(r, 16) == 1 { return drop_it(s, "the translator refused it") }
     a[A_CODE] = copied(out)
     a[A_STAGE] = 3
-    a[A_WINDOW] = ui("The checkweighman asks", 640, 520, FIXED | ABOVE)
+    question(s)
+}
+fn question(s) {
+    a = s[S_ASK]
+    # always at the same place, in the middle
+    z = ask(SCREEN | WIDTH << 8, nil, nil, nil)
+    a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(68, ((z >> 16) - 520) / 2 + 17), 640, 520), FIXED | ABOVE)
     a[A_SINCE] = now()
     attend(a[A_WINDOW])
     paint(s)
@@ -378,22 +507,42 @@ fn paint(s) {
     faint = tint(g, T_FAINT)
     scales(c, 52, 52, ink_)
     face(g, SERIF | 24 << 8)
-    left(c, box(104, 18, 500, 36), fitting(c, join("Put \"", a[A_TITLE], "\" into your system?"), 510), ink_)
+    t = join("Put \"", a[A_TITLE], "\" into your system?")
+    if a[A_KIND] != "app" { t = join("Put \"", a[A_TITLE], "\" into your files?") }
+    if a[A_NEW] >= 0 { t = join("Change \"", a[A_TITLE], "\"?") }
+    left(c, box(104, 18, 500, 36), fitting(c, t, 510), ink_)
     face(g, SANS | 13 << 8)
     t = "Tailorbird built it in stall "
     if a[A_ROOM][R_KIND] == 3 { t = "It came from another machine, and was tried in stall " }
-    left(c, box(104, 54, 500, 22), join(t, decimal(a[A_ROOM][R_STALL] & 255), ". It is not part of the system yet."), faint)
+    left(c, box(104, 54, 500, 22), join(t, decimal(a[A_ROOM][R_STALL] & 255), ". Nothing of it is outside of the stall yet."), faint)
     y = 96
     card(g, box(20, y, 600, 74))
     left(c, box(36, y + 6, 200, 22), "What its builder says about it", faint)
     face(g, SANS | 14 << 8)
     flowing(g, box(36, y + 28, 568, 40), a[A_ABOUT], ink_ | 20 << 32)
-    y += 86
+    if a[A_KIND] == "app" { weighed_app(g, a, 182) } else { weighed_piece(g, a, 182) }
+    face(g, SANS | 15 << 8)
+    y = 470
+    no = button(g, box(20, y, 110, 34), "Not now")
+    look = button(g, box(140, y, 140, 34), "Read the text")
+    # Whoever was just typing or clicking somewhere else has not decided anything yet
+    ready = now() - a[A_SINCE] > SECOND * 9 / 10
+    yes = 0
+    if ready { yes = main_button(g, box(480, y, 140, 34), "Put it in") } else { button(g, box(480, y, 140, 34), "Put it in") }
+    show(g)
+    if no { return drop_it(s, "the person said: not now") }
+    if look { f = join("/weighed/", a[A_NAME], ".txt") write(f, a[A_TEXT]) ask(DESK | 8 << 8, f, nil, nil) }
+    if yes { put_in(s) }
+}
+fn weighed_app(g, a, y) {
+    c = g[G_C]
+    faint = tint(g, T_FAINT)
     card(g, box(20, y, 600, 106))
     face(g, SANS | 13 << 8)
     left(c, box(36, y + 6, 300, 22), "What was weighed here, from the bytes", faint)
     t = a[A_TEXT]
-    fact_(g, y + 30, "The text", join(decimal(count(t, '\n') + 1), " lines, ", decimal(len(t)), " bytes, and it compiles"))
+    ink_ = tint(g, T_INK)
+    fact_(g, y + 30, "The text", text_fact(a, ", and it compiles"))
     fact_(g, y + 52, "The program", join(decimal(len(a[A_PROGRAM])), " bytes, every place in memory checked while it runs"))
     fact_(g, y + 74, "Checksum", join(hex_of(a[A_SUM][0 : 16]), "\xe2\x80\xa6"))
     y += 118
@@ -407,18 +556,43 @@ fn paint(s) {
     flowing(g, box(342, y + 34, 266, 84), "see your other files\nuse the network, or ask a model\nstart or stop other programs\nlisten to keys meant for others", ink_ | 21 << 32)
     y += 132
     left(c, box(24, y, 500, 20), "Whether it does what you wanted, only you can say. You can try it in its window first.", faint)
-    face(g, SANS | 15 << 8)
-    y = 470
-    no = button(g, box(20, y, 110, 34), "Not now")
-    look = button(g, box(140, y, 140, 34), "Read the text")
-    # Whoever was just typing or clicking somewhere else has not decided anything yet
-    ready = now() - a[A_SINCE] > SECOND * 9 / 10
-    yes = 0
-    if ready { yes = main_button(g, box(480, y, 140, 34), "Put it in") } else { button(g, box(480, y, 140, 34), "Put it in") }
-    show(g)
-    if no { return drop_it(s, "the person said: not now") }
-    if look { f = join("/weighed/", a[A_NAME], ".txt") write(f, a[A_TEXT]) ask(DESK | 8 << 8, f, nil, nil) }
-    if yes { put_in(s) }
+}
+fn text_fact(a, more) {
+    t = join(decimal(count(a[A_TEXT], '\n') + (a[A_TEXT][len(a[A_TEXT]) - 1] != '\n')), " lines, ", decimal(len(a[A_TEXT])), " bytes", more)
+    if a[A_NEW] >= 0 { t = join(t, ". ", decimal(a[A_NEW]), " lines are new, ", decimal(a[A_GONE]), " are gone") }
+    return t
+}
+# Anything that is no application: it is shown itself, as far as there is room
+fn weighed_piece(g, a, y) {
+    c = g[G_C]
+    faint = tint(g, T_FAINT)
+    card(g, box(20, y, 600, 74))
+    face(g, SANS | 13 << 8)
+    k = a[A_KIND]
+    n = join("A ", k)
+    if k == "script" { n = "A script" }
+    fact_(g, y + 6, n, text_fact(a, ""))
+    fact_(g, y + 28, "It goes to", a[A_PATH])
+    t = "It is only kept. It cannot do anything by itself."
+    if k == "script" { t = "It compiles. It runs only when you start it, and then without any right." }
+    fact_(g, y + 50, "", t)
+    b = box(20, y + 84, 600, 194)
+    card(g, b)
+    if k == "picture" { p = box(bx(b) + 176, by(b) + 5, 246, 184) shape_picture(c, a[A_TEXT], p) return 0 }
+    face(g, MONO | 12 << 8)
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, inner(b, 8))
+    at = 0
+    d = a[A_TEXT]
+    for i in 0 .. 11 { if at < len(d) { e = find(d, '\n', at) left(c, box(34, by(b) + 8 + i * 16, 10, 16), clean(d[at : e], 200), tint(g, T_INK)) at = e + 1 } }
+    c[C_CLIP] = old
+}
+# The shapes, drawn here from the bytes, into box b of c
+fn shape_picture(c, t, b) {
+    p = canvas(bytes(bw(b) * bh(b) * 4), bw(b), bw(b), bh(b))
+    fill(p, p[C_SIZE], 0xffffff)
+    icon(p, t, p[C_SIZE])
+    copy(c, p, p[C_SIZE], xy(bx(b), by(b)))
 }
 fn card(g, b) { plate(g[G_C], b, tint(g, T_LINE) | tint(g, T_FIELD) << 32, 8) }
 fn fact_(g, y, a, b) { c = g[G_C] left(c, box(36, y, 90, 22), a, tint(g, T_FAINT)) left(c, box(140, y, 460, 22), fitting(c, b, 464), tint(g, T_INK)) }
@@ -438,8 +612,10 @@ fn scales(c, x, y, k) {
 # The person said yes. The kernel looks whether the work was stopped in the meantime, and writes it down, in one go. Then the files are written
 fn put_in(s) {
     a = s[S_ASK]
-    f = join("/apps/", a[A_NAME])
-    n = len(a[A_TEXT]) + len(a[A_PROGRAM]) + len(a[A_CODE])
+    f = a[A_PATH]
+    n = len(a[A_TEXT])
+    if a[A_KIND] == "app" { n += len(a[A_PROGRAM]) + len(a[A_CODE]) }
+    if len(f) > 63 { return drop_it(s, "its name is too long") }
     g = bytes(144)
     set8(g, 0, a[A_ROOM][R_STALL])
     set8(g, 8, A_WRITE)
@@ -457,6 +633,7 @@ fn put_in(s) {
     paste(o, 64, f)
     n = host(5, 29, a[A_TOKEN], o)
     if n <= 0 { return drop_it(s, "it was not allowed any more") }
+    if a[A_KIND] != "app" { return put_piece(s, a) }
     ok = 1
     ok = ok & put_file(f, "/source.txt", a[A_TEXT])
     ok = ok & put_file(f, "/code", a[A_CODE])
@@ -465,8 +642,30 @@ fn put_in(s) {
     ok = ok & put_file(f, "/review.txt", a[A_REVIEW])
     # the desk looks for this one, so it comes last
     ok = ok & put_file(f, "/app", join(a[A_TITLE], "\n", a[A_ABOUT], "\n", hex_of(a[A_SUM]), "\n", decimal(n), "\n", decimal(host(0)), "\n"))
-    if not ok { ask(FILES | REMOVE << 8, f, 1, nil) return drop_it(s, "the disk did not take it") }
+    if not ok { if a[A_NEW] < 0 { ask(FILES | REMOVE << 8, f, 1, nil) } return drop_it(s, "the disk did not take it") }
+    note_made(a)
     ask(DESK | 4 << 8, join(a[A_TITLE], " is in your programs now"), nil, nil)
-    drop_it(s, join("+", a[A_NAME]))
+    drop_it(s, join("+", f))
+}
+fn put_piece(s, a) {
+    f = a[A_PATH]
+    if a[A_KIND] == "picture" {
+        # large, and with its shapes beside it, so that it can be changed later
+        c = canvas(bytes(1200 * 900 * 4), 1200, 1200, 900)
+        fill(c, c[C_SIZE], 0xffffff)
+        icon(c, a[A_TEXT], c[C_SIZE])
+        if kind(write(f, png_of(c[C_BUF], 1200, 900))) == 0 or kind(write(join(f, ".shapes"), a[A_TEXT])) == 0 { return drop_it(s, "the disk did not take it") }
+    } else { if kind(write(f, a[A_TEXT])) == 0 { return drop_it(s, "the disk did not take it") } }
+    note_made(a)
+    drop_it(s, join("+", f))
+}
+# One line for each thing that was let in, for Tailorbird's list
+fn note_made(a) {
+    d = read("/settings/made")
+    if kind(d) != 2 { d = "" }
+    l = join(a[A_PATH], "|", a[A_KIND], "|", a[A_TITLE], "\n")
+    if where_is(d, join(a[A_PATH], "|"), 0, 0) >= 0 { return 0 }
+    if len(d) > 60000 { d = d[find(d, '\n', 10000) + 1 : len(d)] }
+    write("/settings/made", join(d, l))
 }
 fn put_file(f, n, d) { return kind(write(join(f, n), d)) != 0 }

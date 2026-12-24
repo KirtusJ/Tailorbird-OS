@@ -12,7 +12,7 @@ const COPY = 10         # text a can be inserted elsewhere
 const PASTE = 11        # that text
 const THEME = 12        # 16 colours. a: 0 light, 1 dark from now on
 const INPUT = 13        # from the drivers: a kind, b values
-const WINDOWS = 14      # all windows, 64 bytes each: number, flags, state, title
+const WINDOWS = 14      # all windows, 64 bytes each: number, flags, state, from 4 on the process, from 8 on the title, from 56 on the box
 const POINTER = 15      # how the pointer looks over window a: b
 const LAYOUT = 16       # which keyboard: a
 const COPYOF = 17       # what is on the screen: its sheet
@@ -24,6 +24,8 @@ const BELOW = 2         # behind all others
 const ABOVE = 4         # before all others
 const FIXED = 8         # its size stays
 const POPUP = 16        # gone when something else is clicked
+const GHOST = 64        # with BARE, and only for the system: the highest byte of each point says how much of it is seen, 0 to 255. A click goes
+                        # through where that is little. It stands over all windows but those that are ABOVE
 const ROUND_ = 32       # with BARE: a thin line and a shadow around it
 # What PLACE can do beside that (c)
 const MOVE = 0

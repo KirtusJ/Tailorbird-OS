@@ -1,0 +1,14 @@
+# Test: what a sentence becomes. b: titles of windows, one in each line
+use hands
+fn main(a, b) {
+    s = list(4)
+    s[0] = "# x\nterminal|Terminal|a||1\nfiles_|Files|a||1\ntext|Text|a||1\nclock|Clock|a||1\nmonitor|System|a||1\nsettings|Settings|a||1\n@shopping-list|Shopping list|a||0\n"
+    w = bytes(2048)
+    at = 0
+    n = 0
+    while at < len(b) { e = find(b, '\n', at) w[n] = n / 64 paste(w, n + 8, b[at : e]) n += 64 at = e + 1 }
+    s[1] = w[0 : n]
+    s[2] = "Shopping list"
+    s[3] = "/apps/shopping-list"
+    put(script_for(a, s))
+}

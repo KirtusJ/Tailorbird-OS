@@ -723,6 +723,7 @@ fn listed(s, n) {
         if get2(s[S_ITEMS], i * ITEM + I_KIND) == 0 { continue }
         l = item_name(s, i)
         if len(l) <= len(n) + 1 { continue }
+        if secret(l) and not secret(n) { continue }
         if l[len(n)] != '/' { continue }
         if find(l, '/', len(n) + 1) < len(l) or l[0 : len(n)] != n { continue }
         one_line(o, at, l[len(n) + 1 : len(l)], 0)

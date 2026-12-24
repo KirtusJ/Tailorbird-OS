@@ -79,4 +79,6 @@ const B_FAULT = 4       # something went wrong, and it goes on
 const B_DONE = 5
 const B_FAILED = 6
 const B_AGAIN = 7       # the program is written anew: the lines so far are gone
+const B_KIND = 9        # what it is: app, script, text, picture, table, page or answer
+const B_ANSWER = 10     # what was to be said. Nothing else comes
 const B_FACT = 8        # NAME=NUMBER: something measured

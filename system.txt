@@ -17,6 +17,7 @@ program builder programs/builder.txt
 program open programs/open.txt
 program mcp programs/mcp.txt
 program tailorbird programs/tailorbird.txt
+program taylor programs/taylor.txt
 program desk programs/desk.txt
 program terminal programs/terminal.txt
 program files_ programs/folder.txt
@@ -42,8 +43,11 @@ file clock.icon assets/icons/clock.icon
 file drawing.icon assets/icons/drawing.icon
 file files_.icon assets/icons/files_.icon
 file guide.icon assets/icons/guide.icon
+file alex.icon assets/icons/alex.icon
 file taylor.icon assets/icons/taylor.icon
 file tailorbird.icon assets/icons/tailorbird.icon
+file taylor/away.icon assets/taylor/away.icon
+file taylor/out.icons assets/taylor/out.icons
 file taylor/rest0.icon assets/taylor/rest0.icon
 file taylor/rest1.icon assets/taylor/rest1.icon
 file taylor/rest2.icon assets/taylor/rest2.icon
@@ -64,6 +68,7 @@ file kits/notes.txt kits/notes.txt
 file kits/picker.txt kits/picker.txt
 file kits/timer.txt kits/timer.txt
 file kits/teach.txt kits/teach.txt
+file kits/general.txt kits/general.txt
 file ice.icon assets/icons/ice.icon
 file monitor.icon assets/icons/monitor.icon
 file pictures.icon assets/icons/pictures.icon
@@ -108,6 +113,7 @@ file lib/stall.txt lib/stall.txt
 file lib/net.txt lib/net.txt
 file lib/os.txt lib/os.txt
 file lib/picture.txt lib/picture.txt
+file lib/pieces.txt lib/pieces.txt
 file lib/png.txt lib/png.txt
 file lib/screen.txt lib/screen.txt
 file lib/tls.txt lib/tls.txt
@@ -116,6 +122,8 @@ file lib/usb.txt lib/usb.txt
 file lib/wall.txt lib/wall.txt
 file lib/wallpaper.txt lib/wallpaper.txt
 file lib/words.txt lib/words.txt
+file lib/plain.txt lib/plain.txt
+file lib/hands.txt lib/hands.txt
 file programs/calculator.txt programs/calculator.txt
 file programs/card.txt programs/card.txt
 file programs/clock.txt programs/clock.txt
@@ -143,6 +151,7 @@ file programs/weigh.txt programs/weigh.txt
 file programs/models.txt programs/models.txt
 file programs/builder.txt programs/builder.txt
 file programs/open.txt programs/open.txt
+file programs/taylor.txt programs/taylor.txt
 file programs/mcp.txt programs/mcp.txt
 file programs/tailorbird.txt programs/tailorbird.txt
 file programs/web.txt programs/web.txt

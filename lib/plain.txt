@@ -1,0 +1,22 @@
+# A sentence without what does not matter in it
+use words
+# Small letters, one space between words, without please and signs at the end
+fn plain_(t) {
+    o = bytes(len(t) + 1)
+    n = 0
+    for i in 0 .. len(t) {
+        c = small_(t[i])
+        if c <= ' ' { if n > 0 { if o[n - 1] != ' ' { o[n] = ' ' n += 1 } } } else { o[n] = c n += 1 }
+    }
+    while n > 0 { c = o[n - 1] if c != ' ' and c != '.' and c != '!' and c != '?' and c != ',' { break } n -= 1 }
+    o = o[0 : n]
+    loop {
+        k = len(o)
+        for i in 0 .. 9 { w = polite(i) if starts(o, w) { o = o[len(w) : len(o)] break } }
+        if ends(o, " please") { o = o[0 : len(o) - 7] }
+        if ends(o, " for me") { o = o[0 : len(o) - 7] }
+        if len(o) == k { return trim(o) }
+    }
+}
+data POLITE = "please \0taylor, \0taylor \0can you \0could you \0would you \0hey \0hi \0now \0"
+fn polite(i) { at = 0 while i > 0 { at = find(POLITE, 0, at) + 1 i -= 1 } return POLITE[at : find(POLITE, 0, at)] }

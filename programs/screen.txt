@@ -231,7 +231,7 @@ fn open(s, m) {
     t = s[S_WIN]
     i = 0
     if get8(m, 56) & SEES == 0 {
-        v = v & -1 - ((ABOVE | BELOW) << 32)
+        v = v & -1 - ((ABOVE | BELOW | GHOST) << 32)
         # and the last six are for the desk
         n = 0
         for k in 0 .. 32 { n += get8(t, k * WIN) != 0 }
@@ -251,6 +251,7 @@ fn open(s, m) {
     # paper, until its program has drawn something
     n = colour(s, T_PAPER)
     if v >> 32 & BELOW { n = 0x14262c }
+    if v >> 32 & GHOST { n = 0 }
     set8(b, 0, n | n << 32)
     n = 8
     while n < len(b) { paste(b, n, b[0 : smaller(n, len(b) - n)]) n += n }
@@ -269,7 +270,7 @@ fn open(s, m) {
     name(s, i, arg(m, 1))
     insert(s, i)
     # what the desk only shows for a moment does not take the keys
-    if v >> 32 & BELOW == 0 and v >> 32 & (ABOVE | POPUP) != ABOVE and not asked(s, i) { focus(s, i) }
+    if v >> 32 & (BELOW | GHOST) == 0 and v >> 32 & (ABOVE | POPUP) != ABOVE and not asked(s, i) { focus(s, i) }
     spoil(s, outer(s, i))
     changed(s)
     return i
@@ -311,8 +312,9 @@ fn insert(s, i) {
 fn rank(s, i) {
     f = flags(s, i)
     if f & BELOW { return 0 }
-    if f & POPUP { return 3 }
-    if f & ABOVE { return 2 }
+    if f & POPUP { return 4 }
+    if f & ABOVE { return 3 }
+    if f & GHOST { return 2 }
     return 1
 }
 fn take_out(s, i) {
@@ -344,7 +346,7 @@ fn next_front(s, i) {
     while n > 0 {
         n -= 1
         k = o[n]
-        if k != i and not hidden(s, k) and flags(s, k) & (BELOW | ABOVE) == 0 { return k }
+        if k != i and not hidden(s, k) and flags(s, k) & (BELOW | ABOVE | GHOST) == 0 { return k }
     }
     return -1
 }
@@ -437,6 +439,7 @@ fn windows(s) {
         o[n + 2] = hidden(s, i) | (num(s, N_FOCUS) == i) << 1
         set4(o, n + 4, get8(s[S_WIN], i * WIN + W_OWNER) & 255)
         paste(o, n + 8, title(s, i))
+        set8(o, n + 56, wbox(s, i))
         n += 64
     }
     return o[0 : n]
@@ -587,6 +590,8 @@ fn move_pointer(s, x, y) {
     if common(a, b) != 0 { present(s, around(a, b)) } else { present(s, a) present(s, b) }
 }
 # The window under the pointer, or -1
+# Is there anything of a ghost under the pointer?
+fn seen_there(s, i, b) { return get4(s[S_SHEETS][i], ((num(s, N_Y) - by(b)) * num(s, N_WIDE) + num(s, N_X) - bx(b)) * 4) >> 24 > 100 }
 fn window_at(s) {
     o = s[S_ORDER]
     n = o[32]
@@ -595,7 +600,7 @@ fn window_at(s) {
         b = body(s, o[n])
         # the edge can be taken a little outside
         if flags(s, o[n]) & (BARE | FIXED) == 0 { b = inner(b, -4) }
-        if not hidden(s, o[n]) and within(b, num(s, N_X), num(s, N_Y)) { return o[n] }
+        if not hidden(s, o[n]) and within(b, num(s, N_X), num(s, N_Y)) { if flags(s, o[n]) & GHOST == 0 or seen_there(s, o[n], b) { return o[n] } }
     }
     return -1
 }
@@ -652,7 +657,7 @@ fn press(s, button) {
     # A click elsewhere ends menus.
     for k in 0 .. 32 { if k != i { if get8(s[S_WIN], k * WIN) != 0 { if flags(s, k) & POPUP { post(s, k, E_CLOSE) } } } }
     if i < 0 { return 0 }
-    if flags(s, i) & (BELOW | ABOVE) == 0 or flags(s, i) & POPUP { focus(s, i) }
+    if flags(s, i) & (BELOW | ABOVE | GHOST) == 0 or flags(s, i) & POPUP { focus(s, i) }
     t = now()
     twice = t - num(s, N_LASTCLICK) < 400000000 and num(s, N_LASTX) == (num(s, N_X) >> 2 | num(s, N_Y) >> 2 << 16)
     put_num(s, N_LASTX, num(s, N_X) >> 2 | num(s, N_Y) >> 2 << 16)
@@ -855,7 +860,7 @@ fn compose(s, b) {
     while first > 0 {
         first -= 1
         i = o[first]
-        if hidden(s, i) { continue }
+        if hidden(s, i) or flags(s, i) & GHOST { continue }
         w = wbox(s, i)
         if flags(s, i) & BARE == 0 { w = box(bx(w), by(w), bw(w), bh(w) - ROUND) }
         if flags(s, i) & ROUND_ { w = inner(w, ROUND) }
@@ -871,6 +876,7 @@ fn draw_window(s, c, i) {
     d = list(2)
     d[C_BUF] = s[S_SHEETS][i]
     d[C_WIDE] = num(s, N_WIDE)
+    if flags(s, i) & GHOST { return ghost(c, d[C_BUF], d[C_WIDE], b) }
     if flags(s, i) & (BARE | ROUND_) == BARE { return copy(c, d, box(0, 0, bw(b), bh(b)), xy(bx(b), by(b))) }
     f = body(s, i)
     shade(s, c, f)
@@ -885,6 +891,24 @@ fn draw_window(s, c, i) {
     fill(c, box(bx(f), by(b), 1, h), l)
     fill(c, box(bx(f) + bw(f) - 1, by(b), 1, h), l)
     if common(box(bx(f), by(f), bw(f), BAR), c[C_CLIP]) != 0 { draw_title(s, c, i, f) }
+}
+# Each point as far as it is to be seen
+fn ghost(c, p, wide, b) {
+    t = common(b, c[C_CLIP])
+    if t == 0 { return 0 }
+    o = c[C_BUF]
+    for y in by(t) .. by(t) + bh(t) {
+        at = (y * c[C_WIDE] + bx(t)) * 4
+        i = ((y - by(b)) * wide + bx(t) - bx(b)) * 4
+        end = at + bw(t) * 4
+        while at < end {
+            v = get4(p, i)
+            a = v >> 24
+            if a > 0 { set4(o, at, mix(get4(o, at), v & 0xffffff, a + (a >> 7))) }
+            at += 4
+            i += 4
+        }
+    }
 }
 # A window without a title, round at all corners
 fn draw_round(s, c, d, b) {
