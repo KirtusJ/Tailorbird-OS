@@ -86,7 +86,25 @@ fn out(k: write u64[K], g: gate, p, a) needs p < P
     answer(k, p, 0, 0)
     return
 
-# what: 15 to 19, 21
+# 39: word a (device << 8 | place) of what PCI devices say about themselves is read, or with b 1 becomes c. It takes two steps, with nobody
+# between them: two drivers on two cores would otherwise read what the other one asked for
+fn pci(k: write u64[K], g: gate, p, a) needs p < P
+    x = a & 0xfffffc
+    y = 0x80000000
+    x |= y
+    x = g.tell(0xcf8, 4, x)
+    b = whole(k, p, 2)
+    if b == 1 -> set
+    x = g.ask(0xcfc, 4)
+    answer(k, p, x, 1)
+    return
+  link set
+    c = whole(k, p, 3)
+    x = g.tell(0xcfc, 4, c)
+    answer(k, p, 0, 0)
+    return
+
+# what: 15 to 19, 21, 39
 fn device(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, what) -> u64 needs p < P
     r = p << 7
     x = k[r + RIGHTS]
@@ -99,6 +117,7 @@ fn device(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, what
     if what == 17 -> map
     if what == 19 -> number
     if what == 21 -> clock
+    if what == 39 -> pci
   link no
     return 39
   link in
@@ -108,6 +127,9 @@ fn device(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, what
     return 0
   link out
     out(k, g, p, a)
+    return 0
+  link pci
+    pci(k, g, p, a)
     return 0
   link map
     b = whole(k, p, 2)

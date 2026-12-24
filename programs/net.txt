@@ -109,7 +109,7 @@ fn turn(s) {
     if kind(m) == 0 { return 0 }
     w = what(m)
     if w == -1 { return packets(s) }
-    if w == -2 { return gone(s, arg(m, 0)) }
+    if w == -2 { return gone(s, m) }
     answer(s, m, w)
 }
 fn packets(s) {
@@ -537,11 +537,11 @@ fn leave_(s, c) {
 }
 fn gone(s, m) {
     t = s[N_T]
-    for c in 0 .. 64 { if get8(t, c * REC) != FREE { if m >> (get8(t, c * REC + C_OWNER) & 255) & 1 and get8(t, c * REC + C_OWNER) != 0 {
+    for c in 0 .. 64 { if get8(t, c * REC) != FREE { if get8(t, c * REC + C_OWNER) != 0 and ended_in(m, get8(t, c * REC + C_OWNER)) {
         if get8(t, c * REC) == LISTENS { set8(t, c * REC, FREE) } else { leave_(s, c) }
     } } }
     o = s[N_ASKS]
-    for i in 0 .. 16 { if get8(o, i * 512) != 0 { if m >> (get8(o, i * 512) & 255) & 1 { set8(o, i * 512, 0) } } }
+    for i in 0 .. 16 { if get8(o, i * 512) != 0 { if ended_in(m, get8(o, i * 512)) { set8(o, i * 512, 0) } } }
 }
 fn listen(s, m, port) {
     if port < 1 or port > 65535 { return nil }

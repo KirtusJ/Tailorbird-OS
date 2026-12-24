@@ -188,7 +188,7 @@ fn place(b, a, k, w) {
     a[0] = at + 2
     return short(b, at)
 }
-fn signed(b, i) { v = get4(b, i) return v - (v >> 31 << 32) }
+fn signed_at(b, i) { v = get4(b, i) return v - (v >> 31 << 32) }
 
 # Draws the points as a letter at the start of s, moved by v quarters. Returns how many bytes that took.
 fn draw_letter(f, s, v) {
@@ -198,8 +198,8 @@ fn draw_letter(f, s, v) {
     t = l
     b = r
     for i in 0 .. f[F_N] {
-        x = signed(p, i * 16) + v * 64
-        y = signed(p, i * 16 + 4)
+        x = signed_at(p, i * 16) + v * 64
+        y = signed_at(p, i * 16 + 4)
         if x < l { l = x } if x > r { r = x } if y < t { t = y } if y > b { b = y }
     }
     # in whole points
@@ -223,7 +223,7 @@ fn draw_letter(f, s, v) {
         i = y * (w + 2) * 4
         a = 0
         for x in 0 .. w {
-            a += signed(c, i)
+            a += signed_at(c, i)
             i += 4
             k = a
             if k < 0 { k = 0 - k }
@@ -276,7 +276,7 @@ fn round(f, i, e, corner) {
     }
     if held >= 0 { bend(f, a, held, first) }
 }
-fn spot(p, j, corner) { return signed(p, j * 16) - sar(corner << 32, 32) | sar(corner, 32) - signed(p, j * 16 + 4) << 32 }
+fn spot(p, j, corner) { return signed_at(p, j * 16) - sar(corner << 32, 32) | sar(corner, 32) - signed_at(p, j * 16 + 4) << 32 }
 fn middle(a, b) { return ((a & 0xffffffff) + (b & 0xffffffff)) / 2 | (a >> 32) + (b >> 32) >> 1 << 32 }
 # A curve from a to c that leans toward b, as short lines
 fn bend(f, a, b, c) {
@@ -329,8 +329,8 @@ fn edge(f, a, b) {
 # m: twice how far right the line is in its point
 fn cover(f, i, d, m) {
     c = f[F_COVER]
-    set4(c, i, signed(c, i) + d * (512 - m) / 2 & 0xffffffff)
-    set4(c, i + 4, signed(c, i + 4) + d * m / 2 & 0xffffffff)
+    set4(c, i, signed_at(c, i) + d * (512 - m) / 2 & 0xffffffff)
+    set4(c, i + 4, signed_at(c, i + 4) + d * m / 2 & 0xffffffff)
 }
 # Through several points of one row
 fn slanted(f, i, xs, d) {

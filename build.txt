@@ -136,7 +136,7 @@ fn place_of(k, at, name) {
     return -1
 }
 
-# The line of program `what` that offset n belongs to
+# The line of program f, or of a library it uses, that offset n belongs to
 fn where_is(f, n) {
     t = need(f)
     more = libraries(t)
@@ -152,15 +152,13 @@ fn where_is(f, n) {
     line = 0
     l = 0
     while at < len(o) {
-        k = get2(o, at)
-        e = at + 4 + get2(o, at + 2)
+        k = get4(o, at)
+        e = at + 6 + get2(o, at + 4)
         l += 1
-        if k <= n and k > most { most = k best = o[at + 4 : e] line = l }
+        if k <= n and k > most { most = k best = o[at + 6 : e] line = l }
         at = e
     }
-    c = count(t, '\n') + 1
-    if line > c { put(within(more, line - c)) } else { put(f, ":", decimal(line)) }
-    put(": ", best, "\n")
+    put(f, ": ", best, "\n")
     return 0
 }
 

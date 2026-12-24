@@ -76,7 +76,7 @@ fn picture(g, s) {
     if g[G_EVENT] == E_KEY {
         k = g[G_KEY]
         if k == K_LEFT { go(s, -1, 0) } if k == K_RIGHT { go(s, 1, 0) } if k == K_UP { go(s, 0, -1) } if k == K_DOWN { go(s, 0, 1) }
-        if k == K_BACK or command(g, 'z') { back(s) }
+        if k == K_BACK or chord(g, 'z') { back(s) }
         if g[G_CHAR] == 'r' { begin_level(s) }
         if k == K_ENTER and s[S_STATE] == 1 { next_level(s) }
     }

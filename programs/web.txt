@@ -92,7 +92,7 @@ fn turn(s) {
     if s[S_DRAW] { s[S_DRAW] = 0 g[G_EVENT] = 0 picture(s, g) if g[G_AGAIN] { return 1 } }
     m = wait(-1)
     w = what(m)
-    if w == -2 { ended(s, arg(m, 0)) return 1 }
+    if w == -2 { ended(s, m) return 1 }
     if w >= 0 { reply(m, nil) }
     return 1
 }
@@ -203,8 +203,8 @@ fn back_or_on(s, on) {
     s[S_FRESH] = 0
     visit(s, copied(b[n : find(b, 0, n)]), "")
 }
-fn ended(s, mask) {
-    if s[S_CHILD] > 0 { if mask >> (s[S_CHILD] & 255) & 1 {
+fn ended(s, m) {
+    if s[S_CHILD] > 0 { if ended_in(m, s[S_CHILD]) {
         r = host(5, 9, s[S_CHILD])
         s[S_CHILD] = 0
         if kind(r) != 2 { s[S_SAYS] = "" s[S_DRAW] = 1 return 0 }
@@ -215,7 +215,7 @@ fn ended(s, mask) {
         arrived(s, d)
         return 0
     } }
-    if s[S_PIC] > 0 { if mask >> (s[S_PIC] & 255) & 1 {
+    if s[S_PIC] > 0 { if ended_in(m, s[S_PIC]) {
         r = host(5, 9, s[S_PIC])
         s[S_PIC] = 0
         s[S_PAGE][P_READY][s[S_PICI]] = 1
@@ -430,16 +430,16 @@ fn words_chosen(s) {
 fn keys(s, g, r) {
     if g[G_EVENT] != E_KEY { return 0 }
     k = g[G_KEY]
-    if command(g, 'l') { g[G_FIELD] = s[S_URL] s[S_URL][L_FROM] = 0 s[S_URL][L_AT] = s[S_URL][L_LONG] return 0 }
-    if command(g, 'f') { s[S_SEEKS] = 1 g[G_FIELD] = s[S_FIND] return again(g) }
-    if command(g, 'd') { mark(s) return 0 }
-    if command(g, 's') { return save_it(s, g) }
+    if chord(g, 'l') { g[G_FIELD] = s[S_URL] s[S_URL][L_FROM] = 0 s[S_URL][L_AT] = s[S_URL][L_LONG] return 0 }
+    if chord(g, 'f') { s[S_SEEKS] = 1 g[G_FIELD] = s[S_FIND] return again(g) }
+    if chord(g, 'd') { mark(s) return 0 }
+    if chord(g, 's') { return save_it(s, g) }
     if k == K_ESC { s[S_SEEKS] = 0 g[G_FIELD] = 0 s[S_B] = -1 s[S_MORE] = -1 return again(g) }
     if g[G_KEYS] & ALT { if k == K_LEFT { back_or_on(s, 0) } if k == K_RIGHT { back_or_on(s, 1) } return 0 }
     if k == K_F5 { visit(s, copied(here(s)), "") }
     if g[G_FIELD] != 0 { return 0 }
-    if command(g, 'c') { if s[S_B] >= 0 { words_chosen(s) } return 0 }
-    if command(g, 'a') { s[S_A] = 0 s[S_B] = s[S_PAGE][P_N] - 1 return 0 }
+    if chord(g, 'c') { if s[S_B] >= 0 { words_chosen(s) } return 0 }
+    if chord(g, 'a') { s[S_A] = 0 s[S_B] = s[S_PAGE][P_N] - 1 return 0 }
     n = 0
     if k == K_DOWN { n = 50 } if k == K_UP { n = -50 }
     if k == K_PAGEDOWN or k == 57 { n = bh(r) - 60 } if k == K_PAGEUP { n = 60 - bh(r) }

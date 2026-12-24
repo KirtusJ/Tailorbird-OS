@@ -12,8 +12,8 @@ fn main() {
     g = ui("System", 640, 480, 0)
     s = list(8)
     s[S_VIEW] = 0
-    s[S_LAST] = bytes(512)
-    s[S_SHARE] = bytes(512)
+    s[S_LAST] = bytes(1024)
+    s[S_SHARE] = bytes(1024)
     s[S_WHEN] = 0
     s[S_PAST] = bytes(120)
     s[S_CHOSEN] = 0
@@ -26,15 +26,18 @@ fn measure(s, t) {
     d = n - s[S_WHEN]
     if d < SECOND * 9 / 10 { return 0 }
     all = 0
-    for p in 1 .. 64 {
-        u = get8(t, p * 512 + 88)
+    for p in 1 .. 128 {
+        r = row_in(t, p)
+        u = get8(r, L_TIME)
         v = u - get8(s[S_LAST], p * 8)
         set8(s[S_LAST], p * 8, u)
-        if v < 0 or s[S_WHEN] == 0 or get8(t, p * 512) == 0 { v = 0 }
+        if v < 0 or s[S_WHEN] == 0 or not is_there(r) { v = 0 }
         v = v * 1000 / d
         set8(s[S_SHARE], p * 8, v)
         all += v
     }
+    # of all cores together
+    all = all / larger(1, host(5, 20, 11))
     s[S_ALL] = all
     s[S_WHEN] = n
     b = s[S_PAST]
@@ -42,7 +45,7 @@ fn measure(s, t) {
     b[119] = smaller(all / 10, 100)
 }
 fn picture(g, s) {
-    t = host(5, 11)
+    t = listing()
     measure(s, t)
     clear(g)
     face(g, SANS | 14 << 8)
@@ -66,22 +69,22 @@ fn processes(g, s, t) {
     fill(c, box(12, 80, w - 24, 1), tint(g, T_LINE))
     face(g, SANS | 15 << 8)
     y = 84
-    for p in 1 .. 63 { if get8(t, p * 512) != 0 and y <= g[G_HIGH] - 80 { process(g, s, t[p * 512 : p * 512 + 512], p | y << 8) y += 28 } }
+    for p in 1 .. 127 { r = row_in(t, p) if is_there(r) and y <= g[G_HIGH] - 80 { process(g, s, r, p | y << 8) y += 28 } }
     y = g[G_HIGH] - 52
     fill(c, box(0, y, w, 1), tint(g, T_LINE))
     left(c, box(20, y, 10, 52), join3("Processor ", tenths(s[S_ALL]), " %"), tint(g, T_INK))
     p = s[S_CHOSEN]
     if p == 0 { return 0 }
     # what the system itself needs should not end by a click
-    r = (p & 255) * 512
-    if get8(t, r) != 0 and get8(t, r + 48) == p >> 8 and get8(t, r + 8) > 1 { if button(g, box(w - 132, y + 10, 120, 32), "End program") { host(5, 8, p) s[S_CHOSEN] = 0 again(g) } }
+    r = row_in(t, p)
+    if is_there(r) and get8(r, L_TOKEN) == p and get8(r, L_LEVEL) > 1 { if button(g, box(w - 132, y + 10, 120, 32), "End program") { host(5, 8, p) s[S_CHOSEN] = 0 again(g) } }
 }
 # One line. t: what the kernel knows of it, w: its number | y << 8
 fn process(g, s, t, w) {
     c = g[G_C]
     y = w >> 8
     w = w & 255
-    id = w | get8(t, 48) << 8
+    id = get8(t, L_TOKEN)
     v = get8(s[S_SHARE], w * 8)
     w = g[G_WIDE]
     b = box(12, y, w - 24, 28)
@@ -90,10 +93,10 @@ fn process(g, s, t, w) {
     fill(c, box(w - 270, y + 12, 40, 5), tint(g, T_LINE))
     fill(c, box(w - 270, y + 12, smaller(40, v * 40 / 1000 + (v > 0)), 5), tint(g, T_SEA))
     k = tint(g, T_INK)
-    left(c, box(20, y, 10, 28), t[192 : find(t, 0, 192)], k)
+    left(c, box(20, y, 10, 28), called(t), k)
     left(c, box(w - 330, y, 10, 28), join3(tenths(v), " %", ""), k)
-    left(c, box(w - 220, y, 10, 28), decimal(get8(t, 88) / SECOND), k)
-    left(c, box(w - 110, y, 10, 28), size_text(get8(t, 96) << 12), k)
+    left(c, box(w - 220, y, 10, 28), decimal(get8(t, L_TIME) / SECOND), k)
+    left(c, box(w - 110, y, 10, 28), size_text(get8(t, L_PAGES) << 12), k)
 }
 fn memory(g, s, t) {
     c = g[G_C]

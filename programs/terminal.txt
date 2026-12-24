@@ -88,7 +88,7 @@ fn turn(s) {
         reply(m, nil)
         return 1
     }
-    if w == -2 { if s[S_CHILD] > 0 { if arg(m, 0) >> (s[S_CHILD] & 255) & 1 { ended(s) } } return 1 }
+    if w == -2 { if s[S_CHILD] > 0 { if ended_in(m, s[S_CHILD]) { ended(s) } } return 1 }
     if w >= 0 { reply(m, nil) }
     return 1
 }
@@ -114,14 +114,14 @@ fn keys(s, g) {
     if k == K_PAGEUP { s[S_UP] = s[S_UP] + 10 return 0 }
     if k == K_PAGEDOWN { s[S_UP] = larger(0, s[S_UP] - 10) return 0 }
     if s[S_CHILD] > 0 {
-        if command(g, 'c') { host(5, 8, s[S_CHILD]) s[S_KEYS] = 0 return 0 }
+        if chord(g, 'c') { host(5, 8, s[S_CHILD]) s[S_KEYS] = 0 return 0 }
         n = s[S_KEYS]
         if n < AHEAD { set8(s[S_AHEAD], n * 8, k | g[G_KEYS] << 8 | g[G_CHAR] << 16) s[S_KEYS] = n + 1 }
         return 0
     }
     l = s[S_LINE]
-    if command(g, 'c') and l[L_AT] == l[L_FROM] { prompt(s) say(s, line_text(l)) say(s, "\n") line_set(l, "") return 0 }
-    if command(g, 'l') { s[S_LONG] = 0 return 0 }
+    if chord(g, 'c') and l[L_AT] == l[L_FROM] { prompt(s) say(s, line_text(l)) say(s, "\n") line_set(l, "") return 0 }
+    if chord(g, 'l') { s[S_LONG] = 0 return 0 }
     if k == K_UP { return remember(s, s[S_BACK] + 1) }
     if k == K_DOWN { return remember(s, s[S_BACK] - 1) }
     if k == K_TAB { return complete(s) }
@@ -309,7 +309,7 @@ fn obey(s, c, w, n) {
     if c == "mkdir" { if kind(ask(FILES | FOLDER << 8, full(s, a), nil, nil)) == 0 { wrong(s, "this could not be made: ", a) } return 0 }
     if c == "edit" { return edit(s, full(s, a)) }
     if c == "open" { f = nil if n > 2 { f = full(s, w[2]) } if kind(ask(DESK | LAUNCH << 8, a, f, nil)) == 0 { wrong(s, "there is no program ", a) } return 0 }
-    if c == "stop" { return stop(s, number(a)) }
+    if c == "stop" { return stopped(s, number(a)) }
     if c == "get" { return get_url(s, w) }
     if c == "boot" { return boot(s, a) }
     if c == "ping" { return ping(s, a) }
@@ -404,24 +404,22 @@ fn space(s) {
 }
 fn memory(s) { line(s, join3(size_text(host(5, 20, 5) << 12), " free of ", size_text(host(5, 20, 6) << 12))) }
 fn ps(s) {
-    t = host(5, 11)
+    t = listing()
     line(s, "\x02number  program          seconds   memory")
-    for p in 1 .. 63 {
-        r = p * 512
-        if get8(t, r) == 0 { continue }
-        n = t[r + 192 : r + 224]
+    for p in 1 .. 127 {
+        r = row_in(t, p)
+        if not is_there(r) { continue }
         say(s, "\x01")
         say(s, padded(decimal(p), 8))
-        say(s, padded(n[0 : find(n, 0, 0)], 17))
-        ms = get8(t, r + 88) / 10000000
+        say(s, padded(called(r), 17))
+        ms = get8(r, L_TIME) / 10000000
         say(s, padded(join3(decimal(ms / 100), ".", two_digits(ms % 100)), 10))
-        line(s, size_text(get8(t, r + 96) << 12))
+        line(s, size_text(get8(r, L_PAGES) << 12))
     }
 }
-fn stop(s, n) {
-    if n < 1 or n > 62 { return wrong(s, "there is no such process", "") }
-    t = host(5, 11)
-    if host(5, 8, n | get8(t, n * 512 + 48) << 8) != 1 { wrong(s, "there is no such process", "") }
+fn stopped(s, n) {
+    if n < 1 or n > 126 { return wrong(s, "there is no such process", "") }
+    if host(5, 8, get8(row_in(listing(), n), L_TOKEN)) != 1 { wrong(s, "there is no such process", "") }
 }
 fn rm(s, a) {
     f = full(s, a)

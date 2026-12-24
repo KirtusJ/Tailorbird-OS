@@ -52,7 +52,7 @@ class Life(Test):
             if not self.lethal(q) or q.n != 1 and r.random() < .01: return
             q.todo, q.top, q.output = kept
         self.ask(q, 5, 2, m.now + r.randrange(5000000))
-    NEED = {7: STARTS, 10: SERVES, 11: SEES, 14: SEES, 15: DEVICES, 16: DEVICES, 17: DEVICES, 18: DEVICES, 19: DEVICES, 21: DEVICES, 22: SWITCHES, 24: STARTS, 25: SERVES, 27: OPENS, 28: GIVES, 29: SERVES, 31: SEES, 32: SEES | SERVES, 34: GIVES, 38: GIVES}
+    NEED = {7: STARTS, 10: SERVES, 11: SEES, 14: SEES, 15: DEVICES, 16: DEVICES, 17: DEVICES, 18: DEVICES, 19: DEVICES, 21: DEVICES, 39: DEVICES, 22: SWITCHES, 24: STARTS, 25: SERVES, 27: OPENS, 28: GIVES, 29: SERVES, 31: SEES, 32: SEES | SERVES, 34: GIVES, 38: GIVES}
     def lethal(self, q):
         """Does it ask for something it has no right to?"""
         t = next((t for t in q.todo if t[0] == 'power'), ('',))
@@ -128,11 +128,11 @@ class Life(Test):
         if what == 12: self.ask(q, 5, 12, (self.put(q, r.choice([p[0] for p in self.parts] + ['', 'nobody', 'x' * 31, 'x' * 32]).encode())[0], 2), r.randrange(4))
         else: self.ask(q, 5, what, r.randrange(34))
     def do_device(self, q, others):
-        r = self.r; what = r.choice([15, 16, 17, 17, 17, 18, 18, 19, 21]); a = r.randrange(65536)
+        r = self.r; what = r.choice([15, 16, 17, 17, 17, 18, 18, 19, 21, 39]); a = r.randrange(65536)
         if what == 17:
             hole = r.choice([0xa0, 0x800, 0xd800, 0xfec00, 0xfee00, 0x20000, 0x10400, 0x100, 0xd8ff, self.real.region + 5]); self.ask(q, 5, 17, (hole << 12) + (r.random() < .05) * 8, r.choice([0, 1, 4096, 4097, 0x20000, 1 << 40]), r.randrange(8)); return
         if what == 18: self.ask(q, 5, 18, r.choice([(HEAP, 2), (HEAP + 5, 1), (0, 1), (0x5000000, 1), (q.sheets[0].place, 1) if q.sheets else (1, 1)])); return
-        self.ask(q, 5, what, a, r.choice([1, 2, 4]), r.getrandbits(32))
+        self.ask(q, 5, what, r.choice([a, 0xcf8, 0xcfc]), r.choice([1, 2, 4]), r.getrandbits(32))
     def do_folders(self, q, others): r = self.r; self.ask(q, 5, 24, self.someone(q, others), *[(self.put(q, x)[0], 2) if x is not None else (0, r.randrange(2)) for x in (r.choice([None, b'', b'/a', q.scope[i].split(b'\0')[0] + b'/deep', r.randbytes(63), r.randbytes(64)]) for i in (0, 1))])
     def do_nudge(self, q, others): r = self.r; self.ask(q, 5, 25, self.someone(q, others), r.choice([r.randrange(32), r.getrandbits(40)]))
     def do_random(self, q, others): r = self.r; self.ask(q, 1, r.choice([0, 1, 32, 4064, 4065, 9000, 65536, 65537]))
@@ -214,7 +214,7 @@ class Life(Test):
             i = w >> 8 & 255
             if i > 15 or not q.rights >> 8 + i & 1: return m.end(p, 39)
             return m.ask_server(p, i)
-        need = {7: STARTS, 10: SERVES, 11: SEES, 14: SEES, 15: DEVICES, 16: DEVICES, 17: DEVICES, 18: DEVICES, 19: DEVICES, 21: DEVICES, 22: SWITCHES, 24: STARTS, 25: SERVES, 27: OPENS, 28: GIVES, 29: SERVES, 31: SEES, 34: GIVES, 38: GIVES}.get(what, 0)
+        need = {7: STARTS, 10: SERVES, 11: SEES, 14: SEES, 15: DEVICES, 16: DEVICES, 17: DEVICES, 18: DEVICES, 19: DEVICES, 21: DEVICES, 39: DEVICES, 22: SWITCHES, 24: STARTS, 25: SERVES, 27: OPENS, 28: GIVES, 29: SERVES, 31: SEES, 34: GIVES, 38: GIVES}.get(what, 0)
         if need and not may(need): return m.end(p, 39)
         f = getattr(self, 'p%d' % what, None)
         if not f: return m.end(p, 39)
@@ -360,6 +360,10 @@ class Life(Test):
         k, n = self.real.k, self.real.k[22]; b = bytes(memoryview(k)[SAID:SAID + 8192]); return b[:n] if n <= 65536 else b[n % 65536:] + b[:n % 65536]
     def p15(self, q, p, a, num, byt): self.m.answer(p, self.ports.get(a, 0) + num(2), 1)
     def p16(self, q, p, a, num, byt): self.ports[a] = num(3); self.m.answer(p, 0, 0)
+    def p39(self, q, p, a, num, byt):
+        self.ports[0xcf8] = a & 0xfffffc | 0x80000000
+        if num(2) == 1: self.ports[0xcfc] = num(3); self.m.answer(p, 0, 0)
+        else: self.m.answer(p, self.ports.get(0xcfc, 0) + 4, 1)
     def p17(self, q, p, a, num, byt):
         m = self.m; n = num(2); f, e = a >> 12, a + n + 4095 >> 12
         if n == 0 or n > 0x20000000 or a % 4096 or any(kind in (1, 2, 3, 4, 7) and f < s + c and s < e for kind, s, c in self.real.map): return m.answer(p, 0, 0)

@@ -87,8 +87,8 @@ fn begin_screen(s) {
     s[S_TITLES] = bytes(32 * 48)
     s[S_ORDER] = bytes(33)
     s[S_N] = bytes(256)
-    s[S_EVENTS] = bytes(64 * 528)
-    s[S_WAITS] = bytes(64 * 16)
+    s[S_EVENTS] = bytes(128 * 528)
+    s[S_WAITS] = bytes(128 * 16)
     s[S_FONTS] = list(32)
     c[C_MORE] = s[S_FONTS]
     s[S_COLOURS] = LIGHT
@@ -133,21 +133,21 @@ fn turn(s) {
         return 0
     }
     w = what(m)
-    if w == -2 { return gone(s, arg(m, 0)) }
+    if w == -2 { return gone(s, m) }
     if w < 0 { return 0 }
     answer(s, m, w)
 }
 fn soonest(s) {
     t = -1
     w = s[S_WAITS]
-    for i in 0 .. 64 { if get8(w, i * 16) != 0 { u = get8(w, i * 16 + 8) if u > 0 { if t < 0 or u < t { t = u } } } }
+    for i in 0 .. 128 { if get8(w, i * 16) != 0 { u = get8(w, i * 16 + 8) if u > 0 { if t < 0 or u < t { t = u } } } }
     return t
 }
 # Those who waited for an event until now get nil.
 fn late(s) {
     t = now()
     w = s[S_WAITS]
-    for i in 0 .. 64 { if get8(w, i * 16) != 0 { u = get8(w, i * 16 + 8) if u >= 0 and u <= t { host(5, 3, get8(w, i * 16), nil) set8(w, i * 16, 0) } } }
+    for i in 0 .. 128 { if get8(w, i * 16) != 0 { u = get8(w, i * 16 + 8) if u >= 0 and u <= t { host(5, 3, get8(w, i * 16), nil) set8(w, i * 16, 0) } } }
 }
 fn answer(s, m, w) {
     a = arg(m, 0)
@@ -340,8 +340,8 @@ fn close(s, i) {
 }
 # Processes ended: mask m. Their windows go too.
 fn gone(s, m) {
-    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if m >> (get8(s[S_WIN], i * WIN + W_OWNER) & 255) & 1 { close(s, i) } } }
-    for p in 0 .. 64 { if m >> p & 1 {
+    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if ended_in(m, get8(s[S_WIN], i * WIN + W_OWNER)) { close(s, i) } } }
+    for p in 0 .. 128 { if ended_in(m, p) {
         set8(s[S_WAITS], p * 16, 0)
         set8(s[S_WAITS], p * 16 + 8, 0)
         set8(s[S_EVENTS], p * 528, 0)
@@ -1061,7 +1061,7 @@ fn shape(d, turn_) {
     for y in 0 .. 32 {
         a = 0
         for x in 0 .. 32 {
-            a += signed(f[F_COVER], (y * 34 + x) * 4)
+            a += signed_at(f[F_COVER], (y * 34 + x) * 4)
             k = a
             if k < 0 { k = 0 - k }
             m[(y * 32 + x) * 2 + 1] = smaller(k >> 8, 255)

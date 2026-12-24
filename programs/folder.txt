@@ -104,6 +104,7 @@ fn named(g, s, k) {
     p = inside_of(browsed(b), n)
     if find(n, '/', 0) < len(n) { s[S_SAYS] = "A name cannot have / in it" s[S_ASKS] = 0 again(g) return 0 }
     if k != 3 or p != chosen_path(b) { if kind(ask(FILES | FACTS << 8, p, nil, nil)) == 2 { s[S_SAYS] = "There is something with this name already" s[S_ASKS] = 0 g[G_FIELD] = 0 again(g) return 0 } }
+    r = nil
     if k == 1 { r = ask(FILES | FOLDER << 8, p, nil, nil) }
     if k == 2 { r = write(p, "") }
     if k == 3 { r = ask(FILES | RENAME << 8, chosen_path(b), p, nil) }
@@ -126,8 +127,8 @@ fn open_it(g, s) {
 fn shortcuts(g, s, ours) {
     b = s[S_B]
     if s[S_ASKS] != 0 { return 0 }
-    if command(g, 'c') and b[B_CHOSEN] >= 0 and not chosen_folder(b) { p = chosen_path(b) if len(p) < 300 { paste(s[S_COPIED], 0, p) s[S_LONG] = len(p) } }
-    if command(g, 'v') and s[S_LONG] > 0 and not ours { insert_copy(g, s, b) }
+    if chord(g, 'c') and b[B_CHOSEN] >= 0 and not chosen_folder(b) { p = chosen_path(b) if len(p) < 300 { paste(s[S_COPIED], 0, p) s[S_LONG] = len(p) } }
+    if chord(g, 'v') and s[S_LONG] > 0 and not ours { insert_copy(g, s, b) }
     if key(g, K_DELETE) and b[B_CHOSEN] >= 0 and not ours { ask_for(g, s, 4, "") }
     if key(g, 60) and b[B_CHOSEN] >= 0 and not ours { ask_for(g, s, 3, chosen_name(b)) }
 }

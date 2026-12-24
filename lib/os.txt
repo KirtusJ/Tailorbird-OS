@@ -1,4 +1,4 @@
-# What a program can ask Humboldt OS for. The kernel, programs/kernel.txt, says more about each.
+# What a program can ask Tailorbird OS for. The kernel, kernel/power.txt, says more about each.
 const FILES = 1
 const SCREEN = 2
 const NET = 3
@@ -19,7 +19,10 @@ const SERVES = 1 << 26
 const SEES = 1 << 27
 const SWITCHES = 1 << 28
 const MANAGES = 1 << 29   # the desk does what it says: settings, starting programs, switching off
-const ALLRIGHTS = 0x3fffffff
+const HALTING = 1 << 30
+const GIVING = 1 << 31
+const OPENING = 1 << 32
+const ALLRIGHTS = 0x1ffffffff
 const EVER = -1
 const SECOND = 1000000000
 
@@ -46,6 +49,26 @@ fn arg(m, i) {
 }
 # The same if it is an integer, otherwise 0
 fn int(m, i) { if m[40 + i] == 1 { return get8(m, 16 + i * 8) } return 0 }
+# Message m says which processes ended: is `who` among them?
+fn ended_in(m, who) { p = who & 127 return get8(m, 16 + (p >> 6) * 8) >> (p & 63) & 1 }
+# All processes: 128 bytes for each of 128 numbers, with these places
+const L_TOKEN = 0
+const L_STATE = 8       # 0: there is none with this number
+const L_LEVEL = 16
+const L_PARENT = 24
+const L_RIGHTS = 32
+const L_TIME = 40       # nanoseconds it ran
+const L_BUSY = 48       # the same since it last waited for a message
+const L_PAGES = 56
+const L_LIMIT = 64
+const L_STALL = 72      # stall | its term << 8
+const L_CORE = 80       # which core it runs on, and 1 more, or 0
+const L_BEGAN = 88
+const L_NAME = 96
+fn listing() { return host(5, 11) }
+fn row_in(t, who) { return t[(who & 127) * 128 : (who & 127) * 128 + 128] }
+fn is_there(r) { x = get8(r, L_STATE) return x > 0 and x != 7 }
+fn called(r) { n = r[L_NAME : L_NAME + 32] return n[0 : find(n, 0, 0)] }
 # Starts a program: its name in the system, or [program, machine code]. o comes from `options`. Its number, or -1.
 fn begin(p, o) {
     if kind(p) == 3 { return host(5, 7, p[0], p[1], o) }

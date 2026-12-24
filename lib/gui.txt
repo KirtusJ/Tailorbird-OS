@@ -203,7 +203,7 @@ fn clicked(g, b) { return g[G_EVENT] == E_UP and g[G_BUTTON] == 1 and held(g, b)
 fn twice(g, b) { return pressed(g, b) and g[G_BUTTON] == 17 }
 fn key(g, k) { return g[G_EVENT] == E_KEY and g[G_KEY] == k }
 # A letter together with Ctrl
-fn command(g, c) { return g[G_EVENT] == E_KEY and g[G_KEYS] & CTRL != 0 and g[G_CHAR] | 32 == c }
+fn chord(g, c) { return g[G_EVENT] == E_KEY and g[G_KEYS] & CTRL != 0 and g[G_CHAR] | 32 == c }
 fn wheel(g, b) {
     if g[G_EVENT] != E_WHEEL { return 0 }
     if not within(b, g[G_X], g[G_Y]) { return 0 }
@@ -367,11 +367,11 @@ fn line_keys(g, f) {
     if k == K_HOME { go = 0 }
     if k == K_END { go = len(t) }
     if go >= 0 { f[L_AT] = go if g[G_KEYS] & SHIFT == 0 { f[L_FROM] = go } return 0 }
-    if command(g, 'a') { f[L_FROM] = 0 f[L_AT] = len(t) return 0 }
+    if chord(g, 'a') { f[L_FROM] = 0 f[L_AT] = len(t) return 0 }
     a = smaller(at, f[L_FROM])
     b = larger(at, f[L_FROM])
-    if command(g, 'c') or command(g, 'x') { if b > a { ask(SCREEN | COPY << 8, t[a : b], nil, nil) } if command(g, 'c') { return 0 } line_put(f, "") return 0 }
-    if command(g, 'v') { p = ask(SCREEN | PASTE << 8, nil, nil, nil) line_put(f, p[0 : smaller(find(p, '\n', 0), len(p))]) return 0 }
+    if chord(g, 'c') or chord(g, 'x') { if b > a { ask(SCREEN | COPY << 8, t[a : b], nil, nil) } if chord(g, 'c') { return 0 } line_put(f, "") return 0 }
+    if chord(g, 'v') { p = ask(SCREEN | PASTE << 8, nil, nil, nil) line_put(f, p[0 : smaller(find(p, '\n', 0), len(p))]) return 0 }
     if k == K_BACK { if a == b and a > 0 { f[L_FROM] = before(t, at) } line_put(f, "") return 0 }
     if k == K_DELETE { if a == b and at < len(t) { f[L_FROM] = at + (character(t, at) >> 32) } line_put(f, "") return 0 }
     v = g[G_CHAR]

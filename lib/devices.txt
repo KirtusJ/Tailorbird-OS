@@ -69,14 +69,8 @@ fn route(i, v) {
 }
 
 # ---- PCI. A device is a number: bus << 8 | place << 3 | function
-fn pci(d, at) {
-    port_out4(0xcf8, 0x80000000 | d << 8 | at & 0xfc)
-    return port_in4(0xcfc)
-}
-fn pci_set(d, at, v) {
-    port_out4(0xcf8, 0x80000000 | d << 8 | at & 0xfc)
-    port_out4(0xcfc, v)
-}
+fn pci(d, at) { return host(5, 39, d << 8 | at & 0xfc, 0) }
+fn pci_set(d, at, v) { return host(5, 39, d << 8 | at & 0xfc, 1, v & 0xffffffff) }
 # The first device from d on that is there, or -1
 fn pci_next(d) {
     while d < 0x10000 {

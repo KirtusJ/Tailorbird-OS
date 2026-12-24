@@ -28,7 +28,7 @@ const N_APPS = 32
 fn main() {
     s = list(22)
     s[D_SURE] = ""
-    s[D_KIDS] = bytes(64 * 16)
+    s[D_KIDS] = bytes(128 * 16)
     s[D_SETS] = bytes(16384)
     s[D_LONG] = 0
     s[D_NOTEEND] = 0
@@ -192,8 +192,8 @@ fn launch(s, name, a) {
     }
     p = begin(name, o)
     if p < 0 { notify(s, join(piece_of(l, 1), " could not be started", "")) return nil }
-    set8(s[D_KIDS], (p & 63) * 16, p)
-    set8(s[D_KIDS], (p & 63) * 16 + 8, i)
+    set8(s[D_KIDS], (p & 127) * 16, p)
+    set8(s[D_KIDS], (p & 127) * 16 + 8, i)
     return p
 }
 
@@ -231,8 +231,8 @@ fn run_file(s, f, windows) {
 # What the program with this number keeps for itself
 fn kept_by(s, who, w, a) {
     k = s[D_KIDS]
-    if get8(k, (who & 63) * 16) != who { return nil }
-    n = join("/settings/kept/", piece_of(app(s, get8(k, (who & 63) * 16 + 8)), 0), "")
+    if get8(k, (who & 127) * 16) != who { return nil }
+    n = join("/settings/kept/", piece_of(app(s, get8(k, (who & 127) * 16 + 8)), 0), "")
     if w == KEPT_ { return read(n) }
     if kind(a) != 2 { return nil }
     if len(a) > 65536 { return nil }

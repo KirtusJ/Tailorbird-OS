@@ -67,7 +67,7 @@ fn bar(g, s, p, c) {
     fill(c, box(0, 0, g[G_WIDE], 45), tint(g, T_SHADE))
     fill(c, box(0, 45, g[G_WIDE], 1), tint(g, T_LINE))
     face(g, SANS | 14 << 8)
-    if button(g, box(10, 8, 64, 30), "Open") or command(g, 'o') { n = ask(DESK | CHOOSE << 8, 0, "/pictures/", nil) if kind(n) == 2 { look(g, s, n) } again(g) }
+    if button(g, box(10, 8, 64, 30), "Open") or chord(g, 'o') { n = ask(DESK | CHOOSE << 8, 0, "/pictures/", nil) if kind(n) == 2 { look(g, s, n) } again(g) }
     if kind(p) != 3 { return 0 }
     if button(g, box(82, 8, 60, 30), "Fit") { s[S_SCALE] = 0 again(g) }
     if button(g, box(148, 8, 60, 30), "100%") { s[S_SCALE] = 100 again(g) }

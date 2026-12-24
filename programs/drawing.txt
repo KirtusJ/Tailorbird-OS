@@ -31,7 +31,7 @@ fn paint(g, s) {
     x = g[G_X] * 16
     y = (g[G_Y] - 52) * 16
     if pressed(g, r) and g[G_BUTTON] & 15 == 1 { paste(s[S_OLD], 0, p[C_BUF]) s[S_X] = x s[S_Y] = y draw_to(s, x, y) } else if held(g, r) and g[G_EVENT] == E_MOVE { draw_to(s, x, y) }
-    if command(g, 'z') { undo_(s) }
+    if chord(g, 'z') { undo_(s) }
     blank(g, tint(g, T_SHADE))
     copy(c, p, p[C_SIZE], xy(0, 52))
     tools(g, s, c)
@@ -69,7 +69,7 @@ fn tools(g, s, c) {
     face(g, SANS | 14 << 8)
     if button(g, box(460, 11, 64, 30), "Undo") { undo_(s) again(g) }
     if button(g, box(530, 11, 84, 30), "Clear all") { paste(s[S_OLD], 0, s[S_P][C_BUF]) fill(s[S_P], s[S_P][C_SIZE], 0xffffff) again(g) }
-    if button(g, box(620, 11, 64, 30), "Save") or command(g, 's') { save(s) again(g) }
+    if button(g, box(620, 11, 64, 30), "Save") or chord(g, 's') { save(s) again(g) }
     left(c, box(694, 11, 10, 30), s[S_SAYS], tint(g, T_FAINT))
 }
 fn save(s) {

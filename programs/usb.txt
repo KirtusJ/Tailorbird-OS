@@ -173,7 +173,7 @@ fn spare_pages(u) {
     set8(u[U_M], 0, u[U_B] + 4 * PAGE)
 }
 # An order for the controller itself: p a place, c what it is. Returns how it ended: 1 is good | slot << 8
-fn command(u, p, c) {
+fn ring_order(u, p, c) {
     i = u[U_CMD] & 255
     round = u[U_CMD] >> 8
     m = u[U_M]
@@ -300,8 +300,8 @@ fn mend(u, v) {
     k = v[V_NOW]
     r = v[V_RINGS]
     w = get8(r, k * RING + R_WHO)
-    if command(u, 0, 14 << 10 | w << 16 | v[V_SLOT] << 24) & 255 != 1 { command(u, 0, 15 << 10 | w << 16 | v[V_SLOT] << 24) }
-    command(u, v[V_B] + 2 * PAGE + k * 1024 + get8(r, k * RING + R_AT) * 16 | get8(r, k * RING + R_ROUND), 16 << 10 | w << 16 | v[V_SLOT] << 24)
+    if ring_order(u, 0, 14 << 10 | w << 16 | v[V_SLOT] << 24) & 255 != 1 { ring_order(u, 0, 15 << 10 | w << 16 | v[V_SLOT] << 24) }
+    ring_order(u, v[V_B] + 2 * PAGE + k * 1024 + get8(r, k * RING + R_AT) * 16 | get8(r, k * RING + R_ROUND), 16 << 10 | w << 16 | v[V_SLOT] << 24)
 }
 
 # ---- What is plugged in
@@ -339,12 +339,12 @@ fn gone(u, i) {
     log("usb: ") log(v[V_NAME]) log(" is gone\n")
     if kind(v[V_LAST]) == 2 { u[U_KEY] = 0 }
     u[U_DEVS][i] = nil
-    command(u, 0, 10 << 10 | i << 24)
+    ring_order(u, 0, 10 << 10 | i << 24)
     set8(u[U_M], i * 8, 0)
 }
 # Something new. Returns its slot, or 0 if nothing can be done with it.
 fn thing(u, w, parent) {
-    c = command(u, 0, 9 << 10)
+    c = ring_order(u, 0, 9 << 10)
     i = c >> 8
     if c & 255 != 1 or i > 32 { return 0 }
     v = list(20)
@@ -370,7 +370,7 @@ fn thing(u, w, parent) {
     if parent > 0 { behind(u, v, w) }
     if addressed(u, v) { if known(u, v) { return i } }
     u[U_DEVS][i] = nil
-    command(u, 0, 10 << 10 | i << 24)
+    ring_order(u, 0, 10 << 10 | i << 24)
     set8(u[U_M], i * 8, 0)
     return 0
 }
@@ -400,7 +400,7 @@ fn addressed(u, v) {
     set4(m, 2 * c + 4, 3 << 1 | 4 << 3 | size << 16)
     set8(m, 2 * c + 8, v[V_B] + 2 * PAGE | 1)
     set4(m, 2 * c + 16, 8)
-    if command(u, v[V_B], 11 << 10 | v[V_SLOT] << 24) & 255 != 1 { return 0 }
+    if ring_order(u, v[V_B], 11 << 10 | v[V_SLOT] << 24) & 255 != 1 { return 0 }
     sleep(10000000)
     # Full speed: only the thing itself knows the size of its packets.
     if not control(u, v, 0x80 | 6 << 8 | 0x100 << 16 | 8 << 48) { return 0 }
@@ -409,7 +409,7 @@ fn addressed(u, v) {
         set4(m, 4, 2)
         set4(m, 2 * c + 4, 3 << 1 | 4 << 3 | n << 16)
         set8(v[V_RINGS], R_SIZE, n)
-        if command(u, v[V_B], 13 << 10 | v[V_SLOT] << 24) & 255 != 1 { return 0 }
+        if ring_order(u, v[V_B], 13 << 10 | v[V_SLOT] << 24) & 255 != 1 { return 0 }
     }
     return 1
 }
@@ -522,7 +522,7 @@ fn opened(u, v, a, kind_) {
     set4(m, c + 4, 3 << 1 | t << 3 | burst << 8 | size << 16)
     set8(m, c + 8, v[V_B] + 2 * PAGE + k * 1024 | 1)
     set4(m, c + 16, size | (t & 3 == 3) * size << 16)
-    return command(u, v[V_B], 12 << 10 | v[V_SLOT] << 24) & 255 == 1
+    return ring_order(u, v[V_B], 12 << 10 | v[V_SLOT] << 24) & 255 == 1
 }
 # How often it is asked, as a power of 2 of 1/8 milliseconds
 fn often(v, a) {
@@ -545,7 +545,7 @@ fn hub(u, v, c) {
     set4(v[V_M], 0, 0)
     set4(v[V_M], 4, 1)
     slot_(u, v, 1 << 26 | n << 32)
-    if command(u, v[V_B], 12 << 10 | v[V_SLOT] << 24) & 255 != 1 { return 0 }
+    if ring_order(u, v[V_B], 12 << 10 | v[V_SLOT] << 24) & 255 != 1 { return 0 }
     if fast { control(u, v, 0x20 | 12 << 8 | depth(v) << 16) }
     v[V_PORTS] = n
     for p in 1 .. n + 1 { control(u, v, 0x23 | 3 << 8 | 8 << 16 | p << 32) }
@@ -562,7 +562,7 @@ fn opened_hub(u, v, a, n) {
     set4(v[V_M], 0, 0)
     set4(v[V_M], 4, 1)
     slot_(u, v, 1 << 26 | n << 32)
-    return command(u, v[V_B], 12 << 10 | v[V_SLOT] << 24) & 255 == 1
+    return ring_order(u, v[V_B], 12 << 10 | v[V_SLOT] << 24) & 255 == 1
 }
 # So many hubs are before this one.
 fn depth(v) { w = v[V_WHERE] >> 16 & 0xfffff n = 0 while w != 0 { n += 1 w = w >> 4 } return n }

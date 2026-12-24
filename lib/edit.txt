@@ -161,16 +161,16 @@ fn edit_keys(g, e) {
         e[E_JOINS] = 0
         return 1
     }
-    if command(g, 'a') { e[E_FROM] = 0 e[E_AT] = len(t) return 1 }
-    if command(g, 'z') { if h & SHIFT { redo(e) } else { undo(e) } return 1 }
-    if command(g, 'y') { redo(e) return 1 }
-    if command(g, 'c') or command(g, 'x') {
+    if chord(g, 'a') { e[E_FROM] = 0 e[E_AT] = len(t) return 1 }
+    if chord(g, 'z') { if h & SHIFT { redo(e) } else { undo(e) } return 1 }
+    if chord(g, 'y') { redo(e) return 1 }
+    if chord(g, 'c') or chord(g, 'x') {
         if at == e[E_FROM] { return 1 }
         ask(SCREEN | COPY << 8, t[from_(e) : to_(e)], nil, nil)
-        if command(g, 'x') { insert_(e, "") }
+        if chord(g, 'x') { insert_(e, "") }
         return 1
     }
-    if command(g, 'v') { insert_(e, ask(SCREEN | PASTE << 8, nil, nil, nil)) return 1 }
+    if chord(g, 'v') { insert_(e, ask(SCREEN | PASTE << 8, nil, nil, nil)) return 1 }
     if k == K_BACK {
         if at == e[E_FROM] and at > 0 {
             e[E_FROM] = before(t, at)

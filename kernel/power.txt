@@ -7,7 +7,7 @@
 #    14 what was logged    15 to 19 devices    20 fact a about the machine    21 the clock    22 switch off    23 nothing until a
 #    24 process a can use folders b and c    25 a sign b for process a    26 is there a server a?
 #    27 open a stall    28 give a grant    29 commit    30 halt    31 read the journal    32 it is on the disk    33 a note
-#    34 take back a grant    35 close a stall    36 a stall    37 a grant    38 fill a purse
+#    34 take back a grant    35 close a stall    36 a stall    37 a grant    38 fill a purse    39 PCI
 
 # The process with this token, or 0
 fn known(k: read u64[K], who) -> u64 gives result < P
@@ -777,6 +777,7 @@ fn asked(k: write u64[K], t: write u64[T], g: gate, p) -> u64 needs p < P
     if what == 1 -> server
     if what <= 14 -> first
     if what <= 26 -> second
+    if what == 39 -> second
     x = governed(k, t, g, p, what, a)
     return x
   link first

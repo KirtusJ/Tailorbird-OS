@@ -18,7 +18,7 @@ fn main() {
     loop {
         m = wait(-1)
         w = what(m)
-        if w == -2 { for i in 0 .. MOST_ { if kind(s[i]) == 3 { if arg(m, 0) >> (s[i][M_WHO] & 63) & 1 { forget(s[i]) s[i] = nil } } } }
+        if w == -2 { for i in 0 .. MOST_ { if kind(s[i]) == 3 { if ended_in(m, s[i][M_WHO]) { forget(s[i]) s[i] = nil } } } }
         if w >= 0 { reply(m, answer(s, m, w)) }
     }
 }

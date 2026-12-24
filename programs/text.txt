@@ -72,10 +72,10 @@ fn picture(g, s) {
 }
 fn orders(g, s, e) {
     if g[G_EVENT] == E_KEY { s[S_SAYS] = "" }
-    if command(g, 's') { save(g, s, 0) }
-    if command(g, 'o') { open_another(s) }
-    if command(g, 'r') and e[E_COLOURS] { run_it(g, s) }
-    if command(g, 'f') { s[S_SEEKS] = 1 g[G_FIELD] = s[S_FIND] if from_(e) != to_(e) and to_(e) - from_(e) < 100 { line_set(s[S_FIND], e[E_TEXT][from_(e) : to_(e)]) } }
+    if chord(g, 's') { save(g, s, 0) }
+    if chord(g, 'o') { open_another(s) }
+    if chord(g, 'r') and e[E_COLOURS] { run_it(g, s) }
+    if chord(g, 'f') { s[S_SEEKS] = 1 g[G_FIELD] = s[S_FIND] if from_(e) != to_(e) and to_(e) - from_(e) < 100 { line_set(s[S_FIND], e[E_TEXT][from_(e) : to_(e)]) } }
     if key(g, K_ESC) and s[S_SEEKS] { s[S_SEEKS] = 0 g[G_FIELD] = 0 }
 }
 fn lower(g, s, r) {
