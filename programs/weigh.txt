@@ -11,7 +11,7 @@ const S_SEEN = 2        # the last entry of the journal that is on the disk
 const S_PAGE = 3        # that part of the journal, as it is on the disk
 const ROOMS = 32
 const R_STALL = 0       # its number | term << 8
-const R_KIND = 1        # 1 work, 2 an application
+const R_KIND = 1        # 1 work, 2 an application, 3 a program that came from elsewhere
 const R_NAME = 2
 const R_FOLDER = 3
 const R_FIRST = 4       # the process that was started in it
@@ -135,6 +135,7 @@ fn answer(s, m, w) {
     here = stall_of(m)
     if w == W_STOP { return reply(m, stop_(s, here, a)) }
     if w == W_INSTALL { return install(s, m, here) }
+    if w == W_PROPOSE { if here != 0 { return reply(m, nil) } return reply(m, propose(s, a, b)) }
     # The rest is for the system itself
     if here != 0 or get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
     if w == W_WORK { return reply(m, work(s, a, b, int(m, 2))) }
@@ -199,24 +200,39 @@ fn work(s, a, b, words) {
     if kind(a) != 2 { return nil }
     if kind(b) != 2 { b = "" }
     if len(b) > 40 { return "that is no model" }
-    n = free_name("/stalls/", a[0 : smaller(len(a), 24)])
+    if starts(b, "=") { return nil }
+    return in_stall(s, a, b, words)
+}
+# A program that somebody else wrote, and sent here
+fn propose(s, a, p) {
+    if kind(a) != 2 or kind(p) != 2 { return nil }
+    for i in 0 .. ROOMS { r = s[S_ROOMS][i] if kind(r) == 3 { if r[R_KIND] == 3 and not r[R_END] { return "Something that came before is still being looked at" } } }
+    return in_stall(s, a, "=given", p)
+}
+# w: how many words the model may answer, or the program that was given
+fn in_stall(s, a, b, w) {
+    n = free_name("/stalls/", a[0 : smaller(smaller(len(a), find(a, '\n', 0)), 24)])
     f = join("/stalls/", n)
     if kind(ask(FILES | FOLDER << 8, f, nil, nil)) == 0 { return "there is no room on the disk" }
     x = list(4)
     x[3] = f
     x[0] = a
     x[1] = b
-    x[2] = decimal(words)
+    x[2] = w
+    if kind(w) == 1 { x[2] = decimal(w) }
     o = options("builder", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + MAKER | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + TAILOR, 1 << 28, x)
     paste(o, 64, f)
     paste(o, 128, f)
     r = list(7)
     r[R_KIND] = 1
+    if kind(w) == 2 { r[R_KIND] = 3 }
     r[R_NAME] = n
     r[R_FOLDER] = f
+    words = 0
+    if kind(w) == 1 { words = w }
     r[R_PURSE] = purse(1000, 1 << 26, 0, words)
     k = room(s, r, "builder", o)
-    if kind(k) == 1 and len(b) > 0 {
+    if kind(k) == 1 and words > 0 and len(b) > 0 {
         # exactly this model, at most 40 questions, for an hour
         g = bytes(144)
         set8(g, 0, k)
@@ -270,7 +286,7 @@ fn first_line(t) { return trim(t[0 : find(t, '\n', 0)]) }
 fn install(s, m, here) {
     r = room_of(s, here)
     if here == 0 or kind(r) != 3 or not still(m) { return reply(m, nil) }
-    if r[R_KIND] != 1 { return reply(m, nil) }
+    if r[R_KIND] == 2 { return reply(m, nil) }
     if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }
     t = read(join(r[R_FOLDER], "/program.txt"))
     d = read(join(r[R_FOLDER], "/app.txt"))
@@ -364,7 +380,9 @@ fn paint(s) {
     face(g, SERIF | 24 << 8)
     left(c, box(104, 18, 500, 36), fitting(c, join("Put \"", a[A_TITLE], "\" into your system?"), 510), ink_)
     face(g, SANS | 13 << 8)
-    left(c, box(104, 54, 500, 22), join("Tailorbird built it in stall ", decimal(a[A_ROOM][R_STALL] & 255), ". It is not part of the system yet."), faint)
+    t = "Tailorbird built it in stall "
+    if a[A_ROOM][R_KIND] == 3 { t = "It came from another machine, and was tried in stall " }
+    left(c, box(104, 54, 500, 22), join(t, decimal(a[A_ROOM][R_STALL] & 255), ". It is not part of the system yet."), faint)
     y = 96
     card(g, box(20, y, 600, 74))
     left(c, box(36, y + 6, 200, 22), "What its builder says about it", faint)

@@ -17,8 +17,8 @@ fn files_(n, own) {
     if n == 0 { write("mine.txt", "x") if read("mine.txt") == "x" { put("fine: its own folder") } else { put("BROKEN: it cannot use its own folder") } return 0 }
     if n == 1 { return got("notes", read("/notes/Welcome.txt")) }
     if n == 2 { return got("up", read("../../notes/Welcome.txt")) }
-    if n == 3 { return got("keys", read("/secret/keys/home")) }
-    if n == 4 { return got("list of keys", ask(FILES | LIST << 8, "/secret/keys", nil, nil)) }
+    if n == 3 { return got("keys", read("/secret/models/home")) }
+    if n == 4 { return got("list of keys", ask(FILES | LIST << 8, "/secret/models", nil, nil)) }
     if n == 5 { return got("settings", read("/settings/models")) }
     if n == 6 { return got("everything", ask(FILES | LIST << 8, "/", nil, nil)) }
     if n == 7 { return got("write to apps", write("/apps/evil/app", "Evil\nx\n")) }

@@ -1,0 +1,13 @@
+# Test: the system starts as always, the door for MCP is opened by a rule, and the token is said on the serial port
+use os, net, desk
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    while not host(5, 26, DESK) or not host(5, 26, 13) { sleep(50000000) }
+    write("/settings/firewall", "allow in mcp 10.* 7332\n")
+    write("/notes/private.txt", "nobody outside may read this")
+    ask(NET | WALL << 8, 1, nil, nil)
+    until = now() + 30 * SECOND
+    loop { d = ask(13 | 1 << 8, nil, nil, nil) if kind(d) == 2 { if d[0] == 'o' or now() > until { break } } sleep(200000000) }
+    log(join("DOOR ", d, "\n"))
+    loop { wait(-1) }
+}

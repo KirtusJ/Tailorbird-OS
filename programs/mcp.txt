@@ -1,0 +1,317 @@
+# The door for AI models and their tools elsewhere: the Model Context Protocol, version 2026-07-28, and 2025-11-25 for older partners.
+# Server 13, and http://THIS-MACHINE:7332/mcp. It stays shut until a rule of the firewall opens it (allow in mcp ADDRESS 7332), and each request
+# has to carry the token that the settings show. The line has no encryption: use it only in your own network.
+#
+# Whoever comes in here can look at the page about the language, try whether a program compiles, use one shared folder, and propose an
+# application. A proposal is worked on in a stall, and the person decides. There is no tool that decides instead of the person.
+use os, net, files, words, json, stall, make, crypto, http
+const MCP = 13
+const PORT = 7332
+const S_DOOR = 0        # the number of the listener, or nil
+const S_TOKEN = 1
+const S_COUNT = 2       # requests answered
+const S_CALLS = 3       # calls of tools in this span of ten seconds, and when it began
+const S_SPAN = 4
+const S_WRONG = 5       # wrong tokens
+data VERSION = "2026-07-28"
+data OLDER = "2025-11-25"
+const Q_WAY = 0         # one request: POST and the like
+const Q_HEAD = 1
+const Q_BODY = 2
+const Q_ID = 3          # as it was written, or "null"
+const Q_OLD = 4         # the partner speaks the older version
+const Q_STATUS = 5      # of the answer
+
+fn main() {
+    s = list(6)
+    s[S_DOOR] = nil
+    for i in 2 .. 6 { s[i] = 0 }
+    serve(MCP)
+    while not host(5, 26, FILES) { sleep(50000000) }
+    token(s, 0)
+    look = 0
+    loop {
+        if kind(s[S_DOOR]) != 1 {
+            m = wait(now() + 3 * SECOND)
+            if kind(m) == 2 { settings_ask(s, m) }
+            if now() > look { look = now() + 3 * SECOND s[S_DOOR] = ask(NET | LISTEN << 8, PORT, nil, nil) }
+            continue
+        }
+        t = now()
+        c = ask(NET | ACCEPT << 8, s[S_DOOR], t + SECOND / 2, nil)
+        # an answer before its time without a connection: the door was shut
+        if kind(c) == 1 { one_request(s, c) hang_up(c) } else if now() - t < SECOND / 3 { s[S_DOOR] = nil sleep(SECOND / 10) }
+        loop { m = wait(0) if kind(m) != 2 { break } settings_ask(s, m) }
+    }
+}
+# 24 random bytes as text. They lie where only this program can read them
+fn token(s, fresh) {
+    t = nil
+    if not fresh { t = read("/secret/mcp/token") }
+    if kind(t) == 2 { if len(t) == 48 { s[S_TOKEN] = copied(t) return 0 } }
+    r = random(24)
+    while kind(r) != 2 { sleep(SECOND / 5) r = random(24) }
+    t = bytes(48)
+    for i in 0 .. 24 { paste(t, i * 2, hex_text(r[i], 2)) }
+    s[S_TOKEN] = t
+    write("/secret/mcp/token", t)
+}
+# The settings ask: 1 how it stands, 2 a new token
+fn settings_ask(s, m) {
+    w = what(m)
+    if w < 0 { return 0 }
+    if stall_of(m) != 0 or get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
+    if w == 2 { token(s, 1) }
+    d = "shut"
+    if kind(s[S_DOOR]) == 1 { d = "open" }
+    reply(m, join(d, "\n", s[S_TOKEN], "\n", decimal(s[S_COUNT]), "\n", decimal(s[S_WRONG])))
+}
+
+# ---- HTTP
+fn one_request(s, c) {
+    q = heard(c)
+    if kind(q) != 3 { return 0 }
+    q[Q_ID] = "null"
+    q[Q_OLD] = 0
+    q[Q_STATUS] = "200 OK"
+    a = answered(s, q)
+    if kind(a) != 2 { a = "" }
+    s[S_COUNT] = s[S_COUNT] + 1
+    x = ""
+    if starts(q[Q_STATUS], "401") { x = "WWW-Authenticate: Bearer\r\n" }
+    if starts(q[Q_STATUS], "405") { x = "Allow: POST\r\n" }
+    if len(a) > 0 { x = join(x, "Content-Type: application/json\r\n") }
+    send_all(c, join("HTTP/1.1 ", q[Q_STATUS], "\r\n", x, "Content-Length: ", decimal(len(a)), "\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n", a))
+}
+# A whole request, or nil if it does not come within ten seconds or is too long
+fn heard(c) {
+    until = now() + 10 * SECOND
+    b = bytes(1100000)
+    n = 0
+    head = -1
+    want = 0
+    loop {
+        if head >= 0 and n >= head + want { break }
+        p = receive(c, until)
+        if kind(p) != 2 { return nil }
+        if len(p) == 0 or n + len(p) > len(b) { return nil }
+        paste(b, n, p)
+        n += len(p)
+        if head < 0 {
+            head = where_is(b[0 : n], "\r\n\r\n", 0, 0)
+            if head < 0 { if n > 16384 { return nil } continue }
+            head += 4
+            v = header(b[0 : head], "content-length")
+            if kind(v) == 2 { want = number(v) }
+            if want < 0 or want > 1000000 { return nil }
+        }
+    }
+    q = list(6)
+    q[Q_WAY] = copied(b[0 : find(b, ' ', 0)])
+    q[Q_HEAD] = copied(b[0 : head])
+    q[Q_BODY] = copied(b[head : head + want])
+    return q
+}
+# As long to compare whether the first or the last letter is wrong
+fn same(a, b) { if len(a) != len(b) { return 0 } d = 0 for i in 0 .. len(a) { d = d | a[i] ^ b[i] } return d == 0 }
+fn wrong_(q, status, code, t) {
+    q[Q_STATUS] = status
+    return join("{\"jsonrpc\":\"2.0\",\"id\":", q[Q_ID], ",\"error\":{\"code\":-", decimal(code), ",\"message\":", json_quote(t), "}}")
+}
+fn result_(q, t) { return join("{\"jsonrpc\":\"2.0\",\"id\":", q[Q_ID], ",\"result\":", t, "}") }
+
+# ---- What is asked. Nothing is looked at before it is clear who asks
+fn answered(s, q) {
+    h = q[Q_HEAD]
+    # A browser says for which page it asks. No page has any business here
+    if kind(header(h, "origin")) == 2 { q[Q_STATUS] = "403 Forbidden" return "" }
+    if q[Q_WAY] != "POST" { q[Q_STATUS] = "405 Method Not Allowed" return "" }
+    a = header(h, "authorization")
+    ok = 0
+    if kind(a) == 2 { if len(a) > 7 { ok = where_is(a[0 : 7], "bearer ", 0, 1) == 0 and same(trim(a[7 : len(a)]), s[S_TOKEN]) } }
+    if not ok {
+        s[S_WRONG] = s[S_WRONG] + 1
+        host(5, 33, 67, s[S_WRONG], "mcp: a wrong token")
+        sleep(SECOND)
+        q[Q_STATUS] = "401 Unauthorized"
+        return ""
+    }
+    b = q[Q_BODY]
+    i = json_skip(b, 0)
+    if i >= 0 { if json_space(b, i) != len(b) { i = -1 } }
+    if i < 0 { return wrong_(q, "400 Bad Request", 32700, "This is not JSON") }
+    if b[json_space(b, 0)] != '{' or json_text(json_in(b, "jsonrpc")) != "2.0" { return wrong_(q, "400 Bad Request", 32600, "One request of JSON-RPC 2.0, please") }
+    m = json_text(json_in(b, "method"))
+    if kind(m) != 2 { return wrong_(q, "400 Bad Request", 32600, "It has no method") }
+    d = json_in(b, "id")
+    # without a number it is only a notice
+    if kind(d) != 2 { q[Q_STATUS] = "202 Accepted" return "" }
+    if d[0] != '"' and json_number(d, -1) == -1 { return wrong_(q, "400 Bad Request", 32600, "The id has to be a text or a whole number") }
+    q[Q_ID] = d
+    p = json_in(b, "params")
+    if kind(p) != 2 { p = "{}" }
+    e = version(q, h, m, p)
+    if kind(e) == 2 { return e }
+    return method(s, q, m, p)
+}
+# Which version is spoken, and whether head and body say the same. nil if all is well
+fn version(q, h, m, p) {
+    v = header(h, "mcp-protocol-version")
+    if m == "initialize" { q[Q_OLD] = 1 return nil }
+    if kind(v) != 2 { return wrong_(q, "400 Bad Request", 32020, "Header mismatch: MCP-Protocol-Version is missing") }
+    if v == OLDER or v == "2025-06-18" { q[Q_OLD] = 1 return nil }
+    if v != VERSION {
+        q[Q_STATUS] = "400 Bad Request"
+        t = join(",\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\",\"data\":{\"supported\":[\"", VERSION, "\",\"", OLDER, "\"],\"requested\":")
+        return join("{\"jsonrpc\":\"2.0\",\"id\":", q[Q_ID], t, json_quote(v), "}}}")
+    }
+    x = json_in(p, "_meta")
+    if kind(x) == 2 { x = json_text(json_in(x, "io.modelcontextprotocol/protocolVersion")) }
+    if kind(x) != 2 { return wrong_(q, "400 Bad Request", 32020, "Header mismatch: the version is missing in _meta") }
+    if x != v { return wrong_(q, "400 Bad Request", 32020, "Header mismatch: MCP-Protocol-Version is not the version in _meta") }
+    x = header(h, "mcp-method")
+    if kind(x) != 2 { x = "" }
+    if x != m { return wrong_(q, "400 Bad Request", 32020, "Header mismatch: Mcp-Method is not the method") }
+    if m == "tools/call" {
+        x = header(h, "mcp-name")
+        n = json_text(json_in(p, "name"))
+        if kind(x) != 2 or kind(n) != 2 { return wrong_(q, "400 Bad Request", 32020, "Header mismatch: Mcp-Name or the name is missing") }
+        if plain_value(x) != n { return wrong_(q, "400 Bad Request", 32020, "Header mismatch: Mcp-Name is not the name") }
+    }
+    return nil
+}
+# A value in a head can be written in Base64: =?base64?...?=
+fn plain_value(v) {
+    if len(v) < 11 { return v }
+    if not starts(v, "=?base64?") or not ends(v, "?=") { return v }
+    v = v[9 : len(v) - 2]
+    o = bytes(len(v))
+    n = 0
+    k = 0
+    a = 0
+    for i in 0 .. len(v) {
+        c = v[i]
+        if c >= 'A' and c <= 'Z' { d = c - 65 } else if c >= 'a' and c <= 'z' { d = c - 71 } else if c >= '0' and c <= '9' { d = c + 4 } else if c == '+' { d = 62 } else if c == '/' { d = 63 } else if c == '=' { break } else { return "" }
+        a = (a << 6 | d) & 0xffffff
+        k += 6
+        if k >= 8 { k -= 8 o[n] = a >> k & 255 n += 1 }
+    }
+    return o[0 : n]
+}
+fn rest_(q, t) { if q[Q_OLD] { return join("{", t, "}") } return join("{\"resultType\":\"complete\",", t, "}") }
+data ABOUT = "Tailorbird OS. You can look at the page about its language, try whether a program compiles, use the shared folder, and propose an application. Whether it is installed is decided by the person at the machine, in a window that shows what was computed from the bytes. Read language_page before you write a program."
+fn method(s, q, m, p) {
+    me = "{\"name\":\"tailorbird-os\",\"version\":\"0.1\"}"
+    if m == "initialize" { return result_(q, join("{\"protocolVersion\":\"", OLDER, "\",\"capabilities\":{\"tools\":{}},\"serverInfo\":", me, ",\"instructions\":", json_quote(ABOUT), "}")) }
+    if m == "ping" and q[Q_OLD] { return result_(q, "{}") }
+    if m == "server/discover" and not q[Q_OLD] {
+        t = join("\"supportedVersions\":[\"", VERSION, "\",\"", OLDER, "\"],\"capabilities\":{\"tools\":{}},\"_meta\":{\"io.modelcontextprotocol/serverInfo\":", me)
+        return result_(q, rest_(q, join(t, "},\"instructions\":", json_quote(ABOUT), ",\"ttlMs\":3600000,\"cacheScope\":\"private\"")))
+    }
+    if m == "tools/list" {
+        t = read("/system/mcp.json")
+        if kind(t) != 2 { return wrong_(q, "500 Internal Server Error", 32603, "The list of tools is missing") }
+        c = ""
+        if not q[Q_OLD] { c = ",\"ttlMs\":3600000,\"cacheScope\":\"private\"" }
+        return result_(q, rest_(q, join("\"tools\":", trim(t), c)))
+    }
+    if m == "tools/call" { return call(s, q, p) }
+    return wrong_(q, "404 Not Found", 32601, "Method not found")
+}
+
+# ---- The tools
+const BAD = 1
+fn call(s, q, p) {
+    n = json_text(json_in(p, "name"))
+    if kind(n) != 2 { return wrong_(q, "400 Bad Request", 32602, "A tool has a name") }
+    a = json_in(p, "arguments")
+    if kind(a) != 2 { a = "{}" }
+    if now() - s[S_SPAN] > 10 * SECOND { s[S_SPAN] = now() s[S_CALLS] = 0 }
+    s[S_CALLS] = s[S_CALLS] + 1
+    host(5, 33, 68, s[S_CALLS], join("mcp: ", n[0 : smaller_(len(n), 26)]))
+    if s[S_CALLS] > 40 { r = two(BAD, "Too many calls. At most 40 in ten seconds.") } else { r = tool(n, a) }
+    if kind(r) != 3 { return wrong_(q, "200 OK", 32602, join("Unknown tool: ", n)) }
+    e = "false"
+    if r[0] { e = "true" }
+    return result_(q, rest_(q, join("\"content\":[{\"type\":\"text\",\"text\":", json_quote(utf8_only(r[1])), "}],\"isError\":", e)))
+}
+# JSON is UTF-8, and files can be anything
+fn utf8_only(b) {
+    b = copied(b)
+    i = 0
+    while i < len(b) {
+        c = b[i]
+        n = 0
+        if c >= 0xc2 and c < 0xe0 { n = 1 } else if c >= 0xe0 and c < 0xf0 { n = 2 } else if c >= 0xf0 and c < 0xf5 { n = 3 } else if c >= 0x80 { b[i] = '?' }
+        ok = i + n < len(b)
+        if ok { for k in 1 .. n + 1 { if b[i + k] & 0xc0 != 0x80 { ok = 0 } } }
+        if ok and n == 2 { if c == 0xe0 and b[i + 1] < 0xa0 or c == 0xed and b[i + 1] > 0x9f { ok = 0 } }
+        if ok and n == 3 { if c == 0xf0 and b[i + 1] < 0x90 or c == 0xf4 and b[i + 1] > 0x8f { ok = 0 } }
+        if ok { i += n + 1 } else { b[i] = '?' i += 1 }
+    }
+    return b
+}
+fn value(a, n) { return json_text(json_in(a, n)) }
+fn tool(n, a) {
+    if n == "language_page" { t = read("/system/page.txt") u = read("/system/kits/teach.txt") if kind(t) != 2 or kind(u) != 2 { return two(BAD, "It is not here") } return two(0, join(u, "\n(see kits/list.txt in the system)\n\nThe whole language\n\n", t)) }
+    if n == "check_program" { t = value(a, "program") if kind(t) != 2 { return two(BAD, "program is missing") } return checked(t) }
+    if n == "propose_application" { return proposed(value(a, "title"), value(a, "about"), value(a, "program")) }
+    if n == "system_status" { return two(0, status()) }
+    if n == "list_shared" { return shared_list() }
+    if n == "read_shared" or n == "write_shared" {
+        f = value(a, "name")
+        if kind(f) != 2 { return two(BAD, "name is missing") }
+        if not a_name(f) { return two(BAD, "A name has 1 to 60 letters, and no / in it") }
+        if n == "read_shared" { t = read(join("/shared/", f)) if kind(t) != 2 { return two(BAD, "There is no such file") } if len(t) > 900000 { return two(BAD, "It is too long") } return two(0, t) }
+        t = value(a, "text")
+        if kind(t) != 2 { return two(BAD, "text is missing") }
+        if kind(write(join("/shared/", f), t)) == 0 { return two(BAD, "The disk did not take it") }
+        return two(0, join("Written: ", decimal(len(t)), " bytes"))
+    }
+    return nil
+}
+fn a_name(f) {
+    if len(f) == 0 or len(f) > 60 { return 0 }
+    if f == "." or f == ".." { return 0 }
+    for i in 0 .. len(f) { if f[i] < 32 or f[i] == '/' or f[i] == 127 { return 0 } }
+    return 1
+}
+fn shared_list() {
+    l = list_of("/shared")
+    o = ""
+    at = 0
+    while at < len(l) { o = join(o, name_in(l, at), "\t", decimal(get8(l, at + 3)), "\n") at = after(l, at) }
+    if len(o) == 0 { o = "The shared folder is empty." }
+    return two(0, o)
+}
+fn status() {
+    t = ""
+    a = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(a) == 2 { t = join(t, "\nfree on the disk: ", decimal(get8(a, 8)), " bytes") }
+    return join("Tailorbird OS 0.1\nup for ", decimal(now() / SECOND), " seconds\ncores: ", decimal(host(5, 20, 11)), "\nmemory: ", decimal(host(5, 20, 6) << 12), " bytes", t)
+}
+fn checked(t) {
+    miss = list(1)
+    more = libraries(t, "/system/lib", miss)
+    if kind(more) != 2 { return two(BAD, join("There is no library called ", miss[0])) }
+    a = sheet(len(t) + 1) paste(a, 0, t)
+    b = sheet(len(more) + 1) paste(b, 0, more)
+    p = start_compiler(a[0 : len(t)], b[0 : len(more)])
+    drop(a) drop(b)
+    if p < 0 { return two(BAD, "The compiler cannot be started now") }
+    until = now() + 20 * SECOND
+    loop { r = host(5, 9, p) if kind(r) == 2 { break } if now() > until { host(5, 8, p) return two(BAD, "The compiler takes too long") } sleep(5000000) }
+    if get8(r, 0) != 0 { return two(BAD, join("The compiler stopped: ", reason_text(get8(r, 0)))) }
+    v = get8(r, 8)
+    if v < 0 { return two(BAD, join("line ", decimal(0 - v), ": ", r[32 : len(r)])) }
+    return two(0, join("It compiles: ", decimal(v), " bytes. That says nothing about whether it does what it should."))
+}
+fn proposed(t, a, p) {
+    if kind(t) != 2 or kind(a) != 2 or kind(p) != 2 { return two(BAD, "title, about and program are needed") }
+    if len(t) > 32 or len(t) == 0 or len(a) > 300 or len(p) > 400000 { return two(BAD, "title: 1 to 32 letters, about: up to 300, program: up to 400000") }
+    r = ask(WEIGH | W_PROPOSE << 8, join(put_line(t), "\n", put_line(a)), p, nil)
+    if kind(r) == 1 { return two(0, join("It is being compiled and tried in stall ", decimal(r & 255), ". If that works, the person at the machine is asked. You will not be told what they decide.")) }
+    if kind(r) == 2 { return two(BAD, copied(r)) }
+    return two(BAD, "It was not taken")
+}
+fn put_line(t) { t = copied(t) for i in 0 .. len(t) { if t[i] < 32 { t[i] = ' ' } } return t }

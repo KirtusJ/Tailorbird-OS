@@ -23,8 +23,8 @@ fn picture(g, s) {
     fill(c, box(150, 0, 1, 420), tint(g, T_LINE))
     face(g, SANS | 15 << 8)
     at = 0
-    names = "Look\0Keyboard\0Time\0Network\0Firewall\0This machine\0"
-    for i in 0 .. 6 {
+    names = "Look\0Keyboard\0Time\0Network\0Firewall\0MCP\0This machine\0"
+    for i in 0 .. 7 {
         e = find(names, 0, at)
         r = box(8, 12 + i * 36, 134, 32)
         if i == s[S_VIEW] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
@@ -38,7 +38,8 @@ fn picture(g, s) {
     if k == 2 { zone(g, c) }
     if k == 3 { network(g, c) }
     if k == 4 { firewall(g, s) }
-    if k == 5 { machine(g, c) }
+    if k == 5 { door(g, s) }
+    if k == 6 { machine(g, c) }
     show(g)
 }
 fn head(g, c, t) { face(g, SERIF | 24 << 8) text(c, xy(174, 46), t, tint(g, T_SEA)) face(g, SANS | 15 << 8) }
@@ -127,6 +128,40 @@ fn firewall(g, s) {
     refused(g, 306)
     if gone >= 0 { e = smaller(find(d, '\n', gone) + 1, len(d)) change_rules(s, join(d[0 : gone], d[e : len(d)])) again(g) }
     if go { add_rule(s) again(g) }
+}
+# The door for models elsewhere: programs/mcp.txt
+fn door(g, s) {
+    c = g[G_C]
+    head(g, c, "MCP")
+    face(g, SANS | 13 << 8)
+    k = tint(g, T_FAINT)
+    flowing(g, box(174, 58, 372, 80), "An AI model on another machine can look at the language here, use the folder /shared, and propose applications. What it proposes is tried in a stall, and you are asked. It cannot see your files.", k | 18 << 32)
+    d = ask(13 | 1 << 8, nil, nil, nil)
+    if kind(d) != 2 { text(c, xy(174, 160), "Its program does not run.", tint(g, T_CORAL)) return 0 }
+    a = ask(NET | 1 << 8, nil, nil, nil)
+    if kind(a) != 2 { a = bytes(34) }
+    open_ = starts(d, "open")
+    t = d[find(d, '\n', 0) + 1 : find(d, '\n', find(d, '\n', 0) + 1)]
+    say_ = "shut: no rule of the firewall allows it"
+    if open_ { say_ = "open for the addresses in the firewall" }
+    fact_line(g, c, 160, two("It is", say_))
+    fact_line(g, c, 184, two("Address", join("http://", address(a, 6), ":7332/mcp")))
+    face(g, MONO | 12 << 8)
+    text(c, xy(174, 212), t, tint(g, T_INK))
+    face(g, SANS | 13 << 8)
+    if button(g, box(174, 224, 110, 30), "Copy the token") { ask(SCREEN | COPY << 8, t, nil, nil) }
+    if button(g, box(292, 224, 90, 30), "A new one") { ask(13 | 2 << 8, nil, nil, nil) again(g) }
+    near = join(decimal(a[10]), ".", decimal(a[11]), ".", decimal(a[12]), ".*")
+    if a[10] == 10 { near = "10.*" }
+    if open_ { if button(g, box(174, 274, 208, 32), "Shut it") { change_rules(s, without(s[S_RULES], "allow in mcp ")) again(g) } }
+    else { if main_button(g, box(174, 274, 208, 32), join("Open it for ", near)) { change_rules(s, join("allow in mcp ", near, " 7332\n", s[S_RULES])) again(g) } }
+    flowing(g, box(174, 318, 372, 60), "The line has no encryption, and whoever listens there can read the token. Open it only in a network that is yours.", tint(g, T_CORAL) | 18 << 32)
+}
+fn without(d, w) {
+    o = ""
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) if not starts(d[at : e], w) { o = join(o, d[at : e], "\n") } at = e + 1 }
+    return o
 }
 fn add_rule(s) {
     l = trim(line_text(s[S_FIELD]))

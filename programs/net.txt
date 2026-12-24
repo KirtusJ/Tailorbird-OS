@@ -579,7 +579,7 @@ fn answer(s, m, w) {
         set8(o, 26, s[N_OUT])
         return reply(m, o)
     }
-    if w == WALL { if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 { return reply(m, nil) } if a == 1 { s[N_RULES] = nil } return reply(m, refused_last(s)) }
+    if w == WALL { if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 { return reply(m, nil) } if a == 1 { s[N_RULES] = nil shut_doors(s) } return reply(m, refused_last(s)) }
     if w == CONNECT or w == RESOLVE or w == PING {
         if kind(a) != 2 { return reply(m, nil) }
         port = 0
@@ -647,6 +647,18 @@ fn listen(s, m, port) {
     set8(t, c * REC + C_PORT, port)
     set8(t, c * REC + C_PART, get8(m, 88))
     return c
+}
+# After the rules changed: whoever listens where nobody may come in any more is told so, and connections that came in there end
+fn shut_doors(s) {
+    t = s[N_T]
+    for c in 0 .. 64 {
+        r = c * REC
+        if get8(t, r) != LISTENS { continue }
+        if opens_port(s, part_called(s, get8(t, r + C_PART)), get8(t, r + C_PORT)) { continue }
+        for k in 0 .. 64 { if get8(t, k * REC) != FREE and get8(t, k * REC) != LISTENS and get8(t, k * REC + C_PORT) == get8(t, r + C_PORT) { leave_(s, k) } }
+        if get8(t, r + C_READER) != 0 { host(5, 3, get8(t, r + C_READER), nil) set8(t, r + C_READER, 0) }
+        set8(t, r, FREE)
+    }
 }
 # Is there any rule that lets somebody in to this program at this port?
 fn opens_port(s, who, port) {
@@ -835,7 +847,8 @@ fn feed(s, c) {
     t = s[N_T]
     r = c * REC
     token = get8(t, r + C_READER)
-    if token == 0 or get8(t, r) == ASKING { return 0 }
+    # who waits at a door waits for a connection, and not for bytes
+    if token == 0 or get8(t, r) == ASKING or get8(t, r) == LISTENS { return 0 }
     n = get8(t, r + C_RXN)
     if n > 0 {
         i = get8(t, r + C_RXAT)

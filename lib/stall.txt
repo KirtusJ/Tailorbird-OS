@@ -59,6 +59,8 @@ const W_REVIEW = 8      # the review b (text) of what lies in folder a is kept w
 const W_RUN = 9         # start the application a. Its number, or text: why not. For the desk
 const W_REMOVE = 10     # the application a goes, with its files. For the desk
 const W_OPENED = 11     # all stalls that are open: for each a line: number, tab, term, tab, name, tab, kind, tab, programs in it
+const W_PROPOSE = 12    # a program from elsewhere: a its title and what it is about in two lines, b its text. It is tried in a stall, and then
+                        # the person is asked. Its stall, or text: why not. For whoever in the system may ask the checkweighman
 # What models can be asked: see programs/models.txt
 const M_ASK = 1
 const M_MORE = 2

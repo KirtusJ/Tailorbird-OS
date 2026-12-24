@@ -1,6 +1,6 @@
 # The programs a person can start: name | title | what it does | what it may do beside having windows | memory in MiB
 # files: all files. own: only the file it is given. net: the network. sees: all processes. space: how full the disk is. start: other programs with no
-# more rights than its own. stalls: opens and stops them. programs: power 6 of the language. manages: settings, and programs in windows with the rights of this list.
+# more rights than its own. stalls: opens and stops them. mcp: its token. programs: power 6 of the language. manages: settings, and programs in windows with the rights of this list.
 tailorbird|Tailorbird|Say what you need, and watch it being built|files manages sees stalls|256
 terminal|Terminal|Type commands and run programs|files net sees start manages programs|512
 files_|Files|Look through your files|files manages|128
@@ -12,5 +12,5 @@ calculator|Calculator|Numbers with 64 bits||32
 clock|Clock|Time, dates and a stopwatch||32
 ice|Thin Ice|A game: cross the ice before it breaks||64
 monitor|System|What runs, and what it uses|sees|64
-settings|Settings|Colours, keyboard, time and more|files net manages|64
+settings|Settings|Colours, keyboard, time and more|files net manages mcp|64
 guide|Guide|How to use Tailorbird OS|system|128

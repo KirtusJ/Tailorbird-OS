@@ -27,7 +27,7 @@ fn main(wish, model, most, folder) {
     s[S_SINCE] = now()
     s[S_STEPS] = ""
     ask(FILES | FOLDER << 8, "files", nil, nil)
-    if len(model) > 0 { ok = with_model(s) } else { ok = with_kit(s) }
+    if model == "=given" { ok = with_given(s, most) } else if len(model) > 0 { ok = with_model(s) } else { ok = with_kit(s) }
     if not ok { step_(s, "") tell(B_FAILED, s[S_WHY]) return 1 }
     fact("lines", count(s[S_TEXT], '\n'))
     fact("ready", (now() - s[S_SINCE]) / 1000000)
@@ -243,6 +243,16 @@ fn put_in(t, a, b) {
         if i < 0 { return t }
         t = join(t[0 : i], b, t[i + len(a) : len(t)])
     }
+}
+
+# ---- From somebody elsewhere: the program is finished, and only tried here
+fn with_given(s, t) {
+    w = s[S_WISH]
+    e = find(w, '\n', 0)
+    s[S_TITLE] = safe(trim(w[0 : e]))
+    s[S_ABOUT] = safe(trim(w[smaller_(e + 1, len(w)) : len(w)]))
+    s[S_TEXT] = copied(t)
+    return tried(s)
 }
 
 # ---- With a model

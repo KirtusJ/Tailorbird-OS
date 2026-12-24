@@ -4,7 +4,7 @@
 # /settings/models has a line for each model: name | kind | address | what it is called there | tokens at most in an answer
 #   kind anthropic: the Messages interface of Anthropic, kind openai: the chat interface that OpenAI began and that most servers for
 #   models on a computer of one's own offer too (llama.cpp, Ollama, vLLM, LM Studio)
-# /secret/keys/NAME has the key, if it needs one. The file server shows that folder to nobody but this program.
+# /secret/models/NAME has the key, if it needs one. The file server shows that folder to nobody but this program.
 #
 # ask(MODELS | M_ASK << 8, name, talk, words)   talk: what the model should know, "\x1e", then turns, each with "\x1e" behind it: first
 #                                               the person's, then the model's, and so on. The answer: a number, or text: why not
@@ -66,8 +66,8 @@ fn answer(s, m, w) {
     if w == M_KEY {
         if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 or kind(a) != 2 or kind(b) != 2 { return reply(m, nil) }
         if not plain_name(a) { return reply(m, nil) }
-        if len(b) == 0 { ask(FILES | REMOVE << 8, join("/secret/keys/", a), nil, nil) return reply(m, 1) }
-        return reply(m, write(join("/secret/keys/", a), b))
+        if len(b) == 0 { ask(FILES | REMOVE << 8, join("/secret/models/", a), nil, nil) return reply(m, 1) }
+        return reply(m, write(join("/secret/models/", a), b))
     }
     if w == M_ASK { return reply(m, begun(s, m, a, b)) }
     if w == M_PIECE or w == M_END { return reply(m, from_worker(s, m, w)) }
@@ -99,7 +99,7 @@ fn listed(m) {
         if len(l) == 0 { continue }
         if l[0] == '#' { continue }
         k = "no"
-        if kind(ask(FILES | FACTS << 8, join("/secret/keys/", part_of(l, 0)), nil, nil)) == 2 { k = "yes" }
+        if kind(ask(FILES | FACTS << 8, join("/secret/models/", part_of(l, 0)), nil, nil)) == 2 { k = "yes" }
         o = join(o, l, "|", k, "\n")
     }
     return o
@@ -130,7 +130,7 @@ fn begun(s, m, name, talk) {
     if words <= 0 or words > most { words = most }
     n = commit(m, A_MODEL | words << 8, sha256(talk), name)
     if n < 0 { return join("not allowed: ", why_not(n)) }
-    key = read(join("/secret/keys/", name))
+    key = read(join("/secret/models/", name))
     if kind(key) != 2 { key = "" }
     x = list(4)
     x[0] = l

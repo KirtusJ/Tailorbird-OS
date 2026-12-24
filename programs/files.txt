@@ -620,6 +620,8 @@ fn whole(m, n, which) {
     o = o[0 : k]
     # what the system was started with is no secret, whatever folder somebody has
     if which == 0 and ours(o) { return o }
+    # who may use a secret is asked later, and it is nobody's folder
+    if secret(o) { return o }
     # in its folder?
     if k < len(f) { return nil }
     if o[0 : len(f)] != f { return nil }
@@ -628,17 +630,20 @@ fn whole(m, n, which) {
 }
 fn ours(n) { if len(n) < 7 { return 0 } if n[0 : 7] != "/system" { return 0 } if len(n) == 7 { return 1 } return n[7] == '/' }
 fn stick(n) { if len(n) < 6 { return 0 } if n[0 : 6] != "/disks" { return 0 } if len(n) == 6 { return 1 } return n[6] == '/' }
-# What lies here is only for whoever talks to models and keeps the keys for that, and nobody else sees that it is there.
+# What lies in /secret/NAME is only for the part NAME of the system, such as the keys for `models`. Nobody else sees that it is there.
 # (A program of the system with the right to use disks directly could still find it. There is no such program beside the drivers.)
 fn secret(n) { if len(n) < 7 { return 0 } if n[0 : 7] != "/secret" { return 0 } if len(n) == 7 { return 1 } return n[7] == '/' }
-# Does message m come from the program that keeps the keys?
-fn keeper(s, m) {
+# Does message m come from the part of the system that the secret file f belongs to?
+fn starts_(a, b) { return a[0 : len(b)] == b }
+fn keeper(s, m, f) {
     if stall_of(m) != 0 { return 0 }
     p = s[S_PARTS]
     n = get8(m, 88)
     at = 0
     while n > 1 { at = find(p, 0, at) + 1 if at >= len(p) { return 0 } n -= 1 }
-    return n == 1 and p[at : find(p, 0, at)] == "models"
+    if n != 1 { return 0 }
+    a = p[at : find(p, 0, at)]
+    return len(f) > len(a) + 9 and starts_(f, join("/secret/", a, "/"))
 }
 # Something in a stall wants to change files. In the folder it was given it may, as long as its stall was not halted and the disk is not
 # nearly full. Without a folder of its own every single change needs a grant, for exactly these bytes
@@ -672,7 +677,7 @@ fn turn(s) {
     }
     n = whole(m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER)
     if kind(n) == 0 { return reply(m, nil) }
-    if secret(n) and not keeper(s, m) { return reply(m, nil) }
+    if secret(n) and not keeper(s, m, n) { return reply(m, nil) }
     if ours(n) { return reply(m, system(s, m, w, n)) }
     if stall_of(m) != 0 { if w == 2 or w == REMOVE or w == RENAME or w == FOLDER { if not from_stall(s, m, w, n) { return reply(m, nil) } } }
     if stick(n) {
