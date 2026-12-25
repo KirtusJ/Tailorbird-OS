@@ -13,16 +13,17 @@ class W(http.server.BaseHTTPRequestHandler):
 for port, h in ((8080, M.H), (8081, W), (8082, P.H)): threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0', port), h).serve_forever, daemon=True).start()
 v = VM(disk(image), name='talk')
 if not v.until('console ready', 90): sys.exit('it did not start')
+v.connect()
 def piece(kind, title, text, about='what it is'): return f'KIND: {kind}\nTITLE: {title}\nABOUT: {about}\n```\n{text}\n```\n'
 class Talk:
     def __init__(t, name, answers=(), model='home'):
-        t.name = name; M.files[:] = list(answers) or ['=error']; M.n = 0; M.asked.clear(); t.at = len(v.log()); t.ok = True; v.line('model ' + model); t.see('From now on|No model')
-    def log(t): return v.log()[t.at:].replace('\r', '')
+        t.name = name; M.files[:] = list(answers) or ['=error']; M.n = 0; M.asked.clear(); t.at = len(v.told()); t.ok = True; v.line('model ' + model); t.see('From now on|No model')
+    def log(t): return v.told()[t.at:].replace('\r', '')
     def see(t, r, wait=40, back=False):
         end = time.time() + wait
         while time.time() < end:
             m = re.search(r, t.log(), re.M)
-            if m: t.at = len(v.log()) - len(t.log()) + m.end() if not back else t.at; return m
+            if m: t.at = len(v.told()) - len(t.log()) + m.end() if not back else t.at; return m
             time.sleep(.03)
         t.fail(f'not seen: {r}'); return None
     def fail(t, w): t.ok = False; bad.append((t.name, w)); print('   WRONG', t.name, '--', w, '\n      ' + t.log()[-700:].replace('\n', '\n      '))
@@ -209,5 +210,5 @@ def a_short_script(t=None):
 for f in ALL:
     if only and not any(w in f.__name__ for w in only): continue
     a = time.time(); n = len(bad); f(); print('good ' if len(bad) == n else 'WRONG', f.__name__.replace('_', ' '), f'{time.time() - a:.1f} s', flush=True)
-s = [l for l in v.log().splitlines() if 'stopped:' in l and not re.search('stopped: 4[34]|trial: Crash stopped', l)]      # 43 and 44: ended on purpose
+s = [l for l in v.told().splitlines() if 'stopped:' in l and not re.search('stopped: 4[34]|trial: Crash stopped', l)]      # 43 and 44: ended on purpose
 print('parts that stopped:', s); v.end(); print(f'{len(bad)} wrong'); sys.exit(bool(bad or s))

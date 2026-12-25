@@ -29,6 +29,8 @@ fn main() {
     sleep(SECOND)
     set8(b, 0, 777)
     try_(b, WRITE, 400, 1)
+    # whoever is told no may use the buffer for something else. That must not reach the disk afterwards
+    paste(b, 0, bytes(4096)) set8(b, 0, 888)
     t = now() r = ask(DISK | FLUSH << 8, 1, nil, nil)
     log(join("SLOW: make safe: ", decimal(kind(r)), join(" after ", decimal((now() - t) / 1000000), " ms\n")))
     log("SLOW: look now\n") sleep(SECOND)

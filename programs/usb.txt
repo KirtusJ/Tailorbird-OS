@@ -791,12 +791,18 @@ fn answer(u, m, w) {
     n = a >> 16
     s = v[V_SHIFT]
     at = int(m, 1)
-    # not all of them know how to make sure, and those have written it already
-    if how == 2 { scsi(u, v, order(0x35, 0), 0) return reply(m, 1) }
+    if how == 2 { if made_safe(u, v) { return reply(m, 1) } return reply(m, nil) }
     if n < 1 or n > 1024 or at < 0 or at + n > v[V_SECTORS] or (at | n) & (1 << s) - 1 != 0 { return reply(m, nil) }
     v[V_DATA] = int(m, 2)
     if moved_(u, v, at >> s | (how == 1) << 40, n) { return reply(m, 1) }
     return reply(m, nil)
+}
+# Not all of them know this order. Those say so themselves (sense key 5), and have written everything already. Any other no is a no
+fn made_safe(u, v) {
+    if scsi(u, v, order(0x35, 0), 0) { return 1 }
+    v[V_DATA] = v[V_B] + PAGE + 2048
+    if not scsi(u, v, order(3, 18), 18 | 1 << 32) { return 0 }
+    return said(v, 3)[2] & 15 == 5
 }
 # at: first sector of its own size | 1 << 40 to write
 fn moved_(u, v, at, n) {

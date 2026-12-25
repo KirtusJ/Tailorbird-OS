@@ -27,8 +27,18 @@ fn main() {
         if now() - c[C_LOOKED] > SECOND / 5 { c[C_LOOKED] = now() talk_looks(t) }
     }
 }
-# In pieces: the kernel says nothing at all of a text with more than 65536 letters
-fn say_line(t, x) { i = 0 while i < len(x) { log(x[i : smaller_(i + 32768, len(x))]) i += 32768 } log("\n") }
+# In pieces: the kernel says nothing at all of a text with more than 65536 letters. They end where a line ends, since others may say something in between
+fn say_line(t, x) {
+    i = 0
+    while i < len(x) {
+        k = smaller_(i + 32768, len(x))
+        e = k
+        if k < len(x) { while e > i + 1 and x[e - 1] != 10 { e -= 1 } if e == i + 1 { e = k } }
+        log(x[i : e])
+        i = e
+    }
+    log("\n")
+}
 fn typed(c, t, b) {
     l = c[C_LINE]
     n = c[C_LONG]

@@ -38,11 +38,14 @@ class VM:
         return b.decode(errors='replace')
     def line(s, t):
         'types a line at the serial port, for a system without a desk (programs/console.txt)'
+        s.connect()
+        for b in (t + '\n').encode(): s.c.send(bytes([b])); time.sleep(.0005)
+    def connect(s):
         if not hasattr(s, 'c'):
             s.c = socket.socket(socket.AF_UNIX); s.c.connect(s.name + '.ser')
             # what comes back stands in the log, but somebody has to take it, or the machine waits
-            threading.Thread(target=lambda: [None for _ in iter(lambda: s.c.recv(4096), b'')], daemon=True).start()
-        for b in (t + '\n').encode(): s.c.send(bytes([b])); time.sleep(.0005)
+            s.heard = bytearray(); threading.Thread(target=lambda: [s.heard.extend(b) for b in iter(lambda: s.c.recv(65536), b'')], daemon=True).start()      # QEMU's own logfile has a letter twice when this line was full for a moment, so long texts are read from here
+    def told(s): return bytes(s.heard).decode('utf8', 'replace')
     def do(s, c): s.m.send(c.encode() + b'\n'); return s.said()
     def log(s): return open(s.serial, 'rb').read().decode('utf8', 'replace').split('The gate is open.')[-1] if os.path.exists(s.serial) else ''
     def on(s): return s.p.poll() is None

@@ -1,0 +1,22 @@
+# Test: a disk with bad sectors (tests/bad_sector.py). An order for one of them is refused, and all others go on working. Sector n has the number n
+use os, disk, words
+fn try_(b, how, at, k) {
+    if how == READ { paste(b, 0, bytes(4096)) } else { set8(b, 0, 777) }
+    r = ask(DISK | how << 8, 1 | k << 8, at, 0)
+    w = "BAD: read "
+    if how == WRITE { w = "BAD: write " }
+    a = ": refused"
+    if kind(r) == 1 { a = join(": done, ", decimal(get8(b, 0)), "") }
+    log(join(w, decimal(at), join(a, "\n")))
+}
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    sleep(5 * SECOND)
+    b = ask(DISK | BUFFER << 8, nil, nil, nil)
+    for i in 0 .. 5 {
+        try_(b, READ, 700, 1) try_(b, READ, 701, 1) try_(b, READ, 690, 64) try_(b, READ, 900 + i, 8)
+        try_(b, WRITE, 800, 1) try_(b, WRITE, 810 + i, 1) try_(b, READ, 810 + i, 1)
+    }
+    log(join("BAD: make safe: ", decimal(kind(ask(DISK | FLUSH << 8, 1, nil, nil))), "\n"))
+    log("BAD: end\n")
+}
