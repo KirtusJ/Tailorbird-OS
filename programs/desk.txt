@@ -703,7 +703,7 @@ fn paint_menu(s) {
     if s[D_ROLL] > larger(0, (n + 4) / 5 - 4) { s[D_ROLL] = larger(0, (n + 4) / 5 - 4) again(g) }
     fill(c, box(20, 502, 552, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
-    left(c, box(24, 508, 300, 40), "Tailorbird OS 0.9.4", tint(g, T_FAINT))
+    left(c, box(24, 508, 300, 40), "Tailorbird OS 1.0.0, experimental", tint(g, T_FAINT))
     if link(g, box(372, 512, 96, 32), "Start again") { off = 1 }
     if link(g, box(476, 512, 96, 32), "Switch off") { off = 3 }
     show(g)

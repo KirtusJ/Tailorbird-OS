@@ -1,5 +1,5 @@
-v0.9.4
-**A release for trying out, not for the only copy of anything.** Everything below ran in emulated computers. It was never started on a real one. Somebody outside the project reviewed the code of 0.9.3, and 0.9.4 repairs what they found worst. Nobody outside has reviewed 0.9.4.
+v1.0.0
+**Experimental, and waiting for testing.** 1.0.0 is the first complete baseline: both images come from one commit. That does not mean it is finished, secure or ready for daily work. Everything below ran in emulated computers only, never on a real one that we know of, and nobody outside the project has reviewed 1.0.0. Do not keep the only copy of anything on it.
 
 | | |
 |---|---|
@@ -29,22 +29,17 @@ Nothing is written to the disks of the computer unless you do it yourself.
 - No sound, no sleep, no state of the battery, no encryption of files, no password.
 - The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
 
-**Do not use an older one beside a disk that you need.** 0.9.0 can write to a swapped stick and to the loader of another system. 0.9.0 to 0.9.3 change a disk that holds another Tailorbird.
+**Use no older one.** 0.9.0 can write to a swapped stick and to the loader of another system. 0.9.0 to 0.9.3 change a disk that holds another Tailorbird, and in 0.9.3 a program in a stall could write outside of its own memory.
 
-**0.9.4 closes ways out of the rooms where models and new programs work.** Somebody outside the project read all of the code and reported about 90 faults. The worst: in 0.9.3 a program in such a room could have written outside of its own memory. We could show this in our test bench. We know of nobody who used it. [Each finding, and what became of it](https://github.com/KirtusJ/Tailorbird-OS/blob/main/acr/0.9.4/findings.md).
+**What is new since 0.9.3:** about 60 repairs and no new function. Most of the faults were reported by somebody outside the project who read the code of 0.9.3. [What changed](https://github.com/KirtusJ/Tailorbird-OS/blob/main/CHANGES.md), and [what was tried, claim by claim](https://github.com/KirtusJ/Tailorbird-OS/blob/main/acr/1.0.0/README.md).
 
-- **A yes counts for what stood in the question.** In 0.9.3 a yes to the names in a folder also let the files be read, and "all" to a question about the network opened all files.
-- **The firewall** can no longer be passed with a point at the end of a name.
-- **Models can be downloaded.** Before, every download stopped at about 130 MB.
-- **Another disk or stick with a Tailorbird on it** is left as it is.
-- **Sticks and cards:** a card that is changed quickly gets nothing that was meant for another one. A damaged stick no longer stops the part for sticks. The start partitions of other systems can be read and not written.
-- **Unsaved work:** Drawing asks before it closes. "Switch off" and "Start again" ask every window first.
-
-**Known gaps in 0.9.4:**
+**Known gaps:**
 
 - A disk with sectors of 4,096 bytes, or a USB disk above 2 TiB, is not used.
-- If two sticks with Tailorbird are connected, it cannot tell which one it came from. Then it saves nothing on either, and the bar says so. A stick and a disk inside the computer can be told apart.
-- Started from a CD, it uses the files of a Tailorbird that it finds on a disk.
+- If two sticks with Tailorbird are connected, it cannot tell which one it came from. Then it saves nothing on either, and the bar says so.
+- Started from a CD, or from a stick that was made with "ISO image", it keeps no files.
+- After two power cuts in a row, a change can appear that was begun and never reported as saved. No file that was reported as saved was lost in the tests.
 - A yes to send bytes to an address holds for each message, up to 64 MiB for the whole work.
 - Whoever sits in your own network can still pretend to be your router.
 - Certificates that were taken back are not noticed.
+- In one of nine rounds of random clicks and keys an earlier build stopped to react. The cause is not known.

@@ -1,6 +1,6 @@
 # Notices
 
-The drivers, the file system, the network, TLS and most programs began in Humboldt OS, which is under the [MIT license](LICENSE-Humboldt-OS). These parts come from others.
+The drivers, the file system, the network, TLS and most programs began in an earlier system, Humboldt OS, which is under the [MIT license](LICENSE-Humboldt-OS). These parts come from others.
 
 **Letters.** IBM Plex Sans, Serif and Mono, unchanged. Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". [SIL Open Font License 1.1](assets/fonts/OFL.txt).
 

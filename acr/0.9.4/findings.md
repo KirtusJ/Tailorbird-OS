@@ -118,7 +118,7 @@ Each finding was compared with the code. "Main" is `f33bc2f`, which is 0.9.3. "R
 | | What | Verdict | In 0.9.4 |
 |---|---|---|---|
 | SH-01 | The list of the Shop has no signature | **read**. True: the only trust is the address on GitHub | Not in 0.9.4. A decision for Kirtus Justus, before round 2 goes out |
-| SH-02 | Programs of the Shop run without a stall | **read**. True: `lib/shop.txt` starts them with `begin` alone | The same |
+| SH-02 | Programs of the Shop run without a stall | **read**. True: the library `shop` on the branch `round-2` starts them with `begin` alone | The same |
 | SH-03 | A version called `files` takes the place of a person's files | **read**. True: `is_plain` lets it through | To repair in round 2 |
 | SH-04 | Four ways to lose a program or its older version | **not checked** each | To check in round 2 |
 | SH-05 | A window over everything, and too many waiting | **partly**. No stall can do it. Programs of the system could | Repaired on main. Sizes of letters and screens: round 2 only |

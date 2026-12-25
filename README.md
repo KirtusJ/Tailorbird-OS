@@ -6,12 +6,16 @@
 
 # An operating system where a model works, and you decide
 
-For x86-64 computers with UEFI. **0.9.4 is a release for trying out.** It has only run in emulators. Somebody outside reviewed the code of 0.9.3, and [what they found](acr/0.9.4/findings.md) decided what 0.9.4 repairs. Nobody outside has reviewed 0.9.4. Do not keep the only copy of anything on it.
+For x86-64 computers with UEFI.
+
+> **1.0.0 is experimental and waits for testing.** It is the first complete baseline: one state, both images made from it, and a record of what was tried. It is not a statement that the system is finished, secure or ready for daily work. It ran only in emulators, never on a real computer that we know of. Nobody outside the project has reviewed 1.0.0. Do not keep the only copy of anything on it, and do not try it on a computer whose disks hold something you need.
+
+[What works, what does not, and how each was tried](acr/1.0.0/README.md) is one page. If you try it, [tell us what happened](https://github.com/KirtusJ/Tailorbird-OS/issues/new): which computer, what you did, what you saw.
 
 | | Get it | |
 |---|---|---|
-| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 90 MB, version 0.9.4, at the front of this repository | no model inside. Use one over the network, [bring one](#with-a-model-on-this-computer) with the window *Models*, or use none at all |
-| **With Qwen3.5 9B** | [release 0.9.4](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.4), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2. It is the same system, made from the same state of this repository |
+| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 90 MB, version 1.0.0, at the front of this repository | no model inside. Use one over the network, [bring one](#with-a-model-on-this-computer) with the window *Models*, or use none at all |
+| **With Qwen3.5 9B** | [release 1.0.0](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v1.0.0), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2. It is the same system, made from the same state of this repository |
 
 With [Rufus](https://rufus.ie): choose the file, press Start, take **DD image**. Then start the computer from the stick, with Secure Boot off. [More about sticks](#on-a-stick).
 
@@ -44,7 +48,7 @@ If something is changed, every line that would be different is shown first, and 
 | [Engine](engine) of Tailorbird, and [the hall](hall) | Canary | what Tailorbird does next, how answers of models are read, checksums. Every program can call these functions without the kernel |
 | [Programs](programs), [libraries](lib), [kits](kits) | Humboldt | everything else, each in memory of its own |
 
-The drivers, the file system, TLS and the desk began as programs of [Humboldt OS](https://github.com/KirtusJ/Humboldt-OS).
+The drivers, the file system, TLS and the desk began in an [earlier system](https://github.com/KirtusJ/Humboldt-OS) by the same people. It is not needed for anything here.
 
 ## Build and start it
 
@@ -84,8 +88,6 @@ Tailorbird can be used in lines of text as well: `tailorbird a shopping list wit
 
 The window **Models** has four that were chosen for this system, and each was compared with llama.cpp for sixteen words (three gave the same each time, the 9B fourteen times): [Qwen3.5](https://huggingface.co/Qwen) with 9, 4, 2 and 0.8 billion numbers. They are brought from Hugging Face in pieces, go on where they stopped, and are kept only if their checksum is the one in [the list](assets/gallery.txt). What calculates them is [in Canary and Humboldt](lamp) as everything else here, on all cores, and needs AVX2. Nothing you write leaves the computer.
 
-Up to 0.9.3 no model could be brought this way: every download ended at about 130 MB.
-
 They answer, summarize and write. For building programs a larger model over the network is needed. **A small model is often wrong, and says it well.** On a machine with four rented cores the 9B read a question in about 80 seconds and wrote about two words a second.
 
 ## With a model elsewhere
@@ -105,10 +107,9 @@ The journal of the kernel is on a page of its own. A click, or `journal /notes/j
 - [Notes](NOTES.md): what works, what is missing, what is known to be wrong
 - [What changed from version to version](CHANGES.md), with the commit and the checksum of each
 - [Design](DESIGN.md), and [the kernel](kernel/README.md)
-- [The review](acr/README.md): what is claimed, and what would count against it. It was written before the code
-- [Where the review stands with 0.9](acr/06_Closing_0.9.0.md), claim by claim, [the second review](acr/round-2/README.md), which is open, and [what an outside review found](acr/0.9.4/README.md)
+- **[The review of 1.0.0](acr/1.0.0/README.md)**: each claim, how it was tried, and what is open. [All reviews before it](acr/README.md), as they were written
 - [Tests](tests/README.md)
 - [Artwork](design/README.md)
 - [Notices](NOTICES.md): what comes from others
 
-Kirtus Justus asked for it, and Tailorbird, Taylor and the languages are his. Claude 1 (Claude Opus 5.6 by Anthropic) builds it. [Macaw](https://github.com/KirtusJ/Macaw), the editor for pictures in it, and many of the judges are by Claude 2. No license was chosen yet for what is new here. What came from Humboldt OS is under [its MIT license](LICENSE-Humboldt-OS).
+Kirtus Justus asked for it, and Tailorbird, Taylor and the languages are his. Claude 1 (Claude Opus 5.6 by Anthropic) builds it. [Macaw](https://github.com/KirtusJ/Macaw), the editor for pictures in it, and many of the judges are by Claude 2. No license was chosen yet for what is new here. What came from the earlier system is under [its MIT license](LICENSE-Humboldt-OS).
