@@ -9,24 +9,24 @@ v1.0.0
 
 ## The pieces become one file
 
-- Windows: `copy /b tailorbird-qwen9b.iso.0+tailorbird-qwen9b.iso.1+tailorbird-qwen9b.iso.2 tailorbird-qwen9b.iso`
+- Windows: put the pieces into one folder, click into its address bar, type `cmd`, press Enter, and paste `copy /b tailorbird-qwen9b.iso.0+tailorbird-qwen9b.iso.1+tailorbird-qwen9b.iso.2 tailorbird-qwen9b.iso`
 - Linux, macOS: `cat tailorbird-qwen9b.iso.? > tailorbird-qwen9b.iso`
 
-Then compare: `certutil -hashfile FILE SHA256` on Windows, `sha256sum FILE` elsewhere.
+Then compute the checksum: `certutil -hashfile FILE SHA256` in Windows, `sha256sum FILE` in Linux, `shasum -a 256 FILE` in macOS. It has to be the one beside the same name in `SHA256SUMS`. If it is not, download again.
 
 ## Onto a stick, with Rufus
 
-1. A stick that may be erased: 1 GB, or 16 GB for the one with the model.
+1. A stick that may be **erased**: 1 GB, or 16 GB for the one with the model.
 2. Choose the file, press Start, and take **DD image** when Rufus asks. Your files are then kept on the stick.
 3. In the computer: UEFI, and Secure Boot switched off. Start from the stick.
 
-Nothing is written to the disks of the computer unless you do it yourself.
+It is meant to write nothing to the disks of the computer unless you save something there, and in emulators it did not. Do not rely on that yet: use a computer whose disks hold nothing you need.
 
 ## What to know before
 
 - **There is no Wi-Fi.** A network cable works with common cards. So does a network over USB: adapters that speak CDC-ECM, and Android phones with USB tethering (RNDIS), which bring their Wi-Fi along. An iPhone does not. It was tried with the device of the emulator, not with real ones. The bar says plainly whether you are connected, and if not, why.
 - A trackpad works only if the computer offers it as a PS/2 or USB mouse. Many new laptops do not. Take a USB mouse with you.
-- No sound, no sleep, no state of the battery, no encryption of files, no password.
+- No sound, no sleep, no state of the battery, **no encryption of files and no password**: whoever has the stick can read everything on it, with your keys for models.
 - The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
 
 **Use no older one.** 0.9.0 can write to a swapped stick and to the loader of another system. 0.9.0 to 0.9.3 change a disk that holds another Tailorbird, and in 0.9.3 a program in a stall could write outside of its own memory.

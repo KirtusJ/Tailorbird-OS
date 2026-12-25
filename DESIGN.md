@@ -1,6 +1,6 @@
 # Design of Tailorbird OS
 
-State of 25 December 2026, with 0.9.4. What is written here with *will* is decided but not built. What was tried, and how, is in [the notes](NOTES.md). What others found that decided it is in [the grounding](acr/01_Grounding.md), what the method asks in [the rulebook](acr/rulebook.md).
+State of 25 December 2026, with 1.0.0. What is written here with *will* is decided but not built. What was tried, and how, is in [the notes](NOTES.md). What others found that decided it is in [the grounding](acr/01_Grounding.md), what the method asks in [the rulebook](acr/rulebook.md).
 
 ## Layers
 

@@ -1,10 +1,10 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 18:30 UTC, with 0.9.4. Delete what is no longer true. What changed from version to version stands in [CHANGES.md](CHANGES.md).
+Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, late in the evening UTC, with 1.0.0. Delete what is no longer true. What changed from version to version stands in [CHANGES.md](CHANGES.md).
 
-**0.9.4** has repairs only, most of them for what somebody outside the project found in 0.9.3: [the findings](acr/0.9.4/findings.md). They are on the branch `review/0.9.4-repairs` and **not yet in `round-2`**, where the same faults are.
+**1.0.0 is a baseline, experimental and waiting for testing** (Kirtus Justus, 25 December 2026). It has the repairs of 0.9.4, which was never published, and those that a second reading asked for: [the review](acr/1.0.0/README.md). **None of them is in `round-2` yet**, where the same faults are. That comes first when work goes on there.
 
-**In work, not on `main`:** version 0.10 on the branch `round-2`, with [its own review](acr/round-2/README.md). Branches `round-2-…` belong to helpers of that round.
+**In work, not on `main`:** what comes after 1.0.0, on the branch `round-2`, with [its own review](acr/round-2/README.md). Branches `round-2-…` belong to helpers of that round.
 
 ## What works, in the emulator
 
@@ -23,14 +23,14 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | Macaw | its window test, on this system |
 | Network over USB | `tests/usb_net.py`: plugged in and pulled out while it runs, CDC-ECM and RNDIS. All conversations and all downloads over it (`NET=usb`) |
 | Tailorbird with windows | by eye, with `tests/look.sh`: 32 views by day and by night, among them permissions, changed lines, going back and servers for tools. At one size of screen |
-| Hostile programs | 83 ways, none open. In 0.9.3 there was one that none of the 83 tried: [K-01](acr/0.9.4/findings.md) |
+| Hostile programs | the 83 ways that we thought of are closed. Two more were found later and repaired: [K-01](acr/0.9.4/findings.md) and [V1](acr/1.0.0/README.md). There may be others |
 | Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
 | Writing files | power cuts, damaged writes and disks that refuse, played by a judge: some hundred disks. The same on a whole system was not tried |
 | Disks that come and go | `tests/plugged.py`: a stick swapped for another with the same name, the system's own stick taken out and put back, a disk that was enlarged, `boot` in a computer with a loader of its own. `tests/bad_reads.py`: a folder and a log that cannot be read once |
 | Drivers for disks | a disk that answers too late, and one with bad places: NVMe, AHCI, virtio, USB stick (`tests/slow_disk.py`, `tests/bad_sector.py`). From `93808a1` to 0.9.3 these two tests showed nothing, because they asked the disk in an old form. They are right again, and the drivers pass |
-| Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
+| Firewall, MCP | 12,000 questions against a second reading, 66 questions from outside (the latter before the last changes) |
 | Whom the system believes on the network | by Claude 2, and run again by Claude 1: 7,803 questions of Wycheproof, 9,799 chains of x509-limbo (19 wrongly taken, explained), 56 servers that break one rule each, 3,207 keys nobody would make who means well. `run.py tls` and `damaged` |
-| The same bytes from two builds | every release: here and on GitHub's machines, from Humboldt `32e42db` and Canary `40454ed`. Nothing is published if they differ. Not from inside the system yet |
+| The same bytes from two builds | every release: here and on GitHub's machines, from Humboldt `32e42db` and Canary `40454ed`. Nothing is published if they differ. And from inside the system, the file for UEFI: `run.py itself` |
 | Libraries that calculate | against OpenSSL, zlib and Pillow (`tests/library/compare.py`) |
 
 Drawing, on this machine: a veil over 1280 × 800 1.3 ms (was 5.8), a button with round corners 0.75 µs (was 6.6).
@@ -45,8 +45,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - **Changing an installed application** makes a new one beside it. Scripts, texts, tables, pages and pictures are changed in place.
 - **Work on a schedule** ("every morning ..."). Rounds are all there is.
 - **The page about the history of coal miners** is not written.
-- **C12**: the image from inside the system. `build` in the terminal stops, although the guide describes it: 11 files it needs are not in the image (the sources of eight programs, `kernel.canary`, `tools/as.hb`, `gate/gate.ld`). With them the same file comes out, tried outside of the system.
-- Older tests that did not run here since the move: `lossy` and `itself` of `tests/run.py`.
+- An older test that did not run here since the move: `lossy` of `tests/run.py`.
 - The stages of the review that need separate readers.
 
 ## Known gaps in what is there

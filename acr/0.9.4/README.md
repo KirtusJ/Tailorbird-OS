@@ -1,5 +1,7 @@
 # The review of 0.9.4
 
+*0.9.4 was never published. Its repairs went into 1.0.0, with [a review of its own](../1.0.0/README.md). This page stays as it was written.*
+
 A constructive Adversarial Claim Review, as [the first](../README.md): repairs and tests at the same time. Opened on 25 December 2026, before the repairs were built.
 
 | | |

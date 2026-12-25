@@ -25,6 +25,8 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `net_state.py IMAGE [CARD]`, image from `console.sh` | is there a network? This file plays one and takes it apart: cable, addresses, router, names, what is behind them. Each time the system has to say so, soon, and with the right reason |
 | `release.py FILE.iso` | a release as people use it: written to a stick, unpacked onto one, in a drive for CDs, and started each way. sgdisk, fsck.vfat, xorriso and pycdlib say whether it is sound |
 | `two_birds.py NEW.iso [OLD.iso]` | two disks with Tailorbird in one computer. The one it was not started from may not change by one byte. If nobody can tell which is which, neither does |
+| `from_cd.py FILE.iso` | started from a CD beside a disk with another Tailorbird: not one byte of that disk may change |
+| `inside.py HUMBOLDT KERNEL` | work in a stall asks every server for everything, 8,960 questions with values of every kind, also empty ones. Nobody else may stop |
 | `leaving.py FILE.iso` | switching off, starting again and closing with something unsaved: it asks, and there is a way out |
 | `bad_stick.py`, with `HUMBOLDT` as for `run.py` | sticks that are damaged on purpose: long names, folders in circles, sizes no stick has, deleted files. fsck.vfat and a second reading are the judges |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/odd_places.txt OUT`, then `odd_places.py OUT [KIND]` | orders for a disk that nobody should give: places near the largest number, and memory that begins inside a page |
@@ -55,6 +57,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 
 | | |
 |---|---|
+| `links.py` | does every link in the documents lead somewhere? |
 | `allowed.py HUMBOLDT` | which question a yes answers: more than 11,000, against a second reading, and planted faults |
 | `shelf_alone.py HUMBOLDT` | four things that the file system has to refuse or clean up, on a small disk in memory |
 | `kernel/heap.py CANARY` | does an answer of the kernel ever land outside of the memory of whoever asked? |
@@ -72,4 +75,4 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 
 `json_.py`, `wall.py`, `hands_.py`, `pieces_.py` and `run.py` look for the command in `../humboldt/humboldt`. Elsewhere: `HUMBOLDT=/path/to/humboldt` in front.
 
-`run.py TEST` has the tests that came from Humboldt OS. Adapted, and run here: `machines` (25 emulated machines), `stuck`, `late`, `wheel`, `fat`, `desk` (random clicks and keys), `attack` (120 programs, each with 1,500 pieces of nonsense for the kernel and 14 servers) and `pages` (the page tables of all programs, read from outside). **Not run here yet:** `lossy`, `itself`. `itself` cannot pass while the image lacks what `build` needs (see [the notes](../NOTES.md#what-is-missing-from-what-was-asked-for)).
+`run.py TEST` has the tests that came from Humboldt OS. Adapted, and run here: `machines` (26 emulated machines, 25 where QEMU has no qxl), `stuck`, `late`, `wheel`, `fat`, `desk` (random clicks and keys), `attack` (120 programs, each with 1,500 pieces of nonsense for the kernel and 14 servers) and `pages` (the page tables of all programs, read from outside). `itself`: the system builds itself, and the same bytes come out. **Not run here yet:** `lossy`.

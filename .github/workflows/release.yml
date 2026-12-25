@@ -1,10 +1,10 @@
 # Both releases, made again from their sources and started, on machines with support for emulators. What it finds stands in the notes of each run.
-# A push only tries them. They are published when a person starts this by hand: Actions, release, Run workflow, with the branch release/N chosen in place of main.
+# A push to main or to a branch release/N only tries them. They are published when a person starts this by hand: Actions, release, Run workflow, with the branch release/N chosen in place of main.
 # The version is the first line of RELEASE. Nothing is pushed to that branch meanwhile. What is published once is never replaced: a new state gets a new number.
 name: release
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
     paths: ['.github/workflows/release.yml', 'tailorbird.iso', 'RELEASE']
   workflow_dispatch:
 permissions:
@@ -66,7 +66,7 @@ jobs:
           bad=0; for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=44 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || { tail -30 out.txt; bad=1; }; done; exit $bad
       - name: Two Tailorbirds in one computer, and unsaved work
         run: |
-          r=0; python3 tests/two_birds.py "$PWD/made.iso" > out.txt 2>&1 || r=1; python3 tests/leaving.py "$PWD/made.iso" >> out.txt 2>&1 || r=1; cat out.txt; exit $r
+          r=0; python3 tests/two_birds.py "$PWD/made.iso" > out.txt 2>&1 || r=1; python3 tests/from_cd.py "$PWD/made.iso" >> out.txt 2>&1 || r=1; python3 tests/inside.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; python3 tests/leaving.py "$PWD/made.iso" >> out.txt 2>&1 || r=1; cat out.txt; exit $r
       - name: The network over USB
         run: |
           python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1 && r=0 || r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
