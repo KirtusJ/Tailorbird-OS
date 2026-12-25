@@ -1,0 +1,444 @@
+# What brushes, shapes and selections are made of
+
+# ---- A brush touches the picture once. s: how much of the stroke is on each point so far, 0 to 65535, for the whole picture.
+# p: 0 points in a row, 1 where the first row of the box begins, 2 width and 3 height of the box, 4 and 5 the corner of the box seen from the middle of the brush
+# (from the middle of its first point, in 1/65536 points, with a sign), 6 to 9 how that is turned and stretched (65536 is 1), 10 radius in 1/65536 points,
+# 11 how wide its soft edge is in 1/65536 points, at least 65536, 12 how strong, 0 to 65535, 13: 1 it adds up, 0 only the strongest touch counts,
+# 14: 1 a square one without soft edges
+fn mc_dab_row(s: write u16[n], n, p: read i64[16], ox: i64, oy: i64)
+    i = 0
+    x: f64 = ox
+    y: f64 = oy
+  link more
+    if i >= n -> done
+    a: i64 = p[6]
+    u: f64 = a
+    u = u * x
+    a = p[7]
+    v: f64 = a
+    v = v * y
+    u = u + v
+    u = u * 0.0000152587890625
+    a = p[8]
+    v: f64 = a
+    v = v * x
+    a = p[9]
+    w: f64 = a
+    w = w * y
+    v = v + w
+    v = v * 0.0000152587890625
+    k: u64 = p[14]
+    if k == 1 -> square
+    u = u * u
+    v = v * v
+    u = u + v
+    u = sqrt u
+    a = p[10]
+    v: f64 = a
+    u = v - u
+    u = u + 32768.0
+    if u <= 0.0 -> next
+    a = p[11]
+    v: f64 = a
+    u = u / v
+    if u >= 1.0 -> full
+    k: u64 = p[11]
+    if k <= 65536 -> edge
+    # a soft edge falls slowly at both ends: 3 u^2 - 2 u^3
+    v = u * -2.0
+    v = v + 3.0
+    v = v * u
+    u = v * u
+  link edge
+    u = u * 65535.0
+    u = u + 0.5
+    b: i64 = whole u
+    t: u64 = b
+    -> put
+  link square
+    u = abs u
+    v = abs v
+    a = p[10]
+    w: f64 = a
+    if u > w -> next
+    if v > w -> next
+  link full
+    t = 65535
+  link put
+    k: u64 = p[12]
+    t *= k
+    t += 32767
+    all = 65535
+    t = t / all
+    c: u64 = s[i]
+    k: u64 = p[13]
+    if k == 1 -> add
+    c = c if c > t else t
+    -> keep_
+  link add
+    k = 65535 - c
+    k *= t
+    k += 32767
+    k = k / all
+    c += k
+  link keep_
+    s[i] = c
+  link next
+    x = x + 65536.0
+    i += 1
+    -> more
+  link done
+    return
+# Where column x of row y is. As a function of its own, so that the checker sees a number and not a sum that could go around
+fn mc_place(row, y, x) -> u64
+    row *= y
+    row += x
+    return row
+fn mc_dab(s: write u16[n], n, p: read i64[16]) -> u64
+    y = 0
+  link more
+    h: u64 = p[3]
+    if y >= h -> done
+    a: u64 = p[0]
+    b: u64 = p[1]
+    a = mc_place(a, y, b)
+    if a > n -> out
+    b = n - a
+    c: u64 = p[2]
+    if c > b -> out
+    f = a + a
+    q: u16[] = s + f
+    v = y << 16
+    w: u64 = p[5]
+    w += v
+    o: i64 = w
+    e: i64 = p[4]
+    mc_dab_row(q, c, p, e, o)
+    y += 1
+    -> more
+  link done
+    return 1
+  link out
+    return 0
+
+# 16 bits become 8
+fn mc_cover(c: write u8[n], n, s: read u16[m], m)
+    n = n if n < m else m
+    i = 0
+    d = 257
+  link more
+    if i >= n -> done
+    x: u64 = s[i]
+    x += 128
+    x = x / d
+    c[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- Coverage and selections: one byte for each point
+# How c and s are put together. how: 0 either, 1 c without s, 2 both, 3 times, 4 s, 5 all but s
+fn mc_select(c: write u8[n], n, s: read u8[m], m, how)
+    n = n if n < m else m
+    i = 0
+  link more
+    if i >= n -> done
+    x: u64 = c[i]
+    y: u64 = s[i]
+    if how == 0 -> either
+    if how == 1 -> without
+    if how == 2 -> both
+    if how == 3 -> times
+    if how == 4 -> put
+    y = 255 - y
+    -> put
+  link either
+    y = x if x > y else y
+    -> put
+  link without
+    y = 255 - y
+  link both
+    y = x if x < y else y
+    -> put
+  link times
+    y *= x
+    y += 128
+    x = y >> 8
+    y += x
+    y = y >> 8
+  link put
+    c[i] = y
+    i += 1
+    -> more
+  link done
+    return
+# A colour with as much opacity as is covered
+fn mc_ink(d: write u32[n], n, c: read u8[m], m, colour)
+    n = n if n < m else m
+    a = colour >> 24
+    a &= 255
+    colour &= 0xffffff
+    i = 0
+  link more
+    if i >= n -> done
+    x: u64 = c[i]
+    x *= a
+    x += 128
+    y = x >> 8
+    x += y
+    x &= 0xff00
+    x = x << 16
+    x |= colour
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+# The opacities alone
+fn mc_alpha(c: write u8[n], n, s: read u32[m], m)
+    n = n if n < m else m
+    i = 0
+  link more
+    if i >= n -> done
+    x: u64 = s[i]
+    x = x >> 24
+    c[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# One row of an outline: a has how much more is covered from each point on, in 1/65536. how: 0 all inside, 1 every second. a is empty afterwards
+fn mc_filled(c: write u8[n], n, a: write i32[m], m, how)
+    n = n if n < m else m
+    sum: i64 = 0
+    i = 0
+  link more
+    if i >= n -> done
+    x: i64 = a[i]
+    a[i] = 0
+    sum += x
+    y: u64 = sum
+    if sum >= 0 -> up
+    y = 0 - y
+  link up
+    if how == 1 -> second
+    y = y if y < 65536 else 65536
+    -> put
+  link second
+    y &= 0x1ffff
+    if y <= 65536 -> put
+    y = 0x20000 - y
+  link put
+    y *= 255
+    y += 32768
+    y = y >> 16
+    c[i] = y
+    i += 1
+    -> more
+  link done
+    return
+
+# How alike each point is to a colour: 255 the same, 0 another. how: the colour, how far each part may be off << 32, 1 << 40: softly.
+# Points that are not there are all alike
+fn mc_alike(c: write u8[n], n, s: read u32[m], m, how)
+    n = n if n < m else m
+    p: local u64[8]
+    x = how >> 24
+    x &= 255
+    p[3] = x
+    x = how >> 16
+    x &= 255
+    p[2] = x
+    x = how >> 8
+    x &= 255
+    p[1] = x
+    x = how & 255
+    p[0] = x
+    far = how >> 32
+    far &= 255
+    soft = how >> 40
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    x = a >> 24
+    y = p[3]
+    z = x | y
+    if z == 0 -> same
+    most = 0
+    j = 0
+  link part
+    x = a & 255
+    a = a >> 8
+    y = p[j]
+    if x >= y -> down
+    x = y - x
+    -> had
+  link down
+    x -= y
+  link had
+    most = x if x > most else most
+    j += 1
+    if j < 4 -> part
+    if soft != 0 -> smooth
+    if most <= far -> same
+    c[i] = 0
+    -> next
+  link smooth
+    # up to the distance all of it, and then less until one and a half of it
+    if most <= far -> same
+    x = far * 3
+    y = most + most
+    if y >= x -> none
+    if far == 0 -> none
+    x -= y
+    x *= 255
+    x = x / far
+    x = x if x < 255 else 255
+    c[i] = x
+    -> next
+  link none
+    c[i] = 0
+    -> next
+  link same
+    c[i] = 255
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- Colours
+# Each part of a colour becomes what stands in its table: 256 for blue, then green, then red
+fn mc_table(d: write u32[n], n, t: read u8[768])
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    x = a & 255
+    y: u64 = t[x]
+    x = a >> 8
+    x &= 255
+    z: u64 = t[x + 256]
+    z = z << 8
+    y |= z
+    x = a >> 16
+    x &= 255
+    z = t[x + 512]
+    z = z << 16
+    y |= z
+    a &= 0xff000000
+    y |= a
+    d[i] = y
+    i += 1
+    -> more
+  link done
+    return
+# Each colour becomes the one of 256 that stands for how light it is
+fn mc_toned(d: write u32[n], n, t: read u32[256])
+    i = 0
+    all = 100
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    x = mc_light(a)
+    x += 50
+    x = x / all
+    if x > 255 -> next
+    y: u64 = t[x]
+    y &= 0xffffff
+    a &= 0xff000000
+    y |= a
+    d[i] = y
+  link next
+    i += 1
+    -> more
+  link done
+    return
+# How many points there are of each lightness, blue, green and red: 256 each. Points that are not there do not count
+fn mc_count(h: write u32[1024], s: read u32[n], n)
+    i = 0
+    all = 100
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    x = a >> 24
+    if x == 0 -> next
+    x = mc_light(a)
+    x += 50
+    x = x / all
+    x &= 255
+    y: u64 = h[x]
+    y += 1
+    h[x] = y
+    x = a & 255
+    y = h[x + 256]
+    y += 1
+    h[x + 256] = y
+    x = a >> 8
+    x &= 255
+    y = h[x + 512]
+    y += 1
+    h[x + 512] = y
+    x = a >> 16
+    x &= 255
+    y = h[x + 768]
+    y += 1
+    h[x + 768] = y
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- The edge of a selection, on the screen. d: a row there. s: how much each point of the picture belongs to it. p: 0 how wide the picture is, 1 where the row
+# begins in it and 2 how far it is from one point of the screen to the next, both in 1/65536, 3 which row of the picture it is, 4 the one of the row above on the
+# screen, 5 where the dashes begin
+fn mc_ants(d: write u32[n], n, s: read u8[m], m, p: read u64[8])
+    q: local u64[2]
+    i = 0
+    q[0] = 0
+  link more
+    if i >= n -> done
+    x: u64 = p[2]
+    x *= i
+    y: u64 = p[1]
+    x += y
+    x = x >> 16
+    w: u64 = p[0]
+    if x >= w -> done
+    y: u64 = p[3]
+    y *= w
+    y += x
+    if y >= m -> done
+    a: u64 = s[y]
+    a = a >> 7
+    y: u64 = p[4]
+    y *= w
+    y += x
+    if y >= m -> done
+    b: u64 = s[y]
+    b = b >> 7
+    c = q[0]
+    q[0] = a
+    if i == 0 -> first
+    if a != c -> edge
+  link first
+    if a == b -> next
+  link edge
+    x: u64 = p[5]
+    x += i
+    x = x >> 2
+    x &= 1
+    if x == 0 -> dark
+    d[i] = 0xffffffff
+    -> next
+  link dark
+    d[i] = 0xff101014
+  link next
+    i += 1
+    -> more
+  link done
+    return

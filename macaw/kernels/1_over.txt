@@ -1,0 +1,356 @@
+# Rows of points: 0xAARRGGBB, colours not multiplied with the opacity. What is divided is rounded once, to the nearest
+
+# x / 255 for x up to 65025
+fn mc_d255(x) -> u64
+    x += 128
+    y = x >> 8
+    x += y
+    x = x >> 8
+    return x
+
+# One colour of the result where the ground is not opaque: (255 as cs + (255 - as) ab cb) / w. what: the shift of the colour
+fn mc_part(s, d, p: read u64[4], shift) -> u64
+    s = s >> shift
+    s &= 255
+    d = d >> shift
+    d &= 255
+    x = p[0]
+    s *= x
+    x = p[1]
+    d *= x
+    w = p[2]
+    if w == 0 -> none
+    x = w >> 1
+    s += d
+    s += x
+    s = s / w
+    s &= 255
+    s = s << shift
+    return s
+  link none
+    return 0
+
+# One point over another, both with opacity
+fn mc_over_one(d, s) -> u64
+    p: local u64[4]
+    a = s >> 24
+    a &= 255
+    b = d >> 24
+    b &= 255
+    c = 255 - a
+    c *= b
+    p[1] = c
+    x = a * 255
+    p[0] = x
+    w = x + c
+    p[2] = w
+    x = mc_d255(w)
+    o = x << 24
+    x = mc_part(s, d, p, 0)
+    o |= x
+    x = mc_part(s, d, p, 8)
+    o |= x
+    x = mc_part(s, d, p, 16)
+    o |= x
+    return o
+
+# s over d
+fn mc_over(d: write u32[n], n, s: read u32[m], m)
+    n = n if n < m else m
+    k = 0x00ff00ff
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    t = a >> 24
+    if t == 0 -> next
+    if t == 255 -> all
+    b: u64 = d[i]
+    u = b >> 24
+    if u != 255 -> hard
+    # the ground is opaque: red and blue together, then green
+    u = 255 - t
+    x = a & k
+    x *= t
+    y = b & k
+    y *= u
+    x += y
+    x += 0x00800080
+    y = x >> 8
+    y &= k
+    x += y
+    x = x >> 8
+    x &= k
+    a = a >> 8
+    a &= 255
+    a *= t
+    b = b >> 8
+    b &= 255
+    b *= u
+    a += b
+    a += 128
+    b = a >> 8
+    a += b
+    a &= 0xff00
+    a |= x
+    a |= 0xff000000
+    d[i] = a
+    -> next
+  link hard
+    a = mc_over_one(b, a)
+  link all
+    d[i] = a
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# The opacity of each point times m times o, both 255 for all of it
+fn mc_fade(d: write u32[n], n, m: read u8[k], k, o)
+    n = n if n < k else k
+    o &= 255
+    all = 65025
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    x: u64 = m[i]
+    b = a >> 24
+    a &= 0xffffff
+    b *= x
+    b *= o
+    b += 32512
+    b = b / all
+    b = b << 24
+    a |= b
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+fn mc_dim(d: write u32[n], n, o)
+    o &= 255
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    b = a >> 24
+    a &= 0xffffff
+    b *= o
+    b += 128
+    x = b >> 8
+    b += x
+    b &= 0xff00
+    b = b << 16
+    a |= b
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+
+# s on d, but only where d is: its opacity stays. For layers that are held by the one below, and for locked ones
+fn mc_atop(d: write u32[n], n, s: read u32[m], m)
+    n = n if n < m else m
+    k = 0x00ff00ff
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    t = a >> 24
+    if t == 0 -> next
+    b: u64 = d[i]
+    o = b & 0xff000000
+    u = 255 - t
+    x = a & k
+    x *= t
+    y = b & k
+    y *= u
+    x += y
+    x += 0x00800080
+    y = x >> 8
+    y &= k
+    x += y
+    x = x >> 8
+    x &= k
+    a = a >> 8
+    a &= 255
+    a *= t
+    b = b >> 8
+    b &= 255
+    b *= u
+    a += b
+    a += 128
+    b = a >> 8
+    a += b
+    a &= 0xff00
+    a |= x
+    a |= o
+    d[i] = a
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# d loses as much as s is there
+fn mc_out(d: write u32[n], n, s: read u32[m], m)
+    n = n if n < m else m
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    t = a >> 24
+    t = 255 - t
+    b: u64 = d[i]
+    x = b >> 24
+    b &= 0xffffff
+    x *= t
+    x += 128
+    y = x >> 8
+    x += y
+    x &= 0xff00
+    x = x << 16
+    b |= x
+    d[i] = b
+    i += 1
+    -> more
+  link done
+    return
+
+# m of s and 255 - m of d. Unlike `over` this also makes points less there
+fn mc_mix_one(d, s, m) -> u64
+    p: local u64[4]
+    a = s >> 24
+    a &= 255
+    m &= 255
+    a *= m
+    p[0] = a
+    b = d >> 24
+    b &= 255
+    c = 255 - m
+    b *= c
+    p[1] = b
+    w = a + b
+    p[2] = w
+    x = mc_d255(w)
+    o = x << 24
+    x = mc_part(s, d, p, 0)
+    o |= x
+    x = mc_part(s, d, p, 8)
+    o |= x
+    x = mc_part(s, d, p, 16)
+    o |= x
+    return o
+fn mc_mix(d: write u32[n], n, s: read u32[m], m, c: read u8[k], k)
+    n = n if n < m else m
+    n = n if n < k else k
+    i = 0
+  link more
+    if i >= n -> done
+    x: u64 = c[i]
+    if x == 0 -> next
+    a: u64 = s[i]
+    if x == 255 -> put
+    b: u64 = d[i]
+    if a == b -> next
+    a = mc_mix_one(b, a, x)
+  link put
+    d[i] = a
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# Every point is there completely
+fn mc_opaque(d: write u32[n], n)
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    a |= 0xff000000
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+
+# The part of a that begins at bit j
+fn mc_push_part(a, b, c, j) -> u64
+    j &= 31
+    x = a >> j
+    x &= 255
+    y = b >> j
+    y &= 255
+    if x != y -> done
+    y = c >> j
+    y &= 255
+    if x == y -> done
+    z = 1 << j
+    if x < y -> up
+    if a < z -> done
+    a -= z
+    return a
+  link up
+    a += z
+  link done
+    return a
+
+# a is what became of b when c went over it: one step towards c where nothing changed
+fn mc_push_one(a, b, c) -> u64
+    a = mc_push_part(a, b, c, 0)
+    a = mc_push_part(a, b, c, 8)
+    a = mc_push_part(a, b, c, 16)
+    x = a >> 24
+    y = b >> 24
+    if x != y -> done
+    if x == 255 -> done
+    x = 1 << 24
+    a += x
+  link done
+    return a
+# After a stroke: d is what became of o when s went over it. Where s is there and nothing changed, because less than half a step was rounded away, it goes one step
+# towards s. Or weak brushes would stop short, however often somebody paints
+fn mc_pushed(d: write u32[n], n, o: read u32[m], m, s: read u32[k], k)
+    n = n if n < m else m
+    n = n if n < k else k
+    i = 0
+  link more
+    if i >= n -> done
+    c: u64 = s[i]
+    x = c >> 24
+    if x == 0 -> next
+    a: u64 = d[i]
+    b: u64 = o[i]
+    a = mc_push_one(a, b, c)
+    d[i] = a
+  link next
+    i += 1
+    -> more
+  link done
+    return
+# The same where points went away: the opacity goes one step towards 0
+fn mc_rubbed(d: write u32[n], n, o: read u32[m], m, s: read u32[k], k)
+    n = n if n < m else m
+    n = n if n < k else k
+    i = 0
+  link more
+    if i >= n -> done
+    x: u64 = s[i]
+    x = x >> 24
+    if x == 0 -> next
+    a: u64 = d[i]
+    b: u64 = o[i]
+    if a != b -> next
+    b = a >> 24
+    if b == 0 -> next
+    x = 1 << 24
+    a -= x
+    d[i] = a
+  link next
+    i += 1
+    -> more
+  link done
+    return

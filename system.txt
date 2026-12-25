@@ -38,6 +38,7 @@ program clock programs/clock.txt
 program calculator programs/calculator.txt
 program drawing programs/drawing.txt
 program pictures programs/pictures.txt
+program macaw macaw/macaw.txt
 own make 6
 own x64 4
 own page.txt 8
@@ -50,6 +51,7 @@ file chat.icon assets/icons/chat.icon
 file clock.icon assets/icons/clock.icon
 file drawing.icon assets/icons/drawing.icon
 file files_.icon assets/icons/files_.icon
+file macaw.icon assets/icons/macaw.icon
 file guide.icon assets/icons/guide.icon
 file gallery.icon assets/icons/gallery.icon
 file alex.icon assets/icons/alex.icon
@@ -145,6 +147,7 @@ file gallery.txt assets/gallery.txt
 file voice.txt assets/voice.txt
 file journal.txt assets/journal.txt
 file starters.txt assets/starters.txt
+file macaw/rodrick.png macaw/rodrick.png
 file lib/png.txt lib/png.txt
 file lib/screen.txt lib/screen.txt
 file lib/tls.txt lib/tls.txt

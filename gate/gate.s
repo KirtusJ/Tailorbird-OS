@@ -901,12 +901,16 @@ signal:
     push  rax
     mov   ecx, 0x300
     call  apic
+    # it is taken within a few steps. If the controller never says so, one does not wait for it: who needs an answer has a limit of its own
+    mov   edx, 1000000
 1:  pause
     mov   ecx, 0x300
     call  apicread
     test  eax, 1 << 12
+    jz    3f
+    dec   edx
     jnz   1b
-    pop   rcx
+3:  pop   rcx
     pop   rax
     pop   rdx
     ret

@@ -203,10 +203,10 @@ fn rights_of(words) {
     if has(words, "own") { r = r | READS | WRITES }
     if has(words, "net") { r = r | 1 << 8 + NET }
     if has(words, "sees") { r = r | SEES }
-    if has(words, "models") { r = r | 1 << 8 + MODELS }
     if has(words, "start") { r = r | STARTS }
     if has(words, "space") { r = r | 1 << 8 + FILES }
     if has(words, "programs") { r = r | 1 << 6 | 1 << 8 + MAKER }
+    if has(words, "models") { r = r | 1 << 8 + MODELS }
     if has(words, "manages") { r = r | MANAGES }
     if has(words, "mcp") { r = r | 1 << 8 + 13 }
     if has(words, "stalls") { r = r | SERVES | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + 14 }
@@ -361,6 +361,8 @@ fn changed(s, name) {
 
 fn opens(s, f) {
     k = sort_of(f, A_FILE)
+    # pictures that are made of layers or of commands
+    if ends(f, ".ora") or ends(f, ".macaw") or ends(f, ".shapes") { return launch(s, "macaw", f) }
     if k == 2 or k == 5 { return launch(s, "text", f) }
     if k == 3 { return launch(s, "pictures", f) }
     if k == 4 { return launch(s, "terminal", join3("run ", f, "")) }
@@ -664,7 +666,7 @@ fn paint_menu(s) {
     if s[D_ROLL] > larger(0, (n + 4) / 5 - 4) { s[D_ROLL] = larger(0, (n + 4) / 5 - 4) again(g) }
     fill(c, box(20, 502, 552, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
-    left(c, box(24, 508, 300, 40), "Tailorbird OS 0.1", tint(g, T_FAINT))
+    left(c, box(24, 508, 300, 40), "Tailorbird OS 0.9.0", tint(g, T_FAINT))
     if link(g, box(372, 512, 96, 32), "Start again") { leave(s, 0) }
     if link(g, box(476, 512, 96, 32), "Switch off") { leave(s, 2) }
     show(g)

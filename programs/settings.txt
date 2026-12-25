@@ -270,7 +270,7 @@ fn address(a, i) {
 }
 fn machine(g, c) {
     head(g, c, "This machine")
-    fact_line(g, c, 86, two("System", "Tailorbird OS 0.1"))
+    fact_line(g, c, 86, two("System", "Tailorbird OS 0.9.0"))
     fact_line(g, c, 112, two("Memory", size_text(host(5, 20, 6) << 12)))
     w = ask(SCREEN | WIDTH << 8, nil, nil, nil)
     fact_line(g, c, 138, two("Screen", join3(decimal(w & 0xffff), " \xc3\x97 ", decimal(w >> 16))))

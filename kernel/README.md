@@ -26,4 +26,4 @@ sh kernel/make.sh CANARY OUT.canary
 | [`event.txt`](event.txt), [`boot.txt`](boot.txt) | the way in, and the start |
 | [`doors.txt`](doors.txt) | the copying that the gate calls |
 
-206 functions. The checker accepted each, and each always ends. That says that none reaches memory it was not given and that all return. **It does not say that a decision is right.** For that there are [tests](../tests/README.md).
+208 functions. The checker accepted each, and each always ends; `make.sh` refuses a module where that is not so. That says that none reaches memory it was not given and that all return. The tables that keep programs apart are part of the memory the kernel was given, so that they are right rests on the decisions and on the tests, and not on the checker. That the doors of the gate come back is a promise of the gate (`layout.txt` says for which two it does not hold). **It does not say that a decision is right.** For that there are [tests](../tests/README.md).

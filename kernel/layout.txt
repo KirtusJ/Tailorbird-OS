@@ -295,7 +295,8 @@ const LENT = 0x200              # the page belongs to somebody else
 const DEVICE = 0x400            # to a device: the kernel never copies from there, since it does not see that memory itself
 const NEVER = 0x7fffffffffffffff
 
-# What the kernel cannot do itself. The gate does it.
+# What the kernel cannot do itself. The gate does it. `ends` is a promise of the gate that no checker looks at. Two of these need not come back: `shoot`
+# stops the machine with a message if a core gives no answer for 2 seconds, and `leave` starts it again or switches it off. No door waits without a limit.
 doors gate
   door zero(frame) -> u64 stack 512 ends
   door bring(from, at, n) -> u64 stack 512 ends

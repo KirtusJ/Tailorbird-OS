@@ -1,0 +1,440 @@
+# The ways in which a layer meets what is below it: W3C Compositing and Blending 1, section 10. The numbers of the ways are those of core/ways.txt.
+# The result of a formula is kept in 1/65280 of a step (255 * 256) and rounded to a whole step only once, together with the opacities
+
+# What soft light makes of the ground, times 65536 and cut off: its root, or a curve where it is dark
+table mc_soft: u32 =
+    0 259076 512080 759110 1000263 1235634 1465321 1689420 1908029 2121243
+    2329161 2531877 2729490 2922096 3109791 3292673 3470838 3644384 3813406 3978001
+    4138267 4294299 4446196 4594052 4737967 4878035 5014354 5147020 5276131 5401783
+    5524072 5643096 5758951 5871735 5981543 6088473 6192621 6294084 6392959 6489342
+    6583331 6675022 6764512 6851897 6937275 7020742 7102395 7182330 7260645 7337435
+    7412799 7486832 7559632 7631295 7701917 7771597 7840429 7908512 7975942 8042815
+    8109229 8175280 8241065 8306681 8372207 8437362 8502017 8566184 8629874 8693097
+    8755864 8818184 8880067 8941522 9002557 9063180 9123402 9183228 9242667 9301726
+    9360413 9418733 9476695 9534305 9591569 9648492 9705082 9761344 9817284 9872906
+    9928217 9983221 10037924 10092331 10146445 10200273 10253818 10307085 10360078 10412802
+    10465259 10517456 10569394 10621078 10672512 10723700 10774644 10825349 10875817 10926052
+    10976057 11025835 11075390 11124723 11173839 11222741 11271429 11319909 11368182 11416250
+    11464117 11511785 11559257 11606534 11653620 11700516 11747225 11793749 11840090 11886250
+    11932232 11978037 12023668 12069126 12114414 12159533 12204485 12249272 12293896 12338359
+    12382662 12426807 12470796 12514630 12558311 12601841 12645221 12688453 12731538 12774477
+    12817273 12859926 12902439 12944811 12987046 13029143 13071105 13112933 13154627 13196190
+    13237623 13278926 13320101 13361149 13402071 13442869 13483544 13524096 13564527 13604837
+    13645029 13685103 13725059 13764900 13804625 13844237 13883736 13923122 13962398 14001563
+    14040619 14079567 14118407 14157141 14195769 14234292 14272711 14311027 14349241 14387353
+    14425365 14463277 14501089 14538803 14576420 14613940 14651363 14688692 14725926 14763065
+    14800112 14837066 14873929 14910700 14947380 14983971 15020473 15056887 15093212 15129450
+    15165602 15201668 15237648 15273544 15309355 15345083 15380728 15416290 15451771 15487170
+    15522489 15557727 15592886 15627965 15662966 15697889 15732735 15767503 15802196 15836812
+    15871352 15905818 15940209 15974526 16008769 16042939 16077037 16111062 16145016 16178899
+    16212711 16246452 16280123 16313725 16347258 16380722 16414118 16447447 16480707 16513901
+    16547028 16580089 16613085 16646014 16678879 16711680
+
+# x / y, to the nearest. 0 if y is 0
+fn mc_ratio(x, y) -> u64
+    if y == 0 -> none
+    h = y >> 1
+    x += h
+    x = x / y
+    return x
+  link none
+    return 0
+
+# One colour, each for itself. b: the ground, s: what comes, both 0 to 255. The result is 0 to 255, times 65280
+fn mc_single(b, s, way) -> u64
+    b &= 255
+    s &= 255
+    if way == 1 -> multiply
+    if way == 2 -> screen
+    if way == 3 -> overlay
+    if way == 4 -> darken
+    if way == 5 -> lighten
+    if way == 6 -> dodge
+    if way == 7 -> burn
+    if way == 8 -> hard
+    if way == 9 -> soft
+    if way == 10 -> difference
+    if way == 11 -> exclusion
+    if way == 16 -> plus
+    -> normal
+  link multiply
+    x = b * s
+    x = x << 8
+    return x
+  link screen
+    x = b * s
+    b += s
+    b *= 255
+    b -= x
+    b = b << 8
+    return b
+  link overlay
+    x = b
+    b = s
+    s = x
+  link hard
+    x = s + s
+    if s > 127 -> light
+    x *= b
+    x = x << 8
+    return x
+  link light
+    # screen with 2 s - 255
+    x -= 255
+    y = b * x
+    x += b
+    x *= 255
+    x -= y
+    x = x << 8
+    return x
+  link darken
+    b = b if b < s else s
+    -> plain
+  link lighten
+    b = b if b > s else s
+    -> plain
+  link normal
+    b = s
+  link plain
+    x = b * 65280
+    return x
+  link plus
+    b += s
+    b = b if b < 255 else 255
+    -> plain
+  link dodge
+    if b == 0 -> zero
+    s = 255 - s
+    if b >= s -> one
+    x = b * 65280
+    x *= 255
+    x = mc_ratio(x, s)
+    return x
+  link burn
+    if b == 255 -> one
+    if s == 0 -> zero
+    b = 255 - b
+    if b >= s -> zero
+    x = b * 65280
+    x *= 255
+    x = mc_ratio(x, s)
+    y = 65280 * 255
+    x = y - x
+    return x
+  link zero
+    return 0
+  link one
+    x = 65280 * 255
+    return x
+  link difference
+    if b >= s -> down
+    b = s - b
+    -> plain
+  link down
+    b -= s
+    -> plain
+  link exclusion
+    x = b * s
+    x += x
+    b += s
+    b *= 255
+    b -= x
+    b = b << 8
+    return b
+  link soft
+    x = s + s
+    if x > 255 -> up
+    # b - (255 - 2 s) b (255 - b) / 65025, times 65280 * 255
+    x = 255 - x
+    x *= b
+    y = 255 - b
+    x *= y
+    x *= 256
+    b *= 65280
+    x = mc_ratio(x, 255)
+    b -= x
+    return b
+  link up
+    # b + (2 s - 255) (D - b) / 255
+    x -= 255
+    t = mc_soft
+    d: u64 = t[b]
+    y = b << 16
+    d -= y
+    x *= d
+    # cut off and not rounded: half a step is one of these numbers, and what lies just below it must not become it
+    x = x >> 8
+    b *= 65280
+    b += x
+    return b
+
+# ---- Ways that look at all three colours: hue, saturation, colour, luminosity
+# 100 times how light it is
+fn mc_light(c) -> u64
+    x = c & 255
+    x *= 11
+    y = c >> 8
+    y &= 255
+    y *= 59
+    x += y
+    y = c >> 16
+    y &= 255
+    y *= 30
+    x += y
+    return x
+# The smallest of the three, and the largest << 8
+fn mc_span(c) -> u64
+    x = c & 255
+    y = c >> 8
+    y &= 255
+    z = c >> 16
+    z &= 255
+    a = x if x < y else y
+    a = a if a < z else z
+    b = x if x > y else y
+    b = b if b > z else z
+    b = b << 8
+    a |= b
+    return a
+# How to give c the range of v: the smallest of c, its range << 8, and that of v << 16. If c is grey nothing gives it one
+fn mc_reach(c, v) -> u64
+    x = mc_span(c)
+    y = x & 255
+    x = x >> 8
+    x -= y
+    if x == 0 -> grey
+    x = x << 8
+    x |= y
+    y = mc_span(v)
+    z = y & 255
+    y = y >> 8
+    y -= z
+    y = y << 16
+    x |= y
+    return x
+  link grey
+    x = y | 256
+    return x
+# The first three of n are how far the colours are from the light g. All are between 0 and `top` if they are moved closer to it by the result / n[3]
+fn mc_clip(n: write u64[4], g, top) -> u64
+    a: i64 = n[0]
+    f: i64 = n[1]
+    h: i64 = n[2]
+    u: i64 = a if a < f else f
+    u = u if u < h else h
+    v: i64 = a if a > f else f
+    v = v if v > h else h
+    n[3] = 1
+    w: i64 = g
+    w += u
+    if w >= 0 -> above
+    x: u64 = u
+    x = 0 - x
+    n[3] = x
+    return g
+  link above
+    top -= g
+    room: i64 = top
+    if v <= room -> fine
+    n[3] = v
+    return top
+  link fine
+    return 1
+# The three colours of o, each times 65280. In between they are fractions with the same divisor, so nothing is rounded before the end
+fn mc_joint(b, s, way, o: write u64[4])
+    n: local u64[4]
+    c = s
+    if way == 12 -> chosen
+    if way == 14 -> chosen
+    c = b
+  link chosen
+    x = b
+    if way != 15 -> lit
+    x = s
+  link lit
+    x = mc_light(x)
+    o[0] = x
+    x = 0x10100
+    if way >= 14 -> ready
+    if way == 12 -> other
+    b = s
+  link other
+    x = mc_reach(c, b)
+  link ready
+    lo = x & 255
+    q = x >> 8
+    q &= 255
+    k = x >> 16
+    l = o[0]
+    # the colours, less the smallest, times how far they shall reach
+    x = c & 255
+    x -= lo
+    x *= k
+    y = c >> 8
+    y &= 255
+    y -= lo
+    y *= k
+    z = c >> 16
+    z &= 255
+    z -= lo
+    z *= k
+    # moved until they are as light as they shall be
+    e = l * q
+    g = e
+    t = x * 11
+    e -= t
+    t = y * 59
+    e -= t
+    t = z * 30
+    e -= t
+    x *= 100
+    x += e
+    y *= 100
+    y += e
+    z *= 100
+    z += e
+    x -= g
+    y -= g
+    z -= g
+    n[0] = x
+    n[1] = y
+    n[2] = z
+    y = 25500 * q
+    k = mc_clip(n, g, y)
+    x = n[3]
+    x *= 5
+    x *= q
+    o[3] = x
+    l *= 3264
+    l = mc_ratio(l, 5)
+    k *= 3264
+    i = 0
+  link more
+    far: i64 = n[i]
+    if far < 0 -> under
+    x = n[i]
+    x *= k
+    y = o[3]
+    x = mc_ratio(x, y)
+    x += l
+    x = x if x < 16646400 else 16646400
+    -> put
+  link under
+    x = n[i]
+    x = 0 - x
+    x *= k
+    y = o[3]
+    x = mc_ratio(x, y)
+    y = l - x
+    x = y if x < l else 0
+  link put
+    o[i] = x
+    i += 1
+    if i < 3 -> more
+    return
+
+# One point s over one point d
+fn mc_blend_one(b, a, way) -> u64
+    o: local u64[4]
+    r: local u64[8]
+    r[0] = a
+    r[1] = b
+    if way < 12 -> each
+    if way > 15 -> each
+    mc_joint(b, a, way, o)
+    -> mixed
+  link each
+    x = mc_single(b, a, way)
+    o[0] = x
+    x = r[1]
+    x = x >> 8
+    y = r[0]
+    y = y >> 8
+    x = mc_single(x, y, way)
+    o[1] = x
+    x = r[1]
+    x = x >> 16
+    y = r[0]
+    y = y >> 16
+    x = mc_single(x, y, way)
+    o[2] = x
+  link mixed
+    a = r[0]
+    b = r[1]
+    t = a >> 24
+    u = b >> 24
+    # how much counts: of s alone, of the mixture, of d alone
+    x = 255 - u
+    x *= t
+    x *= 65280
+    r[2] = x
+    x = t * u
+    r[3] = x
+    x = 255 - t
+    x *= u
+    w = x
+    x *= 65280
+    r[4] = x
+    x = t * 255
+    w += x
+    r[5] = w
+    w *= 65280
+    r[6] = w
+    j = 0
+    e = 0
+  link colour
+    x = r[0]
+    x = x >> e
+    x &= 255
+    y = r[2]
+    x *= y
+    z = r[1]
+    z = z >> e
+    z &= 255
+    y = r[4]
+    z *= y
+    x += z
+    z = o[j]
+    y = r[3]
+    z *= y
+    x += z
+    w = r[6]
+    x = mc_ratio(x, w)
+    o[j] = x
+    j += 1
+    e += 8
+    if j < 3 -> colour
+    x = r[5]
+    x = mc_d255(x)
+    x = x << 8
+    y = o[2]
+    x |= y
+    x = x << 8
+    y = o[1]
+    x |= y
+    x = x << 8
+    y = o[0]
+    x |= y
+    return x
+
+# s over d in one of the ways
+fn mc_blend(d: write u32[n], n, s: read u32[m], m, way)
+    n = n if n < m else m
+    way &= 31
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    t = a >> 24
+    if t == 0 -> next
+    b: u64 = d[i]
+    u = b >> 24
+    if u == 0 -> put
+    a = mc_blend_one(b, a, way)
+  link put
+    d[i] = a
+  link next
+    i += 1
+    -> more
+  link done
+    return

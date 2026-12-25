@@ -104,6 +104,9 @@ fn beside(a, at, d) { paste(a, at, d) return at + len(d) + 15 & -16 }
 data CALLED = "event\0boot\0begins\0cores_in\0zero_frame\0carry_bytes\0bring_bytes\0send_bytes\0"
 fn gate(k) {
     if k[0 : 5] != "CN02\x01" { fail("this is no module for this processor", "kernel.canary") return nil }
+    # whoever loads a module looks first whether its sum fits: rule 2.1 of Canary. The checker looked at the functions when the module was made
+    if len(k) < 96 { fail("this file is too short", "kernel.canary") return nil }
+    if sum256(k[0 : len(k) - 32]) != k[len(k) - 32 : len(k)] { fail("its checksum does not fit, so somebody or something changed it", "kernel.canary") return nil }
     # where things lie in a module: page 2 of the rules of Canary
     code = round64(64 + 4 * get4(k, 8) + 16 * get4(k, 12) + 24 * get4(k, 16) + 8 * get4(k, 20))
     n = round64(get4(k, 24)) + get4(k, 28)
@@ -121,6 +124,47 @@ fn gate(k) {
     if kind(o) == 0 { return nil }
     paste(o, 4096, k[code : code + n])
     return o
+}
+# SHA-256, as FIPS 180-4 says. In Humboldt alone, because the system is also built where the shared functions are missing
+data ROUNDS = 98 2f 8a 42 91 44 37 71 cf fb c0 b5 a5 db b5 e9 5b c2 56 39 f1 11 f1 59 a4 82 3f 92 d5 5e 1c ab 98 aa 07 d8 01 5b 83 12 be 85 31 24 c3 7d 0c 55 74 5d be 72 fe b1 de 80 a7 06 dc 9b 74 f1 9b c1 c1 69 9b e4 86 47 be ef c6 9d c1 0f cc a1 0c 24 6f 2c e9 2d aa 84 74 4a dc a9 b0 5c da 88 f9 76 52 51 3e 98 6d c6 31 a8 c8 27 03 b0 c7 7f 59 bf f3 0b e0 c6 47 91 a7 d5 51 63 ca 06 67 29 29 14 85 0a b7 27 38 21 1b 2e fc 6d 2c 4d 13 0d 38 53 54 73 0a 65 bb 0a 6a 76 2e c9 c2 81 85 2c 72 92 a1 e8 bf a2 4b 66 1a a8 70 8b 4b c2 a3 51 6c c7 19 e8 92 d1 24 06 99 d6 85 35 0e f4 70 a0 6a 10 16 c1 a4 19 08 6c 37 1e 4c 77 48 27 b5 bc b0 34 b3 0c 1c 39 4a aa d8 4e 4f ca 9c 5b f3 6f 2e 68 ee 82 8f 74 6f 63 a5 78 14 78 c8 84 08 02 c7 8c fa ff be 90 eb 6c 50 a4 f7 a3 f9 be f2 78 71 c6
+data BEGIN = 67 e6 09 6a 85 ae 67 bb 72 f3 6e 3c 3a f5 4f a5 7f 52 0e 51 8c 68 05 9b ab d9 83 1f 19 cd e0 5b
+fn turned(x, n) { return x >> n | x << 32 - n & 0xffffffff }
+fn sum256(m) {
+    n = len(m)
+    t = bytes((n + 72) / 64 * 64)
+    paste(t, 0, m)
+    t[n] = 0x80
+    for i in 0 .. 8 { t[len(t) - 1 - i] = n * 8 >> i * 8 & 255 }
+    h = list(8)
+    for i in 0 .. 8 { h[i] = get4(BEGIN, i * 4) }
+    w = bytes(256)
+    for b in 0 .. len(t) / 64 { sum_block(h, t, b * 64, w) }
+    o = bytes(32)
+    for i in 0 .. 32 { o[i] = h[i / 4] >> 24 - (i & 3) * 8 & 255 }
+    return o
+}
+fn sum_block(h, t, at, w) {
+    for i in 0 .. 16 { j = at + i * 4 set4(w, i * 4, t[j] << 24 | t[j + 1] << 16 | t[j + 2] << 8 | t[j + 3]) }
+    for i in 16 .. 64 {
+        a = get4(w, i * 4 - 60)
+        b = get4(w, i * 4 - 8)
+        x = turned(a, 7) ^ turned(a, 18) ^ a >> 3
+        y = turned(b, 17) ^ turned(b, 19) ^ b >> 10
+        set4(w, i * 4, get4(w, i * 4 - 64) + x + get4(w, i * 4 - 28) + y & 0xffffffff)
+    }
+    v = list(8)
+    for i in 0 .. 8 { v[i] = h[i] }
+    for i in 0 .. 64 {
+        e = v[4]
+        a = v[0]
+        x = v[7] + (turned(e, 6) ^ turned(e, 11) ^ turned(e, 25)) + (e & v[5] ^ (e ^ 0xffffffff) & v[6]) + get4(ROUNDS, i * 4) + get4(w, i * 4) & 0xffffffff
+        y = (turned(a, 2) ^ turned(a, 13) ^ turned(a, 22)) + (a & v[1] ^ a & v[2] ^ v[1] & v[2]) & 0xffffffff
+        for j in 0 .. 7 { v[7 - j] = v[6 - j] }
+        v[4] = v[4] + x & 0xffffffff
+        v[0] = x + y & 0xffffffff
+    }
+    for i in 0 .. 8 { h[i] = h[i] + v[i] & 0xffffffff }
+    return 0
 }
 # NAME.s, put together as NAME.ld says. w: values for names
 fn assembled(name, w) {

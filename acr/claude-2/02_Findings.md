@@ -45,7 +45,7 @@ T1.1 to T1.3 were judged by judges that neither of us made (Wycheproof, x509-lim
 |---|---|---|
 | `vectors.py` | 10 | 10. At first two were missed: one because **my judge took any answer for a right refusal**, one because Wycheproof has no vector for it. Two more changed nothing, and were replaced |
 | `chains.py` | 15 | 15. At first three were missed, one of them "signatures of shown certificates are not looked at": x509-limbo has no chain for it. 13 own chains were added, and OpenSSL agrees with each |
-| `bad_servers.py` | the system as it was | 35 of 48 bad ones. **OpenSSL as a client showed first that my own server was broken**: without it I would have counted 46 refusals for a wrong reason |
+| `bad_servers.py` | the system as it was | 34 of 46 bad ones, and the slow one that was good. **OpenSSL as a client showed first that my own server was broken**: without it most refusals would have counted for a wrong reason |
 | `rights.py` | an instruction more in the gate, a line less in the list | both. GNU `as` makes the same 163,840 bytes from `gate.s` as our assembler |
 
 ## How to run it
