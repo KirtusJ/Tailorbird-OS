@@ -1,0 +1,64 @@
+# Test: names and doors of the network, as tests/net_doors.py wants them. It starts the system, and then tries what lies in LIST, one line after the
+# other: "s" the system asks, "w" work in a stall that was allowed exactly this, "n" the same without that. The rules stand behind, with ; between them
+use os, stall, net, files, words
+data TRIES = "s good.example 80 \ns good.example. 80 deny out * good.example *\ns good.example 80 deny out * good.example *\ns good.example 443 allow out * good.example 443;deny out * * *\ns good.example 80 allow out * good.example 443;deny out * * *\ns other.example 443 allow out * good.example 443;deny out * * *\ns good.example 80 deny out * 93.* *\ns good.example 80 allow out * good.example *;deny out * 93.* *\ns 93.184.216.34 80 allow out * good.example *;deny out * * *\ns nas.local 80 \ns near.local 80 \ns trick.example 80 \ns wrongq.example 80 \ns nx.example 80 \nw good.example 80 \nw trick.example 80 \nw near.local 80 \nw nas.local 80 \nw 10.9.8.1 80 \nw good.example 81 allow out stall good.example 81;deny out * * *\nn good.example 80 \n"
+fn main(name, port) {
+    if kind(name) == 2 { if len(name) > 0 { put(answer_of_net(name, number(port))) return 0 } }
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    while not host(5, 26, FILES) or not host(5, 26, NET) { sleep(50000000) }
+    loop { d = ask(NET | STATE << 8, nil, nil, nil) if kind(d) == 2 { if d[6] != 0 { break } } sleep(100000000) }
+    # some time for whoever says something false about addresses
+    sleep(4 * SECOND)
+    d = ask(NET | STATE << 8, nil, nil, nil)
+    log(join("\ndoors address ", decimal(d[6]), ".", decimal(d[7]), ".", decimal(d[8]), ".", decimal(d[9]), "\n"))
+    at = 0
+    i = 0
+    while at < len(TRIES) { e = find(TRIES, '\n', at) log(join("\ndoors ", decimal(i), " ", line_done(TRIES[at : e]), "\n")) at = e + 1 i += 1 }
+    listeners()
+    log("\ndoors DONE\n")
+    loop { wait(-1) }
+}
+fn answer_of_net(name, port) { c = connect(name, port, now() + 4 * SECOND) if kind(c) != 1 { return "no" } hang_up(c) return "yes" }
+fn rules(t) { t = copied(t) for i in 0 .. len(t) { if t[i] == ';' { t[i] = '\n' } } write("/settings/firewall", t) ask(NET | WALL << 8, 1, nil, nil) }
+fn line_done(l) {
+    a = find(l, ' ', 2)
+    b = find(l, ' ', a + 1)
+    n = l[2 : a]
+    p = l[a + 1 : b]
+    rules(l[b + 1 : len(l)])
+    if l[0] == 's' { return join(l, ": ", answer_of_net(n, number(p))) }
+    u = bytes(32)
+    for i in 0 .. 4 { set8(u, i * 8, 1000000) }
+    s = open_stall("doors", 4 | 10000 << 16, u)
+    if l[0] == 'w' { for k in A_CONNECT .. A_SEND + 1 { g = bytes(144) set8(g, 0, s) set8(g, 8, k) set8(g, 16, 1) set8(g, 24, 10) set8(g, 32, now() + 60 * SECOND) set8(g, 40, 100000) paste(g, 80, join(n, ":", p)) give_grant(g) } }
+    o = options("start", SYSTEM | TIMES | LOGS | 1 << 8 + NET, 1 << 26, two(n, p))
+    set4(o, 28, 1)
+    set8(o, 232, s & 255)
+    q = begin("start", o)
+    if q < 0 { return join(l, ": NOT STARTED") }
+    until = now() + 10 * SECOND
+    loop { d = host(5, 9, q) if kind(d) == 2 or now() > until { break } sleep(5000000) }
+    host(5, 35, s, 1)
+    if kind(d) != 2 { host(5, 8, q) return join(l, ": it does not end") }
+    if get8(d, 0) != 0 { return join(l, ": ended, reason ", decimal(get8(d, 0))) }
+    return join(l, ": ", d[32 : len(d)])
+}
+# Somebody comes to port 7001 while nobody takes him. Then that port is closed, and 7002 opened, which has the same place. Who comes out there?
+fn listeners() {
+    rules("allow in * * 7001;allow in * * 7002")
+    a = ask(NET | LISTEN << 8, 7001, nil, nil)
+    log(join("\ndoors open 7001 ", decimal(a), "\n"))
+    sleep(5 * SECOND)
+    ask(NET | CLOSE_ << 8, a, nil, nil)
+    b = ask(NET | LISTEN << 8, 7002, nil, nil)
+    c = ask(NET | ACCEPT << 8, b, now() + 2 * SECOND, nil)
+    t = "nobody"
+    if kind(c) == 1 { d = receive(c, now() + 2 * SECOND) t = "somebody who came to 7001" if kind(d) == 2 { t = join("somebody who said ", d) } }
+    log(join("\ndoors listener, the same place ", decimal(a == b), ": ", t, "\n"))
+    # and one that comes to the right door is let in
+    log("\ndoors open 7002\n")
+    c = ask(NET | ACCEPT << 8, b, now() + 6 * SECOND, nil)
+    t = "nobody"
+    if kind(c) == 1 { t = "silence" d = receive(c, now() + 3 * SECOND) if kind(d) == 2 { t = d } }
+    log(join("\ndoors visitor: ", t, "\n"))
+}
