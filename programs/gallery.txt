@@ -1,35 +1,67 @@
-# The gallery of models: those that run on this computer and are brought over the network, and those that are asked over it. assets/gallery.txt
-use os, gui, words, files, stall, desk, online, net
-const ROWS = 62
+# The window "AI models": those that run on this computer and are downloaded, and those at companies on the internet, for which one needs an account
+# there. What there is stands in assets/gallery.txt, and all longer texts are in assets/texts.txt, with names that begin with get_.
+use os, gui, words, files, stall, desk, online, net, texts
+const S_LIST = 0        # assets/gallery.txt
+const S_SAID = 1        # what was said last, below
+const S_COMES = 2       # what is being downloaded: name | bytes | of how many | what went wrong
+const S_MINE = 3        # the models that can be asked already
+const S_AT = 4
+const S_LONG = 5        # how high all of it is
 fn main() {
-    g = ui("Models", 760, 600, 0)
-    s = list(4)
-    s[0] = host(5, 12, "gallery.txt", 0)
-    s[1] = ""                   # what was said last
-    s[2] = ""                   # what is coming
-    s[3] = ""                   # the list of those that are ready to be asked
+    g = ui(worded("get_title", nil, nil), 820, 640, 0)
+    s = list(6)
+    s[S_LIST] = host(5, 12, "gallery.txt", 0)
+    s[S_SAID] = ""
+    s[S_COMES] = ""
+    s[S_MINE] = ""
+    s[S_AT] = 0
+    s[S_LONG] = 0
     while step(g, now() + SECOND / 2) {
         v = ask(MODELS | M_GETS << 8, nil, nil, nil)
-        if kind(v) == 2 { s[2] = copied(v) }
+        if kind(v) == 2 { s[S_COMES] = copied(v) }
         v = ask(MODELS | M_LIST << 8, nil, nil, nil)
-        if kind(v) == 2 { s[3] = copied(v) }
+        if kind(v) == 2 { s[S_MINE] = copied(v) }
         picture(g, s)
     }
 }
 fn bar_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return l[at : find(l, '|', at)] }
+fn lines_in(c, t, w) { n = 0 at = 0 while at < len(t) { e = find(t, '\n', at) at += line_fits(c, t[at : e], w) if at < len(t) { if t[at] == ' ' or t[at] == '\n' { at += 1 } } n += 1 } return larger(n, 1) }
+fn memory_() { return (host(5, 20, 6) << 12) + 500000000 >> 30 }
 fn picture(g, s) {
     clear(g)
     c = g[G_C]
     w = g[G_WIDE]
-    face(g, SERIF | 24 << 8)
-    text(c, xy(20, 40), "Models", tint(g, T_SEA))
+    # below: what was said last, however long it is
+    h = 0
     face(g, SANS | 14 << 8)
-    memory_ = host(5, 20, 6) << 12
-    text(c, xy(124, 39), join3("This computer has ", decimal(memory_ + 500000000 >> 30), " GB of memory."), tint(g, T_FAINT))
-    y = titled(g, 66, "On this computer. Nothing you write leaves it, and no network is needed")
-    d = s[0]
+    if len(s[S_SAID]) > 0 { h = lines_in(c, s[S_SAID], w - 48) * 20 + 20 }
+    r = box(0, 0, w, g[G_HIGH] - h)
+    n = 0
+    if key(g, K_PAGEDOWN) { n = bh(r) - 60 } if key(g, K_PAGEUP) { n = 60 - bh(r) } if key(g, K_DOWN) { n = 40 } if key(g, K_UP) { n = -40 }
+    s[S_AT] = scroll(g, r, s[S_AT] + n + wheel(g, r) * 60, s[S_LONG] | bh(r) << 32)
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, r)
+    n = all_of_it(g, s, r) + s[S_AT]
+    c[C_CLIP] = old
+    if n != s[S_LONG] { s[S_LONG] = n again(g) }
+    if h > 0 {
+        fill(c, box(0, g[G_HIGH] - h, w, h), tint(g, T_SHADE))
+        fill(c, box(0, g[G_HIGH] - h, w, 1), tint(g, T_LINE))
+        face(g, SANS | 14 << 8)
+        flowing(g, box(24, g[G_HIGH] - h + 10, w - 48, h - 20), s[S_SAID], tint(g, T_INK) | 20 << 32)
+    }
+    show(g)
+}
+# Where the next thing would stand, on the screen
+fn all_of_it(g, s, r) {
+    c = g[G_C]
+    w = bw(r) - 48
+    y = 18 - s[S_AT]
+    face(g, SANS | 14 << 8)
+    y = flowing(g, box(24, y, w, 80), worded("get_what", nil, nil), tint(g, T_INK) | 20 << 32) + 12
+    d = s[S_LIST]
     for part in 0 .. 2 {
-        if part { y = titled(g, y + 16, "Over the network, with a key of your own. What you write goes there") }
+        y = heading_(g, y, part)
         at = 0
         while at < len(d) {
             e = find(d, '\n', at)
@@ -37,57 +69,84 @@ fn picture(g, s) {
             at = e + 1
             if len(l) < 3 { continue }
             if l[0] == '#' or (bar_(l, 1) == "here") == part { continue }
-            row(g, s, l, y)
-            y += ROWS - 8 * part
+            y = row(g, s, l, y)
         }
+        y += 14
     }
-    if len(s[1]) > 0 { fill(c, box(0, g[G_HIGH] - 34, w, 34), tint(g, T_SHADE)) left(c, box(20, g[G_HIGH] - 34, 10, 34), fitting(c, s[1], w - 40), tint(g, T_INK)) }
-    show(g)
+    return y
 }
-fn titled(g, y, t) { c = g[G_C] face(g, BOLD | 13 << 8) text(c, xy(20, y + 14), t, tint(g, T_INK)) fill(c, box(20, y + 22, g[G_WIDE] - 40, 1), tint(g, T_LINE)) return y + 30 }
-fn listed_(s, name) { d = s[3] at = 0 while at < len(d) { e = find(d, '\n', at) if bar_(d[at : e], 0) == name { return 1 } at = e + 1 } return 0 }
+fn heading_(g, y, part) {
+    t = "get_here"
+    if part { t = "get_there" }
+    face(g, SERIF | 20 << 8)
+    left(g[G_C], box(24, y, 10, 30), worded(t, nil, nil), tint(g, T_SEA))
+    face(g, SANS | 13 << 8)
+    return flowing(g, box(24, y + 32, g[G_WIDE] - 48, 60), wording(t, 1, memory_(), nil), tint(g, T_FAINT) | 18 << 32) + 8
+}
+fn listed_(s, name) { d = s[S_MINE] at = 0 while at < len(d) { e = find(d, '\n', at) if bar_(d[at : e], 0) == name { return 1 } at = e + 1 } return 0 }
+# One of them: its name, what it is good for, what it needs, and at the right what can be done now. Where the next one stands
 fn row(g, s, l, y) {
     c = g[G_C]
-    w = g[G_WIDE]
+    here = bar_(l, 1) == "here"
+    w = g[G_WIDE] - 48
+    t = bar_(l, 7 - (here == 0))
+    face(g, SANS | 13 << 8)
+    n = lines_in(c, t, w - 236)
+    b = box(24, y, w, 44 + n * 18 + 18 * here)
+    plate(c, b, tint(g, T_LINE) | tint(g, T_FIELD) << 32, 8)
+    y = flowing(g, box(40, y + 32, w - 236, n * 18), t, tint(g, T_INK) | 18 << 32)
+    if here { left(c, box(40, y, 10, 18), worded("get_needs", size_text(number(bar_(l, 3))), bar_(l, 6)), tint(g, T_FAINT)) }
+    face(g, BOLD | 15 << 8)
+    left(c, box(40, by(b) + 7, 10, 24), bar_(l, 2), tint(g, T_INK))
+    at_right(g, s, l, box(24 + w - 206, by(b), 192, bh(b)))
+    return by(b) + bh(b) + 8
+}
+# What can be done with this one, in box r: it comes, it is there, there is too little memory, or a button
+fn at_right(g, s, l, r) {
     here = bar_(l, 1) == "here"
     name = bar_(l, 0)
-    b = box(12, y, w - 24, ROWS - 10 - 8 * (1 - here))
-    if hot(g, b) { pill(c, b, mix(tint(g, T_PAPER), tint(g, T_CHOSEN), 90), 8) }
-    face(g, BOLD | 15 << 8)
-    text(c, xy(24, y + 20), bar_(l, 2), tint(g, T_INK))
-    x = 24 + width(c, bar_(l, 2)) + 12
-    face(g, SANS | 13 << 8)
-    if here { text(c, xy(x, y + 20), sizes(l), tint(g, T_FAINT)) }
-    k = 7
-    if not here { k = 6 }
-    text(c, xy(24, y + 40), fitting(c, bar_(l, k), w - 200), tint(g, T_FAINT))
-    r = box(w - 150, y + 10, 130, 32)
-    v = s[2]
-    if bar_(v, 0) == name and len(bar_(v, 3)) == 0 and bar_(v, 1) != bar_(v, 2) { return coming_(g, s, v, r) }
-    if listed_(s, name) { face(g, BOLD | 13 << 8) left(c, r, "Ready", tint(g, T_SEA)) return 0 }
-    if here and number(bar_(l, 6)) > (host(5, 20, 6) << 12) + 700000000 >> 30 { left(c, r, "too little memory", tint(g, T_FAINT)) return 0 }
-    t = "Get it"
-    if not here { t = "Put into my list" }
+    v = s[S_COMES]
+    if bar_(v, 0) == name {
+        if len(bar_(v, 3)) > 0 { s[S_SAID] = join(bar_(l, 2), ": ", bar_(v, 3)) }
+        else if bar_(v, 1) != bar_(v, 2) { return coming_(g, s, v, r) }
+    }
+    t = ""
+    if listed_(s, name) { t = wording("get_state", here, nil, nil) }
+    # a little less than it needs is let through: the numbers are rounded
+    if len(t) == 0 and here and number(bar_(l, 6)) > (host(5, 20, 6) << 12) + 700000000 >> 30 { t = wording("get_state", 2, memory_(), nil) }
+    if len(t) > 0 {
+        k = T_FAINT
+        if listed_(s, name) { k = T_SEA }
+        return standing_there(g, r, t, k)
+    }
     face(g, SANS | 14 << 8)
-    if button(g, r, t) { bring(s, name, l) again(g) }
-    if bar_(v, 0) == name and len(bar_(v, 3)) > 0 { s[1] = join3(bar_(l, 2), ": ", bar_(v, 3)) }
+    t = wording("get_buttons", here, nil, nil)
+    w = width(g[G_C], t) + 32
+    if button(g, box(bx(r) + bw(r) - w, by(r) + (bh(r) - 34) / 2, w, 34), t) { bring(s, name, l) again(g) }
 }
-fn sizes(l) { n = (number(bar_(l, 3)) + 50000000) / 100000000 return join4(join3(decimal(n / 10), ".", decimal(n % 10)), " GB to bring, needs ", bar_(l, 6), " GB of memory") }
+fn standing_there(g, r, t, k) {
+    face(g, SANS | 13 << 8)
+    n = lines_in(g[G_C], t, bw(r)) * 18
+    return flowing(g, box(bx(r), by(r) + (bh(r) - n) / 2, bw(r), n), t, tint(g, k) | 18 << 32)
+}
 fn coming_(g, s, v, r) {
     c = g[G_C]
     n = number(bar_(v, 1))
     m = larger(1, number(bar_(v, 2)))
-    q = box(bx(r), by(r) + 20, bw(r), 7)
-    pill(c, q, tint(g, T_LINE), 3)
-    pill(c, box(bx(r), by(r) + 20, larger(6, bw(r) * (n >> 16) / larger(1, m >> 16)), 7), tint(g, T_SEA), 3)
     face(g, SANS | 13 << 8)
-    text(c, xy(bx(r), by(r) + 12), join3(decimal(n / (m / 100 + 1)), " %", ""), tint(g, T_INK))
-    if button(g, box(bx(r) + 66, by(r) - 8, 64, 24), "Stop") { ask(MODELS | M_GET << 8, "", nil, nil) s[1] = "Stopped. Nothing of it was kept." again(g) }
+    left(c, box(bx(r), by(r) + 6, 10, 18), worded("get_so_far", size_text(n), size_text(m)), tint(g, T_INK))
+    q = box(bx(r), by(r) + 27, bw(r), 7)
+    pill(c, q, tint(g, T_LINE), 3)
+    pill(c, box(bx(r), by(q), larger(6, bw(r) * (n >> 16) / larger(1, m >> 16)), 7), tint(g, T_SEA), 3)
+    t = wording("get_buttons", 2, nil, nil)
+    w = width(c, t) + 24
+    if button(g, box(bx(r) + bw(r) - w, by(r) + 40, w, 26), t) { ask(MODELS | M_GET << 8, "", nil, nil) s[S_SAID] = worded("get_stopped", nil, nil) again(g) }
 }
 fn bring(s, name, l) {
-    if bar_(l, 1) == "here" { a = ask(NET | STATE << 8, nil, nil, nil) if standing_of(a) != CONNECTED { s[1] = join3(standing_word(a), ". ", standing_why(a)) return 0 } }
+    here = bar_(l, 1) == "here"
+    if here { a = ask(NET | STATE << 8, nil, nil, nil) if standing_of(a) != CONNECTED { s[S_SAID] = join(worded("get_not_connected", nil, nil), " ", standing_word(a), ". ", standing_why(a)) return 0 } }
     r = ask(MODELS | M_GET << 8, name, nil, nil)
-    if kind(r) == 2 { s[1] = copied(r) return 0 }
-    if kind(r) != 1 { s[1] = "The part of the system for models does not answer." return 0 }
-    if bar_(l, 1) == "here" { s[1] = join3(bar_(l, 2), " is coming. You can go on working. Its checksum is compared at the end.", "") } else { s[1] = join3(bar_(l, 2), " is in the list. It needs a key: Tailorbird, page Models.", "") }
+    if kind(r) == 2 { s[S_SAID] = copied(r) return 0 }
+    if kind(r) != 1 { s[S_SAID] = worded("work_no_model", nil, nil) return 0 }
+    s[S_SAID] = wording("get_begun", here, bar_(l, 2), nil)
 }

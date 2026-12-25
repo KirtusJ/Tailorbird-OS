@@ -240,3 +240,16 @@ rounds_read_only|The disk with your files can only be read at the moment, so not
 rounds_no_disk|The disk with your files was taken out. Put it back in.
 rounds_full|The disk with your files is almost full: {a} are free.
 rounds_wall|The firewall has blocked {a} connections since the computer was started.
+#
+# ---- The window "AI models" (programs/gallery.txt)
+get_title|AI models
+get_what|An AI model is what Taylor uses to answer questions and to make things that her templates cannot make. You need only one. AI models make mistakes, so check what matters.
+get_here|On this computer|After the download no internet is needed, and nothing you write leaves this computer. Larger ones are better and slower. This computer has {a} GB of memory.
+get_there|At a company on the internet|These are better and faster. What you ask is sent to the company, and most of them cost money. You need an account there, and an API key: a password that the company gives you for programs.
+get_needs|{a} to download. Needs {b} GB of memory.
+get_state|In your list|Downloaded, ready to use|Needs more memory than this computer has ({a} GB)
+get_buttons|Add to my list|Download|Cancel
+get_so_far|{a} of {b}
+get_stopped|The download was cancelled. Nothing of it was kept.
+get_not_connected|To download an AI model, you need the internet.
+get_begun|{a} is in your list now. Next, it needs your API key: open Tailorbird, choose the page "AI models", click on the entry, and type the key.|{a} is being downloaded. You can go on working meanwhile. At the end it is checked that the file is the right one, and then it is ready to use.
