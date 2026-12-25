@@ -1,0 +1,352 @@
+# Keys and seals of Wi-Fi, as IEEE 802.11 has them: from a passphrase to a key (PBKDF2), from that to the keys of one connection (PRF, KDF), the
+# key frames of the handshakes with their seal, keys that come wrapped (RFC 3394), and CCMP for packets and BIP for what goes to everybody.
+# A radio that seals packets itself (Intel's) uses only the first half. Tried by tests/wifi/keys.py against OpenSSL and the vectors of the standard
+use aes
+
+# ---- SHA-1. It is broken as a fingerprint of files. In HMAC, where WPA2 needs it, it is not. h: five words, w: 320 bytes to work in
+data SHA1_START = 01 23 45 67 89 ab cd ef fe dc ba 98 76 54 32 10 f0 e1 d2 c3
+fn sha1_block(h, m, at, w) {
+    i = 0
+    while i < 64 { set4(w, i, get4b(m, at + i)) i += 4 }
+    while i < 320 { set4(w, i, ror(get4(w, i - 12) ^ get4(w, i - 32) ^ get4(w, i - 56) ^ get4(w, i - 64), 31)) i += 4 }
+    a = get4(h, 0) b = get4(h, 4) c = get4(h, 8) d = get4(h, 12) e = get4(h, 16)
+    i = 0
+    while i < 80 { t = (ror(a, 27) + (d ^ b & (c ^ d)) + e + 0x5a827999 + get4(w, i)) & 0xffffffff e = d d = c c = ror(b, 2) b = a a = t i += 4 }
+    while i < 160 { t = (ror(a, 27) + (b ^ c ^ d) + e + 0x6ed9eba1 + get4(w, i)) & 0xffffffff e = d d = c c = ror(b, 2) b = a a = t i += 4 }
+    while i < 240 { t = (ror(a, 27) + (b & c | d & (b | c)) + e + 0x8f1bbcdc + get4(w, i)) & 0xffffffff e = d d = c c = ror(b, 2) b = a a = t i += 4 }
+    while i < 320 { t = (ror(a, 27) + (b ^ c ^ d) + e + 0xca62c1d6 + get4(w, i)) & 0xffffffff e = d d = c c = ror(b, 2) b = a a = t i += 4 }
+    set4(h, 0, wadd(get4(h, 0), a)) set4(h, 4, wadd(get4(h, 4), b)) set4(h, 8, wadd(get4(h, 8), c)) set4(h, 12, wadd(get4(h, 12), d)) set4(h, 16, wadd(get4(h, 16), e))
+}
+# The words h after so many bytes `before` and then m, as 20 bytes
+fn sha1_rest(h, m, before) {
+    n = len(m)
+    p = bytes((n + 72) / 64 * 64)
+    paste(p, 0, m)
+    p[n] = 0x80
+    set8(p, len(p) - 8, 0)
+    set4b(p, len(p) - 8, (before + n) * 8 >> 32)
+    set4b(p, len(p) - 4, (before + n) * 8 & 0xffffffff)
+    w = bytes(320)
+    v = join(h)
+    at = 0
+    while at < len(p) { sha1_block(v, p, at, w) at += 64 }
+    o = bytes(20)
+    for i in 0 .. 5 { set4b(o, i * 4, get4(v, i * 4)) }
+    return o
+}
+fn sha1(m) { return sha1_rest(SHA1_START, m, 0) }
+# HMAC with it: the words after the key has gone in, inside and outside. k: up to 64 bytes
+fn sha1_key(k) {
+    if len(k) > 64 { k = sha1(k) }
+    a = bytes(64)
+    b = bytes(64)
+    paste(a, 0, k)
+    paste(b, 0, k)
+    for i in 0 .. 64 { a[i] = a[i] ^ 0x36 b[i] = b[i] ^ 0x5c }
+    o = bytes(40)
+    paste(o, 0, SHA1_START)
+    paste(o, 20, SHA1_START)
+    w = bytes(320)
+    sha1_block(o[0 : 20], a, 0, w)
+    sha1_block(o[20 : 40], b, 0, w)
+    return o
+}
+fn sha1_sealed(k, m) { return sha1_rest(k[20 : 40], sha1_rest(k[0 : 20], m, 64), 64) }
+fn hmac1(k, m) { return sha1_sealed(sha1_key(k), m) }
+# The key that belongs to a passphrase and the name of a network: 4096 rounds, twice. 32 bytes
+fn passphrase_key(pass, name) {
+    k = sha1_key(pass)
+    o = bytes(40)
+    for part_ in 1 .. 3 {
+        m = bytes(len(name) + 4)
+        paste(m, 0, name)
+        m[len(name) + 3] = part_
+        paste(o, part_ * 20 - 20, passphrase_part(k, sha1_sealed(k, m)))
+    }
+    return join(o[0 : 32])
+}
+fn passphrase_part(k, u) {
+    # u stands in a block that is filled up already: 20 bytes, one bit, and the length behind the block of the key
+    b = bytes(64)
+    b[20] = 0x80
+    set4b(b, 60, 84 * 8)
+    paste(b, 0, u)
+    t = join(u)
+    w = bytes(320)
+    h = bytes(20)
+    for i in 1 .. 4096 {
+        paste(h, 0, k[0 : 20])
+        sha1_block(h, b, 0, w)
+        j = 0
+        while j < 20 { set4b(b, j, get4(h, j)) j += 4 }
+        paste(h, 0, k[20 : 40])
+        sha1_block(h, b, 0, w)
+        j = 0
+        while j < 20 { set4b(b, j, get4(h, j)) set4(t, j, get4(t, j) ^ get4(b, j)) j += 4 }
+    }
+    return t
+}
+# n bytes from key k, a word that says what they are for, and what they depend on. With SHA-1 (WPA2), and with SHA-256 (WPA3 and newer WPA2)
+fn stretched1(k, word, about, n) {
+    s = sha1_key(k)
+    o = bytes(n + 20)
+    for i in 0 .. (n + 19) / 20 { c = bytes(1) c[0] = i paste(o, i * 20, sha1_sealed(s, join(word, "\0", about, c))) }
+    return join(o[0 : n])
+}
+fn stretched256(k, word, about, n) {
+    o = bytes(n + 32)
+    c = bytes(4)
+    set2(c, 2, n * 8)
+    for i in 0 .. (n + 31) / 32 { set2(c, 0, i + 1) paste(o, i * 32, hmac(k, join(c[0 : 2], word, about, c[2 : 4]))) }
+    return join(o[0 : n])
+}
+
+# ---- AES, one block at a time, and backwards (lib/aes.txt has it forwards, four blocks at once)
+fn aes_one(k, b) { d = bytes(64) paste(d, 0, b) aes_blocks(k, d) return d[0 : 16] }
+# The S-box backwards is the S-box between two turns of its own (after BearSSL)
+fn boxes_back(q) {
+    for twice in 0 .. 2 {
+        a = get8(q, 0) ^ -1 b = get8(q, 8) ^ -1 c = get8(q, 16) d = get8(q, 24) e = get8(q, 32) f = get8(q, 40) ^ -1 g = get8(q, 48) ^ -1 h = get8(q, 56)
+        set8(q, 56, b ^ e ^ g) set8(q, 48, a ^ d ^ f) set8(q, 40, h ^ c ^ e) set8(q, 32, g ^ b ^ d)
+        set8(q, 24, f ^ a ^ c) set8(q, 16, e ^ h ^ b) set8(q, 8, d ^ g ^ a) set8(q, 0, c ^ f ^ h)
+        if twice == 0 { boxes(q) }
+    }
+}
+fn rows_back(q) {
+    i = 0
+    while i < 64 {
+        x = get8(q, i)
+        set8(q, i, x & 0xffff | (x & 0x0fff0000) << 4 | (x & 0xf0000000) >> 12 | (x & 0xff00000000) << 8 | (x & 0xff0000000000) >> 8 | (x & 0x000f000000000000) << 12 | x >> 52 << 48)
+        i += 8
+    }
+}
+fn aes_back(k, b) {
+    q = bytes(256)
+    d = bytes(64)
+    paste(d, 0, b)
+    for j in 0 .. 4 { block_in(q, j, d, j * 16) }
+    turned_(q)
+    key_added(q, k, 640)
+    r = 9
+    while r >= 0 {
+        rows_back(q)
+        boxes_back(q)
+        key_added(q, k, r * 64)
+        # four times mixed is not mixed at all, so three times is backwards
+        if r > 0 { columns_mixed(q) columns_mixed(q) columns_mixed(q) }
+        r -= 1
+    }
+    turned_(q)
+    block_out(q, 0, d, 0)
+    return d[0 : 16]
+}
+# Keys that come wrapped in a key of 16 bytes: RFC 3394. nil if they are not whole
+fn unwrapped(key, c) {
+    n = len(c) / 8 - 1
+    if len(c) & 7 != 0 or n < 1 { return nil }
+    k = aes_keys(key)
+    b = bytes(16)
+    paste(b, 0, c[0 : 8])
+    r = join(c[8 : len(c)])
+    t = n * 6
+    while t > 0 {
+        i = (t - 1) % n * 8
+        # t is far below 2^16
+        b[7] = b[7] ^ t & 255
+        b[6] = b[6] ^ t >> 8
+        paste(b, 8, r[i : i + 8])
+        d = aes_back(k, b)
+        paste(b, 0, d[0 : 8])
+        paste(r, i, d[8 : 16])
+        t -= 1
+    }
+    if not same_bytes(b[0 : 8], "\xa6\xa6\xa6\xa6\xa6\xa6\xa6\xa6") { return nil }
+    return r
+}
+# AES-128-CMAC of m: 16 bytes
+fn cmac(k, m) {
+    z = aes_one(k, bytes(16))
+    s = doubled(z)
+    n = len(m)
+    whole = 0
+    if n > 0 and n & 15 == 0 { whole = 1 }
+    if not whole { s = doubled(s) }
+    p = bytes((n + 16 - whole) / 16 * 16)
+    paste(p, 0, m)
+    if not whole { p[n] = 0x80 }
+    x = bytes(16)
+    at = 0
+    while at < len(p) {
+        set8(x, 0, get8(x, 0) ^ get8(p, at))
+        set8(x, 8, get8(x, 8) ^ get8(p, at + 8))
+        at += 16
+        if at == len(p) { set8(x, 0, get8(x, 0) ^ get8(s, 0)) set8(x, 8, get8(x, 8) ^ get8(s, 8)) }
+        x = join(aes_one(k, x))
+    }
+    return x
+}
+fn doubled(b) {
+    o = bytes(16)
+    c = b[0] >> 7
+    for i in 0 .. 15 { o[i] = b[i] << 1 & 255 | b[i + 1] >> 7 }
+    o[15] = b[15] << 1 & 255 ^ c * 0x87
+    return o
+}
+
+# ---- CCMP: packets sealed one by one. h: how long the header of frame p is. n: the number of the packet, never used twice with one key
+# The header of 8 bytes that stands behind it, with the number and which of four keys it is
+fn ccmp_head(n, which) {
+    o = bytes(8)
+    o[0] = n & 255 o[1] = n >> 8 & 255 o[3] = 0x20 | which << 6
+    set4(o, 4, n >> 16)
+    return o
+}
+fn ccmp_number(p, h) { return p[h] | p[h + 1] << 8 | get4(p, h + 4) << 16 }
+# What is sealed beside the data, with its length in front: the header, without what can change on the way. 32 bytes
+fn ccmp_beside(p) {
+    o = bytes(32)
+    v = get2(p, 0)
+    data_ = v >> 2 & 3 == 2
+    # whether it is a second try, whether somebody sleeps and whether more follows can change. In data its kind too, but not whether it has qualities
+    w = v & 0xc7ff | 0x4000
+    if data_ { w = w & 0xff8f }
+    paste(o, 4, p[4 : 22])
+    set2(o, 22, get2(p, 22) & 15)
+    at = 24
+    if v & 0x0300 == 0x0300 { paste(o, 24, p[24 : 30]) at = 30 }
+    if v & 0x8c == 0x88 { w = w & 0x7fff set2(o, at, get2(p, at) & 15) at += 2 }
+    set2(o, 2, w)
+    set2b(o, 0, at - 2)
+    return o
+}
+fn ccmp_nonce(p, n) {
+    o = bytes(13)
+    v = get2(p, 0)
+    if v & 0x8c == 0x88 { at = 24 if v & 0x0300 == 0x0300 { at = 30 } o[0] = p[at] & 15 }
+    if v >> 2 & 3 == 0 { o[0] = 0x10 }
+    paste(o, 1, p[10 : 16])
+    for i in 0 .. 6 { o[7 + i] = n >> 40 - i * 8 & 255 }
+    return o
+}
+# d with the stream of keys. Block 0 of it is for the seal and comes behind d
+fn ccm_stream(k, nonce, d) {
+    n = len(d)
+    o = bytes(n + 80)
+    paste(o, 16, d)
+    a = bytes(64)
+    b = bytes(64)
+    for i in 0 .. 4 { a[i * 16] = 1 paste(a, i * 16 + 1, nonce) }
+    at = 0
+    while at < n + 16 {
+        for i in 0 .. 4 { set2b(a, i * 16 + 14, (at >> 4) + i) }
+        paste(b, 0, a)
+        aes_blocks(k, b)
+        i = 0
+        while i < 64 { set8(o, at + i, get8(o, at + i) ^ get8(b, i)) i += 8 }
+        at += 64
+    }
+    return join(o[16 : n + 16], o[0 : 16])
+}
+fn ccm_seal(k, nonce, beside, d) {
+    n = len(d)
+    m = bytes((n + 15) / 16 * 16 + 16 + len(beside))
+    m[0] = 0x59
+    paste(m, 1, nonce)
+    set2b(m, 14, n)
+    paste(m, 16, beside)
+    paste(m, 16 + len(beside), d)
+    x = bytes(64)
+    at = 0
+    while at < len(m) {
+        set8(x, 0, get8(x, 0) ^ get8(m, at))
+        set8(x, 8, get8(x, 8) ^ get8(m, at + 8))
+        aes_blocks(k, x)
+        at += 16
+    }
+    return x[0 : 16]
+}
+# Frame p, whose header has h bytes, sealed with keys k (from aes_keys) as packet n
+fn ccmp_sealed(k, p, h, w) {
+    # w: n, and which of four keys it is
+    q = join(p[0 : h], ccmp_head(w[0], w[1]), p[h : len(p)], bytes(8))
+    set2(q, 0, get2(q, 0) | 0x4000)
+    e = len(q) - 8
+    t = ccm_seal(k, ccmp_nonce(q, w[0]), ccmp_beside(q), p[h : len(p)])
+    c = ccm_stream(k, ccmp_nonce(q, w[0]), p[h : len(p)])
+    paste(q, h + 8, c[0 : e - h - 8])
+    set8(q, e, get8(t, 0) ^ get8(c, e - h - 8))
+    return q
+}
+# The frame as it was, still with the 8 bytes that say its number, or nil if the seal is broken
+fn ccmp_opened(k, p, h) {
+    e = len(p) - 8
+    if e < h + 8 { return nil }
+    n = ccmp_number(p, h)
+    c = ccm_stream(k, ccmp_nonce(p, n), p[h + 8 : e])
+    d = c[0 : e - h - 8]
+    t = ccm_seal(k, ccmp_nonce(p, n), ccmp_beside(p), d)
+    x = bytes(8)
+    set8(x, 0, get8(t, 0) ^ get8(c, len(d)))
+    if not same_bytes(x, p[e : e + 8]) { return nil }
+    return join(p[0 : h + 8], d)
+}
+
+# ---- BIP: what a network says to everybody about itself (that it closes, that somebody has to leave), sealed with a key all its guests have.
+# p: such a frame, whose last 18 bytes are the seal: 76, 16, which key (2), number (6), seal (8). k: aes_keys of that key
+fn bip_right(k, p) {
+    e = len(p) - 18
+    if e < 24 { return 0 }
+    if p[e] != 76 or p[e + 1] != 16 { return 0 }
+    b = bytes(20)
+    set2(b, 0, get2(p, 0) & 0xc7ff)
+    paste(b, 2, p[4 : 22])
+    m = join(b, p[24 : len(p)])
+    paste(m, len(m) - 8, bytes(8))
+    return same_bytes(cmac(k, m)[0 : 8], p[len(p) - 8 : len(p)])
+}
+fn bip_number(p) { at = len(p) - 14 return get4(p, at) | get2(p, at + 4) << 32 }
+
+# ---- The key frames, without the 8 bytes that say that it is one. From their first byte:
+# 0 version, 1 kind (3), 2 length, 4 what follows (2), 5 what it says (KF_), 7 length of the key, 9 its number, 17 a number used once, 49 zeros, 65 the
+# last number that was used with the key for all, 81 the seal, 97 length of the data, 99 the data
+const KF_PAIR = 8
+const KF_INSTALL = 64
+const KF_ACK = 128
+const KF_SEALED = 256
+const KF_SECURE = 512
+const KF_WRAPPED = 4096
+# Which way of making keys: the last byte of its name in the list of a network
+const WAY_PSK = 2       # WPA2, SHA-1
+const WAY_PSK256 = 6    # WPA2, SHA-256
+const WAY_SAE = 8       # WPA3
+# The three keys of a connection, 16 bytes each: for seals of key frames, for wrapped keys, for packets.
+# w: which way, the address of the network, our own, their number, ours
+fn pair_keys(pmk, w) {
+    a = w[1] b = w[2] x = w[3] y = w[4]
+    if bytes_before(b, a) { t = a a = b b = t }
+    if bytes_before(y, x) { t = x x = y y = t }
+    m = join(a, b, x, y)
+    if w[0] == WAY_PSK { return stretched1(pmk, "Pairwise key expansion", m, 48) }
+    return stretched256(pmk, "Pairwise key expansion", m, 48)
+}
+fn bytes_before(a, b) { for i in 0 .. len(a) { if a[i] != b[i] { return a[i] < b[i] } } return 0 }
+fn key_frame_seal(way, kck, p) {
+    q = join(p)
+    paste(q, 81, bytes(16))
+    if way == WAY_PSK { return hmac1(kck, q)[0 : 16] }
+    return cmac(aes_keys(kck), q)
+}
+# d: the data. info: what it says. r: 8 bytes, the number it answers. n: 32 bytes, or zeros
+fn key_frame(info, r, n, d) {
+    p = bytes(99 + len(d))
+    p[0] = 1
+    p[1] = 3
+    set2b(p, 2, 95 + len(d))
+    p[4] = 2
+    set2b(p, 5, info)
+    paste(p, 9, r)
+    paste(p, 17, n)
+    set2b(p, 97, len(d))
+    paste(p, 99, d)
+    return p
+}

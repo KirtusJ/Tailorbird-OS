@@ -1,0 +1,221 @@
+# WPA3 (SAE, "dragonfly"): two sides that know the same passphrase agree on a key, and whoever listens or tries learns nothing to try passphrases with
+# later. IEEE 802.11, 12.4, with group 19 (P-256), which every WPA3 box has to know. Both ways to make a point of the curve from a passphrase are here:
+# trying forty times, and the newer one that is calculated in one go (hash to element).
+# The numbers are those of lib/crypto.txt. How long they take depends a little on what they are. So the tests for squares are hidden behind a random
+# number, and there are always forty of them. That is not the same as code that takes equally long for everything.
+use crypto, wifi_keys, words
+const SAE_F = 0         # the field of the curve, and its b
+const SAE_B = 1
+const SAE_PWE = 2       # the point of the passphrase
+const SAE_NEWER = 3     # made in the newer way
+const SAE_R = 4         # how many points there are
+const SAE_SECRET = 5    # 32 bytes nobody else sees
+const SAE_SCALAR = 6    # what we say: a number of 32 bytes and a point of 64
+const SAE_POINT = 7
+const SAE_THEIRS = 8    # what they say: 96 bytes, or ""
+const SAE_KCK = 9       # for the proofs
+const SAE_PMK = 10      # the key that comes out
+const SAE_WORDS = 11    # the words of theirs that it wants to see again, or ""
+const SAE_TRIES = 40
+data SAE_ORDER = ff ff ff ff 00 00 00 00 ff ff ff ff ff ff ff ff bc e6 fa ad a7 17 9e 84 f3 b9 ca c2 fc 63 25 51
+
+# w: our address, theirs, the name of the network, 1 for the newer way
+fn sae_new(pass, w) {
+    s = list(12)
+    c = P256
+    f = field_of(big_in(c[0 : 32], 10))
+    s[SAE_F] = f
+    s[SAE_B] = times(f, big_in(c[64 : 96], 10), f[3])
+    s[SAE_R] = big_in(SAE_ORDER, 10)
+    s[SAE_NEWER] = w[3]
+    s[SAE_THEIRS] = ""
+    s[SAE_WORDS] = ""
+    s[SAE_KCK] = ""
+    s[SAE_PMK] = ""
+    a = w[0]
+    b = w[1]
+    if bytes_before(a, b) { a = w[1] b = w[0] }
+    if w[3] { s[SAE_PWE] = sae_newer_point(s, pass, w[2], join(a, b)) } else { s[SAE_PWE] = sae_tried_point(s, pass, join(a, b)) }
+    loop { if sae_say(s, random(32), random(32)) { break } }
+    return s
+}
+# Two secrets, x and y. We say their sum, and the point times the second one, turned over. 0 if these two do not fit
+fn sae_say(s, x, y) {
+    r = s[SAE_R]
+    i = big_in(x, 10)
+    j = big_in(y, 10)
+    if big_zero(i) or big_zero(j) or not big_less(i, r) or not big_less(j, r) { return 0 }
+    o = list(3)
+    o[0] = r
+    v = plus(o, i, j)
+    if big_small(v) { return 0 }
+    s[SAE_SECRET] = x
+    s[SAE_SCALAR] = big_out(v, 32)
+    s[SAE_POINT] = sae_out(s[SAE_F], sae_turned(s[SAE_F], sae_times(s, s[SAE_PWE], y)))
+    return 1
+}
+# 0 or 1
+fn big_small(a) { return get4(a, 0) < 2 and count(a[4 : len(a)], 0) == len(a) - 4 }
+fn sae_times(s, p, n) { return both_times(s[SAE_F], p, p, two_numbers(n, bytes(32))) }
+fn sae_turned(f, p) { o = list(3) o[0] = p[0] o[1] = less(f, bytes(40), p[1]) o[2] = p[2] return o }
+# e minus n, as bytes with the high one first: for powers that are near the prime
+fn sae_prime_less(f, n) { b = bytes(40) set4(b, 0, n) return big_out(big_sub(f[0], b), 32) }
+fn sae_out(f, p) {
+    i = power_of(f, p[2], sae_prime_less(f, 2))
+    n = bytes(40)
+    n[0] = 1
+    z = times(f, i, i)
+    return join(big_out(times(f, times(f, p[0], z), n), 32), big_out(times(f, times(f, p[1], times(f, z, i)), n), 32))
+}
+# x^3 - 3 x + b
+fn sae_curve(s, x) {
+    f = s[SAE_F]
+    v = times(f, times(f, x, x), x)
+    v = less(f, less(f, less(f, v, x), x), x)
+    return plus(f, v, s[SAE_B])
+}
+fn sae_half(b) { o = bytes(32) c = 0 for i in 0 .. 32 { v = c << 8 | b[i] o[i] = v >> 1 c = v & 1 } return o }
+# Is v a square? It is asked of v times a random square
+fn sae_square(f, v) {
+    r = times(f, big_in(join("\0", random(31)), 10), f[3])
+    v = times(f, v, times(f, r, r))
+    return power_of(f, v, sae_half(sae_prime_less(f, 1))) == f[2]
+}
+# The root: v to the power (prime + 1) / 4
+fn sae_root(f, v) {
+    n = bytes(40)
+    n[0] = 1
+    return power_of(f, v, sae_half(sae_half(big_out(big_add(f[0], n), 32))))
+}
+fn sae_odd(f, y) { n = bytes(40) n[0] = 1 return get4(times(f, y, n), 0) & 1 }
+fn sae_tried_point(s, pass, both) {
+    f = s[SAE_F]
+    # what was found: x, and the seed it came from
+    l = list(3)
+    l[0] = bytes(40)
+    l[1] = bytes(32)
+    l[2] = 0
+    for i in 1 .. SAE_TRIES + 1 { sae_try(s, l, pass, join(both, sae_byte(i))) }
+    # once in 2^40 passphrases none is found. Then the key will not be right, and the network says so
+    y = sae_root(f, sae_curve(s, l[0]))
+    if sae_odd(f, y) != l[1][31] & 1 { y = less(f, bytes(40), y) }
+    return point(f, l[0], y)
+}
+fn sae_byte(i) { b = bytes(1) b[0] = i return b }
+fn sae_try(s, l, pass, w) {
+    f = s[SAE_F]
+    seed = hmac(w[0 : 12], join(pass, w[12 : 13]))
+    v = big_in(stretched256(seed, "SAE Hunting and Pecking", P256[0 : 32], 32), 10)
+    good = big_less(v, f[0])
+    v = times(f, v, f[3])
+    good = good & sae_square(f, sae_curve(s, v))
+    # the first one counts. The others are looked at all the same
+    k = good & (l[2] ^ 1)
+    sae_taken(l[0], v, k)
+    sae_taken(l[1], seed, k)
+    l[2] = l[2] | good
+}
+# b instead of a if k is 1, with the same steps if it is 0
+fn sae_taken(a, b, k) { i = 0 while i < len(a) { x = get4(a, i) set4(a, i, x ^ (x ^ get4(b, i)) & 0 - k & 0xffffffff) i += 4 } }
+# HKDF with SHA-256: 48 bytes
+fn sae_expand(seed, word) {
+    a = hmac(seed, join(word, "\x01"))
+    return join(a, hmac(seed, join(a, word, "\x02"))[0 : 16])
+}
+# A number of any length, less all primes that fit, in the form of the field
+fn sae_reduced(f, b) {
+    v = bytes(40)
+    n = bytes(40)
+    for i in 0 .. len(b) { for j in 0 .. 8 { v = plus(f, v, v) n[0] = b[i] >> 7 - j & 1 v = plus(f, v, n) } }
+    return times(f, v, f[3])
+}
+fn sae_newer_point(s, pass, name, both) {
+    f = s[SAE_F]
+    seed = hmac(name, pass)
+    p = sae_mapped(s, sae_expand(seed, "SAE Hash to Element u1 P1"))
+    q = sae_mapped(s, sae_expand(seed, "SAE Hash to Element u2 P2"))
+    p = add_points(f, p, q)
+    # that point belongs to the passphrase and the network. The one for these two sides is so many times it
+    v = big_in(hmac(bytes(32), both), 10)
+    n = bytes(40)
+    n[0] = 1
+    r = big_sub(s[SAE_R], n)
+    if not big_less(v, r) { v = big_sub(v, r) }
+    return sae_times(s, p, big_out(big_add(v, n), 32))
+}
+# From a number to a point (simplified SWU, with z = -10)
+fn sae_mapped(s, b) {
+    f = s[SAE_F]
+    u = sae_reduced(f, b)
+    z = bytes(40)
+    z[0] = 10
+    z = less(f, bytes(40), times(f, z, f[3]))
+    zu = times(f, z, times(f, u, u))
+    m = plus(f, times(f, zu, zu), zu)
+    # b / 3, because a is -3
+    t = bytes(40)
+    t[0] = 3
+    third = times(f, s[SAE_B], power_of(f, times(f, t, f[3]), sae_prime_less(f, 2)))
+    if big_zero(m) { x = times(f, third, power_of(f, less(f, bytes(40), z), sae_prime_less(f, 2))) x = less(f, bytes(40), x) } else {
+        x = times(f, third, plus(f, f[2], power_of(f, m, sae_prime_less(f, 2))))
+    }
+    v = sae_curve(s, x)
+    x2 = times(f, zu, x)
+    v2 = sae_curve(s, x2)
+    if not sae_square(f, v) { x = x2 v = v2 }
+    y = sae_root(f, v)
+    if sae_odd(f, u) != sae_odd(f, y) { y = less(f, bytes(40), y) }
+    return point(f, x, y)
+}
+
+# ---- The two steps. What stands behind the first 6 bytes of the frame
+fn sae_commit(s) {
+    if s[SAE_NEWER] == 0 { return join("\x13\0", s[SAE_WORDS], s[SAE_SCALAR], s[SAE_POINT]) }
+    k = ""
+    if len(s[SAE_WORDS]) > 0 { h = bytes(3) h[0] = 255 h[1] = len(s[SAE_WORDS]) + 1 h[2] = 93 k = join(h, s[SAE_WORDS]) }
+    return join("\x13\0", s[SAE_SCALAR], s[SAE_POINT], k)
+}
+fn sae_agreed(s) { return len(s[SAE_THEIRS]) > 0 }
+# d: the group, and the words it wants to see again
+fn sae_token(s, d) {
+    if len(d) < 3 { return 0 }
+    w = d[2 : len(d)]
+    if s[SAE_NEWER] and len(w) > 3 { if w[0] == 255 and w[2] == 93 { w = w[3 : smaller_(len(w), 2 + w[1])] } }
+    s[SAE_WORDS] = join(w)
+}
+# What they say. 0 if it cannot be
+fn sae_heard(s, d) {
+    if len(d) < 98 { return 0 }
+    if get2(d, 0) != 19 { return 0 }
+    f = s[SAE_F]
+    r = s[SAE_R]
+    v = big_in(d[2 : 34], 10)
+    if big_small(v) or not big_less(v, r) { return 0 }
+    x = big_in(d[34 : 66], 10)
+    y = big_in(d[66 : 98], 10)
+    if not big_less(x, f[0]) or not big_less(y, f[0]) { return 0 }
+    # what we said ourselves is no answer
+    if d[2 : 34] == s[SAE_SCALAR] and d[34 : 98] == s[SAE_POINT] { return 0 }
+    x = times(f, x, f[3])
+    y = times(f, y, f[3])
+    if not on_curve(f, x, y, s[SAE_B]) { return 0 }
+    one_ = bytes(32)
+    one_[31] = 1
+    k = both_times(f, s[SAE_PWE], point(f, x, y), two_numbers(d[2 : 34], one_))
+    k = sae_times(s, k, s[SAE_SECRET])
+    if big_zero(k[2]) { return 0 }
+    seed = hmac(bytes(32), sae_out(f, k)[0 : 32])
+    o = list(3)
+    o[0] = r
+    both = big_out(plus(o, big_in(s[SAE_SCALAR], 10), v), 32)
+    k = stretched256(seed, "SAE KCK and PMK", both, 64)
+    s[SAE_KCK] = join(k[0 : 32])
+    s[SAE_PMK] = join(k[32 : 64])
+    s[SAE_THEIRS] = join(d[2 : 98])
+    return 1
+}
+fn sae_confirm(s) { return join("\x01\0", hmac(s[SAE_KCK], join("\x01\0", s[SAE_SCALAR], s[SAE_POINT], s[SAE_THEIRS]))) }
+fn sae_right(s, d) {
+    if len(d) < 34 { return 0 }
+    return same_bytes(hmac(s[SAE_KCK], join(d[0 : 2], s[SAE_THEIRS], s[SAE_SCALAR], s[SAE_POINT])), d[2 : 34])
+}

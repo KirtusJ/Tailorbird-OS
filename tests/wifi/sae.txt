@@ -1,0 +1,28 @@
+use wifi_sae
+# For sae.py: a: what it says to its other side is written, b: theirs, and so on
+fn main(k, a, b, c) {
+    if k == "point" { l = list(4) l[0] = b[0 : 6] l[1] = b[6 : 12] l[2] = b[13 : len(b)] l[3] = b[12] s = sae_new(a, l) put(sae_out(s[SAE_F], s[SAE_PWE])) return 0 }
+    # the vector of the standard: a: the passphrase, b: as above, c: the two secrets and what the other side says
+    if k == "whole" {
+        l = list(4) l[0] = b[0 : 6] l[1] = b[6 : 12] l[2] = b[13 : len(b)] l[3] = b[12]
+        s = sae_new(a, l)
+        if not sae_say(s, c[0 : 32], c[32 : 64]) { return 1 }
+        put(sae_commit(s))
+        if not sae_heard(s, c[64 : len(c)]) { put("not heard") return 1 }
+        put(s[SAE_KCK], s[SAE_PMK], sae_confirm(s))
+        return 0
+    }
+    # both sides here, one with passphrase a and one with c
+    if k == "both" {
+        l = list(4) l[0] = b[0 : 6] l[1] = b[6 : 12] l[2] = b[13 : len(b)] l[3] = b[12]
+        m = list(4) m[0] = l[1] m[1] = l[0] m[2] = l[2] m[3] = l[3]
+        s = sae_new(a, l)
+        t = sae_new(c, m)
+        x = sae_commit(s)
+        y = sae_commit(t)
+        if not sae_heard(s, y) or not sae_heard(t, x) { put("not heard") return 1 }
+        if not sae_right(s, sae_confirm(t)) or not sae_right(t, sae_confirm(s)) { put("not right") return 1 }
+        put(s[SAE_PMK], t[SAE_PMK])
+        return 0
+    }
+}

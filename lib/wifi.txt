@@ -1,0 +1,137 @@
+# Wi-Fi, for whoever shows it or changes it: ask(WIFI | WIFI_LIST << 8, ...). Server 0, programs/wifi.txt. All of it is for parts of the system that
+# manage it (the right MANAGES) and not for what works in a stall. nil: there is no such part, or it may not be asked
+#
+# Two rules for whoever writes on the screen. "Connected" is only said by standing_word of lib/online.txt, because a network that let us in has not
+# given us an address yet. And what this computer cannot use is shown with the reason, and not left out.
+use words
+const WIFI = 0
+# For programs/card.txt, the same three questions as to USB (lib/usb.txt)
+const WIFI_NET = 1      # our address, 6 bytes, or nil if we are in no network. a: who is to be told when something comes
+const WIFI_SEND = 2     # a: a packet
+const WIFI_TAKE = 3     # what came: for each packet its length, u16, and the packet
+# For everybody else
+const WIFI_STATE = 4    # how it stands: the places are V_, below
+const WIFI_LIST = 5     # networks in reach, the strongest first, each name once. For each: 1 length of its name, 1 bars (0 to 4), 1 kind (K_), 1 sum of:
+                        # 1 known, 2 we are in it, 4 this computer cannot use it, 1 percent, 1 channel, and the name
+const WIFI_JOIN = 6     # a: name, b: passphrase. nil for one that is known or open. c: 1 it hides its name. The answer is 1, or a sentence that says why not.
+                        # 1 means that it is being tried. How it went stands in WIFI_STATE some seconds later
+const WIFI_FORGET = 7   # a: name. 1, or nil if it was not known
+const WIFI_SWITCH = 8   # a: 1 on, 0 off. It stays like that after the next start
+const WIFI_LOOK = 9     # look around now. Settings may ask this every few seconds while the list is open; more often than every 4 does nothing
+const WIFI_LOG = 10     # what happened, as lines of text, the newest last. The same as in /journal/wifi.txt
+const WIFI_KNOWN = 11   # the names that are known, whether they are in reach or not: 1 length, name
+
+# Places in the answer to WIFI_STATE
+const V_STATE = 0       # J_
+const V_WHY = 1         # Y_, why it is not further
+const V_PERCENT = 2     # how strong, 0 to 100, and bars, 0 to 4
+const V_BARS = 3
+const V_CHANNEL = 4
+const V_KIND = 5        # K_ of the network we are in
+const V_SPEED = 6       # millions of bits in a second on the way in, u32, as the last packets came. 0: not known
+const V_SINCE = 10      # nanoseconds since the state changed
+const V_BOX = 18        # which box, 6 bytes
+const V_LISTED = 24     # how many networks are in reach
+const V_CARD = 25       # vendor and number of the card, u16 each
+const V_NAME = 29       # the name of the network, or of the one that is tried
+
+const J_NONE = 0        # no radio this system can use
+const J_OFF = 1         # switched off by the person
+const J_ALONE = 2       # on, and in no network
+const J_LOOKS = 3       # on, in no network, looking around
+const J_JOINS = 4       # asks to be let in, or makes keys
+const J_IN = 5          # in the network. Whether that leads anywhere is said by lib/online.txt
+
+const K_OPEN = 0        # everybody can read what is sent there
+const K_WPA2 = 1        # a passphrase
+const K_WPA3 = 2        # a passphrase, and nobody can try many of them later
+const K_BOTH = 3        # both of them
+const K_REFUSED = 16    # from here on this system does not go in
+const K_WEP = 16
+const K_TKIP = 17
+const K_OLD_WPA = 18
+const K_COMPANY = 19    # a name and a password for each person, as in offices (802.1X)
+const K_OWE = 20
+const K_STRANGE = 21
+
+const Y_NOTHING = 0
+const Y_NO_CARD = 1
+const Y_NO_FIRMWARE = 2 # the card needs a program of its maker that is not here
+const Y_CARD_FAILED = 3 # it did not start, or stopped again and again
+const Y_OFF = 4
+const Y_NONE_KNOWN = 5  # no network in reach that is known
+const Y_KEY = 6         # the passphrase is not the right one
+const Y_REFUSED = 7     # the network said no
+const Y_SILENT = 8      # it did not answer
+const Y_THROWN = 9      # it sent us away
+const Y_LOST = 10       # out of reach
+const Y_WEAKER = 11     # a network with a known name is here, but with weaker protection than before
+const Y_KILLED = 12     # a switch on the computer turns the radio off
+const Y_LIED = 13       # what it said before and after making keys differs: somebody between us and it, or a broken box
+
+# a: the answer to WIFI_STATE, or nil
+fn wifi_word(a) {
+    if kind(a) != 2 { return "Not there" }
+    k = a[V_STATE]
+    if k == J_NONE { return "Not there" }
+    if k == J_OFF { return "Off" }
+    if k == J_ALONE { return "In no network" }
+    if k == J_LOOKS { return "Looking around" }
+    if k == J_JOINS { return "Joining" }
+    return "In the network"
+}
+fn wifi_name(a) { if kind(a) != 2 { return "" } return a[V_NAME : len(a)] }
+# Why, as a sentence. "" if there is nothing to say
+fn wifi_why(a) {
+    if kind(a) != 2 { return "The part of the system for Wi-Fi does not answer." }
+    n = join("\"", wifi_shown(wifi_name(a)), "\"")
+    y = a[V_WHY]
+    if y == Y_NO_CARD { return "This computer has no Wi-Fi card this system knows." }
+    if y == Y_NO_FIRMWARE { return "The Wi-Fi card needs a program of its maker, and that is not part of this system." }
+    if y == Y_CARD_FAILED { return "The Wi-Fi card does not work as it should. What it said is in Settings, Wi-Fi, What happened." }
+    if y == Y_OFF { return "Wi-Fi is switched off." }
+    if y == Y_NONE_KNOWN { return "None of the networks in reach is known to this computer." }
+    if y == Y_KEY { return join(n, " did not accept the passphrase.") }
+    if y == Y_REFUSED { return join(n, " did not let this computer in.") }
+    if y == Y_SILENT { return join(n, " does not answer. It may be too far away.") }
+    if y == Y_THROWN { return join(n, " sent this computer away.") }
+    if y == Y_LOST { return join(n, " is out of reach.") }
+    if y == Y_WEAKER { return join(n, " is protected less than before. It could be somebody else's. If you changed it yourself, forget it and join again.") }
+    if y == Y_KILLED { return "A switch or key of this computer turns its radio off." }
+    if y == Y_LIED { return join(n, " says different things before and after making keys. This computer does not trust it.") }
+    return ""
+}
+fn kind_word(k) {
+    if k == K_OPEN { return "open" }
+    if k == K_WPA2 { return "WPA2" }
+    if k == K_WPA3 { return "WPA3" }
+    if k == K_BOTH { return "WPA3 or WPA2" }
+    if k == K_WEP { return "WEP" }
+    if k == K_TKIP { return "WPA2 with TKIP" }
+    if k == K_OLD_WPA { return "WPA" }
+    if k == K_COMPANY { return "for companies" }
+    if k == K_OWE { return "enhanced open" }
+    return "unknown"
+}
+# What to know before joining a network of this kind, as a sentence. "" if there is nothing to say
+fn kind_why(k) {
+    if k == K_OPEN { return "This network has no key. Whoever is near can read what is sent without encryption of its own." }
+    if k == K_WEP { return "This network protects itself with WEP, which can be broken in minutes. This system does not use it. Set the router to WPA2 or WPA3." }
+    if k == K_TKIP { return "This network still uses TKIP, which is broken. This system does not use it. Set the router to WPA2 with AES only, or to WPA3." }
+    if k == K_OLD_WPA { return "This network uses the first WPA, which is broken. This system does not use it. Set the router to WPA2 or WPA3." }
+    if k == K_COMPANY { return "This network wants a name and a password for each person, as in offices. This system cannot do that yet." }
+    if k == K_OWE { return "This network makes keys without a passphrase (enhanced open). This system cannot do that yet." }
+    if k >= K_REFUSED { return "This network protects itself in a way this system does not know." }
+    return ""
+}
+fn wants_passphrase(k) { return k >= K_WPA2 and k <= K_BOTH }
+# A name of a network can have any bytes in it
+fn wifi_shown(n) {
+    o = join(n)
+    for i in 0 .. len(o) { if o[i] < 32 or o[i] == 127 { o[i] = '?' } }
+    if len(o) == 0 { return "a network without a name" }
+    return o
+}
+# The next one in the answer to WIFI_LIST, or -1. l: the answer, at: where one begins
+fn next_network(l, at) { return at + 6 + l[at] }
+fn network_name(l, at) { return l[at + 6 : at + 6 + l[at]] }

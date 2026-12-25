@@ -1,0 +1,267 @@
+# What goes through the air: the frames of IEEE 802.11 that a guest of a network needs. Reading what networks say about themselves, asking to be let in,
+# and turning packets of Ethernet into frames and back. Nothing here knows about radios or about time. See lib/wifi_station.txt
+use words, wifi_keys, wifi
+
+# ---- A network as it was heard: a list
+const B_ID = 0          # 6 bytes: which box it is
+const B_NAME = 1        # "" if it hides it
+const B_CHANNEL = 2
+const B_SIGNAL = 3      # dBm, below 0
+const B_CAN = 4         # the two bytes of abilities
+const B_RSN = 5         # what it says about keys, whole, with its first two bytes, or ""
+const B_RATES = 6       # all rates, in half millions of bits; the ones everybody has to know have bit 7
+const B_HT = 7          # the parts for newer rates, without their first bytes, or ""
+const B_HTOP = 8
+const B_VHT = 9
+const B_VHTOP = 10
+const B_HE = 11
+const B_HEOP = 12
+const B_WMM = 13        # it knows packets with qualities
+const B_SEEN = 14       # when it was heard last
+const B_EVERY = 15      # how many times 1.024 ms lie between two beacons
+const B_DTIM = 16       # how many beacons lie between two in which packets for everybody follow
+const B_KIND = 17       # what somebody needs to get in: K_ of lib/wifi.txt
+const B_WAY = 18        # how keys are made with it: WAY_
+const B_SAFE = 19       # frames that manage the network: 0 not sealed, 1 can be, 2 have to be
+const B_GROUP = 20      # the seal of what goes to everybody: 4 CCMP
+const B_RSNX = 21       # bits about newer things (WPA3 without trial and error), whole, or ""
+const B_POWER = 22      # it wants to hear how strong we are (it follows the rules of its country for shared channels)
+const B_BASIC = 23      # the lowest rate it wants from everybody
+const B_SIZE = 24
+
+const T_ASSOC = 0x00
+const T_ASSOC_ANSWER = 0x10
+const T_AGAIN_ANSWER = 0x30
+const T_PROBE = 0x40
+const T_PROBE_ANSWER = 0x50
+const T_BEACON = 0x80
+const T_LEAVE = 0xa0
+const T_AUTH = 0xb0
+const T_THROWN = 0xc0
+const T_ACTION = 0xd0
+const T_DATA = 0x08
+const T_NOTHING = 0x48
+const T_QUALITY = 0x88
+
+# Part `id` of a list of parts (each: which, length, data) from `at` on: the data, or nil. 256 | n: number n of the newer kind
+fn part_with(b, at, id) {
+    while at + 2 <= len(b) {
+        n = b[at + 1]
+        if at + 2 + n > len(b) { return nil }
+        if id < 255 { if b[at] == id { return b[at + 2 : at + 2 + n] } } else if b[at] == 255 and n > 0 { if b[at + 2] == id & 255 { return b[at + 3 : at + 2 + n] } }
+        at += 2 + n
+    }
+    return nil
+}
+# The same for what belongs to somebody: 221 with four bytes in front
+fn part_of_maker(b, at, who) {
+    while at + 2 <= len(b) {
+        n = b[at + 1]
+        if at + 2 + n > len(b) { return nil }
+        if b[at] == 221 and n >= 4 { if b[at + 2 : at + 6] == who { return b[at + 6 : at + 2 + n] } }
+        at += 2 + n
+    }
+    return nil
+}
+fn or_empty(p) { if kind(p) != 2 { return "" } return join(p) }
+fn whole_part(b, at, id) { p = part_with(b, at, id) if kind(p) != 2 { return "" } h = bytes(2) h[0] = id h[1] = len(p) return join(h, p) }
+# A beacon or an answer to our question. nil if it says nothing that can be used. w: channel, signal, when
+fn heard_network(p, w) {
+    if len(p) < 36 { return nil }
+    o = list(B_SIZE)
+    o[B_ID] = join(p[16 : 22])
+    if o[B_ID][0] & 1 { return nil }
+    o[B_SEEN] = w[2]
+    o[B_SIGNAL] = w[1]
+    o[B_EVERY] = get2(p, 32)
+    o[B_CAN] = get2(p, 34)
+    # it has to be a network with a box, not one between computers
+    if o[B_CAN] & 1 == 0 or o[B_EVERY] == 0 { return nil }
+    n = part_with(p, 36, 0)
+    if kind(n) != 2 { return nil }
+    if len(n) > 32 { return nil }
+    # one that hides its name says nothing, or zeros
+    if count(n, 0) == len(n) { n = "" }
+    o[B_NAME] = join(n)
+    o[B_CHANNEL] = w[0]
+    d = part_with(p, 36, 3)
+    o[B_HTOP] = or_empty(part_with(p, 36, 61))
+    if kind(d) == 2 { if len(d) > 0 { o[B_CHANNEL] = d[0] } } else if len(o[B_HTOP]) > 0 { o[B_CHANNEL] = o[B_HTOP][0] }
+    if o[B_CHANNEL] == 0 { return nil }
+    o[B_RATES] = join(or_empty(part_with(p, 36, 1)), or_empty(part_with(p, 36, 50)))
+    o[B_HT] = or_empty(part_with(p, 36, 45))
+    o[B_VHT] = or_empty(part_with(p, 36, 191))
+    o[B_VHTOP] = or_empty(part_with(p, 36, 192))
+    o[B_HE] = or_empty(part_with(p, 36, 256 | 35))
+    o[B_HEOP] = or_empty(part_with(p, 36, 256 | 36))
+    o[B_WMM] = kind(part_of_maker(p, 36, "\0\x50\xf2\x02")) == 2 or len(o[B_HT]) > 0
+    o[B_RSNX] = whole_part(p, 36, 244)
+    d = part_with(p, 36, 5)
+    o[B_DTIM] = 1
+    if kind(d) == 2 { if len(d) > 1 { if d[1] > 0 { o[B_DTIM] = d[1] } } }
+    o[B_POWER] = o[B_CAN] >> 8 & 1
+    o[B_BASIC] = 0
+    for i in 0 .. len(o[B_RATES]) { r = o[B_RATES][i] if r & 128 { if o[B_BASIC] == 0 or r & 127 < o[B_BASIC] { o[B_BASIC] = r & 127 } } }
+    o[B_RSN] = whole_part(p, 36, 48)
+    needs_of(o, kind(part_of_maker(p, 36, "\0\x50\xf2\x01")) == 2)
+    return o
+}
+# What does somebody need to get in? old: it says something in the older way of WPA, too
+fn needs_of(o, old) {
+    o[B_WAY] = 0
+    o[B_SAFE] = 0
+    o[B_GROUP] = 0
+    r = o[B_RSN]
+    if len(r) == 0 {
+        if old { o[B_KIND] = K_OLD_WPA } else if o[B_CAN] >> 4 & 1 { o[B_KIND] = K_WEP } else { o[B_KIND] = K_OPEN }
+        return 0
+    }
+    o[B_KIND] = K_STRANGE
+    # version, the seal for everybody, how many seals for one and which, how many ways to make keys and which, abilities, ...
+    if len(r) < 8 { return 0 }
+    if get2(r, 2) != 1 or r[4 : 7] != "\0\x0f\xac" { return 0 }
+    o[B_GROUP] = r[7]
+    at = 8
+    pair = 0
+    n = small_count(r, at)
+    at += 2
+    for i in 0 .. n { if at + 4 > len(r) { return 0 } if r[at : at + 3] == "\0\x0f\xac" and r[at + 3] < 32 { pair = pair | 1 << r[at + 3] } at += 4 }
+    ways = 0
+    n = small_count(r, at)
+    at += 2
+    for i in 0 .. n { if at + 4 > len(r) { return 0 } if r[at : at + 3] == "\0\x0f\xac" and r[at + 3] < 32 { ways = ways | 1 << r[at + 3] } at += 4 }
+    v = 0
+    if at + 2 <= len(r) { v = get2(r, at) }
+    # bit 7 it can, bit 6 it has to
+    o[B_SAFE] = (v >> 7 & 1) + (v >> 7 & v >> 6 & 1)
+    if v >> 6 & 1 and v >> 7 & 1 == 0 { return 0 }
+    personal = ways & (1 << WAY_PSK | 1 << WAY_PSK256)
+    # packets sealed with CCMP is what everybody has to know since 2004. The seal before that is broken, and a network that still
+    # uses it for what goes to everybody is as weak as that
+    if pair >> 4 & 1 == 0 or o[B_GROUP] != 4 {
+        if pair >> 2 & 1 or o[B_GROUP] == 2 or o[B_GROUP] == 1 or o[B_GROUP] == 5 { o[B_KIND] = K_TKIP }
+        return 0
+    }
+    if ways >> WAY_SAE & 1 and o[B_SAFE] > 0 { o[B_KIND] = K_WPA3 o[B_WAY] = WAY_SAE if personal and o[B_SAFE] == 1 { o[B_KIND] = K_BOTH } return 0 }
+    if personal { o[B_KIND] = K_WPA2 o[B_WAY] = WAY_PSK if ways >> WAY_PSK & 1 == 0 { o[B_WAY] = WAY_PSK256 } return 0 }
+    if ways >> 18 & 1 { o[B_KIND] = K_OWE return 0 }
+    if ways & (1 << 1 | 1 << 3 | 1 << 5 | 1 << 11 | 1 << 12 | 1 << 13) { o[B_KIND] = K_COMPANY }
+}
+fn small_count(r, at) { if at + 2 > len(r) { return 0 } return get2(r, at) }
+
+# ---- What we say
+fn head(type, to, from, box_) {
+    p = bytes(24)
+    p[0] = type
+    paste(p, 4, to)
+    paste(p, 10, from)
+    paste(p, 16, box_)
+    return p
+}
+fn part(id, d) { h = bytes(2) h[0] = id h[1] = len(d) return join(h, d) }
+const EVERYBODY = 0
+# Who is there? name "" asks everybody, another one a network that hides. more: the parts about rates of this radio on this kind of channel
+fn who_is_there(mac, name, rates, more) {
+    f = "\xff\xff\xff\xff\xff\xff"
+    return join(head(T_PROBE, f, mac, f), part(0, name), join(rate_parts(rates), more))
+}
+fn rate_parts(r) {
+    if len(r) <= 8 { return part(1, r) }
+    return join(part(1, r[0 : 8]), part(50, r[8 : len(r)]))
+}
+fn auth_frame(mac, id, w, d) {
+    # w: 0 without a secret, 3 WPA3, which step, status
+    b = bytes(6)
+    set2(b, 0, w[0])
+    set2(b, 2, w[1])
+    set2(b, 4, w[2])
+    return join(head(T_AUTH, id, mac, id), b, d)
+}
+# May we be your guest? about: what the radio can (A_ of lib/wifi_station.txt)
+fn assoc_frame(mac, o, about, rsn) {
+    b = bytes(4)
+    # a network with a box, short beginnings, short pauses, and keys if it has them
+    v = 1 | o[B_CAN] & 1 << 5
+    if o[B_CHANNEL] <= 14 { v = v | 1 << 10 }
+    if o[B_CAN] >> 4 & 1 { v = v | 1 << 4 }
+    if o[B_POWER] { v = v | 1 << 8 }
+    set2(b, 0, v)
+    # how many beacons we may sleep: we do not
+    set2(b, 2, 10)
+    p = join(head(T_ASSOC, o[B_ID], mac, o[B_ID]), b, part(0, o[B_NAME]), rate_parts(shared_rates(about[0], o[B_RATES])))
+    if o[B_POWER] { p = join(p, part(33, "\0\x14"), part(36, about[4])) }
+    p = join(p, rsn)
+    if o[B_WMM] {
+        if len(o[B_HT]) >= 26 and len(about[1]) > 0 { p = join(p, about[1]) }
+        # that we understand to be sent elsewhere, and to be told that the network moves, is not said: it would not be true
+        if len(o[B_VHT]) >= 12 and len(about[2]) > 0 and o[B_CHANNEL] > 14 { p = join(p, about[2]) }
+        if len(o[B_HE]) >= 17 and len(about[3]) > 0 { p = join(p, about[3]) }
+        p = join(p, "\xdd\x07\0\x50\xf2\x02\0\x01\0")
+    }
+    return p
+}
+# Our rates that they have as well. All of ours if nothing is left, so that the network says no and not we
+fn shared_rates(ours_, theirs) {
+    o = bytes(len(ours_))
+    n = 0
+    for i in 0 .. len(ours_) { for k in 0 .. len(theirs) { if ours_[i] & 127 == theirs[k] & 127 { o[n] = theirs[k] n += 1 break } } }
+    if n == 0 { return ours_ }
+    return join(o[0 : n])
+}
+# What we say about keys: CCMP for everything, the way we chose, and whether frames that manage are sealed
+fn our_rsn(o) {
+    c = 0
+    if o[B_SAFE] > 0 { c = 0x80 }
+    if o[B_WAY] == WAY_SAE { c = 0xc0 }
+    b = join("\x01\0\0\x0f\xac\x04\x01\0\0\x0f\xac\x04\x01\0\0\x0f\xac\0", "\0\0")
+    b[17] = o[B_WAY]
+    b[18] = c
+    if c { b = join(b, "\0\0\0\x0f\xac\x06") }
+    return part(48, b)
+}
+fn goodbye(type, mac, id, why) { b = bytes(2) set2(b, 0, why) return join(head(type, id, mac, id), b) }
+
+# ---- Packets of Ethernet and frames with data
+# d: 6 bytes to, 6 from, 2 what, and the rest. quality: the frame has two bytes more, and a place in a queue
+fn data_frame(d, id, quality) {
+    h = 24
+    if quality { h = 26 }
+    p = bytes(h + 8 + len(d) - 14)
+    p[0] = T_DATA
+    if quality { p[0] = T_QUALITY }
+    p[1] = 1
+    paste(p, 4, id)
+    paste(p, 10, d[6 : 12])
+    paste(p, 16, d[0 : 6])
+    paste(p, h, "\xaa\xaa\x03\0\0\0")
+    paste(p, h + 6, d[12 : len(d)])
+    return p
+}
+fn head_length(p) {
+    v = get2(p, 0)
+    if v >> 2 & 3 == 2 {
+        h = 24
+        if v & 0x0300 == 0x0300 { h = 30 }
+        if v & 0x80 { h += 2 if v >> 15 & 1 { h += 4 } }
+        return h
+    }
+    if v >> 2 & 3 == 0 { if v >> 15 & 1 { return 28 } return 24 }
+    return 0
+}
+# The packet in b, from who to whom, with its length in front as programs/card.txt hands them on, put into o at `at`. How many bytes, or 0 if it is not one
+fn packet_out(o, at, b, w) {
+    n = len(b)
+    if n < 8 or n > 1600 { return 0 }
+    if b[0 : 6] != "\xaa\xaa\x03\0\0\0" and b[0 : 6] != "\xaa\xaa\x03\0\0\xf8" { return 0 }
+    if at + n + 8 > len(o) { return 0 }
+    set2(o, at, n + 6)
+    paste(o, at + 2, w[0])
+    paste(o, at + 8, w[1])
+    paste(o, at + 14, b[6 : n])
+    return n + 8
+}
+fn address_shown(a) {
+    o = ""
+    for i in 0 .. len(a) { if i > 0 { o = join(o, ":") } o = join(o, hex_text(a[i], 2)) }
+    return o
+}

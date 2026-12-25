@@ -1,0 +1,1060 @@
+# A guest of Wi-Fi networks: which network, asking to be let in, keys, packets, and what to do when it is lost. It knows nothing of the radio. What the
+# radio should do is put into a list (act), and what the radio heard comes in by station_frame. So the same text works with Intel's card, with
+# another radio later, and in a test without any: tests/wifi. The time comes from outside, too: t, in nanoseconds.
+#
+# What it refuses, and why: WEP and TKIP (broken), a key that is put in a second time (KRACK), packets whose number was there already, frames in
+# pieces, and several packets in one whose first one looks like the start of another (FragAttacks), a network that is protected less than when it was
+# joined, and one whose words change between its beacon and its key frame.
+use words, crypto, wifi, wifi_frames, wifi_keys, wifi_sae
+const Q_STATE = 0       # J_ of lib/wifi.txt
+const Q_WHY = 1         # Y_
+const Q_SINCE = 2
+const Q_ABOUT = 3       # the radio: A_
+const Q_DO = 4          # what the radio should do: a list, and how many are in it
+const Q_DOES = 5
+const Q_SEEN = 6        # networks: a list of 64, each as lib/wifi_frames.txt has it, or nil
+const Q_KNOWN = 7       # networks somebody chose: a list of 32, or nil: N_
+const Q_BOX = 8         # the one we are in or ask, and which of the known ones it is
+const Q_NET = 9
+const Q_STEP = 10       # 0 nothing, 1 the first question, 2 may we be a guest, 3 keys, 4 in
+const Q_NEXT = 11       # when to do something, and how often it was tried
+const Q_TRY = 12
+const Q_THEIRS = 13     # their number, and ours, that make the keys of this connection
+const Q_OURS = 14
+const Q_KEYS = 15       # these: 48 bytes, or ""
+const Q_COUNTER = 16    # the last number of a key frame with a right seal: 8 bytes, or ""
+const Q_PLACED = 17     # the keys that are in use: 48 bytes, or ""
+const Q_NUMBERS = 18    # the last number of a packet: 4 keys x 17 kinds x 8 bytes. Key 0 is the pair's
+const Q_SOFT = 19       # keys for a radio that does not seal: a list of 4
+const Q_GROUPS = 20     # the keys for all that are in use, as they came: a list of 6, 4 and 5 for frames that manage
+const Q_SENT = 21       # number of the last packet we sealed ourselves
+const Q_ORDER = 22      # number of the last frame, 12 bits
+const Q_LASTS = 23      # and the last ones we heard of 17 kinds, u16 each: the same one twice is dropped
+const Q_IN = 24         # packets for the system, as programs/card.txt hands them on, and how many bytes
+const Q_FULL = 25
+const Q_WANT = 26       # the name somebody asked for just now, or nil
+const Q_LOOKED = 27     # when we looked around last
+const Q_LOOKS = 28      # since when we are looking around, or 0
+const Q_HEARD = 29      # when the network was heard last, and asked whether it is there
+const Q_ASKED = 30
+const Q_SIGNAL = 31
+const Q_LINES = 32      # what happened: 64 lines, then how many there were
+const Q_SAE = 33
+const Q_ID = 34         # our number among its guests
+const Q_PROVEN = 35     # it sealed something with the new keys, so it has them
+const Q_QUERY = 36      # we asked whether it really wants us to go: when, or 0
+const Q_IGTK = 37       # the last number of a frame to all that manages
+const Q_LEFT = 38       # how often in a row nothing was found
+const Q_RSN = 39        # what we said about keys
+const Q_PMK = 40
+const Q_ODD = 41        # how many frames were dropped, by reason: 16 numbers
+const Q_BEGAN = 42      # when we began to ask this one
+const Q_QUIET = 43      # after a word of the person: nothing is said twice
+const Q_LASTBAD = 44    # boxes that did not want us: a list of 8 pairs, which and until when
+const Q_FAILED = 45     # the name that Y_ is about
+const Q_COUNT = 46
+
+# The radio
+const A_MAC = 0
+const A_SLOW = 1        # its rates below channel 15, and above
+const A_FAST = 2
+const A_HT = 3          # what it says about newer rates, whole parts, or ""
+const A_VHT = 4
+const A_HE = 5
+const A_CHANNELS = 6    # pairs: first channel, how many
+const A_SEALS = 7       # it seals and opens packets itself
+
+# What the radio should do
+const D_LOOK = 1        # look around on all channels. a: a list of names of networks that hide, or nil
+const D_TUNE = 2        # go to the channel of network a, which we will ask
+const D_SEND = 3        # frame a. b: 1 seal it with the pair's key
+const D_JOINED = 4      # we are guest number b of network a
+const D_KEY = 5         # key b (16 bytes) is number a: 0 the pair's, 1 to 3 for all, 4 and 5 for frames that manage. c: the last number used with it
+const D_LEAVE = 6       # we are in no network any more
+const D_KEEP = 7        # known network a worked: write it down
+const D_SAY = 8         # text a for the journal
+
+# A known network
+const N_NAME = 0
+const N_PASS = 1
+const N_PMK = 2         # the key made from it, or nil
+const N_KIND = 3        # how it protected itself when it was joined: K_, or -1 if it was not joined yet
+const N_HIDES = 4
+const N_FAILS = 5       # how often in a row, and until when it is left alone
+const N_UNTIL = 6
+const N_NEW = 7         # it is not written down yet
+const N_LAST = 8        # the larger, the later it was used
+
+const TENTH = 100000000
+const SECONDS = 1000000000
+
+fn station_new(about) {
+    w = list(Q_COUNT)
+    for i in 0 .. Q_COUNT { w[i] = 0 }
+    w[Q_STATE] = J_ALONE
+    w[Q_ABOUT] = about
+    w[Q_DO] = list(64)
+    w[Q_SEEN] = list(64)
+    w[Q_KNOWN] = list(32)
+    w[Q_NUMBERS] = bytes(4 * 17 * 8)
+    w[Q_LASTS] = bytes(34)
+    w[Q_IN] = bytes(62000)
+    w[Q_LINES] = list(65)
+    w[Q_LINES][64] = 0
+    w[Q_ODD] = bytes(128)
+    w[Q_WANT] = nil
+    w[Q_LASTBAD] = list(8)
+    w[Q_FAILED] = ""
+    clean(w)
+    return w
+}
+# Nothing of the last network is left
+fn clean(w) {
+    w[Q_STEP] = 0
+    w[Q_BOX] = nil
+    w[Q_NET] = nil
+    w[Q_KEYS] = ""
+    w[Q_PLACED] = ""
+    w[Q_COUNTER] = ""
+    w[Q_THEIRS] = ""
+    w[Q_OURS] = ""
+    w[Q_PMK] = nil
+    w[Q_SAE] = nil
+    w[Q_SOFT] = list(4)
+    w[Q_GROUPS] = list(6)
+    w[Q_PROVEN] = 0
+    w[Q_QUERY] = 0
+    w[Q_IGTK] = 0
+    w[Q_RSN] = ""
+    w[Q_SENT] = 0
+    w[Q_ASKED] = 0
+    paste(w[Q_NUMBERS], 0, bytes(4 * 17 * 8))
+    for i in 0 .. 17 { set2(w[Q_LASTS], i * 2, 0xffff) }
+}
+fn act(w, what, a, b) { return act3(w, what, a, two_of(b, 0)) }
+fn two_of(a, b) { l = list(2) l[0] = a l[1] = b return l }
+fn act3(w, what, a, v) {
+    # v: a list of b and c
+    n = w[Q_DOES]
+    if n >= 64 { return 0 }
+    l = list(4)
+    l[0] = what
+    l[1] = a
+    l[2] = v[0]
+    l[3] = v[1]
+    w[Q_DO][n] = l
+    w[Q_DOES] = n + 1
+}
+# One more line of what happened. The program puts the time in front and writes it down
+fn say(w, t) {
+    o = w[Q_LINES]
+    o[o[64] % 64] = t
+    o[64] = o[64] + 1
+    act(w, D_SAY, t, 0)
+}
+fn odd(w, i) { set8(w[Q_ODD], i * 8, get8(w[Q_ODD], i * 8) + 1) return 0 }
+fn now_is(w, state, why, t) { if w[Q_STATE] != state or w[Q_WHY] != why { w[Q_SINCE] = t } w[Q_STATE] = state w[Q_WHY] = why }
+fn named(n) { return join("\"", wifi_shown(n), "\"") }
+
+# ---- What is around
+fn note_network(w, o) {
+    # the same box keeps its place. Otherwise a free one, or that of the one heard longest ago
+    l = w[Q_SEEN]
+    at = -1
+    old = 0
+    for i in 0 .. 64 {
+        if kind(l[i]) == 0 { if at < 0 { at = i } continue }
+        if l[i][B_ID] == o[B_ID] and l[i][B_CHANNEL] == o[B_CHANNEL] {
+            # what hides its name in a beacon may have told it in an answer
+            if len(o[B_NAME]) == 0 { o[B_NAME] = l[i][B_NAME] }
+            if o[B_NAME] == l[i][B_NAME] { o[B_SIGNAL] = (l[i][B_SIGNAL] + o[B_SIGNAL]) / 2 }
+            l[i] = o
+            return i
+        }
+        if kind(l[old]) != 0 { if l[i][B_SEEN] < l[old][B_SEEN] { old = i } }
+    }
+    if at < 0 { at = old }
+    l[at] = o
+    return at
+}
+# Those that were not heard for a while are gone
+fn forget_old(w, t) {
+    l = w[Q_SEEN]
+    for i in 0 .. 64 { if kind(l[i]) != 0 { if t - l[i][B_SEEN] > 60 * SECONDS { l[i] = nil } } }
+}
+fn known_as(w, name) { l = w[Q_KNOWN] for i in 0 .. 32 { if kind(l[i]) != 0 { if l[i][N_NAME] == name { return i } } } return -1 }
+fn new_known(name, pass) {
+    n = list(9)
+    n[N_NAME] = join(name)
+    n[N_PASS] = join(pass)
+    n[N_PMK] = nil
+    n[N_KIND] = -1
+    for i in N_HIDES .. 9 { n[i] = 0 }
+    return n
+}
+# One more known network. 0 if there are too many
+fn add_known(w, n) {
+    i = known_as(w, n[N_NAME])
+    if i < 0 { for k in 0 .. 32 { if kind(w[Q_KNOWN][k]) == 0 { i = k break } } }
+    if i < 0 { return 0 }
+    w[Q_KNOWN][i] = n
+    return 1
+}
+fn strength(k) { if k == K_WPA3 { return 2 } return k == K_WPA2 or k == K_BOTH }
+# How good is network o for known n? Below -999: not at all
+fn worth(w, o, n) {
+    if o[B_NAME] != n[N_NAME] or o[B_KIND] >= K_REFUSED { return -1000 }
+    if n[N_KIND] >= 0 { if strength(o[B_KIND]) < strength(n[N_KIND]) { return -1000 } }
+    if wants_passphrase(o[B_KIND]) != (len(n[N_PASS]) > 0) { return -1000 }
+    v = o[B_SIGNAL]
+    # above channel 14 there is more room, if it is strong enough
+    if o[B_CHANNEL] > 14 and v > -72 { v += 10 }
+    return v
+}
+# Which box do we ask? A list of the box and the known network, or nil
+fn best_one(w, t) {
+    best = nil
+    most = -999
+    last = 0
+    for k in 0 .. 32 { if kind(w[Q_KNOWN][k]) != 0 { last = larger_(last, w[Q_KNOWN][k][N_LAST]) } }
+    for i in 0 .. 64 {
+        o = w[Q_SEEN][i]
+        if kind(o) == 0 { continue }
+        for k in 0 .. 32 {
+            n = w[Q_KNOWN][k]
+            if kind(n) == 0 { continue }
+            v = worth(w, o, n)
+            if v < -999 or t < n[N_UNTIL] { continue }
+            if kind(w[Q_WANT]) == 2 { if w[Q_WANT] != n[N_NAME] { continue } }
+            if n[N_LAST] == last and last > 0 { v += 15 }
+            # a box that did not want us a moment ago comes last
+            if t < left_alone(w, o[B_ID]) { v -= 50 }
+            if v > most { most = v best = two_of(o, n) }
+        }
+    }
+    return best
+}
+fn left_alone(w, id) { l = w[Q_LASTBAD] for i in 0 .. 8 { if kind(l[i]) != 0 { if l[i][0] == id { return l[i][1] } } } return 0 }
+fn leave_alone(w, id, until) {
+    l = w[Q_LASTBAD]
+    at = 0
+    for i in 0 .. 8 { if kind(l[i]) == 0 { at = i break } if l[i][0] == id { at = i break } if l[i][1] < l[at][1] { at = i } }
+    l[at] = two_of(join(id), until)
+}
+# Is a network with a known name here, but protected less than before?
+fn weaker_one(w) {
+    for i in 0 .. 64 {
+        o = w[Q_SEEN][i]
+        if kind(o) == 0 { continue }
+        k = known_as(w, o[B_NAME])
+        if k < 0 { continue }
+        n = w[Q_KNOWN][k]
+        if n[N_KIND] >= 0 { if strength(o[B_KIND]) < strength(n[N_KIND]) { return o } }
+    }
+    return nil
+}
+fn any_known(w) { for k in 0 .. 32 { if kind(w[Q_KNOWN][k]) != 0 { return 1 } } return 0 }
+
+# ---- Looking around
+fn look(w, t) {
+    if w[Q_LOOKS] != 0 { return 0 }
+    l = list(8)
+    n = 0
+    for k in 0 .. 32 { if kind(w[Q_KNOWN][k]) != 0 and n < 8 { if w[Q_KNOWN][k][N_HIDES] { l[n] = w[Q_KNOWN][k][N_NAME] n += 1 } } }
+    if n == 0 { l = nil }
+    w[Q_LOOKS] = t
+    act(w, D_LOOK, l, 0)
+    if w[Q_STEP] == 0 { now_is(w, J_LOOKS, w[Q_WHY], t) }
+}
+# The radio is done with it
+fn station_looked(w, t) {
+    if w[Q_LOOKS] == 0 { return 0 }
+    w[Q_LOOKS] = 0
+    w[Q_LOOKED] = t
+    forget_old(w, t)
+    if w[Q_STEP] == 0 { return choose(w, t) }
+    if w[Q_STEP] == 4 { return elsewhere(w, t) }
+}
+fn choose(w, t) {
+    b = best_one(w, t)
+    if kind(b) != 0 { w[Q_LEFT] = 0 return begin_with(w, b[0], b[1], t) }
+    if kind(w[Q_WANT]) == 2 {
+        # it was asked for by name and is not here. That is tried three times, because one look can miss it
+        w[Q_LEFT] = w[Q_LEFT] + 1
+        w[Q_NEXT] = t + SECONDS
+        if w[Q_LEFT] < 3 { return now_is(w, J_JOINS, Y_NOTHING, t) }
+        say(w, join(named(w[Q_WANT]), " was not found."))
+        k = known_as(w, w[Q_WANT])
+        if k >= 0 { if w[Q_KNOWN][k][N_NEW] and w[Q_KNOWN][k][N_HIDES] == 0 { w[Q_KNOWN][k] = nil } }
+        w[Q_FAILED] = w[Q_WANT]
+        w[Q_WANT] = nil
+        w[Q_LEFT] = 0
+        return now_is(w, J_ALONE, Y_LOST, t)
+    }
+    # the longer nothing is there, the more seldom: after 5, 10, 20 and then every 30 seconds
+    p = 5
+    if w[Q_LEFT] > 0 { p = 10 } if w[Q_LEFT] > 1 { p = 20 } if w[Q_LEFT] > 2 { p = 30 }
+    w[Q_LEFT] = w[Q_LEFT] + 1
+    w[Q_NEXT] = t + p * SECONDS
+    o = weaker_one(w)
+    if kind(o) != 0 { if w[Q_WHY] != Y_WEAKER { say(w, join(named(o[B_NAME]), " is protected less than when it was joined (", kind_word(o[B_KIND]), "). It is left alone.")) } w[Q_FAILED] = o[B_NAME] return now_is(w, J_ALONE, Y_WEAKER, t) }
+    # what went wrong last stays there to be read, as long as nothing else is known
+    y = w[Q_WHY]
+    if y != Y_KEY and y != Y_REFUSED and y != Y_SILENT and y != Y_THROWN and y != Y_LOST and y != Y_LIED { y = Y_NOTHING if any_known(w) { y = Y_NONE_KNOWN } }
+    now_is(w, J_ALONE, y, t)
+}
+# We are in. Is another box of the same network much better?
+fn elsewhere(w, t) {
+    o = w[Q_BOX]
+    n = w[Q_NET]
+    if w[Q_SIGNAL] > -68 { return 0 }
+    best = nil
+    most = worth(w, o, n) - o[B_SIGNAL] + w[Q_SIGNAL] + 8
+    for i in 0 .. 64 { b = w[Q_SEEN][i] if kind(b) != 0 { if b[B_ID] != o[B_ID] and t >= left_alone(w, b[B_ID]) { v = worth(w, b, n) if v > most { most = v best = b } } } }
+    if kind(best) == 0 { return 0 }
+    say(w, join("Another box of ", named(o[B_NAME]), " is stronger: ", address_shown(best[B_ID]), ", ", decimal(-1 * best[B_SIGNAL]), " below 0 dBm. We change to it."))
+    farewell(w, 8)
+    clean(w)
+    return begin_with(w, best, n, t)
+}
+
+# ---- Asking to be let in
+fn begin_with(w, o, n, t) {
+    clean(w)
+    w[Q_BOX] = o
+    w[Q_NET] = n
+    w[Q_STEP] = 1
+    w[Q_TRY] = 0
+    w[Q_BEGAN] = t
+    w[Q_HEARD] = t
+    w[Q_SIGNAL] = o[B_SIGNAL]
+    w[Q_FAILED] = o[B_NAME]
+    now_is(w, J_JOINS, Y_NOTHING, t)
+    say(w, join("Asks ", named(o[B_NAME]), " on channel ", decimal(o[B_CHANNEL]), ", box ", address_shown(o[B_ID]), ", ", decimal(-1 * o[B_SIGNAL]), " below 0 dBm, ", kind_word(o[B_KIND]), "."))
+    act(w, D_TUNE, o, 0)
+    if o[B_KIND] != K_OPEN {
+        w[Q_RSN] = our_rsn(o)
+        if o[B_WAY] == WAY_SAE {
+            # both ways of WPA3 to make a point from a passphrase. The newer one is taken if the box says that it knows it
+            newer = 0
+            if len(o[B_RSNX]) > 2 { newer = o[B_RSNX][2] >> 5 & 1 }
+            l = list(4)
+            l[0] = w[Q_ABOUT][A_MAC]
+            l[1] = o[B_ID]
+            l[2] = o[B_NAME]
+            l[3] = newer
+            w[Q_SAE] = sae_new(n[N_PASS], l)
+            if newer { w[Q_RSN] = join(w[Q_RSN], "\xf4\x01\x20") }
+        } else {
+            if kind(n[N_PMK]) != 2 { n[N_PMK] = key_from(n[N_PASS], n[N_NAME]) }
+            w[Q_PMK] = n[N_PMK]
+        }
+    }
+    auth_try(w, t)
+}
+# 64 letters and digits are the key itself
+fn key_from(pass, name) {
+    if len(pass) != 64 { return passphrase_key(pass, name) }
+    o = bytes(32)
+    for i in 0 .. 64 { v = hex_digit(pass[i]) if v < 0 { return passphrase_key(pass, name) } o[i >> 1] = o[i >> 1] << 4 | v }
+    return o
+}
+fn hex_digit(c) { if c >= '0' and c <= '9' { return c - '0' } c = small_(c) if c >= 'a' and c <= 'f' { return c - 87 } return -1 }
+# Frame p goes out. sealed: with the pair's key, by the radio or here
+fn send_frame(w, p, sealed) {
+    w[Q_ORDER] = w[Q_ORDER] + 1 & 4095
+    set2(p, 22, w[Q_ORDER] << 4)
+    if sealed and w[Q_ABOUT][A_SEALS] == 0 {
+        w[Q_SENT] = w[Q_SENT] + 1
+        return act(w, D_SEND, ccmp_sealed(w[Q_SOFT][0], p, head_length(p), two_of(w[Q_SENT], 0)), 0)
+    }
+    act(w, D_SEND, p, sealed)
+}
+fn auth_try(w, t) {
+    o = w[Q_BOX]
+    w[Q_TRY] = w[Q_TRY] + 1
+    if w[Q_TRY] > 4 { return failed(w, Y_SILENT, t) }
+    w[Q_NEXT] = t + 4 * TENTH
+    a = list(3)
+    a[0] = 0
+    a[1] = 1
+    a[2] = 0
+    d = ""
+    s = w[Q_SAE]
+    if kind(s) == 3 {
+        w[Q_NEXT] = t + 10 * TENTH
+        a[0] = 3
+        if sae_agreed(s) { a[1] = 2 d = sae_confirm(s) } else { d = sae_commit(s) if s[SAE_NEWER] { a[2] = 126 } }
+    }
+    send_frame(w, auth_frame(w[Q_ABOUT][A_MAC], o[B_ID], a, d), 0)
+}
+fn auth_in(w, p, t) {
+    if w[Q_STEP] != 1 or len(p) < 30 { return 0 }
+    how = get2(p, 24)
+    step = get2(p, 26)
+    status = get2(p, 28)
+    s = w[Q_SAE]
+    if kind(s) == 3 {
+        if how != 3 { return 0 }
+        d = p[30 : len(p)]
+        if step == 1 and not sae_agreed(s) {
+            # it is asked by many and wants its own words back first
+            if status == 76 { sae_token(s, d) w[Q_NEXT] = t return 0 }
+            if status != 0 and status != 126 { say(w, join("It refused the first step of WPA3, reason ", decimal(status), ".")) return failed(w, Y_REFUSED, t) }
+            if (status == 126) != (s[SAE_NEWER] != 0) { return odd(w, 1) }
+            if not sae_heard(s, d) { say(w, "What it answered to the first step of WPA3 is not right.") return failed(w, Y_REFUSED, t) }
+            w[Q_TRY] = 0
+            return auth_try(w, t)
+        }
+        if step == 2 and sae_agreed(s) {
+            if status != 0 { say(w, join("It refused the second step of WPA3, reason ", decimal(status), ".")) if status == 15 or status == 1 { return failed(w, Y_KEY, t) } return failed(w, Y_REFUSED, t) }
+            if not sae_right(s, d) { say(w, "Its proof that it knows the passphrase is not right.") return failed(w, Y_KEY, t) }
+            w[Q_PMK] = s[SAE_PMK]
+            w[Q_STEP] = 2
+            w[Q_TRY] = 0
+            return assoc_try(w, t)
+        }
+        return 0
+    }
+    if how != 0 or step != 2 { return 0 }
+    if status != 0 { say(w, join("It refused the first question, reason ", decimal(status), ".")) return failed(w, Y_REFUSED, t) }
+    w[Q_STEP] = 2
+    w[Q_TRY] = 0
+    assoc_try(w, t)
+}
+fn rates_on(w, channel) { if channel <= 14 { return w[Q_ABOUT][A_SLOW] } return w[Q_ABOUT][A_FAST] }
+fn assoc_try(w, t) {
+    o = w[Q_BOX]
+    w[Q_TRY] = w[Q_TRY] + 1
+    if w[Q_TRY] > 4 { return failed(w, Y_SILENT, t) }
+    w[Q_NEXT] = t + 4 * TENTH
+    a = w[Q_ABOUT]
+    l = list(5)
+    l[0] = rates_on(w, o[B_CHANNEL])
+    l[1] = a[A_HT]
+    l[2] = a[A_VHT]
+    l[3] = a[A_HE]
+    l[4] = a[A_CHANNELS]
+    send_frame(w, assoc_frame(a[A_MAC], o, l, w[Q_RSN]), 0)
+}
+fn assoc_in(w, p, t) {
+    if w[Q_STEP] != 2 or len(p) < 30 { return 0 }
+    status = get2(p, 26)
+    # come back later: it still remembers us from before, and asks whether that was true
+    if status == 30 { w[Q_NEXT] = t + 12 * TENTH return 0 }
+    if status != 0 {
+        w_ = ""
+        if status == 17 { w_ = " It has too many guests already." }
+        if status == 18 or status == 26 or status == 27 { w_ = " It wants rates this radio does not have." }
+        say(w, join("It refused to let us in, reason ", decimal(status), ".", w_))
+        return failed(w, Y_REFUSED, t)
+    }
+    w[Q_ID] = get2(p, 28) & 0x3fff
+    w[Q_HEARD] = t
+    act3(w, D_JOINED, w[Q_BOX], two_of(w[Q_ID], join(p[30 : len(p)])))
+    if w[Q_BOX][B_KIND] == K_OPEN { return let_in(w, t) }
+    w[Q_STEP] = 3
+    w[Q_TRY] = 0
+    w[Q_NEXT] = t + 6 * SECONDS
+}
+fn let_in(w, t) {
+    n = w[Q_NET]
+    o = w[Q_BOX]
+    w[Q_STEP] = 4
+    w[Q_TRY] = 0
+    w[Q_HEARD] = t
+    now_is(w, J_IN, Y_NOTHING, t)
+    last = 0
+    for k in 0 .. 32 { if kind(w[Q_KNOWN][k]) != 0 { last = larger_(last, w[Q_KNOWN][k][N_LAST]) } }
+    fresh_ = n[N_NEW] or n[N_LAST] < last or last == 0 or n[N_KIND] != o[B_KIND]
+    n[N_NEW] = 0
+    n[N_FAILS] = 0
+    n[N_UNTIL] = 0
+    n[N_KIND] = o[B_KIND]
+    if n[N_LAST] < last or last == 0 { n[N_LAST] = last + 1 }
+    w[Q_WANT] = nil
+    w[Q_FAILED] = ""
+    say(w, join("In ", named(o[B_NAME]), " after ", decimal((t - w[Q_BEGAN]) / 1000000), " ms."))
+    if fresh_ { act(w, D_KEEP, n, 0) }
+}
+# It did not work. What next?
+fn failed(w, why, t) {
+    n = w[Q_NET]
+    o = w[Q_BOX]
+    n[N_FAILS] = n[N_FAILS] + 1
+    f = n[N_FAILS]
+    w[Q_FAILED] = o[B_NAME]
+    farewell(w, 3)
+    act(w, D_LEAVE, 0, 0)
+    say(w, join("Not in ", named(o[B_NAME]), ": ", reason_word(why)))
+    # keys can go wrong once because a frame was lost. Twice is an answer
+    over_ = why == Y_KEY and (f > 1 or o[B_WAY] == WAY_SAE) or why == Y_LIED or f > 3
+    if why != Y_KEY { leave_alone(w, o[B_ID], t + 20 * SECONDS) }
+    if over_ {
+        if n[N_NEW] { k = known_as(w, n[N_NAME]) if k >= 0 { w[Q_KNOWN][k] = nil } }
+        w[Q_WANT] = nil
+        n[N_UNTIL] = t + smaller_(f * f, 20) * 30 * SECONDS
+    }
+    clean(w)
+    if over_ or kind(w[Q_WANT]) != 2 { now_is(w, J_ALONE, why, t) } else { now_is(w, J_JOINS, why, t) }
+    w[Q_NEXT] = t + 5 * TENTH
+}
+fn reason_word(y) {
+    if y == Y_KEY { return "the passphrase is not right." }
+    if y == Y_REFUSED { return "it refused." }
+    if y == Y_SILENT { return "no answer." }
+    if y == Y_LIED { return "it says one thing in its beacon and another behind it." }
+    if y == Y_LOST { return "it was not heard any more." }
+    return "it sent us away."
+}
+# We were in, and it is over
+fn lost(w, why, t) {
+    n = w[Q_NET]
+    o = w[Q_BOX]
+    w[Q_FAILED] = o[B_NAME]
+    say(w, join("No longer in ", named(o[B_NAME]), ": ", reason_word(why)))
+    act(w, D_LEAVE, 0, 0)
+    # who sends us away again and again within seconds is asked less and less
+    if t - w[Q_SINCE] < 10 * SECONDS { n[N_FAILS] = n[N_FAILS] + 1 n[N_UNTIL] = t + smaller_(n[N_FAILS] * n[N_FAILS], 60) * SECONDS }
+    if why == Y_THROWN { leave_alone(w, o[B_ID], t + 3 * SECONDS) }
+    clean(w)
+    now_is(w, J_LOOKS, why, t)
+    w[Q_LEFT] = 0
+    w[Q_NEXT] = t
+}
+# We say that we go, if there is somebody to say it to
+fn farewell(w, why) {
+    if w[Q_STEP] < 2 { return 0 }
+    o = w[Q_BOX]
+    send_frame(w, goodbye(T_THROWN, w[Q_ABOUT][A_MAC], o[B_ID], why), o[B_SAFE] > 0 and len(w[Q_PLACED]) > 0)
+}
+
+# ---- Keys. b: a key frame, whole, from its first byte (lib/wifi_keys.txt). sealed: it came in a sealed packet
+fn send_key_frame(w, info, b, d) {
+    o = w[Q_BOX]
+    way = o[B_WAY]
+    v = 0
+    if way == WAY_PSK { v = 2 }
+    if way == WAY_PSK256 { v = 3 }
+    n = bytes(32)
+    if info & KF_PAIR and info & KF_SECURE == 0 { n = w[Q_OURS] }
+    q = key_frame(info | KF_SEALED | v, b[9 : 17], n, d)
+    paste(q, 81, key_frame_seal(way, w[Q_KEYS][0 : 16], q))
+    return q
+}
+fn send_eapol(w, q, sealed) {
+    a = w[Q_ABOUT][A_MAC]
+    o = w[Q_BOX]
+    send_frame(w, data_frame(join(o[B_ID], a, "\x88\x8e", q), o[B_ID], o[B_WMM]), sealed)
+}
+fn key_in(w, b, sealed, t) {
+    if w[Q_STEP] < 3 or len(b) < 99 { return 0 }
+    if b[1] != 3 or b[4] != 2 { return 0 }
+    n = get2b(b, 2) + 4
+    if n < 99 or n > len(b) { return 0 }
+    b = b[0 : n]
+    info = get2b(b, 5)
+    if get2b(b, 97) > n - 99 or info & KF_ACK == 0 or info & 0x0c00 != 0 { return odd(w, 2) }
+    way = w[Q_BOX][B_WAY]
+    v = info & 7
+    if way == WAY_PSK and v != 2 or way == WAY_PSK256 and v != 3 or way == WAY_SAE and v != 0 { return odd(w, 2) }
+    # each has a higher number than the last one with a right seal
+    if len(w[Q_COUNTER]) == 8 { if not bytes_before(w[Q_COUNTER], b[9 : 17]) { return odd(w, 3) } }
+    # once it showed that it has the keys, nothing in the open is believed any more
+    if w[Q_PROVEN] and not sealed { return odd(w, 4) }
+    if info & KF_PAIR == 0 { return group_key_in(w, b, sealed) }
+    if info & KF_SEALED == 0 { return first_key_in(w, b, sealed) }
+    return third_key_in(w, b, sealed, t)
+}
+# The first of four: their number. The keys follow from it and ours, and are not used yet
+fn first_key_in(w, b, sealed) {
+    r = b[17 : 49]
+    if w[Q_THEIRS] != r or len(w[Q_KEYS]) == 0 {
+        w[Q_THEIRS] = join(r)
+        w[Q_OURS] = random(32)
+        l = list(5)
+        l[0] = w[Q_BOX][B_WAY]
+        l[1] = w[Q_BOX][B_ID]
+        l[2] = w[Q_ABOUT][A_MAC]
+        l[3] = w[Q_THEIRS]
+        l[4] = w[Q_OURS]
+        w[Q_KEYS] = pair_keys(w[Q_PMK], l)
+    }
+    w[Q_TRY] = w[Q_TRY] + 1
+    send_eapol(w, send_key_frame(w, KF_PAIR, b, w[Q_RSN]), sealed)
+}
+fn seal_right(w, b) { return same_bytes(key_frame_seal(w[Q_BOX][B_WAY], w[Q_KEYS][0 : 16], b), b[81 : 97]) }
+# What came in a key frame, unwrapped. nil if that does not work
+fn key_data(w, b) {
+    d = b[99 : 99 + get2b(b, 97)]
+    if get2b(b, 5) & KF_WRAPPED == 0 { return nil }
+    return unwrapped(w[Q_KEYS][16 : 32], d)
+}
+# The third of four: it has the keys as well, and gives the ones for everybody
+fn third_key_in(w, b, sealed, t) {
+    if len(w[Q_KEYS]) == 0 { return 0 }
+    if b[17 : 49] != w[Q_THEIRS] { return odd(w, 5) }
+    if not seal_right(w, b) { return odd(w, 6) }
+    d = key_data(w, b)
+    if kind(d) != 2 { return odd(w, 7) }
+    o = w[Q_BOX]
+    # It repeats, now sealed, what its beacon said to everybody. If somebody changed the beacon, to make us weaker, this is where it shows
+    if whole_part(d, 0, 48) != o[B_RSN] { return failed(w, Y_LIED, t) }
+    if len(o[B_RSNX]) > 0 or len(whole_part(d, 0, 244)) > 0 { if whole_part(d, 0, 244) != o[B_RSNX] { return failed(w, Y_LIED, t) } }
+    g = maker_part(d, 1)
+    if kind(g) != 2 { return odd(w, 7) }
+    if len(g) != 18 or g[0] & 3 == 0 { return odd(w, 7) }
+    w[Q_COUNTER] = join(b[9 : 17])
+    send_eapol(w, send_key_frame(w, KF_PAIR | KF_SECURE, b, ""), sealed)
+    # The same keys are never put in twice: that would begin the numbers of the packets anew, and two packets with one number give the key away
+    if w[Q_PLACED] != w[Q_KEYS] {
+        w[Q_PLACED] = w[Q_KEYS]
+        w[Q_SENT] = 0
+        w[Q_PROVEN] = 0
+        paste(w[Q_NUMBERS], 0, bytes(17 * 8))
+        if w[Q_ABOUT][A_SEALS] == 0 { w[Q_SOFT][0] = aes_keys(w[Q_PLACED][32 : 48]) }
+        act3(w, D_KEY, 0, two_of(join(w[Q_PLACED][32 : 48]), 0))
+    }
+    place_group(w, g[0] & 3, g[2 : 18], number_of_6(b, 65))
+    place_igtk(w, d)
+    if w[Q_STEP] == 3 { let_in(w, t) }
+}
+fn number_of_6(b, at) { return get4(b, at) | get2(b, at + 4) << 32 }
+fn maker_part(d, n) {
+    s = "\0\x0f\xac\x01"
+    if n != 1 { s = "\0\x0f\xac\x09" }
+    return part_of_maker(d, 0, s)
+}
+fn place_group(w, i, k, last) {
+    old = w[Q_GROUPS][i]
+    if kind(old) == 2 { if old == k { return 0 } }
+    w[Q_GROUPS][i] = join(k)
+    # numbers up to this one were used before we came
+    for j in 0 .. 17 { set8(w[Q_NUMBERS], (i * 17 + j) * 8, last) }
+    if w[Q_ABOUT][A_SEALS] == 0 { w[Q_SOFT][i] = aes_keys(k) }
+    act3(w, D_KEY, i, two_of(join(k), last))
+}
+fn place_igtk(w, d) {
+    if w[Q_BOX][B_SAFE] == 0 { return 0 }
+    g = maker_part(d, 9)
+    if kind(g) != 2 { return 0 }
+    if len(g) != 24 { return odd(w, 7) }
+    i = get2(g, 0)
+    if i != 4 and i != 5 { return odd(w, 7) }
+    old = w[Q_GROUPS][i]
+    if kind(old) == 2 { if old == g[8 : 24] { return 0 } }
+    w[Q_GROUPS][i] = join(g[8 : 24])
+    w[Q_IGTK] = number_of_6(g, 2)
+    act3(w, D_KEY, i, two_of(join(g[8 : 24]), w[Q_IGTK]))
+}
+# New keys for everybody, now and then
+fn group_key_in(w, b, sealed) {
+    if w[Q_STEP] != 4 or get2b(b, 5) & KF_SEALED == 0 or not sealed or w[Q_KEYS] != w[Q_PLACED] { return odd(w, 8) }
+    if not seal_right(w, b) { return odd(w, 6) }
+    d = key_data(w, b)
+    if kind(d) != 2 { return odd(w, 7) }
+    g = maker_part(d, 1)
+    if kind(g) != 2 { return odd(w, 7) }
+    if len(g) != 18 or g[0] & 3 == 0 { return odd(w, 7) }
+    w[Q_COUNTER] = join(b[9 : 17])
+    send_eapol(w, send_key_frame(w, KF_SECURE, b, ""), 1)
+    place_group(w, g[0] & 3, g[2 : 18], number_of_6(b, 65))
+    place_igtk(w, d)
+}
+
+# ---- What comes. p: a frame. i: channel, signal (dBm), 1 if the radio opened it (then the 8 bytes with its number are still there, and the seal is gone)
+fn station_frame(w, p, i, t) {
+    if len(p) < 24 { return 0 }
+    v = get2(p, 0)
+    if v & 3 != 0 { return 0 }
+    k = v >> 2 & 3
+    if k == 2 { return data_in(w, p, i, t) }
+    if k != 0 { return 0 }
+    k = v & 0xfc
+    if k == T_BEACON or k == T_PROBE_ANSWER { return beacon_in(w, p, i, t) }
+    if w[Q_STEP] == 0 { return 0 }
+    if p[10 : 16] != w[Q_BOX][B_ID] { return 0 }
+    if p[4 : 10] == w[Q_ABOUT][A_MAC] {
+        if again_(w, p, 16) { return odd(w, 9) }
+        if k == T_AUTH { return auth_in(w, p, t) }
+        if k == T_ASSOC_ANSWER or k == T_AGAIN_ANSWER { return assoc_in(w, p, t) }
+    } else if p[4] & 1 == 0 { return 0 }
+    if k == T_THROWN or k == T_LEAVE or k == T_ACTION { return managing_in(w, p, i, t) }
+}
+# The same frame a second time, because our answer to the first one was lost. kind_: 0 to 15 for the queues, 16 for what manages
+fn again_(w, p, kind_) {
+    n = get2(p, 22)
+    old = get2(w[Q_LASTS], kind_ * 2)
+    set2(w[Q_LASTS], kind_ * 2, n)
+    return n == old and p[1] >> 3 & 1
+}
+fn beacon_in(w, p, i, t) {
+    l = list(3)
+    l[0] = i[0]
+    l[1] = i[1]
+    l[2] = t
+    if w[Q_STEP] > 0 { if p[16 : 22] == w[Q_BOX][B_ID] {
+        w[Q_HEARD] = t
+        w[Q_ASKED] = 0
+        w[Q_SIGNAL] = (w[Q_SIGNAL] * 7 + i[1]) / 8
+        w[Q_BOX][B_SEEN] = t
+        # a hundred beacons in ten seconds need no reading
+        if w[Q_STEP] == 4 and get2(p, 0) & 0xfc == T_BEACON and w[Q_LOOKS] == 0 { return 0 }
+    } }
+    o = heard_network(p, l)
+    if kind(o) != 3 { return 0 }
+    note_network(w, o)
+}
+# Numbers of packets only grow. Key 0 to 3, kind 0 to 16
+fn is_new(w, key, kind_, n) {
+    at = (key * 17 + kind_) * 8
+    if n <= get8(w[Q_NUMBERS], at) { return 0 }
+    set8(w[Q_NUMBERS], at, n)
+    return 1
+}
+# Something that manages: it throws us out, or asks something
+fn managing_in(w, p, i, t) {
+    k = p[0] & 0xfc
+    all_ = p[4] & 1
+    safe = w[Q_BOX][B_SAFE] > 0 and len(w[Q_PLACED]) > 0
+    at = 24
+    if p[1] >> 6 & 1 {
+        if all_ or not safe { return odd(w, 10) }
+        if not i[2] {
+            if w[Q_ABOUT][A_SEALS] { return odd(w, 11) }
+            p = ccmp_opened(w[Q_SOFT][0], p, 24)
+            if kind(p) != 2 { return odd(w, 11) }
+        }
+        if len(p) < 33 { return 0 }
+        if not is_new(w, 0, 16, ccmp_number(p, 24)) { return odd(w, 12) }
+        at = 32
+    } else if safe {
+        # sealed for everybody with a key of its own: the last 18 bytes
+        right = 0
+        if all_ and len(p) >= 24 + 18 {
+            g = w[Q_GROUPS][get2(p, len(p) - 16) & 7 | 4]
+            if get2(p, len(p) - 16) < 6 and get2(p, len(p) - 16) > 3 and kind(g) == 2 { right = bip_right(aes_keys(g), p) and bip_number(p) > w[Q_IGTK] }
+            if right { w[Q_IGTK] = bip_number(p) p = p[0 : len(p) - 18] }
+        }
+        if not right {
+            odd(w, 13)
+            # Somebody says in its name that we have to go. If it restarted, it knows nothing of us and cannot seal it. So we ask, sealed. Who does
+            # not answer does not know us any more
+            if k != T_ACTION and w[Q_QUERY] == 0 and w[Q_STEP] == 4 { w[Q_QUERY] = t send_frame(w, join(head(T_ACTION, w[Q_BOX][B_ID], w[Q_ABOUT][A_MAC], w[Q_BOX][B_ID]), "\x08\0", random(2)), 1) }
+            return 0
+        }
+    }
+    if len(p) < at + 2 { return 0 }
+    if k == T_ACTION { return action_in(w, p[at : len(p)]) }
+    why = get2(p, at)
+    if w[Q_STEP] == 4 { say(w, join("It says that we have to go, reason ", decimal(why), leaving_word(why))) return lost(w, Y_THROWN, t) }
+    say(w, join("It ended the attempt, reason ", decimal(why), leaving_word(why)))
+    # it did not like our answer to its number, and the only thing in that it can dislike is the key
+    if w[Q_STEP] == 3 and len(w[Q_KEYS]) > 0 and len(w[Q_PLACED]) == 0 and (why == 2 or why == 15 or why == 14 or why == 23 or why == 1) { return failed(w, Y_KEY, t) }
+    return failed(w, Y_REFUSED, t)
+}
+fn leaving_word(y) {
+    if y == 3 or y == 8 { return " (it closes)." }
+    if y == 4 { return " (it heard nothing from us for too long)." }
+    if y == 5 { return " (it has too many guests)." }
+    if y == 6 or y == 7 { return " (it does not know us)." }
+    if y == 15 or y == 16 { return " (making keys took too long)." }
+    if y == 13 or y == 17 { return " (what we said about keys differs)." }
+    return "."
+}
+fn action_in(w, b) {
+    id = w[Q_BOX][B_ID]
+    me = w[Q_ABOUT][A_MAC]
+    safe = w[Q_BOX][B_SAFE] > 0 and len(w[Q_PLACED]) > 0
+    # may it send many packets at once and have them confirmed together? Not yet: they could come in another order, and nobody here puts them in order
+    if b[0] == 3 and b[1] == 0 and len(b) >= 9 {
+        a = bytes(9)
+        a[0] = 3
+        a[1] = 1
+        a[2] = b[2]
+        set2(a, 3, 37)
+        paste(a, 5, b[3 : 7])
+        return send_frame(w, join(head(T_ACTION, id, me, id), a), safe)
+    }
+    # is it still you?
+    if b[0] == 8 and b[1] == 0 and len(b) >= 4 { return send_frame(w, join(head(T_ACTION, id, me, id), "\x08\x01", b[2 : 4]), safe) }
+    if b[0] == 8 and b[1] == 1 { w[Q_QUERY] = 0 }
+}
+fn data_in(w, p, i, t) {
+    if w[Q_STEP] < 3 { return 0 }
+    v = get2(p, 0)
+    # from the box to us, and from nobody else
+    if v & 0x0300 != 0x0200 { return 0 }
+    if p[10 : 16] != w[Q_BOX][B_ID] { return 0 }
+    all_ = p[4] & 1
+    if not all_ { if p[4 : 10] != w[Q_ABOUT][A_MAC] { return 0 } }
+    w[Q_HEARD] = t
+    h = head_length(p)
+    # frames that carry nothing, and frames in pieces
+    if v & 0x40 != 0 or len(p) < h { return 0 }
+    if v & 0x0400 != 0 or get2(p, 22) & 15 != 0 { return odd(w, 14) }
+    tid = 0
+    many = 0
+    if v & 0x80 { tid = p[24] & 15 many = p[24] >> 7 }
+    if not all_ { if again_(w, p, tid) { return odd(w, 9) } }
+    sealed = v >> 14 & 1
+    if sealed {
+        if len(w[Q_PLACED]) == 0 or len(p) < h + 8 { return odd(w, 10) }
+        # which key. The pair's is number 0
+        x = p[h + 3] >> 6
+        if all_ == (x == 0) or p[h + 3] >> 5 & 1 == 0 { return odd(w, 10) }
+        if not i[2] {
+            if w[Q_ABOUT][A_SEALS] or kind(w[Q_SOFT][x]) != 2 { return odd(w, 11) }
+            p = ccmp_opened(w[Q_SOFT][x], p, h)
+            if kind(p) != 2 { return odd(w, 11) }
+        }
+        if not is_new(w, x, tid, ccmp_number(p, h)) { return odd(w, 12) }
+        if not all_ { w[Q_PROVEN] = 1 }
+        h += 8
+    }
+    b = p[h : len(p)]
+    if many { return several_in(w, p, b, sealed) }
+    whose = list(3)
+    whose[0] = p[4 : 10]
+    whose[1] = p[16 : 22]
+    whose[2] = t
+    return packet_in(w, b, whose, sealed)
+}
+# whose: to whom, from whom, when
+fn packet_in(w, b, whose, sealed) {
+    if len(b) < 8 { return 0 }
+    if b[0 : 8] == "\xaa\xaa\x03\0\0\0\x88\x8e" {
+        # keys are only for us, and not for everybody
+        if whose[0][0] & 1 { return odd(w, 10) }
+        if w[Q_BOX][B_KIND] == K_OPEN { return 0 }
+        return key_in(w, b[8 : len(b)], sealed, whose[2])
+    }
+    if w[Q_STEP] != 4 { return 0 }
+    # in a network with keys nothing in the open counts
+    if not sealed and w[Q_BOX][B_KIND] != K_OPEN { return odd(w, 10) }
+    # our own words to everybody come back from the box
+    if whose[1] == w[Q_ABOUT][A_MAC] { return 0 }
+    w[Q_FULL] = w[Q_FULL] + packet_out(w[Q_IN], w[Q_FULL], b, whose)
+}
+# Several packets in one: each has to, from, length, the packet, and fills up to 4
+fn several_in(w, p, b, sealed) {
+    # Whether there are several is not sealed. A packet that became "several" on the way begins like any other one, and gives itself away by that
+    if len(b) < 14 or p[4] & 1 or w[Q_STEP] != 4 { return odd(w, 15) }
+    if b[0 : 6] == "\xaa\xaa\x03\0\0\0" { return odd(w, 15) }
+    if not sealed and w[Q_BOX][B_KIND] != K_OPEN { return odd(w, 10) }
+    at = 0
+    while at + 14 <= len(b) {
+        n = get2b(b, at + 12)
+        if at + 14 + n > len(b) or n < 8 { return odd(w, 15) }
+        d = b[at + 14 : at + 14 + n]
+        # each has to be for us or for everybody, and keys do not come like this
+        if (b[at] & 1 or b[at : at + 6] == w[Q_ABOUT][A_MAC]) and d[6 : 8] != "\x88\x8e" { w[Q_FULL] = w[Q_FULL] + packet_out(w[Q_IN], w[Q_FULL], d, two_of(b[at : at + 6], b[at + 6 : at + 12])) }
+        at += 14 + n + 3 & -4
+    }
+}
+# A packet of the system: 6 bytes to, 6 from, 2 what, and the rest. 1 if it goes out
+fn station_send(w, d) {
+    if w[Q_STEP] != 4 or len(d) < 14 or len(d) > 1600 { return nil }
+    send_frame(w, data_frame(d, w[Q_BOX][B_ID], w[Q_BOX][B_WMM]), w[Q_BOX][B_KIND] != K_OPEN)
+    return 1
+}
+# What came for the system since the last time
+fn station_take(w) {
+    n = w[Q_FULL]
+    w[Q_FULL] = 0
+    return w[Q_IN][0 : n]
+}
+
+# ---- Time. When does it want to be called again?
+fn station_time(w, t) {
+    k = w[Q_STATE]
+    if k == J_NONE or k == J_OFF { return t + SECONDS }
+    s = w[Q_STEP]
+    # a radio that never says that it is done has not looked
+    if w[Q_LOOKS] != 0 and t - w[Q_LOOKS] > 20 * SECONDS { say(w, "The radio did not finish looking around.") station_looked(w, t) }
+    if s == 0 {
+        if w[Q_LOOKS] == 0 and t >= w[Q_NEXT] { if w[Q_STEP] == 0 { look(w, t) } }
+        return t + 2 * TENTH
+    }
+    if s < 4 {
+        if t >= w[Q_NEXT] {
+            if s == 1 { auth_try(w, t) } else if s == 2 { assoc_try(w, t) } else {
+                if len(w[Q_KEYS]) > 0 { failed(w, Y_KEY, t) } else { failed(w, Y_SILENT, t) }
+            }
+        }
+        return t + TENTH / 2
+    }
+    if w[Q_QUERY] != 0 and t - w[Q_QUERY] > SECONDS { say(w, "It said that we have to go, and does not answer whether that is true.") lost(w, Y_THROWN, t) return t }
+    # 30 beacons in a row were not heard: is it still there?
+    if t - w[Q_HEARD] > 3 * SECONDS {
+        if w[Q_ASKED] == 0 { w[Q_TRY] = 0 }
+        if w[Q_ASKED] == 0 or t - w[Q_ASKED] > 3 * TENTH {
+            if w[Q_TRY] >= 5 { lost(w, Y_LOST, t) return t }
+            w[Q_ASKED] = t
+            w[Q_TRY] = w[Q_TRY] + 1
+            ask_there(w)
+        }
+        return t + TENTH
+    }
+    if w[Q_SIGNAL] < -70 and w[Q_LOOKS] == 0 and t - w[Q_LOOKED] > 60 * SECONDS { look(w, t) }
+    return t + 2 * TENTH
+}
+fn ask_there(w) {
+    o = w[Q_BOX]
+    p = who_is_there(w[Q_ABOUT][A_MAC], o[B_NAME], rates_on(w, o[B_CHANNEL]), "")
+    paste(p, 4, o[B_ID])
+    paste(p, 16, o[B_ID])
+    send_frame(w, p, 0)
+}
+# The radio says that it hears the box no more
+fn station_faint(w, t) { if w[Q_STEP] == 4 { if t - w[Q_HEARD] < 2 * SECONDS { w[Q_HEARD] = t - 4 * SECONDS } } }
+# The radio began anew: whatever was there is gone
+fn station_reset(w, t) {
+    w[Q_DOES] = 0
+    w[Q_LOOKS] = 0
+    if w[Q_STEP] > 0 { w[Q_FAILED] = w[Q_BOX][B_NAME] }
+    clean(w)
+    if w[Q_STATE] != J_OFF and w[Q_STATE] != J_NONE { now_is(w, J_LOOKS, w[Q_WHY], t) }
+    w[Q_NEXT] = t
+}
+
+# ---- What a person wants
+fn station_join(w, name, pass, x) {
+    # x: a list of when, and 1 if it hides its name
+    t = x[0]
+    if len(name) == 0 or len(name) > 32 { return "The name of a network has 1 to 32 letters." }
+    if w[Q_STATE] == J_OFF { return "Wi-Fi is switched off." }
+    if w[Q_STATE] == J_NONE { return "There is no Wi-Fi card." }
+    k = known_as(w, name)
+    # what we know of it, the strongest first
+    o = nil
+    for i in 0 .. 64 { b = w[Q_SEEN][i] if kind(b) != 0 { if b[B_NAME] == name { if kind(o) == 0 { o = b } else if o[B_KIND] >= K_REFUSED and b[B_KIND] < K_REFUSED or b[B_KIND] < K_REFUSED and b[B_SIGNAL] > o[B_SIGNAL] { o = b } } } }
+    if kind(o) != 0 { if o[B_KIND] >= K_REFUSED { return kind_why(o[B_KIND]) } }
+    if kind(pass) == 2 { if len(pass) == 0 { pass = nil } }
+    if kind(o) != 0 { if o[B_KIND] == K_OPEN { pass = nil } }
+    if kind(pass) == 2 { if len(pass) < 8 or len(pass) > 64 { return "A passphrase has 8 to 63 letters." } if len(pass) == 64 { if len(key_from(pass, "")) != 32 { return "A passphrase has 8 to 63 letters." } } }
+    if kind(pass) != 2 {
+        need_ = 0
+        if kind(o) != 0 { need_ = wants_passphrase(o[B_KIND]) }
+        if need_ {
+            if k < 0 { return "This network wants a passphrase." }
+            if len(w[Q_KNOWN][k][N_PASS]) == 0 { return "This network wants a passphrase." }
+        }
+        if k < 0 or not need_ and kind(o) != 0 { n = new_known(name, "") if not add_known(w, n) { return "32 networks are known already. Forget one first." } n[N_NEW] = 1 n[N_HIDES] = x[1] }
+    } else {
+        n = new_known(name, pass)
+        n[N_NEW] = 1
+        n[N_HIDES] = x[1]
+        if not add_known(w, n) { return "32 networks are known already. Forget one first." }
+    }
+    n = w[Q_KNOWN][known_as(w, name)]
+    n[N_FAILS] = 0
+    n[N_UNTIL] = 0
+    if w[Q_STEP] > 0 { farewell(w, 3) act(w, D_LEAVE, 0, 0) clean(w) }
+    w[Q_WANT] = join(name)
+    w[Q_LEFT] = 0
+    w[Q_FAILED] = name
+    w[Q_LASTBAD] = list(8)
+    now_is(w, J_JOINS, Y_NOTHING, t)
+    if kind(o) != 0 { if t - o[B_SEEN] < 15 * SECONDS and w[Q_LOOKS] == 0 { choose(w, t) return 1 } }
+    look(w, t)
+    return 1
+}
+fn station_forget(w, name, t) {
+    k = known_as(w, name)
+    if k < 0 { return nil }
+    if w[Q_STEP] > 0 { if w[Q_NET] == w[Q_KNOWN][k] { farewell(w, 3) act(w, D_LEAVE, 0, 0) clean(w) now_is(w, J_ALONE, Y_NOTHING, t) w[Q_NEXT] = t } }
+    if kind(w[Q_WANT]) == 2 { if w[Q_WANT] == name { w[Q_WANT] = nil } }
+    w[Q_KNOWN][k] = nil
+    say(w, join("Forgot ", named(name), "."))
+    return 1
+}
+fn station_switch(w, on, t) {
+    if on == 0 {
+        if w[Q_STATE] == J_OFF { return 0 }
+        if w[Q_STEP] > 0 { farewell(w, 3) act(w, D_LEAVE, 0, 0) }
+        clean(w)
+        w[Q_WANT] = nil
+        w[Q_LOOKS] = 0
+        w[Q_FULL] = 0
+        w[Q_FAILED] = ""
+        return now_is(w, J_OFF, Y_OFF, t)
+    }
+    if w[Q_STATE] != J_OFF { return 0 }
+    now_is(w, J_ALONE, Y_NOTHING, t)
+    w[Q_NEXT] = t
+    w[Q_LEFT] = 0
+}
+
+# ---- What others see: lib/wifi.txt
+fn percent_of(dbm) { v = (dbm + 90) * 100 / 50 if v < 0 { return 0 } if v > 100 { return 100 } return v }
+fn bars_of(dbm) { if dbm > -58 { return 4 } if dbm > -67 { return 3 } if dbm > -76 { return 2 } return dbm > -86 }
+fn station_state(w, t) {
+    n = w[Q_FAILED]
+    if w[Q_STEP] > 0 { n = w[Q_BOX][B_NAME] } else if kind(w[Q_WANT]) == 2 { n = w[Q_WANT] }
+    o = bytes(V_NAME + len(n))
+    o[V_STATE] = w[Q_STATE]
+    o[V_WHY] = w[Q_WHY]
+    set8(o, V_SINCE, t - w[Q_SINCE])
+    if w[Q_STEP] > 0 {
+        b = w[Q_BOX]
+        o[V_PERCENT] = percent_of(w[Q_SIGNAL])
+        o[V_BARS] = bars_of(w[Q_SIGNAL])
+        o[V_CHANNEL] = b[B_CHANNEL]
+        o[V_KIND] = b[B_KIND]
+        paste(o, V_BOX, b[B_ID])
+    }
+    paste(o, V_NAME, n)
+    k = 0
+    for i in 0 .. 64 { if kind(w[Q_SEEN][i]) != 0 { k += 1 } }
+    o[V_LISTED] = k
+    return o
+}
+# Each name once, with its strongest box, the strongest first
+fn station_list(w) {
+    l = list(64)
+    n = 0
+    for i in 0 .. 64 {
+        o = w[Q_SEEN][i]
+        if kind(o) == 0 { continue }
+        if len(o[B_NAME]) == 0 { continue }
+        at = -1
+        for k in 0 .. n { if l[k][B_NAME] == o[B_NAME] and l[k][B_KIND] < K_REFUSED == (o[B_KIND] < K_REFUSED) { at = k } }
+        if at < 0 { l[n] = o n += 1 } else if l[at][B_SIGNAL] < o[B_SIGNAL] { l[at] = o }
+    }
+    out_ = bytes(64 * 38)
+    at = 0
+    for i in 0 .. n {
+        b = -1
+        for k in 0 .. n { if kind(l[k]) != 0 { if b < 0 { b = k } else if l[k][B_SIGNAL] > l[b][B_SIGNAL] { b = k } } }
+        at = list_entry(w, out_, at, l[b])
+        l[b] = nil
+    }
+    return out_[0 : at]
+}
+fn list_entry(w, out_, at, o) {
+    n = o[B_NAME]
+    v = 0
+    if known_as(w, n) >= 0 { v = 1 }
+    if w[Q_STEP] == 4 { if w[Q_BOX][B_NAME] == n { v = v | 2 } }
+    if o[B_KIND] >= K_REFUSED { v = 4 }
+    out_[at] = len(n)
+    out_[at + 1] = bars_of(o[B_SIGNAL])
+    out_[at + 2] = o[B_KIND]
+    out_[at + 3] = v
+    out_[at + 4] = percent_of(o[B_SIGNAL])
+    out_[at + 5] = o[B_CHANNEL]
+    paste(out_, at + 6, n)
+    return at + 6 + len(n)
+}
+fn station_knows(w) {
+    o = ""
+    for i in 0 .. 32 { if kind(w[Q_KNOWN][i]) != 0 { b = bytes(1) b[0] = len(w[Q_KNOWN][i][N_NAME]) o = join(o, b, w[Q_KNOWN][i][N_NAME]) } }
+    return o
+}
+fn station_lines(w) {
+    l = w[Q_LINES]
+    o = ""
+    for i in 0 .. 64 { k = l[64] - 64 + i if k >= 0 { o = join(o, l[k % 64], "\n") } }
+    return o
+}

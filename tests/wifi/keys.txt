@@ -1,0 +1,18 @@
+use wifi_keys
+# what, then up to three inputs: see keys.py
+fn main(k, a, b, c) {
+    if k == "sha1" { put(sha1(a)) return 0 }
+    if k == "hmac1" { put(hmac1(a, b)) return 0 }
+    if k == "psk" { put(passphrase_key(a, b)) return 0 }
+    if k == "psks" { for i in 0 .. 50 { passphrase_key(a, b) } put("done") return 0 }
+    if k == "prf" { put(stretched1(a, "Pairwise key expansion", b, number(c))) return 0 }
+    if k == "kdf" { put(stretched256(a, "Pairwise key expansion", b, number(c))) return 0 }
+    if k == "cmac" { put(cmac(aes_keys(a), b)) return 0 }
+    if k == "back" { put(aes_back(aes_keys(a), b)) return 0 }
+    if k == "unwrap" { r = unwrapped(a, b) if kind(r) == 0 { put("broken") return 1 } put(r) return 0 }
+    # b: the length of the header, which key and the number, 1, 1 and 6 bytes, then the frame
+    if k == "seal" { w = list(2) w[0] = get8(b, 0) >> 16 w[1] = b[1] put(ccmp_sealed(aes_keys(a), b[8 : len(b)], b[0], w)) return 0 }
+    if k == "open" { r = ccmp_opened(aes_keys(a), b[8 : len(b)], b[0]) if kind(r) == 0 { put("broken") return 1 } put(r) return 0 }
+    if k == "bip" { put(decimal(bip_right(aes_keys(a), b))) return 0 }
+    if k == "opens" { x = aes_keys(a) for i in 0 .. 1000 { ccmp_opened(x, b[8 : len(b)], b[0]) } put("done") return 0 }
+}
