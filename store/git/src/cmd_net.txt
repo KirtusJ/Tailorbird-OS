@@ -308,7 +308,7 @@ fn _name_moves(r, o, l, w) {
     m = l[least(a + 1, len(l)) : len(l)]
     stored(heads, join(hex(id), "\t"))
     if not _for_merge(r, o, n) { stored(heads, "not-for-merge") }
-    stored(heads, join("\t", _what_is(n), " of ", join(w[1][1], "\n")))
+    stored(heads, join("\t", _what_is(n), " of ", join(_short_address(w[1][1]), "\n")))
     if len(m) == 0 { return 0 }
     old = ref_id_safe(r, m)
     if kind(old) == 2 { if old == id { return 0 } }
@@ -327,6 +327,7 @@ fn _name_moves(r, o, l, w) {
     if how & 1 == 0 { line(r, t) }
     return 1
 }
+fn _short_address(u) { n = len(u) while n > 0 { if u[n - 1] != '/' { break } n -= 1 } if ends(u[0 : n], ".git") { n -= 4 } return u[0 : n] }
 fn _what_is(n) {
     if starts(n, "refs/heads/") { return join("branch '", n[11 : len(n)], "'") }
     if starts(n, "refs/tags/") { return join("tag '", n[10 : len(n)], "'") }

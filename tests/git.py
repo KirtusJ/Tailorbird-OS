@@ -7,6 +7,9 @@ parts:
            command the names of all commits, branches, tags, the index, the files and what both programs say about both folders have to be the same.
            Since a commit's name is the checksum of everything in it, a wrong tree, parent, time or text cannot hide. At the end: git fsck --strict
   look     log, show, diff and status of a real repository (--repo, or a small one that is made), word for word
+  server   the same with a server between them: two people with the real git and two with ours clone, commit, push and pull the same things, each pair with a
+           server folder of its own behind git http-backend. After each step all of that has to be the same in both worlds. And servers that break off, lie,
+           send elsewhere or want a password
   faults   the same as twins with mistakes planted into a copy of ours. Each has to be noticed
 
 It makes the program for Linux first, from store/git/src and tests/git/linux.txt, with tools/gather.txt. Needs hall.humboldt in the folder of the system."""
@@ -182,12 +185,177 @@ def twins(program, seed, steps, loud=False, mixed=True):
         if x.stdout != y.stdout and b'* Unmerged' not in y.stdout: open(TMP + '/x', 'wb').write(x.stdout); open(TMP + '/y', 'wb').write(y.stdout); return f'git {" ".join(v)} is not the same: diff {TMP}/x {TMP}/y {y.stderr.decode()[-300:]}', steps
     return None, steps
 
+# ---- A server: git http-backend. Whoever calls itself tailorbird gets another folder than the real git, under the same address, because the address stands in
+# the text of a merge
+import http.server, threading, base64, urllib.parse, re
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    def __init__(s, root):
+        s.root = root; s.trouble = None; s.asked = []; super().__init__(('127.0.0.1', 0), Handler); threading.Thread(target=s.serve_forever, daemon=True).start()
+    def url(s, name): return f'http://127.0.0.1:{s.server_port}/{name}'
+    def handle_error(s, *a): pass
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(s, *a): pass
+    def do_GET(s): s.work()
+    def do_POST(s): s.work()
+    def plain(s, code, head=(), body=b'', kind='text/html'):
+        s.send_response(code); [s.send_header(*h) for h in head]; s.send_header('Content-Type', kind); s.send_header('Content-Length', str(len(body))); s.end_headers(); s.wfile.write(body)
+    def work(s):
+        t = s.server.trouble; path, _, query = s.path.partition('?'); n = int(s.headers.get('Content-Length') or 0); body = s.rfile.read(n)
+        if s.headers.get('Transfer-Encoding') == 'chunked':
+            body = b''
+            while True:
+                k = int(s.rfile.readline().split(b';')[0], 16); x = s.rfile.read(k); s.rfile.readline()
+                if not k: break
+                body += x
+        auth = s.headers.get('Authorization'); s.server.asked.append((s.command, s.path, auth, s.headers.get('User-Agent')))
+        if path.startswith('/moved/'): return s.plain(301, [('Location', s.server.url('') + s.path[len('/moved/'):])])
+        if path.startswith('/circle/'): return s.plain(302, [('Location', s.path)])
+        if path.startswith('/page/'): return s.plain(200, (), b'<html>hello</html>')
+        if t and t[0] == 'status' and t[2] in path + query: return s.plain(t[1], (), b'no')
+        user = None
+        if path.startswith('/closed/'):
+            if auth != 'Basic ' + base64.b64encode(b'rosa:tok/en=1').decode(): return s.plain(401, [('WWW-Authenticate', 'Basic realm="git"')])
+            user = 'rosa'; path = path[len('/closed'):]
+        world = 'ours' if 'tailorbird' in (s.headers.get('User-Agent') or '') else 'git'
+        e = {'PATH': os.environ['PATH'], 'GIT_PROJECT_ROOT': f'{s.server.root}/{world}', 'GIT_HTTP_EXPORT_ALL': '1', 'REQUEST_METHOD': s.command, 'PATH_INFO': path, 'QUERY_STRING': query, 'CONTENT_TYPE': s.headers.get('Content-Type') or '',
+             'CONTENT_LENGTH': str(len(body)), 'REMOTE_USER': user or 'somebody', 'REMOTE_ADDR': '127.0.0.1', 'GIT_CONFIG_NOSYSTEM': '1', 'HOME': s.server.root, 'GIT_COMMITTER_NAME': 'x', 'GIT_COMMITTER_EMAIL': 'x'}
+        if s.headers.get('Git-Protocol'): e['GIT_PROTOCOL'] = s.headers['Git-Protocol']
+        if s.headers.get('Content-Encoding'): e['HTTP_CONTENT_ENCODING'] = s.headers['Content-Encoding']
+        o = subprocess.run([GIT, 'http-backend'], env=e, input=body, capture_output=True).stdout
+        head, _, data = o.partition(b'\r\n\r\n'); head = [tuple(l.split(': ', 1)) for l in head.decode().split('\r\n')]; code = 200
+        for k, v in head:
+            if k == 'Status': code = int(v.split()[0])
+        cut = None
+        if t and t[0] == 'flip' and b'PACK' in data: i = data.index(b'PACK') + t[1]; data = data[:i] + bytes([data[i] ^ 0x40]) + data[i + 1:]
+        if t and t[0] == 'cut' and b'PACK' in data: cut = data.index(b'PACK') + t[1]
+        s.send_response(code); [s.send_header(*h) for h in head if h[0] not in ('Status',)]; s.send_header('Transfer-Encoding', 'chunked'); s.end_headers()
+        for i in range(0, len(data), 7001):
+            x = data[i:i + 7001]
+            if cut is not None and i + len(x) > cut: s.wfile.flush(); s.connection.shutdown(socket.SHUT_RDWR); s.close_connection = True; return
+            s.wfile.write(b'%x\r\n' % len(x) + x + b'\r\n')
+        s.wfile.write(b'0\r\n\r\n')
+import socket
+
+def talks(program, seed, steps, loud=False):
+    r = Random(seed); w = World(f'{TMP}/s{os.getpid()}', program); root = w.f + '/srv'
+    for k in ('git', 'ours'):
+        w.git(w.f, 'init', '-q', '--bare', f'{root}/{k}/r.git', check=True); w.git(f'{root}/{k}/r.git', 'config', 'http.receivepack', 'true')
+    srv = Server(root); url = srv.url('r.git'); done = []; box = f'box {os.getpid()}'
+    F = {(k, p): f'{w.f}/{k}/{p}' for k in ('git', 'ours') for p in ('rosa', 'karl')}
+    for f in F.values(): os.makedirs(os.path.dirname(f), exist_ok=True)
+    def both(p, *a, cwd=None):
+        done.append(p + ': ' + ' '.join(a)); w.now += r.choice([5, 70, 5000]); A, B = (cwd and (w.f + '/git', w.f + '/ours')) or (F['git', p], F['ours', p])
+        x = w.git(A, *a); y = w.ours(B, *a, more=box)
+        if loud: print(p, a, x.returncode, y.returncode, y.stderr.decode()[-200:].replace('\n', ' | '))
+        return x, y
+    def wrong(x, y, p):
+        if (x.returncode == 0) != (y.returncode == 0): return f'the real one ends with {x.returncode} and ours with {y.returncode}\n{x.stderr.decode()[-500:]}\n---\n{y.stdout.decode()[-300:]}{y.stderr.decode()[-500:]}'
+        s, t = [w.git(f'{root}/{k}/r.git', 'for-each-ref', '--format=%(refname) %(objectname)').stdout for k in ('git', 'ours')]
+        if s != t: return f'the servers are not the same:\n{s.decode()}\n{t.decode()}'
+        if p and os.path.exists(F['git', p]):
+            s, t = state(w, F['git', p]), state(w, F['ours', p])
+            if s != t: return 'not the same afterwards: ' + first_difference(s, t)
+    try:
+        for p in ('rosa', 'karl'):
+            x, y = both(p, 'clone', '-q', url, p, cwd=1)
+            why = wrong(x, y, p)
+            if why: return f'clone: {why}', 0
+            if p == 'rosa':
+                put((F['git', p], F['ours', p]), 'a.txt', r.text(40).encode())
+                for a in (['add', '-A'], ['commit', '-m', 'the first one'], ['push', '-q', '-u', 'origin', 'main']):
+                    x, y = both(p, *a); why = wrong(x, y, p)
+                    if why: return f'{a}: {why}', 0
+        for i in range(steps):
+            p = r.choice(['rosa', 'karl']); A, B = F['git', p], F['ours', p]; x = r.random()
+            b = w.git(A, 'branch', '--show-current').stdout.decode().strip()
+            if x < .4:
+                fs = sorted(files_of(A))
+                for _ in range(r.randint(1, 3)):
+                    if fs and r.random() < .7: f = r.choice(fs); put((A, B), f, r.edited(files_of(A)[f].decode('utf8', 'replace')).encode())
+                    else: put((A, B), r.name(), r.text().encode())
+                both(p, 'add', '-A'); a = ['commit', '-m', 'work of ' + p + ' ' + r.choice(WORDS)]
+            elif x < .58: a = ['push', '-q', *r.choice([[], [], ['origin', b or 'main'], ['-u', 'origin', b or 'main']])]
+            elif x < .78: a = ['pull', '-q', '--no-rebase', *r.choice([[], [], [], ['origin', 'main'], ['--ff-only']])]
+            elif x < .84: a = ['fetch', '-q', *r.choice([[], ['--prune'], ['--tags']])]
+            elif x < .88: a = ['switch', '-q', *r.choice([['-c', r.choice(WORDS) + '7'], ['main'], [r.choice(WORDS) + '7']])]
+            elif x < .92: a = ['tag', '-a', '-m', 'a tag', 'v' + str(r.randint(0, 99))]
+            elif x < .95: a = ['push', '-q', '--tags', 'origin']
+            elif x < .97: a = ['push', '-q', '--delete', 'origin', r.choice(WORDS) + '7']
+            else: a = ['push', '-q', '--force', 'origin', r.choice(['HEAD:refs/heads/other', '+HEAD~1:refs/heads/other'])]
+            x, y = both(p, *a); why = wrong(x, y, p)
+            if why: return f'step {i} {p}: git {" ".join(a)}: {why}\nbefore: {done[-10:]}', i
+            if os.path.exists(A + '/.git/MERGE_HEAD'):
+                for f, t in files_of(A).items():
+                    if b'<<<<<<<' in t: put((A, B), f, b'\n'.join(l for l in t.split(b'\n') if not l.startswith((b'<<<<', b'====', b'>>>>'))))
+                for a in (['add', '-A'], ['commit', '-m', 'joined']):
+                    x, y = both(p, *a); why = wrong(x, y, p)
+                    if why: return f'step {i} {p}: git {" ".join(a)}: {why}\nbefore: {done[-10:]}', i
+        for d in [*F.values(), root + '/ours/r.git']:
+            f = w.git(d, 'fsck', '--strict', '--no-dangling')
+            if f.returncode or b'error' in f.stderr: return f'fsck {d}: {f.stderr.decode()}', steps
+        # everything that one side has, the other one can fetch: the real git clones what ours pushed, and ours what the real one pushed
+        w.git(w.f, 'clone', '-q', root + '/ours/r.git', 'last', check=True)
+        return None, steps
+    finally: srv.shutdown(); srv.server_close()
+
+def rough(program):
+    'servers that do not do what they should. Each has to end in a sentence, and leave the repository as it was'
+    w = World(f'{TMP}/r{os.getpid()}', program); root = w.f + '/srv'; r = Random(5); bad = []; box = f'box {os.getpid()}'
+    for k in ('git', 'ours'): w.git(w.f, 'init', '-q', '--bare', f'{root}/{k}/r.git', check=True); w.git(f'{root}/{k}/r.git', 'config', 'http.receivepack', 'true')
+    a = w.f + '/a'; w.git(w.f, 'clone', '-q', root + '/ours/r.git', a)
+    for i in range(12): put((a,), f'f{i % 5}', r.text(60).encode()); w.git(a, 'add', '-A'); w.git(a, 'commit', '-m', str(i)); w.now += 9
+    w.git(a, 'push', '-q', 'origin', 'main', check=True); srv = Server(root); n = 0
+    def says(name, words, *cmd, trouble=None, more='', cwd=None, ok=False):
+        nonlocal n; n += 1; srv.trouble = trouble; y = w.ours(cwd or w.f, *cmd, more=box + '\n' + more); srv.trouble = None; e = (y.stderr + y.stdout).decode()
+        if (y.returncode == 0) != ok or words not in e: bad.append(f'{name}: ends with {y.returncode}, says {e[-400:]!r}, expected {words!r}')
+        return e
+    c = w.f + '/c'
+    def nothing(name):
+        if os.path.exists(c): bad.append(f'{name}: something was left: {os.listdir(c)}'); shutil.rmtree(c)
+    for name, words, url, t in (('a page', 'is a website', 'page/r.git', None), ('no repository', 'no repository at', 'x.git', None), ('a circle', 'circles', 'circle/r.git', None), ('its own problem', 'problem of its own', 'r.git', ('status', 500, 'info/refs')),
+                                ('too often', '429', 'r.git', ('status', 429, 'upload-pack')), ('the pack breaks off', '', 'r.git', ('cut', 900)), ('a byte is wrong', 'damaged', 'r.git', ('flip', 500)), ('the first bytes are wrong', 'damaged', 'r.git', ('flip', 6)),
+                                ('closed, and nobody types anything', 'wants to know who you are', 'closed/r.git', None)):
+        says(name, words, 'clone', srv.url(url), 'c', trouble=t); nothing(name)
+    says('ssh', 'only addresses that begin with https://', 'clone', 'git@github.com:a/b.git', 'c'); nothing('ssh')
+    says('a password in the address', 'There is a password in this address', 'clone', 'https://me:secret@github.com/a/b', 'c'); nothing('password')
+    says('nobody is there', 'no connection', 'clone', 'http://127.0.0.1:1/r.git', 'c'); nothing('nobody')
+    says('wrong password', 'does not accept', 'clone', srv.url('closed/r.git'), 'c', more='secret rosa wrong'); nothing('wrong password')
+    srv.asked.clear(); says('moved', '', 'clone', srv.url('moved/r.git'), 'c', ok=True)
+    if files_of(c) != files_of(a): bad.append('moved: other files')
+    # what breaks while something is there already changes nothing
+    put((a,), 'f1', r.text(500).encode()); w.git(a, 'commit', '-am', 'more'); w.git(a, 'push', '-q', 'origin', 'main', check=True); before = state(w, c)
+    for t in (('cut', 300), ('flip', 200), ('status', 503, 'info')): says(f'pull with {t}', '', 'pull', trouble=t, cwd=c); (state(w, c) != before) and bad.append(f'pull with {t}: something changed')
+    left = [f for f in os.listdir(c + '/.git/objects/pack') if f.startswith('tmp')]
+    says('pull at last', '', 'pull', cwd=c, ok=True)
+    if files_of(c) != files_of(a): bad.append('pull: other files')
+    if [f for f in os.listdir(c + '/.git/objects/pack') if f.startswith('tmp')]: bad.append(f'something was left among the packs: {left}')
+    shutil.rmtree(c)
+    # the password goes only to the one who asks, is never written down and never shown
+    e = says('with a password', '', 'clone', srv.url('closed/r.git'), 'c', more='secret rosa tok/en=1', ok=True)
+    put((c,), 'new', b'x\n'); w.ours(c, 'add', 'new'); w.ours(c, 'commit', '-m', 'mine'); e += says('push with a password', 'sent', 'push', more='secret rosa tok/en=1', cwd=c, ok=True)
+    if w.git(f'{root}/ours/r.git', 'rev-parse', 'main').stdout != w.git(c, 'rev-parse', 'HEAD').stdout: bad.append('push with a password: it did not arrive')
+    for d, _, fs in os.walk(c):
+        for f in fs:
+            b = open(os.path.join(d, f), 'rb').read()
+            if b'tok/en' in b or base64.b64encode(b'rosa:tok/en=1') in b: bad.append(f'the password lies in {d}/{f}')
+    if 'tok/en' in e: bad.append('the password was shown')
+    # who has not seen the newest commits cannot throw them away
+    put((a,), 'f2', b'other\n'); w.git(a, 'pull', '-q', '--no-rebase'); w.git(a, 'commit', '-am', 'newer'); w.git(a, 'push', '-q')
+    put((c,), 'new', b'y\n'); w.ours(c, 'commit', '-am', 'mine too'); says('push what is behind', 'not here', 'push', more='secret rosa tok/en=1', cwd=c)
+    srv.shutdown(); srv.server_close()
+    for d in (c, f'{root}/ours/r.git'):
+        f = w.git(d, 'fsck', '--strict')
+        if f.returncode: bad.append('fsck: ' + f.stderr.decode())
+    return bad, n
+
 def main():
     a = sys.argv[1:]; opt = {'--rounds': '10', '--seed': '1', '--steps': '40', '--repo': ''}
     loud = '-v' in a and not a.remove('-v')
     for k in list(opt):
         if k in a: i = a.index(k); opt[k] = a[i + 1]; del a[i:i + 2]
-    parts = a or ['twins', 'look', 'faults']; os.makedirs(TMP, exist_ok=True); bad = 0
+    parts = a or ['twins', 'server', 'look', 'faults']; os.makedirs(TMP, exist_ok=True); bad = 0
     program = make(TMP + '/program')
     if 'twins' in parts:
         n = 0
@@ -195,5 +363,12 @@ def main():
             why, k = twins(program, s, int(opt['--steps']), loud); n += k
             if why: bad += 1; print(f'seed {s}: {why}\n')
         print(f'twins: {opt["--rounds"]} pairs of folders, {n} steps, {bad} wrong')
+    if 'server' in parts:
+        n = k = 0
+        for s in range(int(opt['--seed']), int(opt['--seed']) + int(opt['--rounds'])):
+            why, i = talks(program, s, int(opt['--steps']), loud); n += i
+            if why: k += 1; print(f'seed {s}: {why}\n')
+        why, m = rough(program); bad += k + len(why)
+        print(f'server: {opt["--rounds"]} pairs of worlds, {n} steps, {k} wrong. {m} questions to rough servers, {len(why)} wrong'); [print('  ' + x) for x in why]
     sys.exit(bad > 0)
 if __name__ == '__main__': main()
