@@ -1,7 +1,7 @@
 # Made by tools/gather.txt out of these files. Change them and not this:
 # store/git/src/base.txt,store/git/src/zip.txt,store/git/src/packs.txt,store/git/src/objects.txt,store/git/src/config.txt,store/git/src/refs.txt,store/git/src/rev.txt,store/git/src/history.txt,store/git/src/table.txt,store/git/src/index.txt,store/git/src/paths.txt,store/git/src/walk.txt,store/git/src/words.txt,store/git/src/dates.txt,store/git/src/diff.txt,store/git/src/show.txt,store/git/src/renames.txt,store/git/src/cmd_look.txt,store/git/src/work.txt,store/git/src/cmd_make.txt,store/git/src/merge.txt,store/git/src/sink.txt,store/git/src/wire.txt,store/git/src/cmd_net.txt,store/git/src/main.txt,store/git/src/system.txt
 use os,files,net,url,tls
-data git_texts = "\n\x01\x02\x03\x04\x051 git_sha1\0mc_adlermc_z_headmc_z_run    mc_lz_writemc_lz_slide/objects/pack.idx.packthis file cannot be read: this index of a pack is damaged: this index of a pack has a form that is not known here: this file cannot be read, or it is too short: a pack ends in the middle of an object. It is damageda pack makes no sense. It is damageda pack has an object of a kind that is not known. It is damageda pack makes no sense: an object is built from others without endan object is missing that others are built from: an object in a pack cannot be unpacked. The pack is damagedan object in a pack does not fit to the one it is built from. The pack is damagedthis object is damaged: /objects/info/alternatesthe object  is not in this repository. It borrows objects from another one (objects/info/alternates), and that is not supportedan object is missing: . The repository is damaged, or it was not copied whole is a  and not a the disk does not take it. Nothing of what was there has changedtreeparent4b825dc642cb6eb9a060e54bf8d69288fbee4904this tree is damaged: /configtrueyesthis file makes no sense as settings: []\n \"\"]\n\x09 = this file makes no sense as settings, so it is not changed: this file could not be written: packed-refsref:this file should hold an id, and does not: refs/HEADrefs/heads/.lock@..//@{ was changed by somebody else in the meantime. Nothing of it was touchedthere is  already, so there cannot be ref: packed-refs could not be writtenlogs/HEAD could not be writtencore.logallrefupdatesrefs/remotes/user.nameuser.emailWho are you? A commit says who made it, and everybody who gets the repository can read that. Say it once:\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.orgnowhere <> core.abbrev0000000000000000000000000000000000000000several objects begin with . Write more letters of the one you meanbranch..remote.merge.fetch/shallowupstreamthere is no commit here yetthere is no commit, branch or tag called committerthis commit is damaged: /indexDIRCit does not begin like oneits form is , and only 2, 3 and 4 are known hereits checksum is wrongit makes no senseit uses something that is not known here: it is not in orderthe index of this repository cannot be used: somebody else changed the index of this repository in the meantime. Nothing of it was touched. Please try it againthe index could not be written:]digitalphaalnumupperlowerspaceblankpunctxdigitcntrlprintgraph:/this lies outside of the repository: /info/excludefolders lie too deep in each other here.gitignoregit~1.git:core.quotepathabtnvfr/.gitsomething is missing behind  does not know  here. See: git help Subproject commit a/b/* Unmerged path diff --git new file mode deleted file mode old mode \nnew mode similarity index %renamecopy/dev/nullBinary files  differ--- \n+++ @@ - +,0\x01\x04\x05 -+\n\\ No newline at end of file\n => } 0 files changedfile changedinsertion(+)insertions(+)deletion(-)deletions(-)... |  ->  bytesdiff.renamessbvu-s--short--porcelain--porcelain=v1-b--branch-uall--untracked-files=all-uno--untracked-files=no## HEAD (no branch)## No commits yet on  [gone] [ahead , behind  [behind refs/tags/?? DDAUUDUAAAOn branch On no branch, at . What is committed here belongs to no branch until you make one: git switch -c NAME\nIn the next commit (take one out again with git restore --staged FILE):\nBoth sides changed these. Put them right, and then say so with git add FILE:\nChanged, but not in the next commit yet (git add FILE puts it in, git restore FILE throws the change away):\nNot known to git (git add FILE):Nothing to commit. Every file is as in the last commit.both removed it:       only we have it:       only they have it:     they removed it:       we removed it:         both made it new:      both changed it:       changed:   new:       removed:   renamed:   other kind:It belongs to , which is not there any more.The same as  when it was last fetched. ahead of . Send with: git push. Bring them with: git pull here that  does not have, and  there that are not here. Join them with: git pullA merge is not finished. Put the files below right, git add them, then git commit. Or give it up: git merge --abortA merge is not finished: git commit ends it. Or give it up: git merge --abort was begun with another git and is not finished.MERGE_HEADrebase-mergerebase-applyA rebaseCHERRY_PICK_HEADA cherry-pickREVERT_HEADA revert--stat--shortstat--name-only--name-status--raw--patch--patch-with-stat--no-patch--no-renames--cached--exit-code--quietgit diff compares two commits at most is a single file and no commit, so it cannot be compared here have no commit in common, so there is nothing to compare from^there is no commit and no file called . For a file that is not there any more write -- in front of it--oneline--format--prettyformat:tformat:medium--max-counta number is missing behind -n--skip--author--grep--no-merges--merges--decorate--no-decorate--all--branches--tags--remotes--reverse\nThere are more. git log -n 1000 shows a thousand.Merge:Author: \nDate:    (HEAD -> tag: this is not known here in --format: %taggerTagger: This is a merge. Besides joining two commits it changed these files in a way that is in neither of them:See what the merge changed with: git diff ^1 Writing files:    (git does not know this file)\n  and Nothing was changed, because these files have changes that are in no commit and would be lost:\nCommit them first (git add, git commit), or give the changes up with: git restore FILEfile wasfiles were not written into the folder, because this system cannot hold a file with such a name (too long, or with special characters):They are safe in the repository, and commits you make here keep them.This repository wants to write a file where none may be written: \nThat can be an attack. Nothing was changed.This file could not be deleted: \nThe files before it are done. Run the same command again to do the rest.This file could not be written: \nThe disk is full, or cannot be written to. The files before it are done. When there is room, run the same command again to do the rest.--initial-branch--bareThe whole disk cannot be one repository. Go into a folder first: cd FOLDERinit.defaultbranchmainA branch cannot be called There is a repository in  already. It was left as it is.A new, empty repository is in . Next: git add FILE, then git commit -m \"what it is\"/refs/heads/refs/tags[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = false\n\x09logallrefupdates = true\n\x09symlinks = false\n[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = true\n/descriptionUnnamed repository; edit this file 'description' to name the repository.\n# Names of files that git should never show, only on this computer. One in each line, * stands for anything\nref: refs/heads/The repository could not be made in . The disk is full, or cannot be written to.Aufvn-A--update--force--interactivegit add cannot ask about single changes here. It adds whole files: git add FILEWrite all names of files behind --, or none of themWhich files? git add FILE, or everything in this folder: git add .There is no file that fits . Nothing was added.There is no file or folder called  is ignored: a line in a file .gitignore says so. Nothing was added. If you want it all the same: git add -f  is a repository of its own. It was left out. belongs to the large files that this repository keeps elsewhere (Git LFS, see .gitattributes). That is not supported here, and as an ordinary file it would stay in the repository for ever. Nothing was added.This file cannot be read:  is a repository inside of this one (a submodule). That cannot be changed here. Nothing was added.filter=lfsrfqnWhich files? git rm FILE is a folder. To delete it with everything in it: git rm -r git knows no file called . Nothing was deleted. has changes that are in no commit. Nothing was deleted. If it should go all the same: git rm -f fkvnFrom where, and to where? git mv OLD NEWThis lies outside of the repository: Several files can only go into a folder, and this is none: git knows no file or folder called . Nothing was moved. cannot be moved into itself. Nothing was moved.A file cannot be called This file is not there any more: There is something called  already. Nothing was moved. To replace it: git mv -fThis could not be moved: aqsvnmCF--message\n\n-F--file--amend--allow-empty--no-editgit commit takes no names of files here. Choose them first with git add, then commit. was begun with another git and is not finished. Please finish it there, or end it by deleting its files in .git.A merge is not finished. Finish it first: git commitSome files still have conflicts. git status names them. Put them right, git add them, and commit again.There is no commit yet that could be changedMERGE_MSGWhat did you change? Say it in a few words: git commit -m \"what you changed\"The text is empty. Say in a few words what you changed: git commit -m \"what you changed\"\nThere is nothing to commit. git add FILE puts a changed file into the next commit.Write the author like this: --author=\"Name <address@example.org>\"commit: commit (amend): commit (initial): commit (merge):  (first commit)parent \ncommitter MERGE_HEAD MERGE_MSG MERGE_MODE AUTO_MERGE--soft--hard--mixed--keepgit reset knows --soft, --mixed and --hard hereThere is no commit and no file called --soft and --hard are about whole commits and take no names of files. For the contents of a file: git restore FILEA merge is not finished. Finish it with git commit, or give it up with git merge --abortORIG_HEADreset: moving to The last commit is now SWq-S-W--worktree--sourceWhich files? git restore FILE throws away what you changed in it since the last git add. Everything in this folder: git restore .Some of these files have a conflict that is not solved. git status names them. For one side: git checkout --ours FILE, or --theirsNo file may be written here: There is a folder where this file should be: qfbB-B--detach--trackgit checkout -b NAME [COMMIT] makes one branchTo which branch? git checkout BRANCH. To throw away what you changed in a file: git restore FILEgit checkout takes one commit, and then names of files behind --cC--create-C--force-create--discard-changesTo which branch? git switch BRANCH, or git switch -c NEW-BRANCHTo which branch? git switch BRANCH. Which ones there are: git branch is no branch. To look at that commit without a branch: git switch --detach There is no branch called . To make it: git switch -c It is not known where you were beforeYou are on branch checkout: moving from  now.You are at \nThis is no branch. To go on working from here, make one: git switch -c NAME. To go back: git switch - has changes that are in no commit and would be lost. Commit them first, or give them up: git restore --staged --worktree branch: Created from You are on the new branch  now. It goes with There is a branch called  already. To go there: git switch The branch is called None of these files has a conflict with something on that sidefile has the contents of that side now. Say that this is right with: git add FILEarvfq-v--verbose-vv--delete-D--move-M--set-upstream-to--show-current--listWhich branch? git branch -d NAMEWhat should it be called? git branch -m NEW, or git branch -m OLD NEWgit branch NAME [COMMIT] makes one branch. To move it to another commit: git resetYou are on no branchBranch * (no branch, at : gone] , so it cannot be deleted. Go to another one first: git switch BRANCH has commits that are nowhere else, and they would be lost. It was not deleted. If you are sure: git branch -D Deleted branch  (it was at Branch: renamed adflq--annotateThere is no tag called Deleted tag git tag NAME [COMMIT] makes one tagA tag cannot be called There is no commit called There is a tag called  already. To move it: git tag -f What does it stand for? git tag -a  -m \"a few words\"\ntype \ntag \ntagger --pushset-url.urlget-urlgit remote [-v] lists the servers this repository knows. git remote add NAME ADDRESS, remove NAME, rename OLD NEW, get-url NAME, set-url NAME ADDRESSThis repository knows no server called . Which ones there are: git remote -v (fetch).pushurl (push)://There is a password in this address. It would lie in the repository, where everybody can read it who gets the folder. Write the address without it. You are asked for the password when the server wants one.A server cannot be called This repository knows a server called  already. For another address: git remote set-url +refs/heads/*:refs/remotes/There is a server called The settings of the repository could not be writtenref: refs/remotes/--local--unset--unset-all--add--getgit config NAME shows a setting, git config NAME VALUE changes it. With --global it counts for all repositoriesThis is no name of a setting: . They look like user.nameThis folder is in no repository. For a setting that counts everywhere: git config --globalThis file makes no sense as settings, so it is not changed: These two cannot be joined here: on one side  is a file, and on the other side a folder. Nothing was changed. Rename one of them first and commit that, then try it again.CONFLICT:  was deleted in  and changed in . It was left in the folder. It is in the folder again is something else on each side (a file, a link, or a repository of its own). Ours was left in the folderCONFLICT: both sides changed , and it is no text. Ours was left in the folder. Take the other one with: git checkout --theirs . Look for <<<<<<< in itCONFLICT: both sides made  new. Look for <<<<<<< in it\x0d\n=======>>>>>>> Temporary merge branch 1Temporary merge branch 2--no-ff--ff-only--no-commit--continue--squashgit merge --squash is not supported hereThere is no merge that could go onOnly one branch at a time can be merged here: git merge BRANCHWhich branch? git merge BRANCHmaster into HEADMerge commit 'Merge remote-tracking branch 'Merge tag 'Merge branch 'There is no merge that could be given upThe merge was given up. Everything is as it was before it.Another merge is not finished. Finish it with git commit, or give it up with git merge --abort was begun with another git and is not finished. Please finish it there first.: Fast-forwardThere is nothing to do: everything from  is here already.Both sides have commits that the other one does not have, so your branch cannot simply move on to . Nothing was changed. To join them: git merge  and your branch have no commit in common. They are not joined, because every file would be a conflict.: Merge made by the 'ort' strategy.Joined with . The new commit is The disk is full, or cannot be written to. Nothing was changed.Your branch moved on from Nothing was changed, because the next commit has changes already that would get mixed up with the merge, for example . Commit them first: git commit -m \"what you changed\"The files are joined, and nothing was committed yet, as you wished. When it is right: git commitNot everything could be joined by itself. Put these files right (between <<<<<<< and >>>>>>> stand both versions), then: git add FILE, and git commit. Or give it up: git merge --abort\n# Conflicts:\n#\x09tmp_part_tmp_new.pack/objects/pack/tmp_part_The disk is full, or cannot be written to. Nothing in the repository has changed.A file that was just written cannot be readPACK\0\0\0\x02\0\0\0\0crc32pack-There is not enough room on the disk for this. Nothing in the repository has changed.A file that was just written cannot get its nameWhat came is damaged: its checksum is wrong. Nothing in the repository has changed. Please try it again.What came is no pack. Nothing in the repository has changed.it is no packit is longer than what is in itobjects are built from others that are not in itan object cannot be unpacked--auto--prune=nowThere is nothing to tidy up. in one file now, and no longer in single ones./objects/17An object cannot be read back from the new file. The single files were left as they are.https://http://git@ssh://This address is for SSH, and only addresses that begin with https:// work here. For many servers the same repository is at https://Only addresses that begin with https:// or http:// work here, and this one does not: There is no connection to . Look at the network and at the address, and try it again. does not accept this name and passwordThe server does not accept this name and password. Once more: does not allow this (403). Either you may only read this repository, or your token has no right to do this.There is no repository at , or you may not see it. Is the address right? does not take so much at once (413) says that too many questions came in a short time (429). Try it again later. has a problem of its own ( answers in a way that is not expected here (The address leads in circleslocationThe server says that the repository is somewhere else, but not where. The server sends us to The server sends us to an address without encryption. That is not done.The repository is at The server wants a password, but the address has no encryption (http://). Everybody on the way could read it, so it is not sent. Use an address that begins with https:// wants to know who you are, and nothing was typed. Either the repository is private, or there is none at this address.Authorization: Basic 0123456789abcdefThe connection to  broke. Nothing in the repository has changed. Please try it again.The answer of the server makes no senseThe answer of the server breaks offWhat answers at  is no server for git/info/refs?service=git-upload-packGit-Protocol: version=2\x0d\nGETapplication/x-git-upload-pack-advertisement# service=version 2 speaks only an older form of git's protocol, and only version 2 is known hereobject-formatThis repository names its objects with . Only SHA-1 is supported.content-type is a website and no repository. Is the address right?/git-upload-packGit-Protocol: version=2\x0d\nContent-Type: application/x-git-upload-pack-request\x0d\nAccept: application/x-git-upload-pack-result\x0d\nobject-format=sha1\ncommand=agent=git/tailorbird-0.10001POSTls-refsunbornunborn\npeel\nsymrefs\nref-prefix HEAD\nref-prefix refs/heads/\nref-prefix refs/tags/\nERR  says:  peeled: symref-target:\x09= cannot send only the last commits (--depth)ofs-delta\ninclude-tag\nshallow deepen done\n did not send what was asked foracknowledgmentsACK shallow-infounshallow packfileDownloading:  KB MB/info/refs?service=git-receive-packapplication/x-git-receive-pack-advertisement.have object-format=sha256 This repository names its objects with SHA-256. Only SHA-1 is supported.report-status cannot say whether something arrived, so nothing is sent report-statusside-band-64k side-band-64k object-format=sha1 agent=git/tailorbird-0.1/git-receive-packContent-Type: application/x-git-receive-pack-request\x0d\nAccept: application/x-git-receive-pack-result\x0d\n--no-checkout--single-branch--recursive--recurse-submodulesRepositories inside of this one (submodules) are not fetched here.--mirrorgit clone --mirror is not supported hereWhat should be fetched, and into which folder? git clone ADDRESS [FOLDER]Into which folder? git clone ADDRESS FOLDERThere is a file called  already. Give another name: git clone ADDRESS FOLDERThere is something in the folder  already. Nothing was changed. Give another name: git clone ADDRESS FOLDERAsking  ...originHow many commits? git clone --depth 1 ADDRESS fetches only the last oneThe server has no branch and no tag called refs/heads/mainThe repository is empty. It is here now, and waits for the first commit.clone: from refs/remotes/origin/HEADref: refs/remotes/origin/Finished: Finished: the repository is in It has places for another repository (submodules). They stay empty: that is not supported here.It keeps its large files on another server (Git LFS). That is not supported here: instead of them there are small text files that say what belongs there.# pack-refs with: sorted \nqptf--unshallow. Add one with: git remote add FETCH_HEADNothing new at  HEAD \nNothing here can be called not-for-merge, so fetch cannot move it. Use git pull.fetch: storing head  moved on: fetch: fast-forward  rewritten on the server: fetch: forced-update  not taken:  has commits here that the server does not have  new tag:   deleted on the server: --heads^{}--rebasegit pull --rebase is not supported here. git pull joins both sides with a merge.--no-rebaseA merge is not finished. Finish it with git commit, or give it up with git merge --abort. Then pull again.git pull [SERVER [BRANCH]] brings one branchYou are on no branch, so it is not known what to bring. git pull origin BRANCH goes with no branch of a server yet. Which one do you mean? git pull origin \nTo keep that in mind for later: git branch -u origin/\x09\x09The server does not have the branch any more that goes with To keep in mind that this branch goes with that one: git branch -u ufqdn--dry-run--force-with-leasegit push --force-with-lease is not supported here. git push --force overwrites what is on the server, whatever it is.Which branch of the server should be deleted? git push --delete origin NAMEThere is nothing to send. has all of this already.Sending You are on no branch. Say what to send, and as what: git push origin HEAD:refs/heads/NAMEThere is no commit here yet that could be sent. First: git add FILE, git commit goes with no branch of a server yet. To send it, and to keep that in mind: git push -u  on the server, which is called something else. Say which you mean: git push    or: git push An empty name cannot be sentThere is no branch, tag or commit called You are on no branch. Say what it should be called there: git push origin HEAD:refs/heads/NAME a branch or a tag? Write refs/heads/ or refs/tags/ in front of itNothing can be called  is no commit, so it can be no branch that could be deleteddelete-refs does not allow anything to be deletedThe server has a tag  already, and it stands for something else. Nothing was sent. To replace it: git push --force has commits in  that are not here. Nothing was sent, because they would be lost. Bring them first: git pull that your branch does not have. Nothing was sent, because they would be lost. Join them first: git pull. If they really should go: git push --force  would be deleted:   would be new:   would move: The disk is full, or cannot be written to. Nothing was sent. from now on.unpack okThe server could not use what was sent: \nok it says nothing about itThe server did not take update by push  deleted:   sent:    gitdir:this file does not say where the repository is: /commondirthis folder is a second one for a repository that lies elsewhere (git worktree). That is not supportedcore.repositoryformatversionthis repository has form , and only 0 and 1 are known hereextensions.extensions.noopextensions.preciousobjectsextensions.objectformatthis repository names its objects with extensions.refstorageextensions.worktreeconfigextensions.compatobjectformatthis repository uses something that is not supported here: this folder is in no repository: \nMake one with: git init   or fetch one with: git clone ADDRESSthis repository has no files of its own (it is bare), so this cannot be done here--help--version of Tailorbird OS. It keeps repositories in the same form as the git that Linus Torvalds began, and shares no code with it.There is no command git  here. What there is: git helpgit -C FOLDER COMMANDls-remotefsckreflogrev-parsels-filesgcgc.auto(Tidied up:  small files of the repository are one file now.)}: --abbrev-ref--show-toplevel--verifyThere is no commit, branch or tag called --strict--full looked at.The repository is sound: every object is what its name says, and nothing is missing.The repository is damaged:  wrong,   wrong:   missing: git keeps every version of the files in a folder, and lets several people work on them. A folder with its versions is a repository.\nBeginclone ADDRESS\0fetch a repository from the internet, for example from GitHub\0init\0make the folder you are in a repository\0Every daystatus\0what is changed, and what the next commit will hold\0add FILE\0put a file into the next commit. A point stands for the whole folder\0commit -m \"TEXT\"\0keep this version, with a few words about it\0diff\0what changed, line by line\0log\0all versions, the newest first. show NAME for one of them\0With otherspull\0bring what is new on the server, and join it with your work\0push\0send your commits to the server\0fetch\0bring what is new, and leave your files alone\0remote -v\0which servers there are\0Branchesbranch\0which lines of work there are. branch NAME makes one\0switch NAME\0go to another one. switch -c NAME makes one and goes there\0merge NAME\0join another one with yours\0tag NAME\0give a commit a name that stays\0Going backrestore FILE\0throw away what you changed in a file since the last git add\0restore --staged FILE\0take a file out of the next commit again\0reset\0move your branch to another commit\0rm, mv\0delete or rename a file\0Careconfig\0settings, such as your name\0gc\0make many small files of the repository one\0fsck\0is the repository sound?\0\nMore about one of them: git help COMMAND. All about git, for people: https://git-scm.com/bookgit clone ADDRESS [FOLDER]\n  Fetches a repository with all its versions, and puts the files of its main branch into a new folder.\n  --depth 1        only the newest version: much less to download\n  -b NAME          begin with this branch or tag\n  -n               fetch it, but write no files\n  --bare           only the repository, without a folder of files\n  Addresses begin with https://. If the server wants to know who you are, you are asked for a name and an access token.\n  Not here: SSH, submodules, Git LFS.git init [FOLDER]\n  Makes the folder a repository. Your files stay as they are.\n  -b NAME          what the first branch is called (otherwise main)\n  --bare           a repository without files of its own, for a servergit status\n  Shows what is different from the last commit.\n  -s, --porcelain  a line for each file. The first letter is about the next commit, the second about the folder: M changed, A new, D deleted, R renamed, ?? not known to git\n  -b               the branch as well\n  -uall, -uno      every file that git does not know, or nonegit add FILE ...\n  Puts files, as they are now, into the next commit.\n  git add .        everything in this folder\n  -A               everything in the repository, deleted files too\n  -u               only files that git knows already\n  -f               also what .gitignore says should be left outgit commit -m \"TEXT\"\n  Keeps what git add chose as a new version. The text says what you changed.\n  -a               add every changed file that git knows first\n  --amend          put it into the last commit instead of making a new one. Not for commits that others have already\n  -F FILE          the text lies in a file\n  --allow-empty    even if nothing changed\n  --author=\"NAME <ADDRESS>\"\n  Hooks are not run here.git log [BRANCH] [-- FILE]\n  Shows the commits, the newest first.\n  --oneline        a line for each\n  -n 20            only so many\n  --stat, -p       with the files that changed, or line by line\n  --all            of all branches\n  A..B             what B has and A does not\n  --author=TEXT, --grep=TEXT, --merges, --no-merges, --reverse, --skip=N, --format=FORMgit show [NAME]\n  Shows a commit and what it changed, or a tag. git show HEAD:FILE shows a file as it was in that commit.git diff [COMMIT [COMMIT]] [-- FILE]\n  Shows line by line what changed since the last git add.\n  --staged         what the next commit will change\n  A B, A..B        from one commit to another. A...B: since both had the same\n  --stat, --name-only, --name-status   only how much, or only namesgit branch [NAME [COMMIT]]\n  Without a name: which branches there are. With one: makes it.\n  -a, -r           also those of the servers, or only those\n  -v, -vv          with the last commit, and what they go with\n  -d NAME          delete one. -D even if its commits are nowhere else\n  -m [OLD] NEW     another name\n  -u origin/NAME   which branch of a server it goes withgit switch BRANCH\n  Puts the files of another branch into the folder. Changes that are in no commit are never lost by that: if they would be, nothing happens and you are told.\n  -c NAME          make a new branch and go there\n  --detach COMMIT  look at an old version, without a branch\n  -                back to the branch before\ngit checkout does the same with -b instead of -c, and git checkout COMMIT -- FILE brings back an old version of a file.git restore FILE ...\n  Throws away what you changed in these files since the last git add. That cannot be undone.\n  --staged         take them out of the next commit instead; the files stay as they are\n  --source=COMMIT  as they were in that commitgit reset [COMMIT]\n  Your branch ends at that commit from now on.\n  --soft           what came after it is in the next commit\n  --mixed          what came after it is only in the files (this is what happens if you say nothing)\n  --hard           what came after it is gone, and so are all changes in the files\n  git reset FILE   the same as git restore --staged FILE\n  Where the branch was before stands in git reflog for a while.git merge BRANCH\n  Joins another branch with yours. Where both changed the same lines, both versions stand in the file between <<<<<<< and >>>>>>>: put it right, git add FILE, git commit.\n  --abort          give it up, and have everything as before\n  --no-ff          a new commit even if your branch could simply move on\n  --ff-only        only if it cangit fetch [SERVER [BRANCH]]\n  Brings what is new on the server. Your branches and files stay as they are.\n  --prune          forget branches that the server does not have any more\n  --tags           all tags\n  --depth N, --unshallow   only the last commits, or now all of them\n  --all            from every servergit pull [SERVER BRANCH]\n  Brings what is new on the server, and joins it with your branch.\n  --ff-only        only if you have no commits of your owngit push [SERVER [NAME ...]]\n  Sends your commits. If the server has commits that you do not have, nothing is sent: git pull first.\n  -u               and remember which branch goes with which\n  --tags, --all    all tags, or all branches\n  --delete NAME    delete a branch on the server\n  --force          overwrite what is there, even if commits of others are lost\n  -n               only show what would happen\n  You are asked for your name and an access token if the server wants them. The token is sent to that server and kept nowhere.git remote [-v]\n  Which servers this repository knows. The first one is usually called origin.\n  git remote add NAME ADDRESS, remove NAME, rename OLD NEW, set-url NAME ADDRESS, get-url NAMEgit tag [NAME [COMMIT]]\n  Without a name: which tags there are. With one: gives a commit that name.\n  -a -m \"TEXT\"     with a text, your name and the time\n  -d NAME          delete one\n  Tags are sent with git push --tags.git rm FILE ...\n  Deletes files, here and in the next commit. If one has changes that are in no commit, nothing is deleted.\n  -r               folders with everything in them\n  --cached         only git forgets it, the file stays\n  -f               even with changesgit mv OLD NEW\n  Renames a file or a folder, or moves it into another folder.git config NAME [VALUE]\n  Shows or changes a setting of this repository, or with --global of all of them.\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.org\n  --list, --unset NAMEgit gc\n  Every version of every file is a small file of its own at first. This makes them one, which takes less room. It happens by itself when there are about a thousand. Nothing is ever thrown away by it.git fsck\n  Reads the whole repository and says whether anything is damaged or missing. It changes nothing.git reflog           where HEAD was, the newest first\ngit ls-remote        the branches and tags of a server\ngit ls-files [-s]    the files that git knows\ngit rev-parse NAME   the id that a name stands for/settings/zone/disks/\x07 wants to know who you are.\n\x02The password is usually not the one you type on the website, but an access token: a long password only for programs, which you make in the settings of the website. It is sent to  and not kept.\n\x01User name for Password or access token for  (what you type is not shown): this address makes no senseit does not answer HTTP/1.1\x0d\nHost: \x0d\nUser-Agent: git/tailorbird-0.1\x0d\nConnection: close\x0d\nContent-Length: \x0d\n\x0d\nthe answer makes no sensethe connection brokeit ended the connection without an answertransfer-encodingchunkedcontent-length"
+data git_texts = "\n\x01\x02\x03\x04\x051 git_sha1\0mc_adlermc_z_headmc_z_run    mc_lz_writemc_lz_slide/objects/pack.idx.packthis file cannot be read: this index of a pack is damaged: this index of a pack has a form that is not known here: this file cannot be read, or it is too short: a pack ends in the middle of an object. It is damageda pack makes no sense. It is damageda pack has an object of a kind that is not known. It is damageda pack makes no sense: an object is built from others without endan object is missing that others are built from: an object in a pack cannot be unpacked. The pack is damagedan object in a pack does not fit to the one it is built from. The pack is damagedthis object is damaged: /objects/info/alternatesthe object  is not in this repository. It borrows objects from another one (objects/info/alternates), and that is not supportedan object is missing: . The repository is damaged, or it was not copied whole is a  and not a the disk does not take it. Nothing of what was there has changedtreeparent4b825dc642cb6eb9a060e54bf8d69288fbee4904this tree is damaged: /configtrueyesthis file makes no sense as settings: []\n \"\"]\n\x09 = this file makes no sense as settings, so it is not changed: this file could not be written: packed-refsref:this file should hold an id, and does not: refs/HEADrefs/heads/.lock@..//@{ was changed by somebody else in the meantime. Nothing of it was touchedthere is  already, so there cannot be ref: packed-refs could not be writtenlogs/HEAD could not be writtencore.logallrefupdatesrefs/remotes/user.nameuser.emailWho are you? A commit says who made it, and everybody who gets the repository can read that. Say it once:\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.orgnowhere <> core.abbrev0000000000000000000000000000000000000000several objects begin with . Write more letters of the one you meanbranch..remote.merge.fetch/shallowupstreamthere is no commit here yetthere is no commit, branch or tag called committerthis commit is damaged: /indexDIRCit does not begin like oneits form is , and only 2, 3 and 4 are known hereits checksum is wrongit makes no senseit uses something that is not known here: it is not in orderthe index of this repository cannot be used: somebody else changed the index of this repository in the meantime. Nothing of it was touched. Please try it againthe index could not be written:]digitalphaalnumupperlowerspaceblankpunctxdigitcntrlprintgraph:/this lies outside of the repository: /info/excludefolders lie too deep in each other here.gitignoregit~1.git:core.quotepathabtnvfr/.gitsomething is missing behind  does not know  here. See: git help Subproject commit a/b/* Unmerged path diff --git new file mode deleted file mode old mode \nnew mode similarity index %renamecopy/dev/nullBinary files  differ--- \n+++ @@ - +,0\x01\x04\x05 -+\n\\ No newline at end of file\n => } 0 files changedfile changedinsertion(+)insertions(+)deletion(-)deletions(-)... |  ->  bytesdiff.renamessbvu-s--short--porcelain--porcelain=v1-b--branch-uall--untracked-files=all-uno--untracked-files=no## HEAD (no branch)## No commits yet on  [gone] [ahead , behind  [behind refs/tags/?? DDAUUDUAAAOn branch On no branch, at . What is committed here belongs to no branch until you make one: git switch -c NAME\nIn the next commit (take one out again with git restore --staged FILE):\nBoth sides changed these. Put them right, and then say so with git add FILE:\nChanged, but not in the next commit yet (git add FILE puts it in, git restore FILE throws the change away):\nNot known to git (git add FILE):Nothing to commit. Every file is as in the last commit.both removed it:       only we have it:       only they have it:     they removed it:       we removed it:         both made it new:      both changed it:       changed:   new:       removed:   renamed:   other kind:It belongs to , which is not there any more.The same as  when it was last fetched. ahead of . Send with: git push. Bring them with: git pull here that  does not have, and  there that are not here. Join them with: git pullA merge is not finished. Put the files below right, git add them, then git commit. Or give it up: git merge --abortA merge is not finished: git commit ends it. Or give it up: git merge --abort was begun with another git and is not finished.MERGE_HEADrebase-mergerebase-applyA rebaseCHERRY_PICK_HEADA cherry-pickREVERT_HEADA revert--stat--shortstat--name-only--name-status--raw--patch--patch-with-stat--no-patch--no-renames--cached--exit-code--quietgit diff compares two commits at most is a single file and no commit, so it cannot be compared here have no commit in common, so there is nothing to compare from^there is no commit and no file called . For a file that is not there any more write -- in front of it--oneline--format--prettyformat:tformat:medium--max-counta number is missing behind -n--skip--author--grep--no-merges--merges--decorate--no-decorate--all--branches--tags--remotes--reverse\nThere are more. git log -n 1000 shows a thousand.Merge:Author: \nDate:    (HEAD -> tag: this is not known here in --format: %taggerTagger: This is a merge. Besides joining two commits it changed these files in a way that is in neither of them:See what the merge changed with: git diff ^1 Writing files:    (git does not know this file)\n  and Nothing was changed, because these files have changes that are in no commit and would be lost:\nCommit them first (git add, git commit), or give the changes up with: git restore FILEfile wasfiles were not written into the folder, because this system cannot hold a file with such a name (too long, or with special characters):They are safe in the repository, and commits you make here keep them.This repository wants to write a file where none may be written: \nThat can be an attack. Nothing was changed.This file could not be deleted: \nThe files before it are done. Run the same command again to do the rest.This file could not be written: \nThe disk is full, or cannot be written to. The files before it are done. When there is room, run the same command again to do the rest.--initial-branch--bareThe whole disk cannot be one repository. Go into a folder first: cd FOLDERinit.defaultbranchmainA branch cannot be called There is a repository in  already. It was left as it is.A new, empty repository is in . Next: git add FILE, then git commit -m \"what it is\"/refs/heads/refs/tags[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = false\n\x09logallrefupdates = true\n\x09symlinks = false\n[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = true\n/descriptionUnnamed repository; edit this file 'description' to name the repository.\n# Names of files that git should never show, only on this computer. One in each line, * stands for anything\nref: refs/heads/The repository could not be made in . The disk is full, or cannot be written to.Aufvn-A--update--force--interactivegit add cannot ask about single changes here. It adds whole files: git add FILEWrite all names of files behind --, or none of themWhich files? git add FILE, or everything in this folder: git add .There is no file that fits . Nothing was added.There is no file or folder called  is ignored: a line in a file .gitignore says so. Nothing was added. If you want it all the same: git add -f  is a repository of its own. It was left out. belongs to the large files that this repository keeps elsewhere (Git LFS, see .gitattributes). That is not supported here, and as an ordinary file it would stay in the repository for ever. Nothing was added.This file cannot be read:  is a repository inside of this one (a submodule). That cannot be changed here. Nothing was added.filter=lfsrfqnWhich files? git rm FILE is a folder. To delete it with everything in it: git rm -r git knows no file called . Nothing was deleted. has changes that are in no commit. Nothing was deleted. If it should go all the same: git rm -f fkvnFrom where, and to where? git mv OLD NEWThis lies outside of the repository: Several files can only go into a folder, and this is none: git knows no file or folder called . Nothing was moved. cannot be moved into itself. Nothing was moved.A file cannot be called This file is not there any more: There is something called  already. Nothing was moved. To replace it: git mv -fThis could not be moved: aqsvnmCF--message\n\n-F--file--amend--allow-empty--no-editgit commit takes no names of files here. Choose them first with git add, then commit. was begun with another git and is not finished. Please finish it there, or end it by deleting its files in .git.A merge is not finished. Finish it first: git commitSome files still have conflicts. git status names them. Put them right, git add them, and commit again.There is no commit yet that could be changedMERGE_MSGWhat did you change? Say it in a few words: git commit -m \"what you changed\"The text is empty. Say in a few words what you changed: git commit -m \"what you changed\"\nThere is nothing to commit. git add FILE puts a changed file into the next commit.Write the author like this: --author=\"Name <address@example.org>\"commit: commit (amend): commit (initial): commit (merge):  (first commit)parent \ncommitter MERGE_HEAD MERGE_MSG MERGE_MODE AUTO_MERGE--soft--hard--mixed--keepgit reset knows --soft, --mixed and --hard hereThere is no commit and no file called --soft and --hard are about whole commits and take no names of files. For the contents of a file: git restore FILEA merge is not finished. Finish it with git commit, or give it up with git merge --abortORIG_HEADreset: moving to The last commit is now SWq-S-W--worktree--sourceWhich files? git restore FILE throws away what you changed in it since the last git add. Everything in this folder: git restore .Some of these files have a conflict that is not solved. git status names them. For one side: git checkout --ours FILE, or --theirsNo file may be written here: There is a folder where this file should be: qfbB-B--detach--trackgit checkout -b NAME [COMMIT] makes one branchTo which branch? git checkout BRANCH. To throw away what you changed in a file: git restore FILEgit checkout takes one commit, and then names of files behind --cC--create-C--force-create--discard-changesTo which branch? git switch BRANCH, or git switch -c NEW-BRANCHTo which branch? git switch BRANCH. Which ones there are: git branch is no branch. To look at that commit without a branch: git switch --detach There is no branch called . To make it: git switch -c It is not known where you were beforeYou are on branch checkout: moving from  now.You are at \nThis is no branch. To go on working from here, make one: git switch -c NAME. To go back: git switch - has changes that are in no commit and would be lost. Commit them first, or give them up: git restore --staged --worktree branch: Created from You are on the new branch  now. It goes with There is a branch called  already. To go there: git switch The branch is called None of these files has a conflict with something on that sidefile has the contents of that side now. Say that this is right with: git add FILEarvfq-v--verbose-vv--delete-D--move-M--set-upstream-to--show-current--listWhich branch? git branch -d NAMEWhat should it be called? git branch -m NEW, or git branch -m OLD NEWgit branch NAME [COMMIT] makes one branch. To move it to another commit: git resetYou are on no branchBranch * (no branch, at : gone] , so it cannot be deleted. Go to another one first: git switch BRANCH has commits that are nowhere else, and they would be lost. It was not deleted. If you are sure: git branch -D Deleted branch  (it was at Branch: renamed adflq--annotateThere is no tag called Deleted tag git tag NAME [COMMIT] makes one tagA tag cannot be called There is no commit called There is a tag called  already. To move it: git tag -f What does it stand for? git tag -a  -m \"a few words\"\ntype \ntag \ntagger --pushset-url.urlget-urlgit remote [-v] lists the servers this repository knows. git remote add NAME ADDRESS, remove NAME, rename OLD NEW, get-url NAME, set-url NAME ADDRESSThis repository knows no server called . Which ones there are: git remote -v (fetch).pushurl (push)://There is a password in this address. It would lie in the repository, where everybody can read it who gets the folder. Write the address without it. You are asked for the password when the server wants one.A server cannot be called This repository knows a server called  already. For another address: git remote set-url +refs/heads/*:refs/remotes/There is a server called The settings of the repository could not be writtenref: refs/remotes/--local--unset--unset-all--add--getgit config NAME shows a setting, git config NAME VALUE changes it. With --global it counts for all repositoriesThis is no name of a setting: . They look like user.nameThis folder is in no repository. For a setting that counts everywhere: git config --globalThis file makes no sense as settings, so it is not changed: These two cannot be joined here: on one side  is a file, and on the other side a folder. Nothing was changed. Rename one of them first and commit that, then try it again.CONFLICT:  was deleted in  and changed in . It was left in the folder. It is in the folder again is something else on each side (a file, a link, or a repository of its own). Ours was left in the folderCONFLICT: both sides changed , and it is no text. Ours was left in the folder. Take the other one with: git checkout --theirs . Look for <<<<<<< in itCONFLICT: both sides made  new. Look for <<<<<<< in it\x0d\n=======>>>>>>> Temporary merge branch 1Temporary merge branch 2--no-ff--ff-only--no-commit--continue--squashgit merge --squash is not supported hereThere is no merge that could go onOnly one branch at a time can be merged here: git merge BRANCHWhich branch? git merge BRANCHmaster into HEADMerge commit 'Merge remote-tracking branch 'Merge tag 'Merge branch 'There is no merge that could be given upThe merge was given up. Everything is as it was before it.Another merge is not finished. Finish it with git commit, or give it up with git merge --abort was begun with another git and is not finished. Please finish it there first.: Fast-forwardThere is nothing to join: your branch has everything from Both sides have commits that the other one does not have, so your branch cannot simply move on to . Nothing was changed. To join them: git merge  and your branch have no commit in common. They are not joined, because every file would be a conflict.: Merge made by the 'ort' strategy.Joined with . The new commit is The disk is full, or cannot be written to. Nothing was changed.Your branch moved on from Nothing was changed, because the next commit has changes already that would get mixed up with the merge, for example . Commit them first: git commit -m \"what you changed\"The files are joined, and nothing was committed yet, as you wished. When it is right: git commitNot everything could be joined by itself. Put these files right (between <<<<<<< and >>>>>>> stand both versions), then: git add FILE, and git commit. Or give it up: git merge --abort\n# Conflicts:\n#\x09tmp_part_tmp_new.pack/objects/pack/tmp_part_The disk is full, or cannot be written to. Nothing in the repository has changed.A file that was just written cannot be readPACK\0\0\0\x02\0\0\0\0crc32pack-There is not enough room on the disk for this. Nothing in the repository has changed.A file that was just written cannot get its nameWhat came is damaged: its checksum is wrong. Nothing in the repository has changed. Please try it again.What came is no pack. Nothing in the repository has changed.it is no packit is longer than what is in itobjects are built from others that are not in itan object cannot be unpacked--auto--prune=nowThere is nothing to tidy up. in one file now, and no longer in single ones./objects/17An object cannot be read back from the new file. The single files were left as they are.https://http://git@ssh://This address is for SSH, and only addresses that begin with https:// work here. For many servers the same repository is at https://Only addresses that begin with https:// or http:// work here, and this one does not: There is no connection to . Look at the network and at the address, and try it again. does not accept this name and passwordThe server does not accept this name and password. Once more: does not allow this (403). Either you may only read this repository, or your token has no right to do this.There is no repository at , or you may not see it. Is the address right? does not take so much at once (413) says that too many questions came in a short time (429). Try it again later. has a problem of its own ( answers in a way that is not expected here (The address leads in circleslocationThe server says that the repository is somewhere else, but not where. The server sends us to The server sends us to an address without encryption. That is not done.The repository is at The server wants a password, but the address has no encryption (http://). Everybody on the way could read it, so it is not sent. Use an address that begins with https:// wants to know who you are, and nothing was typed. Either the repository is private, or there is none at this address.Authorization: Basic 0123456789abcdefThe connection to  broke. Nothing in the repository has changed. Please try it again.The answer of the server makes no senseThe answer of the server breaks offWhat answers at  is no server for git/info/refs?service=git-upload-packGit-Protocol: version=2\x0d\nGETapplication/x-git-upload-pack-advertisement# service=version 2 speaks only an older form of git's protocol, and only version 2 is known hereobject-formatThis repository names its objects with . Only SHA-1 is supported.content-type is a website and no repository. Is the address right?/git-upload-packGit-Protocol: version=2\x0d\nContent-Type: application/x-git-upload-pack-request\x0d\nAccept: application/x-git-upload-pack-result\x0d\nobject-format=sha1\ncommand=agent=git/tailorbird-0.10001POSTls-refsunbornunborn\npeel\nsymrefs\nref-prefix HEAD\nref-prefix refs/heads/\nref-prefix refs/tags/\nERR  says:  peeled: symref-target:\x09= cannot send only the last commits (--depth)ofs-delta\ninclude-tag\nshallow deepen done\n did not send what was asked foracknowledgmentsACK shallow-infounshallow packfileDownloading:  KB MB/info/refs?service=git-receive-packapplication/x-git-receive-pack-advertisement.have object-format=sha256 This repository names its objects with SHA-256. Only SHA-1 is supported.report-status cannot say whether something arrived, so nothing is sent report-statusside-band-64k side-band-64k object-format=sha1 agent=git/tailorbird-0.1/git-receive-packContent-Type: application/x-git-receive-pack-request\x0d\nAccept: application/x-git-receive-pack-result\x0d\n--no-checkout--single-branch--recursive--recurse-submodulesRepositories inside of this one (submodules) are not fetched here.--mirrorgit clone --mirror is not supported hereWhat should be fetched, and into which folder? git clone ADDRESS [FOLDER]Into which folder? git clone ADDRESS FOLDERThere is a file called  already. Give another name: git clone ADDRESS FOLDER/.git/HEAD/.git/objectsThere is something in the folder  already. Nothing was changed. Give another name: git clone ADDRESS FOLDERAsking  ...originHow many commits? git clone --depth 1 ADDRESS fetches only the last oneThe server has no branch and no tag called refs/heads/mainThe repository is empty. It is here now, and waits for the first commit.clone: from refs/remotes/origin/HEADref: refs/remotes/origin/Finished: Finished: the repository is in It has places for another repository (submodules). They stay empty: that is not supported here.It keeps its large files on another server (Git LFS). That is not supported here: instead of them there are small text files that say what belongs there.# pack-refs with: sorted \nqptf--unshallow. Add one with: git remote add FETCH_HEADNothing new at  HEAD \nNothing here can be called not-for-merge, so fetch cannot move it. Use git pull.fetch: storing head  moved on: fetch: fast-forward  rewritten on the server: fetch: forced-update  not taken:  has commits here that the server does not have  new tag:   deleted on the server: --heads^{}--rebasegit pull --rebase is not supported here. git pull joins both sides with a merge.--no-rebaseA merge is not finished. Finish it with git commit, or give it up with git merge --abort. Then pull again.git pull [SERVER [BRANCH]] brings one branchYou are on no branch, so it is not known what to bring. git pull origin BRANCH goes with no branch of a server yet. Which one do you mean? git pull origin \nTo keep that in mind for later: git branch -u origin/\x09\x09The server does not have the branch any more that goes with To keep in mind that this branch goes with that one: git branch -u ufqdn--dry-run--force-with-leasegit push --force-with-lease is not supported here. git push --force overwrites what is on the server, whatever it is.Which branch of the server should be deleted? git push --delete origin NAMEThere is nothing to send. has all of this already.Sending You are on no branch. Say what to send, and as what: git push origin HEAD:refs/heads/NAMEThere is no commit here yet that could be sent. First: git add FILE, git commit goes with no branch of a server yet. To send it, and to keep that in mind: git push -u  on the server, which is called something else. Say which you mean: git push    or: git push An empty name cannot be sentThere is no branch, tag or commit called You are on no branch. Say what it should be called there: git push origin HEAD:refs/heads/NAME a branch or a tag? Write refs/heads/ or refs/tags/ in front of itNothing can be called  is no commit, so it can be no branch that could be deleteddelete-refs does not allow anything to be deletedThe server has a tag  already, and it stands for something else. Nothing was sent. To replace it: git push --force has commits in  that are not here. Nothing was sent, because they would be lost. Bring them first: git pull that your branch does not have. Nothing was sent, because they would be lost. Join them first: git pull. If they really should go: git push --force  would be deleted:   would be new:   would move: The disk is full, or cannot be written to. Nothing was sent. from now on.unpack okThe server could not use what was sent: \nok it says nothing about itThe server did not take update by push  deleted:   sent:    gitdir:this file does not say where the repository is: /commondirthis folder is a second one for a repository that lies elsewhere (git worktree). That is not supportedcore.repositoryformatversionthis repository has form , and only 0 and 1 are known hereextensions.extensions.noopextensions.preciousobjectsextensions.objectformatthis repository names its objects with extensions.refstorageextensions.worktreeconfigextensions.compatobjectformatthis repository uses something that is not supported here: this folder is in no repository: \nMake one with: git init   or fetch one with: git clone ADDRESSthis repository has no files of its own (it is bare), so this cannot be done here--help--version of Tailorbird OS. It keeps repositories in the same form as the git that Linus Torvalds began, and shares no code with it.There is no command git  here. What there is: git helpgit -C FOLDER COMMANDls-remotefsckreflogrev-parsels-filesgcgc.auto(Tidied up:  small files of the repository are one file now.)}: --abbrev-ref--show-toplevel--verifyThere is no commit, branch or tag called --strict--full looked at.The repository is sound: every object is what its name says, and nothing is missing.The repository is damaged:  wrong,   wrong:   missing: git keeps every version of the files in a folder, and lets several people work on them. A folder with its versions is a repository.\nBeginclone ADDRESS\0fetch a repository from the internet, for example from GitHub\0init\0make the folder you are in a repository\0Every daystatus\0what is changed, and what the next commit will hold\0add FILE\0put a file into the next commit. A point stands for the whole folder\0commit -m \"TEXT\"\0keep this version, with a few words about it\0diff\0what changed, line by line\0log\0all versions, the newest first. show NAME for one of them\0With otherspull\0bring what is new on the server, and join it with your work\0push\0send your commits to the server\0fetch\0bring what is new, and leave your files alone\0remote -v\0which servers there are\0Branchesbranch\0which lines of work there are. branch NAME makes one\0switch NAME\0go to another one. switch -c NAME makes one and goes there\0merge NAME\0join another one with yours\0tag NAME\0give a commit a name that stays\0Going backrestore FILE\0throw away what you changed in a file since the last git add\0restore --staged FILE\0take a file out of the next commit again\0reset\0move your branch to another commit\0rm, mv\0delete or rename a file\0Careconfig\0settings, such as your name\0gc\0make many small files of the repository one\0fsck\0is the repository sound?\0\nMore about one of them: git help COMMAND. All about git, for people: https://git-scm.com/bookgit clone ADDRESS [FOLDER]\n  Fetches a repository with all its versions, and puts the files of its main branch into a new folder.\n  --depth 1        only the newest version: much less to download\n  -b NAME          begin with this branch or tag\n  -n               fetch it, but write no files\n  --bare           only the repository, without a folder of files\n  Addresses begin with https://. If the server wants to know who you are, you are asked for a name and an access token.\n  Not here: SSH, submodules, Git LFS.git init [FOLDER]\n  Makes the folder a repository. Your files stay as they are.\n  -b NAME          what the first branch is called (otherwise main)\n  --bare           a repository without files of its own, for a servergit status\n  Shows what is different from the last commit.\n  -s, --porcelain  a line for each file. The first letter is about the next commit, the second about the folder: M changed, A new, D deleted, R renamed, ?? not known to git\n  -b               the branch as well\n  -uall, -uno      every file that git does not know, or nonegit add FILE ...\n  Puts files, as they are now, into the next commit.\n  git add .        everything in this folder\n  -A               everything in the repository, deleted files too\n  -u               only files that git knows already\n  -f               also what .gitignore says should be left outgit commit -m \"TEXT\"\n  Keeps what git add chose as a new version. The text says what you changed.\n  -a               add every changed file that git knows first\n  --amend          put it into the last commit instead of making a new one. Not for commits that others have already\n  -F FILE          the text lies in a file\n  --allow-empty    even if nothing changed\n  --author=\"NAME <ADDRESS>\"\n  Hooks are not run here.git log [BRANCH] [-- FILE]\n  Shows the commits, the newest first.\n  --oneline        a line for each\n  -n 20            only so many\n  --stat, -p       with the files that changed, or line by line\n  --all            of all branches\n  A..B             what B has and A does not\n  --author=TEXT, --grep=TEXT, --merges, --no-merges, --reverse, --skip=N, --format=FORMgit show [NAME]\n  Shows a commit and what it changed, or a tag. git show HEAD:FILE shows a file as it was in that commit.git diff [COMMIT [COMMIT]] [-- FILE]\n  Shows line by line what changed since the last git add.\n  --staged         what the next commit will change\n  A B, A..B        from one commit to another. A...B: since both had the same\n  --stat, --name-only, --name-status   only how much, or only namesgit branch [NAME [COMMIT]]\n  Without a name: which branches there are. With one: makes it.\n  -a, -r           also those of the servers, or only those\n  -v, -vv          with the last commit, and what they go with\n  -d NAME          delete one. -D even if its commits are nowhere else\n  -m [OLD] NEW     another name\n  -u origin/NAME   which branch of a server it goes withgit switch BRANCH\n  Puts the files of another branch into the folder. Changes that are in no commit are never lost by that: if they would be, nothing happens and you are told.\n  -c NAME          make a new branch and go there\n  --detach COMMIT  look at an old version, without a branch\n  -                back to the branch before\ngit checkout does the same with -b instead of -c, and git checkout COMMIT -- FILE brings back an old version of a file.git restore FILE ...\n  Throws away what you changed in these files since the last git add. That cannot be undone.\n  --staged         take them out of the next commit instead; the files stay as they are\n  --source=COMMIT  as they were in that commitgit reset [COMMIT]\n  Your branch ends at that commit from now on.\n  --soft           what came after it is in the next commit\n  --mixed          what came after it is only in the files (this is what happens if you say nothing)\n  --hard           what came after it is gone, and so are all changes in the files\n  git reset FILE   the same as git restore --staged FILE\n  Where the branch was before stands in git reflog for a while.git merge BRANCH\n  Joins another branch with yours. Where both changed the same lines, both versions stand in the file between <<<<<<< and >>>>>>>: put it right, git add FILE, git commit.\n  --abort          give it up, and have everything as before\n  --no-ff          a new commit even if your branch could simply move on\n  --ff-only        only if it cangit fetch [SERVER [BRANCH]]\n  Brings what is new on the server. Your branches and files stay as they are.\n  --prune          forget branches that the server does not have any more\n  --tags           all tags\n  --depth N, --unshallow   only the last commits, or now all of them\n  --all            from every servergit pull [SERVER BRANCH]\n  Brings what is new on the server, and joins it with your branch.\n  --ff-only        only if you have no commits of your owngit push [SERVER [NAME ...]]\n  Sends your commits. If the server has commits that you do not have, nothing is sent: git pull first.\n  -u               and remember which branch goes with which\n  --tags, --all    all tags, or all branches\n  --delete NAME    delete a branch on the server\n  --force          overwrite what is there, even if commits of others are lost\n  -n               only show what would happen\n  You are asked for your name and an access token if the server wants them. The token is sent to that server and kept nowhere.git remote [-v]\n  Which servers this repository knows. The first one is usually called origin.\n  git remote add NAME ADDRESS, remove NAME, rename OLD NEW, set-url NAME ADDRESS, get-url NAMEgit tag [NAME [COMMIT]]\n  Without a name: which tags there are. With one: gives a commit that name.\n  -a -m \"TEXT\"     with a text, your name and the time\n  -d NAME          delete one\n  Tags are sent with git push --tags.git rm FILE ...\n  Deletes files, here and in the next commit. If one has changes that are in no commit, nothing is deleted.\n  -r               folders with everything in them\n  --cached         only git forgets it, the file stays\n  -f               even with changesgit mv OLD NEW\n  Renames a file or a folder, or moves it into another folder.git config NAME [VALUE]\n  Shows or changes a setting of this repository, or with --global of all of them.\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.org\n  --list, --unset NAMEgit gc\n  Every version of every file is a small file of its own at first. This makes them one, which takes less room. It happens by itself when there are about a thousand. Nothing is ever thrown away by it.git fsck\n  Reads the whole repository and says whether anything is damaged or missing. It changes nothing.git reflog           where HEAD was, the newest first\ngit ls-remote        the branches and tags of a server\ngit ls-files [-s]    the files that git knows\ngit rev-parse NAME   the id that a name stands for/settings/zone/disks/\x07 wants to know who you are.\n\x02The password is usually not the one you type on the website, but an access token: a long password only for programs, which you make in the settings of the website. It is sent to  and not kept.\n\x01User name for Password or access token for  (what you type is not shown): this address makes no senseit does not answer HTTP/1.1\x0d\nHost: \x0d\nUser-Agent: git/tailorbird-0.1\x0d\nConnection: close\x0d\nContent-Length: \x0d\n\x0d\nthe answer makes no sensethe connection brokeit ended the connection without an answertransfer-encodingchunkedcontent-length"
 const git_R_CWD = 0
 const git_R_ROOT = 1
 const git_R_GIT = 2
@@ -581,6 +581,7 @@ const git_P_SIZE = 3
 const git_P_FAR = 40
 const git_ARENA_LEAST = 2097152
 const git_ARENA_MOST = 50331648
+const git_PANE = 131072
 const git_SLOTS = 4096
 fn git_packs_in(r) {
     r[git_R_PACKN] = 0
@@ -663,39 +664,36 @@ fn git_piece_at(r, w, need) {
     if at + need > p[git_P_SIZE] { need = p[git_P_SIZE] - at }
     if need < 1 { return "" }
     if kind(r[git_R_WINDOWS]) != 2 { git_3_windows(r) }
-    size = len(r[git_R_WINDOWS]) / 8
-    if need > size - 65536 { return git_3_large(r, p, w, need) }
+    if need > git_PANE - 32768 { return git_3_large(r, p, w, need) }
     t = r[git_R_WINDOW]
     r[git_R_TICK] = r[git_R_TICK] + 1
     old = 0
-    for i in 0 .. 8 {
+    for i in 0 .. len(t) / 32 {
         if get8(t, i * 32) == k + 1 {
             a = get8(t, i * 32 + 8)
             e = get8(t, i * 32 + 16)
-            if at >= a and at + need <= e { set8(t, i * 32 + 24, r[git_R_TICK]) return r[git_R_WINDOWS][i * size + at - a : i * size + e - a] }
+            if at >= a and at + need <= e { set8(t, i * 32 + 24, r[git_R_TICK]) return r[git_R_WINDOWS][i * git_PANE + at - a : i * git_PANE + e - a] }
         }
         if get8(t, i * 32 + 24) < get8(t, old * 32 + 24) { old = i }
     }
     git_3_window(r, p, old | k + 1 << 8, at)
     a = get8(t, old * 32 + 8)
-    return r[git_R_WINDOWS][old * size + at - a : old * size + get8(t, old * 32 + 16) - a]
+    return r[git_R_WINDOWS][old * git_PANE + at - a : old * git_PANE + get8(t, old * 32 + 16) - a]
 }
 fn git_3_windows(r) {
     n = 0
     for i in 0 .. r[git_R_PACKN] { n += r[git_R_PACKS][i][git_P_SIZE] }
-    k = 262144
-    if n > 8388608 { k = 1048576 }
-    r[git_R_WINDOWS] = bytes(k * 8)
-    r[git_R_WINDOW] = bytes(256)
+    k = git_least(n / git_PANE + 2, 64)
+    r[git_R_WINDOWS] = bytes(k * git_PANE)
+    r[git_R_WINDOW] = bytes(k * 32)
 }
 fn git_3_window(r, p, w, at) {
     i = w & 255
-    size = len(r[git_R_WINDOWS]) / 8
-    a = at & -65536
-    b = git_p_some(r, join(p[git_P_NAME], git_texts[85 : 90]), a, git_least(size, p[git_P_SIZE] - a))
+    a = at & -32768
+    b = git_p_some(r, join(p[git_P_NAME], git_texts[85 : 90]), a, git_least(git_PANE, p[git_P_SIZE] - a))
     if kind(b) != 2 { return git_3_lost(r, p) }
     if a + len(b) <= at { return git_3_lost(r, p) }
-    paste(r[git_R_WINDOWS], i * size, b)
+    paste(r[git_R_WINDOWS], i * git_PANE, b)
     t = r[git_R_WINDOW]
     set8(t, i * 32, w >> 8)
     set8(t, i * 32 + 8, a)
@@ -2106,9 +2104,8 @@ fn git_10_entry(t, d, w, last) {
 fn git_index_write(r) {
     f = git_p_facts(r, git_index_file(r))
     if not git_10_same_file(f, r[git_R_STOOD]) { return git_quit(r, git_texts[2235 : 2349]) }
-    t = git_in_order(r[git_R_INDEX])
-    t[git_T_S] = t[git_T_N]
-    r[git_R_INDEX] = t
+    git_index_tidy(r)
+    t = r[git_R_INDEX]
     form = 2
     n = t[git_T_N]
     for i in 0 .. n { if get4(git_row(t, i), git_W_MORE) & 0xffff { form = 3 } }
@@ -2122,6 +2119,7 @@ fn git_index_write(r) {
     if not git_p_write(r, git_index_file(r), o[0 : at + 20]) { return git_quit(r, git_texts[2349 : 2379]) }
     r[git_R_STOOD] = git_p_facts(r, git_index_file(r))
 }
+fn git_index_tidy(r) { t = git_in_order(r[git_R_INDEX]) t[git_T_S] = t[git_T_N] r[git_R_INDEX] = t }
 fn git_10_same_file(a, b) { if kind(a) != kind(b) { return 0 } if kind(a) != 2 { return 1 } return a == b }
 fn git_10_entry_written(t, i, o, at) {
     b = git_row(t, i)
@@ -4361,7 +4359,7 @@ fn git_18_merge_note(r, id, b) {
     if n > 0 { h = git_short(r, id) git_line(r, join(git_texts[5189 : 5231], h, git_texts[5231 : 5234], h)) git_paint(r, 1) }
 }
 const git_N_FORCE = 1
-const git_N_LEFT = 2
+const git_N_LATER = 2
 fn git_carry_out(r, c, how) {
     s = git_19_looks(r, c, how)
     k = 0
@@ -4375,11 +4373,10 @@ fn git_carry_out(r, c, how) {
         k += 1
         if git_p_now(r) > told_ + 2 { told_ = git_p_now(r) git_line(r, join(git_texts[5234 : 5249], decimal(k), git_texts[126 : 130], decimal(c[git_T_N]))) git_shown(r) }
     }
-    git_index_write(r)
+    if how & git_N_LATER == 0 { git_index_write(r) }
     if left > 0 { git_19_left_out(r, c, s, left) }
     return k
 }
-fn git_may_carry(r, c) { git_19_looks(r, c, 0) return 1 }
 fn git_19_looks(r, c, how) {
     s = bytes(c[git_T_N] + 1)
     bad = git_store(512)
@@ -5879,7 +5876,7 @@ fn git_21_merge_text(r, t) {
     return join(git_texts[13767 : 13781], t, git_texts[6592 : 6593], join(into, git_texts[0 : 1]))
 }
 fn git_21_give_up(r) {
-    if not git_has(git_merging(r)) { return git_quit(r, git_texts[13836 : 13876]) }
+    if not git_has(git_merging(r)) and git_conflicts(git_index(r)) == 0 { return git_quit(r, git_texts[13836 : 13876]) }
     t = git_index(r)
     h = git_table_of(r, git_head_tree(r))
     c = git_table(64)
@@ -5902,78 +5899,71 @@ fn git_merged(r, id, w, how) {
     if kind(x) == 2 { return git_quit(r, join(x, git_texts[14028 : 14106])) }
     head = git_head_id(r)
     if kind(head) != 2 { git_files_to_empty(r, id) git_move_head(r, id, join(git_texts[4050 : 4056], w[0], git_texts[14106 : 14120])) return 0 }
-    if git_is_before(r, id, head) { if not how & git_M_QUIET { git_line(r, join(git_texts[14120 : 14160], w[0], git_texts[14160 : 14177])) } return 0 }
+    if git_is_before(r, id, head) { if not how & git_M_QUIET { git_line(r, join(git_texts[14120 : 14178], git_21_plainly(w[0]), git_texts[6232 : 6241])) } return 0 }
     if git_is_before(r, head, id) and not how & git_M_NOFF { return git_21_forward_to(r, head, id, git_pair(w[0], how)) }
-    if how & git_M_ONLYFF { return git_quit(r, join(git_texts[14177 : 14275], w[0], git_texts[14275 : 14322], w[0])) }
-    git_21_index_clean(r)
+    if how & git_M_ONLYFF { return git_quit(r, join(git_texts[14178 : 14276], git_21_plainly(w[0]), git_texts[14276 : 14323], w[0])) }
     k = list(3)
     k[0] = git_base_tree(r, head, id, 0)
-    if kind(git_bases(r, head, id)) == 2 { if len(git_bases(r, head, id)) == 0 { return git_quit(r, join(w[0], git_texts[14322 : 14425])) } }
+    if kind(git_bases(r, head, id)) == 2 { if len(git_bases(r, head, id)) == 0 { return git_quit(r, join(w[0], git_texts[14323 : 14426])) } }
     k[1] = git_tree_at(r, head)
     k[2] = git_tree_at(r, id)
     label = git_texts[1281 : 1285]
     j = git_joined(r, k, git_pair(label, w[0]), 0)
+    git_21_index_clean(r, j[git_J_CHANGES])
     git_p_write(r, git_ref_file(r, git_texts[9497 : 9506]), join(git_hex(head), git_texts[0 : 1]))
     if j[git_J_BAD] > 0 or how & git_M_NOCOMMIT { return git_21_open_merge(r, j, id, git_pair(w[1], how)) }
     tree_ = git_tree_with(r, k[1], j[git_J_CHANGES])
     me = git_who(r, 1)
     c = git_commit_new(r, tree_, join(head, id), git_pair(me, join(me, git_texts[8295 : 8297], git_tidy_text(w[1]))))
-    git_may_carry(r, j[git_J_CHANGES])
-    git_21_begun(r, id, git_tidy_text(w[1]))
     git_carry_out(r, j[git_J_CHANGES], 0)
-    git_move_head(r, c, join(git_texts[4050 : 4056], w[0], git_texts[14425 : 14460]))
+    git_move_head(r, c, join(git_texts[4050 : 4056], w[0], git_texts[14426 : 14461]))
     git_merge_over(r)
-    if not how & git_M_QUIET { git_line(r, join(git_texts[14460 : 14472], w[0], git_texts[14472 : 14492], git_short(r, c))) git_21_what_came(r, k[1], tree_) }
+    if not how & git_M_QUIET { git_line(r, join(git_texts[14461 : 14473], git_21_plainly(w[0]), git_texts[14473 : 14493], git_short(r, c))) git_21_what_came(r, k[1], tree_) }
     return 0
 }
+fn git_21_plainly(t) { if len(t) == 40 { if git_is_hex(t) { return join(git_texts[1553 : 1560], t[0 : 9]) } } return t }
 fn git_21_begun(r, id, text) {
     ok = git_p_write(r, git_ref_file(r, git_texts[8731 : 8740]), text)
     ok = ok and git_p_write(r, git_ref_file(r, git_texts[9164 : 9174]), "")
     ok = ok and git_p_write(r, git_ref_file(r, git_texts[4288 : 4298]), join(git_hex(id), git_texts[0 : 1]))
-    if not ok { return git_quit(r, git_texts[14492 : 14555]) }
+    if not ok { return git_quit(r, git_texts[14493 : 14556]) }
 }
 fn git_21_what_came(r, a, b) { c = git_table(64) git_tree_changes(r, git_pair(a, b), c, nil) git_show_changes(r, git_renamed(r, git_in_order(c)), git_X_STAT) }
 fn git_21_forward_to(r, head, id, w) {
     git_files_to(r, id, 0)
     git_p_write(r, git_ref_file(r, git_texts[9497 : 9506]), join(git_hex(head), git_texts[0 : 1]))
     git_move_head(r, id, join(git_texts[4050 : 4056], w[0], git_texts[14106 : 14120]))
-    if not w[1] & git_M_QUIET { git_line(r, join(git_texts[14555 : 14581], git_short(r, head), git_texts[608 : 612], join(git_short(r, id), git_texts[81 : 82]))) git_21_what_came(r, git_tree_at(r, head), git_tree_at(r, id)) }
+    if not w[1] & git_M_QUIET { git_line(r, join(git_texts[14556 : 14582], git_short(r, head), git_texts[608 : 612], join(git_short(r, id), git_texts[81 : 82]))) git_21_what_came(r, git_tree_at(r, head), git_tree_at(r, id)) }
     return 0
 }
 fn git_files_to_empty(r, id) { c = git_table(64) git_tree_changes(r, git_pair(nil, git_tree_at(r, id)), c, nil) return git_carry_out(r, git_in_order(c), 0) }
-fn git_21_index_clean(r) {
+fn git_21_index_clean(r, new) {
     c = git_staged(r, git_head_tree(r), list(0))
-    if c[git_T_N] > 0 { return git_quit(r, join(git_texts[14581 : 14698], git_name_at(c, 0), git_texts[14698 : 14751])) }
+    n = 0
+    for i in 0 .. c[git_T_N] { k = git_row_called(new, git_name_at(c, i)) ok = 0 if k >= 0 { ok = git_mode_at(new, k) == git_mode_at(c, i) and git_id_at(new, k) == git_id_at(c, i) } if not ok { n += 1 } }
+    if n > 0 { return git_quit(r, join(git_texts[14582 : 14699], git_name_at(c, 0), git_texts[14699 : 14752])) }
     return 1
 }
 fn git_21_open_merge(r, j, id, w) {
-    git_carry_out_with(r, j, id, w[0])
-    git_say(r, git_all_in(j[git_J_SAYS]))
-    if j[git_J_BAD] == 0 { git_line(r, git_texts[14751 : 14847]) return 0 }
-    git_line(r, git_texts[14847 : 15030])
-    return 1
-}
-fn git_carry_out_with(r, j, id, text) {
-    c = j[git_J_CHANGES]
-    k = git_carry_out_marked(r, c, git_pair(id, text), j)
-    return k
-}
-fn git_carry_out_marked(r, c, w, j) {
-    s = j[git_J_STAGES]
-    git_may_carry(r, c)
-    t = git_store(256)
-    git_stored(t, w[1])
-    if len(w[1]) > 0 { if w[1][len(w[1]) - 1] != '\n' { git_stored(t, git_texts[0 : 1]) } }
-    last = nil
-    if s[git_T_N] > 0 { git_stored(t, git_texts[15030 : 15044]) for i in 0 .. s[git_T_N] { n = git_name_at(s, i) if i > 0 { if git_name_at(s, i - 1) == n { continue } } git_stored(t, git_texts[15044 : 15046]) git_stored(t, n) git_stored(t, git_texts[0 : 1]) } }
-    git_21_begun(r, w[0], git_all_in(t))
-    n = git_carry_out(r, c, 0)
-    if s[git_T_N] == 0 { return n }
+    git_carry_out(r, j[git_J_CHANGES], git_N_LATER)
+    git_index_tidy(r)
     t = git_index(r)
+    s = j[git_J_STAGES]
     for i in 0 .. s[git_T_N] { git_out_of(t, git_name_at(s, i)) }
     for i in 0 .. s[git_T_N] { git_row_copied(t, s, i) }
     git_index_write(r)
-    return n
+    git_21_begun(r, id, git_21_merge_msg(w[0], s))
+    git_say(r, git_all_in(j[git_J_SAYS]))
+    if j[git_J_BAD] == 0 { git_line(r, git_texts[14752 : 14848]) return 0 }
+    git_line(r, git_texts[14848 : 15031])
+    return 1
+}
+fn git_21_merge_msg(text, s) {
+    t = git_store(256)
+    git_stored(t, text)
+    if len(text) > 0 { if text[len(text) - 1] != '\n' { git_stored(t, git_texts[0 : 1]) } }
+    if s[git_T_N] > 0 { git_stored(t, git_texts[15031 : 15045]) for i in 0 .. s[git_T_N] { n = git_name_at(s, i) if i > 0 { if git_name_at(s, i - 1) == n { continue } } git_stored(t, git_texts[15045 : 15047]) git_stored(t, n) git_stored(t, git_texts[0 : 1]) } }
+    return git_all_in(t)
 }
 const git_S_BUF = 0
 const git_S_FILL = 1
@@ -5989,7 +5979,7 @@ const git_OROW = 72
 fn git_sink_new(r) {
     f = join(r[git_R_GIT], git_texts[68 : 81])
     l = git_p_list(r, f)
-    if kind(l) == 2 { at = 0 while at < len(l) { n = git_listed(l, at) if git_starts(n, git_texts[15046 : 15055]) or n == git_texts[15055 : 15067] { git_p_remove(r, join(f, git_texts[68 : 69], n), 0) } at = git_after(l, at) } }
+    if kind(l) == 2 { at = 0 while at < len(l) { n = git_listed(l, at) if git_starts(n, git_texts[15047 : 15056]) or n == git_texts[15056 : 15068] { git_p_remove(r, join(f, git_texts[68 : 69], n), 0) } at = git_after(l, at) } }
     s = list(9)
     s[git_S_BUF] = bytes(git_PART)
     s[git_S_FILL] = 0
@@ -6001,7 +5991,7 @@ fn git_sink_new(r) {
     r[git_R_SINK] = s
     return s
 }
-fn git_sink_name(r, k) { return join(r[git_R_GIT], git_texts[15067 : 15090], decimal(k)) }
+fn git_sink_name(r, k) { return join(r[git_R_GIT], git_texts[15068 : 15091], decimal(k)) }
 fn git_sink_put(r, b) {
     s = r[git_R_SINK]
     s[git_S_SIZE] = s[git_S_SIZE] + len(b)
@@ -6014,18 +6004,18 @@ fn git_sink_put(r, b) {
     }
 }
 fn git_22_part_out(r, s) {
-    if not git_p_write(r, git_sink_name(r, s[git_S_PARTS]), s[git_S_BUF][0 : s[git_S_FILL]]) { return git_quit(r, git_texts[15090 : 15171]) }
+    if not git_p_write(r, git_sink_name(r, s[git_S_PARTS]), s[git_S_BUF][0 : s[git_S_FILL]]) { return git_quit(r, git_texts[15091 : 15172]) }
     s[git_S_PARTS] = s[git_S_PARTS] + 1
     s[git_S_FILL] = 0
 }
 fn git_sink_piece(r, k) {
     s = r[git_R_SINK]
-    if k < s[git_S_PARTS] { b = git_p_read(r, git_sink_name(r, k)) if kind(b) != 2 { return git_quit(r, git_texts[15171 : 15214]) } return b }
+    if k < s[git_S_PARTS] { b = git_p_read(r, git_sink_name(r, k)) if kind(b) != 2 { return git_quit(r, git_texts[15172 : 15215]) } return b }
     if k == s[git_S_PARTS] { return s[git_S_BUF][0 : s[git_S_FILL]] }
     return ""
 }
 fn git_sink_gone(r) { s = r[git_R_SINK] for k in 0 .. s[git_S_PARTS] { git_p_remove(r, git_sink_name(r, k), 0) } r[git_R_SINK] = nil }
-fn git_sink_begin(r) { git_sink_new(r) git_sink_put(r, git_texts[15214 : 15226]) }
+fn git_sink_begin(r) { git_sink_new(r) git_sink_put(r, git_texts[15215 : 15227]) }
 fn git_sink_object(r, k, b, w) {
     s = r[git_R_SINK]
     id = w[0]
@@ -6068,42 +6058,42 @@ fn git_22_crc_more(r, c, b) {
         for i in 256 .. 1024 { v = get4(t, i * 4 - 1024) set4(t, i * 4, get4(t, (v & 255) * 4) ^ v >> 8) }
         r[git_R_CRC] = t
     }
-    return host(5, git_texts[15226 : 15231], r[git_R_CRC], b, c)
+    return host(5, git_texts[15227 : 15232], r[git_R_CRC], b, c)
 }
 fn git_crc_of(r, b) { return git_22_crc_more(r, 0xffffffff, b) ^ 0xffffffff }
 fn git_sink_end(r, came) {
     s = r[git_R_SINK]
-    f = join(r[git_R_GIT], git_texts[15067 : 15081])
+    f = join(r[git_R_GIT], git_texts[15068 : 15082])
     if s[git_S_PARTS] == 0 {
         n = s[git_S_FILL]
         b = s[git_S_BUF][0 : n]
         if came { sum = git_sha1(b[0 : n - 20]) if sum != b[n - 20 : n] { return git_22_damaged(r) } b = join(b) }
         else { set4b(b, 8, s[git_S_N]) sum = git_sha1(b) b = join(b, sum) }
-        name = join(f, git_texts[15231 : 15236], git_hex(sum))
-        if not git_p_write(r, join(name, git_texts[85 : 90]), b) { return git_quit(r, git_texts[15090 : 15171]) }
+        name = join(f, git_texts[15232 : 15237], git_hex(sum))
+        if not git_p_write(r, join(name, git_texts[85 : 90]), b) { return git_quit(r, git_texts[15091 : 15172]) }
         s[git_S_SUM] = join(sum)
         return name
     }
     if s[git_S_FILL] > 0 { git_22_part_out(r, s) }
-    if not git_p_big(r, join(f, git_texts[15055 : 15067]), s[git_S_SIZE] + 20 * (1 - came)) { return git_quit(r, git_texts[15236 : 15321]) }
+    if not git_p_big(r, join(f, git_texts[15056 : 15068]), s[git_S_SIZE] + 20 * (1 - came)) { return git_quit(r, git_texts[15237 : 15322]) }
     h = git_sha_new()
     rest = git_store(256)
     for k in 0 .. s[git_S_PARTS] { git_22_joined(r, s, k, git_pair_of(h, git_pair_of(rest, came))) }
     x = git_all_in(rest)
     if came { sum = git_sha_end(h, x[0 : len(x) - 20]) if sum != x[len(x) - 20 : len(x)] { return git_22_damaged(r) } } else { sum = git_sha_end(h, x) }
-    if not came { k = git_22_last_piece(r, s, sum) if not k { return git_quit(r, git_texts[15090 : 15171]) } }
-    if not git_p_big_end(r) { return git_quit(r, git_texts[15090 : 15171]) }
-    name = join(f, git_texts[15231 : 15236], git_hex(sum))
-    if not git_p_rename(r, join(f, git_texts[15055 : 15067]), join(name, git_texts[85 : 90])) { return git_quit(r, git_texts[15321 : 15369]) }
+    if not came { k = git_22_last_piece(r, s, sum) if not k { return git_quit(r, git_texts[15091 : 15172]) } }
+    if not git_p_big_end(r) { return git_quit(r, git_texts[15091 : 15172]) }
+    name = join(f, git_texts[15232 : 15237], git_hex(sum))
+    if not git_p_rename(r, join(f, git_texts[15056 : 15068]), join(name, git_texts[85 : 90])) { return git_quit(r, git_texts[15322 : 15370]) }
     for k in 0 .. s[git_S_PARTS] { git_p_remove(r, git_sink_name(r, k), 0) }
     s[git_S_SUM] = join(sum)
     return name
 }
 fn git_pair_of(a, b) { l = list(2) l[0] = a l[1] = b return l }
-fn git_22_damaged(r) { git_sink_gone(r) return git_quit(r, git_texts[15369 : 15473]) }
+fn git_22_damaged(r) { git_sink_gone(r) return git_quit(r, git_texts[15370 : 15474]) }
 fn git_22_joined(r, s, k, w) {
     b = git_p_read(r, git_sink_name(r, k))
-    if kind(b) != 2 { return git_quit(r, git_texts[15171 : 15214]) }
+    if kind(b) != 2 { return git_quit(r, git_texts[15172 : 15215]) }
     if k == 0 and not w[1][1] { b = join(b) set4b(b, 8, s[git_S_N]) }
     rest = w[1][0]
     d = join(git_all_in(rest), b)
@@ -6112,7 +6102,7 @@ fn git_22_joined(r, s, k, w) {
     git_sha_more(w[0], d[0 : n])
     rest[1] = 0
     git_stored(rest, d[n : len(d)])
-    if k + 1 < s[git_S_PARTS] or w[1][1] { if not git_p_piece(r, b) { return git_quit(r, git_texts[15090 : 15171]) } }
+    if k + 1 < s[git_S_PARTS] or w[1][1] { if not git_p_piece(r, b) { return git_quit(r, git_texts[15091 : 15172]) } }
 }
 fn git_22_last_piece(r, s, sum) { b = git_p_read(r, git_sink_name(r, s[git_S_PARTS] - 1)) if s[git_S_PARTS] == 1 { b = join(b) set4b(b, 8, s[git_S_N]) } return git_p_piece(r, join(b, sum)) }
 fn git_index_out(r, name) {
@@ -6141,7 +6131,7 @@ fn git_index_out(r, name) {
     e = len(o) - 40
     paste(o, e, s[git_S_SUM])
     paste(o, e + 20, git_sha1(o[0 : e + 20]))
-    if not git_p_write(r, join(name, git_texts[81 : 85]), o) { return git_quit(r, git_texts[15090 : 15171]) }
+    if not git_p_write(r, join(name, git_texts[81 : 85]), o) { return git_quit(r, git_texts[15091 : 15172]) }
     r[git_R_SINK] = nil
     r[git_R_COMING] = nil
     p = list(4)
@@ -6154,7 +6144,7 @@ fn git_index_out(r, name) {
 fn git_sink_done(r) { n = r[git_R_SINK][git_S_N] if n == 0 { git_sink_gone(r) return 0 } git_index_out(r, git_sink_end(r, 0)) return n }
 fn git_pack_came(r) {
     s = r[git_R_SINK]
-    if s[git_S_SIZE] < 32 { return git_quit(r, git_texts[15473 : 15533]) }
+    if s[git_S_SIZE] < 32 { return git_quit(r, git_texts[15474 : 15534]) }
     name = git_sink_end(r, 1)
     p = list(4)
     p[git_P_NAME] = name
@@ -6162,7 +6152,7 @@ fn git_pack_came(r) {
     p[git_P_N] = 0
     k = git_pack_more(r, p) << git_P_FAR
     h = git_piece_at(r, k, 12)
-    if h[0 : 4] != git_texts[15214 : 15218] or get4b(h, 4) != 2 and get4b(h, 4) != 3 { return git_22_not_so(r, name, git_texts[15533 : 15546]) }
+    if h[0 : 4] != git_texts[15215 : 15219] or get4b(h, 4) != 2 and get4b(h, 4) != 3 { return git_22_not_so(r, name, git_texts[15534 : 15547]) }
     n = get4b(h, 8)
     if n > s[git_S_SIZE] { return git_22_not_so(r, name, git_texts[2113 : 2130]) }
     s[git_S_ROWS] = git_store(n * git_OROW + git_OROW)
@@ -6170,15 +6160,15 @@ fn git_pack_came(r) {
     r[git_R_COMING] = git_ids(n + 16)
     at = 12
     for i in 0 .. n { at = git_22_one_seen(r, s, k, at) }
-    if at + 20 != s[git_S_SIZE] { return git_22_not_so(r, name, git_texts[15546 : 15577]) }
+    if at + 20 != s[git_S_SIZE] { return git_22_not_so(r, name, git_texts[15547 : 15578]) }
     git_22_families(r, s)
     done = 0
     for i in 0 .. n { b = s[git_S_ROWS][0] if get4(b, i * git_OROW + 64) { done += 1 done += git_22_children(r, s, k, i) } }
-    if done != n { return git_22_not_so(r, name, git_texts[15577 : 15625]) }
+    if done != n { return git_22_not_so(r, name, git_texts[15578 : 15626]) }
     git_index_out(r, name)
     return n
 }
-fn git_22_not_so(r, name, why) { git_p_remove(r, join(name, git_texts[85 : 90]), 0) return git_quit(r, join(git_texts[15369 : 15391], why, git_texts[15412 : 15473])) }
+fn git_22_not_so(r, name, why) { git_p_remove(r, join(name, git_texts[85 : 90]), 0) return git_quit(r, join(git_texts[15370 : 15392], why, git_texts[15413 : 15474])) }
 fn git_22_one_seen(r, s, k, at) {
     i = git_room(s[git_S_ROWS], git_OROW)
     b = s[git_S_ROWS][0]
@@ -6187,7 +6177,7 @@ fn git_22_one_seen(r, s, k, at) {
     n = get8(h, 8)
     from = get8(h, 16) - k
     o = git_unpacked_at(r, k | from, n)
-    if kind(o) != 2 { return git_22_not_so(r, r[git_R_PACKS][k >> git_P_FAR][git_P_NAME], git_texts[15625 : 15653]) }
+    if kind(o) != 2 { return git_22_not_so(r, r[git_R_PACKS][k >> git_P_FAR][git_P_NAME], git_texts[15626 : 15654]) }
     e = from + r[git_R_USED]
     set8(b, i + 24, at)
     set4(b, i + 32, what)
@@ -6405,15 +6395,15 @@ fn git_name_number(n) { h = 0 for i in 0 .. len(n) { if n[i] > ' ' { h = (h >> 2
 fn git_cmd_gc(r) {
     git_needs_repository(r)
     quiet = git_opt2(r, git_texts[4490 : 4492], git_texts[4489 : 4496])
-    auto = git_opt(r, git_texts[15653 : 15659])
-    git_opt(r, git_texts[15659 : 15670])
+    auto = git_opt(r, git_texts[15654 : 15660])
+    git_opt(r, git_texts[15660 : 15671])
     git_no_more_options(r)
     if auto { if git_count_loose(r) < 1000 { return 0 } }
     n = git_pack_loose(r)
-    if not quiet { if n == 0 { git_line(r, git_texts[15670 : 15698]) } else { git_line(r, join(git_many(n, git_texts[429 : 438], git_texts[15577 : 15588]), git_texts[15698 : 15745])) } }
+    if not quiet { if n == 0 { git_line(r, git_texts[15671 : 15699]) } else { git_line(r, join(git_many(n, git_texts[429 : 438], git_texts[15578 : 15589]), git_texts[15699 : 15746])) } }
     return 0
 }
-fn git_count_loose(r) { l = git_p_list(r, join(r[git_R_GIT], git_texts[15745 : 15756])) if kind(l) != 2 { return 0 } n = 0 at = 0 while at < len(l) { n += 1 at = git_after(l, at) } return n * 256 }
+fn git_count_loose(r) { l = git_p_list(r, join(r[git_R_GIT], git_texts[15746 : 15757])) if kind(l) != 2 { return 0 } n = 0 at = 0 while at < len(l) { n += 1 at = git_after(l, at) } return n * 256 }
 fn git_pack_loose(r) {
     s = git_store(32 * 1024)
     for i in 0 .. 256 { git_loose_list(r, i, s) }
@@ -6427,7 +6417,7 @@ fn git_pack_loose(r) {
         k = git_index_from(p, id)
         ok = 0
         if k < p[git_P_N] { if git_index_id(p[git_P_IDS], k) == id { b = git_packed_view(r, r[git_R_PACKN] - 1 << git_P_FAR | git_index_place(p, k)) ok = git_id_of(r[git_R_KIND], b) == id } }
-        if not ok { return git_quit(r, git_texts[15756 : 15844]) }
+        if not ok { return git_quit(r, git_texts[15757 : 15845]) }
     }
     for i in 0 .. s[1] / 32 { git_p_remove(r, git_loose_name(r, s[0][i * 32 : i * 32 + 20]), 0) }
     r[git_R_LOOSE] = nil
@@ -6474,9 +6464,9 @@ fn git_server(r, url) {
     n = len(url)
     while n > 0 { if url[n - 1] != '/' { break } n -= 1 }
     url = url[0 : n]
-    if not git_starts(url, git_texts[15844 : 15852]) and not git_starts(url, git_texts[15852 : 15859]) {
-        if git_starts(url, git_texts[15859 : 15863]) or git_starts(url, git_texts[15863 : 15869]) or git_where(url, git_texts[12105 : 12108], 0) < 0 and find(url, ':', 0) < len(url) { return git_quit(r, join(git_texts[15869 : 16000], git_23_as_https(url))) }
-        return git_quit(r, join(git_texts[16000 : 16085], url))
+    if not git_starts(url, git_texts[15845 : 15853]) and not git_starts(url, git_texts[15853 : 15860]) {
+        if git_starts(url, git_texts[15860 : 15864]) or git_starts(url, git_texts[15864 : 15870]) or git_where(url, git_texts[12105 : 12108], 0) < 0 and find(url, ':', 0) < len(url) { return git_quit(r, join(git_texts[15870 : 16001], git_23_as_https(url))) }
+        return git_quit(r, join(git_texts[16001 : 16086], url))
     }
     v = list(9)
     v[git_V_AUTH] = ""
@@ -6491,7 +6481,7 @@ fn git_server(r, url) {
     return v
 }
 fn git_23_as_https(url) {
-    if git_starts(url, git_texts[15863 : 15869]) { url = url[6 : len(url)] }
+    if git_starts(url, git_texts[15864 : 15870]) { url = url[6 : len(url)] }
     k = find(url, '@', 0)
     if k < len(url) { url = url[k + 1 : len(url)] }
     k = find(url, ':', 0)
@@ -6513,7 +6503,7 @@ fn git_23_ask(r, v, way, w) {
         q[git_Q_BODY] = w[2]
         q[git_Q_PIECES] = w[3]
         s = git_p_ask(r, q)
-        if kind(s) != 1 { return git_quit(r, join(git_texts[16085 : 16111], v[git_V_HOST], git_texts[114 : 116], join(s, git_texts[16111 : 16170]))) }
+        if kind(s) != 1 { return git_quit(r, join(git_texts[16086 : 16112], v[git_V_HOST], git_texts[114 : 116], join(s, git_texts[16112 : 16171]))) }
         v[git_V_OPEN] = 1
         v[git_V_AT] = 0
         v[git_V_N] = 0
@@ -6521,39 +6511,39 @@ fn git_23_ask(r, v, way, w) {
         if s >= 301 and s <= 308 and s != 304 { git_23_moved_to(r, v, path) continue }
         if s == 401 {
             git_23_shut(r, v)
-            if tries == 3 or len(v[git_V_AUTH]) > 0 and tries == 0 { return git_quit(r, join(v[git_V_HOST], git_texts[16170 : 16209])) }
-            if tries > 0 { git_line(r, git_texts[16209 : 16270]) git_shown(r) }
+            if tries == 3 or len(v[git_V_AUTH]) > 0 and tries == 0 { return git_quit(r, join(v[git_V_HOST], git_texts[16171 : 16210])) }
+            if tries > 0 { git_line(r, git_texts[16210 : 16271]) git_shown(r) }
             tries += 1
             git_23_password(r, v)
             continue
         }
         git_23_shut(r, v)
-        if s == 403 { return git_quit(r, join(v[git_V_HOST], git_texts[16270 : 16378])) }
-        if s == 404 or s == 410 { return git_quit(r, join(git_texts[16378 : 16404], v[git_V_URL], git_texts[16404 : 16450])) }
-        if s == 413 { return git_quit(r, join(v[git_V_HOST], git_texts[16450 : 16486])) }
-        if s == 429 { return git_quit(r, join(v[git_V_HOST], git_texts[16486 : 16563])) }
-        if s >= 500 { return git_quit(r, join(v[git_V_HOST], git_texts[16563 : 16590], decimal(s), git_texts[16541 : 16563])) }
-        return git_quit(r, join(v[git_V_HOST], git_texts[16590 : 16635], decimal(s), git_texts[804 : 805]))
+        if s == 403 { return git_quit(r, join(v[git_V_HOST], git_texts[16271 : 16379])) }
+        if s == 404 or s == 410 { return git_quit(r, join(git_texts[16379 : 16405], v[git_V_URL], git_texts[16405 : 16451])) }
+        if s == 413 { return git_quit(r, join(v[git_V_HOST], git_texts[16451 : 16487])) }
+        if s == 429 { return git_quit(r, join(v[git_V_HOST], git_texts[16487 : 16564])) }
+        if s >= 500 { return git_quit(r, join(v[git_V_HOST], git_texts[16564 : 16591], decimal(s), git_texts[16542 : 16564])) }
+        return git_quit(r, join(v[git_V_HOST], git_texts[16591 : 16636], decimal(s), git_texts[804 : 805]))
     }
-    return git_quit(r, git_texts[16635 : 16663])
+    return git_quit(r, git_texts[16636 : 16664])
 }
 fn git_23_shut(r, v) { if v[git_V_OPEN] { git_p_done(r) v[git_V_OPEN] = 0 } }
 fn git_23_moved_to(r, v, path) {
-    l = git_p_head(r, git_texts[16663 : 16671])
+    l = git_p_head(r, git_texts[16664 : 16672])
     git_23_shut(r, v)
-    if kind(l) != 2 { return git_quit(r, git_texts[16671 : 16739]) }
+    if kind(l) != 2 { return git_quit(r, git_texts[16672 : 16740]) }
     if len(l) > 0 { if l[0] == '/' { u = git_23_bare(v[git_V_URL]) l = join(u[0 : find(u, '/', git_where(u, git_texts[12105 : 12108], 0) + 3)], l) } }
-    if not git_ends(l, path) { return git_quit(r, join(git_texts[16378 : 16404], v[git_V_URL], git_texts[16739 : 16764], l)) }
-    if git_starts(v[git_V_URL], git_texts[15844 : 15852]) and not git_starts(l, git_texts[15844 : 15852]) { return git_quit(r, git_texts[16764 : 16835]) }
+    if not git_ends(l, path) { return git_quit(r, join(git_texts[16379 : 16405], v[git_V_URL], git_texts[16740 : 16765], l)) }
+    if git_starts(v[git_V_URL], git_texts[15845 : 15853]) and not git_starts(l, git_texts[15845 : 15853]) { return git_quit(r, git_texts[16765 : 16836]) }
     v[git_V_URL] = join(l[0 : len(l) - len(path)])
-    if git_host_of(v[git_V_URL]) != v[git_V_HOST] { v[git_V_AUTH] = "" v[git_V_HOST] = join(git_host_of(v[git_V_URL])) git_line(r, join(git_texts[16835 : 16856], v[git_V_URL], git_texts[10512 : 10517])) git_shown(r) }
+    if git_host_of(v[git_V_URL]) != v[git_V_HOST] { v[git_V_AUTH] = "" v[git_V_HOST] = join(git_host_of(v[git_V_URL])) git_line(r, join(git_texts[16836 : 16857], v[git_V_URL], git_texts[10512 : 10517])) git_shown(r) }
 }
 fn git_23_password(r, v) {
-    if git_starts(v[git_V_URL], git_texts[15852 : 15859]) { if not git_p_near(r, v[git_V_HOST]) { return git_quit(r, git_texts[16856 : 17025]) } }
+    if git_starts(v[git_V_URL], git_texts[15853 : 15860]) { if not git_p_near(r, v[git_V_HOST]) { return git_quit(r, git_texts[16857 : 17026]) } }
     s = git_p_secret(r, v[git_V_HOST], git_23_user_in(v[git_V_URL]))
-    if kind(s) != 2 { return git_quit(r, join(v[git_V_HOST], git_texts[17025 : 17143])) }
+    if kind(s) != 2 { return git_quit(r, join(v[git_V_HOST], git_texts[17026 : 17144])) }
     e = find(s, 0, 0)
-    v[git_V_AUTH] = join(git_texts[17143 : 17164], git_23_base64(join(s[0 : e], git_texts[114 : 115], s[git_least(e + 1, len(s)) : len(s)])), git_texts[13475 : 13477])
+    v[git_V_AUTH] = join(git_texts[17144 : 17165], git_23_base64(join(s[0 : e], git_texts[114 : 115], s[git_least(e + 1, len(s)) : len(s)])), git_texts[13475 : 13477])
 }
 data git_LETTERS64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 fn git_23_base64(b) {
@@ -6568,29 +6558,29 @@ fn git_23_base64(b) {
     }
     return o
 }
-fn git_pkt(b) { h = bytes(4) n = len(b) + 4 for i in 0 .. 4 { h[i] = git_texts[17164 : 17180][n >> 12 - i * 4 & 15] } return join(h, b) }
+fn git_pkt(b) { h = bytes(4) n = len(b) + 4 for i in 0 .. 4 { h[i] = git_texts[17165 : 17181][n >> 12 - i * 4 & 15] } return join(h, b) }
 fn git_23_there(r, v, n) {
     while v[git_V_N] - v[git_V_AT] < n {
         p = git_p_answer(r)
-        if kind(p) != 2 { return git_quit(r, join(git_texts[17180 : 17198], v[git_V_HOST], git_texts[17198 : 17265])) }
+        if kind(p) != 2 { return git_quit(r, join(git_texts[17181 : 17199], v[git_V_HOST], git_texts[17199 : 17266])) }
         if len(p) == 0 { return 0 }
         b = v[git_V_BUF]
         if v[git_V_N] + len(p) > len(b) { paste(b, 0, b[v[git_V_AT] : v[git_V_N]]) v[git_V_N] = v[git_V_N] - v[git_V_AT] v[git_V_AT] = 0 }
-        if v[git_V_N] + len(p) > len(b) { return git_quit(r, git_texts[17265 : 17304]) }
+        if v[git_V_N] + len(p) > len(b) { return git_quit(r, git_texts[17266 : 17305]) }
         paste(b, v[git_V_N], p)
         v[git_V_N] = v[git_V_N] + len(p)
     }
     return 1
 }
 fn git_23_pkt(r, v) {
-    if not git_23_there(r, v, 4) { if v[git_V_N] == v[git_V_AT] { return nil } return git_quit(r, git_texts[17304 : 17339]) }
+    if not git_23_there(r, v, 4) { if v[git_V_N] == v[git_V_AT] { return nil } return git_quit(r, git_texts[17305 : 17340]) }
     b = v[git_V_BUF]
     n = 0
-    for i in 0 .. 4 { d = git_nibble(b[v[git_V_AT] + i]) if d < 0 { return git_quit(r, join(git_texts[17339 : 17355], v[git_V_URL], git_texts[17355 : 17376])) } n = n << 4 | d }
+    for i in 0 .. 4 { d = git_nibble(b[v[git_V_AT] + i]) if d < 0 { return git_quit(r, join(git_texts[17340 : 17356], v[git_V_URL], git_texts[17356 : 17377])) } n = n << 4 | d }
     v[git_V_AT] = v[git_V_AT] + 4
     if n < 4 { return n }
     n -= 4
-    if not git_23_there(r, v, n) { return git_quit(r, git_texts[17304 : 17339]) }
+    if not git_23_there(r, v, n) { return git_quit(r, git_texts[17305 : 17340]) }
     b = v[git_V_BUF]
     at = v[git_V_AT]
     v[git_V_AT] = at + n
@@ -6599,28 +6589,28 @@ fn git_23_pkt(r, v) {
 fn git_23_cut(b) { if len(b) > 0 { if b[len(b) - 1] == '\n' { return b[0 : len(b) - 1] } } return b }
 fn git_greeted(r, v) {
     w = list(4)
-    w[0] = git_texts[17376 : 17410]
-    w[1] = git_texts[17410 : 17435]
+    w[0] = git_texts[17377 : 17411]
+    w[1] = git_texts[17411 : 17436]
     w[2] = ""
     w[3] = 0
-    git_23_ask(r, v, git_texts[17435 : 17438], w)
-    git_23_right_kind(r, v, git_texts[17438 : 17481])
+    git_23_ask(r, v, git_texts[17436 : 17439], w)
+    git_23_right_kind(r, v, git_texts[17439 : 17482])
     p = git_23_pkt(r, v)
-    if kind(p) == 2 { if git_starts(p, git_texts[17481 : 17491]) { git_23_pkt(r, v) p = git_23_pkt(r, v) } }
-    if kind(p) != 2 { return git_quit(r, join(git_texts[17339 : 17355], v[git_V_URL], git_texts[17355 : 17376])) }
-    if git_23_cut(p) != git_texts[17491 : 17500] { return git_quit(r, join(v[git_V_HOST], git_texts[17500 : 17578])) }
+    if kind(p) == 2 { if git_starts(p, git_texts[17482 : 17492]) { git_23_pkt(r, v) p = git_23_pkt(r, v) } }
+    if kind(p) != 2 { return git_quit(r, join(git_texts[17340 : 17356], v[git_V_URL], git_texts[17356 : 17377])) }
+    if git_23_cut(p) != git_texts[17492 : 17501] { return git_quit(r, join(v[git_V_HOST], git_texts[17501 : 17579])) }
     s = git_store(1024)
     loop { p = git_23_pkt(r, v) if kind(p) != 2 { break } git_stored(s, git_23_cut(p)) git_stored(s, git_texts[0 : 1]) }
     v[git_V_CAPS] = join(git_all_in(s))
     git_23_shut(r, v)
-    k = git_23_able(v, git_texts[17578 : 17591])
-    if kind(k) == 2 { if k != git_texts[12 : 16] { return git_quit(r, join(git_texts[17591 : 17630], k, git_texts[17630 : 17656])) } }
+    k = git_23_able(v, git_texts[17579 : 17592])
+    if kind(k) == 2 { if k != git_texts[12 : 16] { return git_quit(r, join(git_texts[17592 : 17631], k, git_texts[17631 : 17657])) } }
 }
 fn git_23_right_kind(r, v, k) {
-    t = git_p_head(r, git_texts[17656 : 17668])
+    t = git_p_head(r, git_texts[17657 : 17669])
     if kind(t) == 2 { if git_starts(t, k) { return 1 } }
     git_23_shut(r, v)
-    return git_quit(r, join(git_texts[17339 : 17355], v[git_V_URL], git_texts[17668 : 17722]))
+    return git_quit(r, join(git_texts[17340 : 17356], v[git_V_URL], git_texts[17669 : 17723]))
 }
 fn git_23_able(v, name) {
     l = v[git_V_CAPS]
@@ -6636,37 +6626,37 @@ fn git_23_able(v, name) {
 }
 fn git_23_command(r, v, name, body) {
     w = list(4)
-    w[0] = git_texts[17722 : 17738]
-    w[1] = git_texts[17738 : 17862]
+    w[0] = git_texts[17723 : 17739]
+    w[1] = git_texts[17739 : 17863]
     f = ""
-    if kind(git_23_able(v, git_texts[17578 : 17591])) == 2 { f = git_pkt(git_texts[17862 : 17881]) }
-    w[2] = join(git_pkt(join(git_texts[17881 : 17889], name, git_texts[0 : 1])), git_pkt(git_texts[17889 : 17913]), f, join(git_texts[17913 : 17917], body, git_texts[1758 : 1762]))
+    if kind(git_23_able(v, git_texts[17579 : 17592])) == 2 { f = git_pkt(git_texts[17863 : 17882]) }
+    w[2] = join(git_pkt(join(git_texts[17882 : 17890], name, git_texts[0 : 1])), git_pkt(git_texts[17890 : 17914]), f, join(git_texts[17914 : 17918], body, git_texts[1758 : 1762]))
     w[3] = 0
-    git_23_ask(r, v, git_texts[17917 : 17921], w)
-    git_23_right_kind(r, v, git_texts[17824 : 17860])
+    git_23_ask(r, v, git_texts[17918 : 17922], w)
+    git_23_right_kind(r, v, git_texts[17825 : 17861])
 }
 fn git_their_refs(r, v) {
     u = ""
-    k = git_23_able(v, git_texts[17921 : 17928])
-    if kind(k) == 2 { if git_where(k, git_texts[17928 : 17934], 0) >= 0 { u = git_pkt(git_texts[17934 : 17941]) } }
-    git_23_command(r, v, git_texts[17921 : 17928], join(git_pkt(git_texts[17941 : 17946]), git_pkt(git_texts[17946 : 17954]), u, join(git_pkt(git_texts[17954 : 17970]), git_pkt(git_texts[17970 : 17993]), git_pkt(git_texts[17993 : 18015]))))
+    k = git_23_able(v, git_texts[17922 : 17929])
+    if kind(k) == 2 { if git_where(k, git_texts[17929 : 17935], 0) >= 0 { u = git_pkt(git_texts[17935 : 17942]) } }
+    git_23_command(r, v, git_texts[17922 : 17929], join(git_pkt(git_texts[17942 : 17947]), git_pkt(git_texts[17947 : 17955]), u, join(git_pkt(git_texts[17955 : 17971]), git_pkt(git_texts[17971 : 17994]), git_pkt(git_texts[17994 : 18016]))))
     s = git_store(8192)
     loop {
         p = git_23_pkt(r, v)
         if kind(p) != 2 { break }
         p = git_23_cut(p)
-        if git_starts(p, git_texts[18015 : 18019]) { return git_quit(r, join(v[git_V_HOST], git_texts[18019 : 18026], p[4 : len(p)])) }
+        if git_starts(p, git_texts[18016 : 18020]) { return git_quit(r, join(v[git_V_HOST], git_texts[18020 : 18027], p[4 : len(p)])) }
         i = find(p, ' ', 0)
         e = find(p, ' ', i + 1)
         n = p[git_least(i + 1, len(p)) : e]
         if n != git_texts[1281 : 1285] { if not git_starts(n, git_texts[1276 : 1281]) or not git_is_ref_name(n) { continue } }
-        if i != 40 { if p[0 : i] != git_texts[17928 : 17934] { continue } git_stored(s, git_texts[1758 : 1798]) } else { if kind(git_unhex(p[0 : 40])) != 2 { continue } git_stored(s, p[0 : 40]) }
+        if i != 40 { if p[0 : i] != git_texts[17929 : 17935] { continue } git_stored(s, git_texts[1758 : 1798]) } else { if kind(git_unhex(p[0 : 40])) != 2 { continue } git_stored(s, p[0 : 40]) }
         git_stored(s, git_texts[7 : 8])
         git_stored(s, n)
-        x = git_where(p, git_texts[18026 : 18034], e)
+        x = git_where(p, git_texts[18027 : 18035], e)
         if x >= 0 { git_stored(s, git_texts[1122 : 1123]) git_stored(s, p[x + 8 : git_least(x + 48, len(p))]) }
-        x = git_where(p, git_texts[18034 : 18049], e)
-        if x >= 0 { git_stored(s, git_texts[18049 : 18051]) git_stored(s, p[x + 15 : find(p, ' ', x + 1)]) }
+        x = git_where(p, git_texts[18035 : 18050], e)
+        if x >= 0 { git_stored(s, git_texts[18050 : 18052]) git_stored(s, p[x + 15 : find(p, ' ', x + 1)]) }
         git_stored(s, git_texts[0 : 1])
     }
     git_23_shut(r, v)
@@ -6674,15 +6664,15 @@ fn git_their_refs(r, v) {
 }
 fn git_fetched(r, v, wants, deep) {
     if len(wants) == 0 { return 0 }
-    if deep > 0 { k = git_23_able(v, git_texts[1886 : 1891]) ok = 0 if kind(k) == 2 { ok = git_where(k, git_texts[1892 : 1899], 0) >= 0 } if not ok { return git_quit(r, join(v[git_V_HOST], git_texts[18051 : 18095])) } }
+    if deep > 0 { k = git_23_able(v, git_texts[1886 : 1891]) ok = 0 if kind(k) == 2 { ok = git_where(k, git_texts[1892 : 1899], 0) >= 0 } if not ok { return git_quit(r, join(v[git_V_HOST], git_texts[18052 : 18096])) } }
     f = git_store(4096)
-    git_stored(f, git_pkt(git_texts[18095 : 18105]))
-    git_stored(f, git_pkt(git_texts[18105 : 18117]))
+    git_stored(f, git_pkt(git_texts[18096 : 18106]))
+    git_stored(f, git_pkt(git_texts[18106 : 18118]))
     i = 0
     while i < len(wants) { git_stored(f, git_pkt(join(git_texts[7222 : 7227], git_hex(wants[i : i + 20]), git_texts[0 : 1]))) i += 20 }
     s = r[git_R_SHALLOW]
-    if kind(s) == 2 { i = 0 while i < len(s) { git_stored(f, git_pkt(join(git_texts[18117 : 18125], git_hex(s[i : i + 20]), git_texts[0 : 1]))) i += 20 } }
-    if deep > 0 { git_stored(f, git_pkt(join(git_texts[18125 : 18132], decimal(deep), git_texts[0 : 1]))) }
+    if kind(s) == 2 { i = 0 while i < len(s) { git_stored(f, git_pkt(join(git_texts[18118 : 18126], git_hex(s[i : i + 20]), git_texts[0 : 1]))) i += 20 } }
+    if deep > 0 { git_stored(f, git_pkt(join(git_texts[18126 : 18133], decimal(deep), git_texts[0 : 1]))) }
     fixed = join(git_all_in(f))
     o = git_23_own_commits(r)
     h = o[0]
@@ -6697,10 +6687,10 @@ fn git_fetched(r, v, wants, deep) {
         while i < common[1] { git_stored(body, git_pkt(join(git_texts[3642 : 3647], git_hex(common[0][i : i + 20]), git_texts[0 : 1]))) i += 20 }
         i = 0
         while i < len(l) { git_stored(body, git_pkt(join(git_texts[3642 : 3647], git_hex(l[i : i + 20]), git_texts[0 : 1]))) i += 20 }
-        if done { git_stored(body, git_pkt(git_texts[18132 : 18137])) }
+        if done { git_stored(body, git_pkt(git_texts[18133 : 18138])) }
         git_23_command(r, v, git_texts[1886 : 1891], git_all_in(body))
         if git_23_answered(r, v, common) { return 1 }
-        if done { return git_quit(r, join(v[git_V_HOST], git_texts[18137 : 18169])) }
+        if done { return git_quit(r, join(v[git_V_HOST], git_texts[18138 : 18170])) }
         count_ = git_least(count_ * 2, 1024)
         if o[1] > 8192 { o[2] = 1 }
     }
@@ -6746,24 +6736,24 @@ fn git_23_answered(r, v, common) {
         p = git_23_pkt(r, v)
         if kind(p) != 2 { return 0 }
         x = git_23_cut(p)
-        if git_starts(x, git_texts[18015 : 18019]) { return git_quit(r, join(v[git_V_HOST], git_texts[18019 : 18026], x[4 : len(x)])) }
-        if x == git_texts[18169 : 18184] {
+        if git_starts(x, git_texts[18016 : 18020]) { return git_quit(r, join(v[git_V_HOST], git_texts[18020 : 18027], x[4 : len(x)])) }
+        if x == git_texts[18170 : 18185] {
             ready = 0
             loop {
                 p = git_23_pkt(r, v)
                 if kind(p) != 2 { break }
                 x = git_23_cut(p)
                 if x == git_texts[1392 : 1397] { ready = 1 }
-                if git_starts(x, git_texts[18184 : 18188]) { id = git_unhex(x[4 : git_least(44, len(x))]) if kind(id) == 2 { git_once_in(common, id) } }
+                if git_starts(x, git_texts[18185 : 18189]) { id = git_unhex(x[4 : git_least(44, len(x))]) if kind(id) == 2 { git_once_in(common, id) } }
             }
             if not ready { git_23_shut(r, v) return 0 }
             continue
         }
-        if x == git_texts[18188 : 18200] {
-            loop { p = git_23_pkt(r, v) if kind(p) != 2 { break } x = git_23_cut(p) if git_starts(x, git_texts[18117 : 18125]) { id = git_unhex(x[8 : len(x)]) if kind(id) == 2 { git_stored(cut, id) } } if git_starts(x, git_texts[18200 : 18210]) { id = git_unhex(x[10 : len(x)]) if kind(id) == 2 { git_stored(whole, id) } } }
+        if x == git_texts[18189 : 18201] {
+            loop { p = git_23_pkt(r, v) if kind(p) != 2 { break } x = git_23_cut(p) if git_starts(x, git_texts[18118 : 18126]) { id = git_unhex(x[8 : len(x)]) if kind(id) == 2 { git_stored(cut, id) } } if git_starts(x, git_texts[18201 : 18211]) { id = git_unhex(x[10 : len(x)]) if kind(id) == 2 { git_stored(whole, id) } } }
             continue
         }
-        if x == git_texts[18210 : 18218] { git_23_pack_in(r, v) git_pack_came(r) git_23_shallow_now(r, git_all_in(cut), git_all_in(whole)) return 1 }
+        if x == git_texts[18211 : 18219] { git_23_pack_in(r, v) git_pack_came(r) git_23_shallow_now(r, git_all_in(cut), git_all_in(whole)) return 1 }
         loop { p = git_23_pkt(r, v) if kind(p) != 2 { break } }
     }
 }
@@ -6771,16 +6761,16 @@ fn git_once_in(s, id) { i = 0 while i < s[1] { if s[0][i : i + 20] == id { retur
 fn git_23_pack_in(r, v) {
     s = git_sink_new(r)
     last = git_p_now(r)
-    while git_23_pack_line(r, v) { t = git_p_now(r) if t > last + 2 { last = t git_line(r, join(git_texts[18218 : 18231], git_amount(s[git_S_SIZE]))) git_shown(r) } }
+    while git_23_pack_line(r, v) { t = git_p_now(r) if t > last + 2 { last = t git_line(r, join(git_texts[18219 : 18232], git_amount(s[git_S_SIZE]))) git_shown(r) } }
     git_23_shut(r, v)
 }
-fn git_amount(n) { if n < 1000 { return git_many(n, git_texts[2944 : 2948], git_texts[2944 : 2949]) } if n < 1000000 { return join(decimal(n / 1000), git_texts[18231 : 18234]) } return join(decimal(n / 1000000), git_texts[81 : 82], decimal(n / 100000 % 10), git_texts[18234 : 18237]) }
+fn git_amount(n) { if n < 1000 { return git_many(n, git_texts[2944 : 2948], git_texts[2944 : 2949]) } if n < 1000000 { return join(decimal(n / 1000), git_texts[18232 : 18235]) } return join(decimal(n / 1000000), git_texts[81 : 82], decimal(n / 100000 % 10), git_texts[18235 : 18238]) }
 fn git_23_pack_line(r, v) {
     p = git_23_pkt(r, v)
     if kind(p) != 2 { return 0 }
     if len(p) == 0 { return 1 }
     if p[0] == 1 { git_sink_put(r, p[1 : len(p)]) }
-    if p[0] == 3 { return git_quit(r, join(v[git_V_HOST], git_texts[18019 : 18026], git_trim(p[1 : len(p)]))) }
+    if p[0] == 3 { return git_quit(r, join(v[git_V_HOST], git_texts[18020 : 18027], git_trim(p[1 : len(p)]))) }
     return 1
 }
 fn git_23_shallow_now(r, cut, whole) {
@@ -6800,46 +6790,46 @@ fn git_23_shallow_now(r, cut, whole) {
 }
 fn git_their_refs_for_push(r, v) {
     w = list(4)
-    w[0] = git_texts[18237 : 18272]
+    w[0] = git_texts[18238 : 18273]
     w[1] = ""
     w[2] = ""
     w[3] = 0
-    git_23_ask(r, v, git_texts[17435 : 17438], w)
-    git_23_right_kind(r, v, git_texts[18272 : 18316])
+    git_23_ask(r, v, git_texts[17436 : 17439], w)
+    git_23_right_kind(r, v, git_texts[18273 : 18317])
     p = git_23_pkt(r, v)
-    if kind(p) == 2 { if git_starts(p, git_texts[17481 : 17491]) { git_23_pkt(r, v) p = git_23_pkt(r, v) } }
+    if kind(p) == 2 { if git_starts(p, git_texts[17482 : 17492]) { git_23_pkt(r, v) p = git_23_pkt(r, v) } }
     s = git_store(8192)
     first = 1
     while kind(p) == 2 {
         p = git_23_cut(p)
-        if git_starts(p, git_texts[18015 : 18019]) { return git_quit(r, join(v[git_V_HOST], git_texts[18019 : 18026], p[4 : len(p)])) }
+        if git_starts(p, git_texts[18016 : 18020]) { return git_quit(r, join(v[git_V_HOST], git_texts[18020 : 18027], p[4 : len(p)])) }
         if first { z = find(p, 0, 0) v[git_V_CAPS] = join(git_texts[7 : 8], p[git_least(z + 1, len(p)) : len(p)], git_texts[7 : 8]) p = p[0 : z] first = 0 }
-        if len(p) > 41 { if git_starts(p[41 : len(p)], git_texts[1276 : 1281]) or p[41 : len(p)] == git_texts[18316 : 18321] { git_stored(s, p) git_stored(s, git_texts[0 : 1]) } }
+        if len(p) > 41 { if git_starts(p[41 : len(p)], git_texts[1276 : 1281]) or p[41 : len(p)] == git_texts[18317 : 18322] { git_stored(s, p) git_stored(s, git_texts[0 : 1]) } }
         p = git_23_pkt(r, v)
     }
     git_23_shut(r, v)
-    if git_where(v[git_V_CAPS], git_texts[18321 : 18343], 0) >= 0 { return git_quit(r, git_texts[18343 : 18415]) }
+    if git_where(v[git_V_CAPS], git_texts[18322 : 18344], 0) >= 0 { return git_quit(r, git_texts[18344 : 18416]) }
     return join(git_all_in(s))
 }
 fn git_server_can(v, name) { return git_where(v[git_V_CAPS], join(git_texts[7 : 8], name, git_texts[7 : 8]), 0) >= 0 }
 fn git_pushed(r, v, orders, pack) {
-    if not git_server_can(v, git_texts[18415 : 18428]) { return git_quit(r, join(v[git_V_HOST], git_texts[18428 : 18485])) }
-    c = git_texts[18485 : 18499]
-    band = git_server_can(v, git_texts[18499 : 18512])
-    if band { c = join(c, git_texts[18512 : 18526]) }
-    if git_server_can(v, git_texts[17862 : 17880]) { c = join(c, git_texts[18526 : 18545]) }
-    c = join(c, git_texts[18545 : 18570])
+    if not git_server_can(v, git_texts[18416 : 18429]) { return git_quit(r, join(v[git_V_HOST], git_texts[18429 : 18486])) }
+    c = git_texts[18486 : 18500]
+    band = git_server_can(v, git_texts[18500 : 18513])
+    if band { c = join(c, git_texts[18513 : 18527]) }
+    if git_server_can(v, git_texts[17863 : 17881]) { c = join(c, git_texts[18527 : 18546]) }
+    c = join(c, git_texts[18546 : 18571])
     b = git_store(1024)
     at = 0
     while at < len(orders) { e = find(orders, '\n', at) x = orders[at : e] if at == 0 { x = join(x, git_texts[16 : 17], c) } git_stored(b, git_pkt(x)) at = e + 1 }
     git_stored(b, git_texts[1758 : 1762])
     w = list(4)
-    w[0] = git_texts[18570 : 18587]
-    w[1] = git_texts[18587 : 18688]
+    w[0] = git_texts[18571 : 18588]
+    w[1] = git_texts[18588 : 18689]
     w[2] = git_all_in(b)
     w[3] = pack
-    git_23_ask(r, v, git_texts[17917 : 17921], w)
-    git_23_right_kind(r, v, git_texts[18649 : 18686])
+    git_23_ask(r, v, git_texts[17918 : 17922], w)
+    git_23_right_kind(r, v, git_texts[18650 : 18687])
     s = git_store(1024)
     if band { git_23_banded(r, v, s) git_23_shut(r, v) return git_23_reports(r, git_all_in(s)) }
     loop { p = git_23_pkt(r, v) if kind(p) != 2 { break } git_stored(s, p) if len(p) > 0 { if p[len(p) - 1] != '\n' { git_stored(s, git_texts[0 : 1]) } } }
@@ -6853,7 +6843,7 @@ fn git_23_banded(r, v, s) {
         if len(p) == 0 { continue }
         if p[0] == 1 { git_stored(s, p[1 : len(p)]) }
         if p[0] == 2 { git_say_raw(r, git_23_as_lines(p[1 : len(p)])) }
-        if p[0] == 3 { return git_quit(r, join(v[git_V_HOST], git_texts[18019 : 18026], git_trim(p[1 : len(p)]))) }
+        if p[0] == 3 { return git_quit(r, join(v[git_V_HOST], git_texts[18020 : 18027], git_trim(p[1 : len(p)]))) }
     }
 }
 fn git_23_as_lines(b) { b = join(b) for i in 0 .. len(b) { if b[i] == '\r' { b[i] = '\n' } } return b }
@@ -6877,18 +6867,18 @@ fn git_cmd_clone(r) {
     branch = git_value2(r, git_texts[2999 : 3001], git_texts[3001 : 3009])
     quiet = git_opt2(r, git_texts[4490 : 4492], git_texts[4489 : 4496])
     bare = git_opt(r, git_texts[6079 : 6085])
-    empty = git_opt2(r, git_texts[4396 : 4398], git_texts[18688 : 18701])
-    git_opt(r, git_texts[18701 : 18716])
-    if git_opt(r, git_texts[18716 : 18727]) + git_opt(r, git_texts[18727 : 18747]) { git_line(r, git_texts[18747 : 18813]) }
-    if git_opt(r, git_texts[18813 : 18821]) { return git_quit(r, git_texts[18821 : 18861]) }
+    empty = git_opt2(r, git_texts[4396 : 4398], git_texts[18689 : 18702])
+    git_opt(r, git_texts[18702 : 18717])
+    if git_opt(r, git_texts[18717 : 18728]) + git_opt(r, git_texts[18728 : 18748]) { git_line(r, git_texts[18748 : 18814]) }
+    if git_opt(r, git_texts[18814 : 18822]) { return git_quit(r, git_texts[18822 : 18862]) }
     git_no_more_options(r)
     n = git_names(r)
-    if n < 1 or n > 2 { return git_quit(r, git_texts[18861 : 18934]) }
+    if n < 1 or n > 2 { return git_quit(r, git_texts[18862 : 18935]) }
     url = git_word(r, 1)
     git_no_password(r, url)
     f = git_24_folder_name(url)
     if n == 2 { f = git_word(r, 2) }
-    if len(f) == 0 { return git_quit(r, git_texts[18934 : 18977]) }
+    if len(f) == 0 { return git_quit(r, git_texts[18935 : 18978]) }
     if f[0] != '/' { f = join(r[git_R_CWD], git_texts[68 : 69], f) }
     f = join(git_texts[68 : 69], git_path_plain(f))
     git_24_is_free(r, f)
@@ -6897,16 +6887,17 @@ fn git_cmd_clone(r) {
 fn git_24_is_free(r, f) {
     x = git_p_facts(r, f)
     if kind(x) != 2 { return 1 }
-    if x[0] == 1 { return git_quit(r, join(git_texts[18977 : 19000], f, git_texts[19000 : 19053])) }
+    if x[0] == 1 { return git_quit(r, join(git_texts[18978 : 19001], f, git_texts[19001 : 19054])) }
     l = git_p_list(r, f)
-    if kind(l) == 2 { if len(l) > 0 { return git_quit(r, join(git_texts[19053 : 19086], f, git_texts[19086 : 19160])) } }
+    if kind(l) == 2 { if len(l) == 23 { if git_listed(l, 0) == git_texts[2533 : 2537] and l[2] == 2 and not git_has(git_p_facts(r, join(f, git_texts[19054 : 19064]))) and git_has(git_p_facts(r, join(f, git_texts[19064 : 19077]))) { git_p_remove(r, join(f, git_texts[2574 : 2579]), 1) return 1 } } }
+    if kind(l) == 2 { if len(l) > 0 { return git_quit(r, join(git_texts[19077 : 19110], f, git_texts[19110 : 19184])) } }
     return 1
 }
 fn git_24_clone_to(r, url, f, w) {
     how = w[1]
     v = git_server(r, url)
     git_read_settings(r)
-    if not how >> 32 & 1 { git_line(r, join(git_texts[19160 : 19167], v[git_V_HOST], git_texts[19167 : 19171])) git_shown(r) }
+    if not how >> 32 & 1 { git_line(r, join(git_texts[19184 : 19191], v[git_V_HOST], git_texts[19191 : 19195])) git_shown(r) }
     git_greeted(r, v)
     t = git_their_refs(r, v)
     d = f
@@ -6921,11 +6912,11 @@ fn git_24_clone_to(r, url, f, w) {
     r[git_R_PRE] = ""
     git_read_settings(r)
     git_packs_in(r)
-    git_remote_new(r, git_texts[19171 : 19177], url)
+    git_remote_new(r, git_texts[19195 : 19201], url)
     git_24_clone_rest(r, v, git_pair(t, b), how & (1 << 34) - 1)
     return 0
 }
-fn git_24_depth(r) { x = git_value(r, git_texts[18087 : 18094]) if kind(x) != 2 { return 0 } if not git_is_number(x) or x == git_texts[1017 : 1018] { return git_quit(r, git_texts[19177 : 19248]) } return git_least(number(x), 0x7fffffff) }
+fn git_24_depth(r) { x = git_value(r, git_texts[18088 : 18095]) if kind(x) != 2 { return 0 } if not git_is_number(x) or x == git_texts[1017 : 1018] { return git_quit(r, git_texts[19201 : 19272]) } return git_least(number(x), 0x7fffffff) }
 fn git_24_folder_name(u) {
     n = len(u)
     while n > 0 { if u[n - 1] != '/' { break } n -= 1 }
@@ -6941,12 +6932,12 @@ fn git_24_id_of_line(t, at) { return git_unhex(t[at : at + 40]) }
 fn git_24_their_branch(r, t, branch) {
     if kind(branch) == 2 {
         for i in 0 .. 2 { n = join(git_texts[1285 : 1296], branch) if i { n = join(git_texts[3132 : 3142], branch) } if git_24_line_of(t, n) >= 0 { return n } }
-        return git_quit(r, join(git_texts[19248 : 19291], branch))
+        return git_quit(r, join(git_texts[19272 : 19315], branch))
     }
     at = git_24_line_of(t, git_texts[1281 : 1285])
-    if at < 0 { return git_texts[19291 : 19306] }
+    if at < 0 { return git_texts[19315 : 19330] }
     e = find(t, '\n', at)
-    k = git_where(t[at : e], git_texts[18049 : 18051], 0)
+    k = git_where(t[at : e], git_texts[18050 : 18052], 0)
     if k >= 0 { return t[at + k + 2 : e] }
     i = 0
     while i < len(t) { e = find(t, '\n', i) if t[i : i + 40] == t[at : at + 40] and git_starts(t[i + 41 : e], git_texts[1285 : 1296]) { return t[i + 41 : git_least(find(t, '\t', i), e)] } i = e + 1 }
@@ -6976,9 +6967,9 @@ fn git_24_clone_rest(r, v, w, how) {
     wants = git_24_clone_wants(t, b, only)
     if wants[1] == 0 {
         git_head_set(r, b, nil, nil)
-        if git_starts(b, git_texts[1285 : 1296]) { git_set(r, join(git_texts[1865 : 1872], b[11 : len(b)], git_texts[1872 : 1879]), git_texts[19171 : 19177]) git_set(r, join(git_texts[1865 : 1872], b[11 : len(b)], git_texts[1879 : 1885]), b) }
+        if git_starts(b, git_texts[1285 : 1296]) { git_set(r, join(git_texts[1865 : 1872], b[11 : len(b)], git_texts[1872 : 1879]), git_texts[19195 : 19201]) git_set(r, join(git_texts[1865 : 1872], b[11 : len(b)], git_texts[1879 : 1885]), b) }
         r[git_R_UNDO] = nil
-        return git_line(r, git_texts[19306 : 19378])
+        return git_line(r, git_texts[19330 : 19402])
     }
     git_fetched(r, v, git_all_in(wants), deep)
     git_24_their_names(r, t, git_pair(b, only))
@@ -6988,26 +6979,26 @@ fn git_24_clone_rest(r, v, w, how) {
     if not quiet { git_line(r, join(git_many(o[git_P_N], git_texts[69 : 75], git_texts[69 : 76]), git_texts[229 : 231], git_amount(o[git_P_SIZE]), git_texts[81 : 82])) git_shown(r) }
     if git_starts(b, git_texts[1285 : 1296]) and not (how >> 33 & 1 and kind(r[git_R_ROOT]) != 2) {
         x = b[11 : len(b)]
-        git_ref_set(r, b, id, git_told(nil, join(git_texts[19378 : 19390], v[git_V_URL])))
-        git_set(r, join(git_texts[1865 : 1872], x, git_texts[1872 : 1879]), git_texts[19171 : 19177])
+        git_ref_set(r, b, id, git_told(nil, join(git_texts[19402 : 19414], v[git_V_URL])))
+        git_set(r, join(git_texts[1865 : 1872], x, git_texts[1872 : 1879]), git_texts[19195 : 19201])
         git_set(r, join(git_texts[1865 : 1872], x, git_texts[1879 : 1885]), b)
-        git_p_write(r, git_ref_file(r, git_texts[19390 : 19414]), join(git_texts[19414 : 19439], x, git_texts[0 : 1]))
-        git_head_set(r, b, id, join(git_texts[19378 : 19390], v[git_V_URL]))
-    } else if git_starts(b, git_texts[1285 : 1296]) { git_ref_set(r, b, id, git_told(nil, nil)) git_head_set(r, b, nil, nil) } else { git_head_set(r, nil, git_commit_at(r, id), join(git_texts[19378 : 19390], v[git_V_URL])) }
+        git_p_write(r, git_ref_file(r, git_texts[19414 : 19438]), join(git_texts[19438 : 19463], x, git_texts[0 : 1]))
+        git_head_set(r, b, id, join(git_texts[19402 : 19414], v[git_V_URL]))
+    } else if git_starts(b, git_texts[1285 : 1296]) { git_ref_set(r, b, id, git_told(nil, nil)) git_head_set(r, b, nil, nil) } else { git_head_set(r, nil, git_commit_at(r, id), join(git_texts[19402 : 19414], v[git_V_URL])) }
     r[git_R_UNDO] = nil
     if kind(r[git_R_ROOT]) == 2 and not (how >> 33 & 1) {
         k = git_files_to_empty(r, git_commit_at(r, id))
-        if not quiet { git_line(r, join(git_texts[19439 : 19449], git_many(k, git_texts[3581 : 3588], git_texts[14755 : 14764]), git_texts[262 : 266], join(r[git_R_ROOT], git_texts[81 : 82]))) }
+        if not quiet { git_line(r, join(git_texts[19463 : 19473], git_many(k, git_texts[3581 : 3588], git_texts[14756 : 14765]), git_texts[262 : 266], join(r[git_R_ROOT], git_texts[81 : 82]))) }
         git_24_inside_and_large(r)
-    } else if not quiet { git_line(r, join(git_texts[19449 : 19480], r[git_R_GIT], git_texts[81 : 82])) }
+    } else if not quiet { git_line(r, join(git_texts[19473 : 19504], r[git_R_GIT], git_texts[81 : 82])) }
 }
 fn git_24_inside_and_large(r) {
     t = git_index(r)
     n = 0
     for i in 0 .. t[git_T_N] { n += git_is_module(git_mode_at(t, i)) }
-    if n > 0 { git_line(r, join(git_texts[19480 : 19487], git_many(n, git_texts[8234 : 8239], git_texts[19487 : 19493]), git_texts[19493 : 19575])) }
+    if n > 0 { git_line(r, join(git_texts[19504 : 19511], git_many(n, git_texts[8234 : 8239], git_texts[19511 : 19517]), git_texts[19517 : 19599])) }
     d = git_p_read(r, git_work_name(r, git_texts[7379 : 7393]))
-    if kind(d) == 2 { if git_where(d, git_texts[7632 : 7642], 0) >= 0 { git_line(r, git_texts[19575 : 19728]) } }
+    if kind(d) == 2 { if git_where(d, git_texts[7632 : 7642], 0) >= 0 { git_line(r, git_texts[19599 : 19752]) } }
 }
 fn git_24_their_names(r, t, w) {
     o = git_store(len(t) + 256)
@@ -7017,20 +7008,20 @@ fn git_24_their_names(r, t, w) {
         k = git_least(find(t, '\t', at), e)
         n = t[at + 41 : k]
         ok = git_is_id(git_24_id_of_line(t, at)) and (not w[1] or n == w[0])
-        if ok and git_starts(n, git_texts[1285 : 1296]) { git_stored(o, t[at : at + 41]) git_stored(o, git_texts[19390 : 19410]) git_stored(o, n[11 : len(n)]) git_stored(o, git_texts[0 : 1]) }
+        if ok and git_starts(n, git_texts[1285 : 1296]) { git_stored(o, t[at : at + 41]) git_stored(o, git_texts[19414 : 19434]) git_stored(o, n[11 : len(n)]) git_stored(o, git_texts[0 : 1]) }
         if ok and git_starts(n, git_texts[3132 : 3142]) { git_stored(o, t[at : k]) git_stored(o, git_texts[0 : 1]) }
         at = e + 1
     }
-    s = join(git_texts[19728 : 19754], git_sorted_lines(git_all_in(o), 41, 1))
+    s = join(git_texts[19752 : 19778], git_sorted_lines(git_all_in(o), 41, 1))
     if not git_p_write(r, git_ref_file(r, git_texts[1218 : 1229]), s) { return git_quit(r, git_texts[5928 : 5969]) }
     r[git_R_REFS] = s
 }
 fn git_cmd_fetch(r) {
     git_needs_repository(r)
-    git_spread(r, git_texts[19754 : 19758], "")
+    git_spread(r, git_texts[19778 : 19782], "")
     deep = git_24_depth(r)
-    if git_opt(r, git_texts[19758 : 19769]) { deep = 0x7fffffff }
-    how = git_opt2(r, git_texts[4490 : 4492], git_texts[4489 : 4496]) | git_opt2(r, git_texts[2975 : 2977], git_texts[15659 : 15666]) << 1 | git_opt2(r, git_texts[4923 : 4925], git_texts[4922 : 4928]) << 2
+    if git_opt(r, git_texts[19782 : 19793]) { deep = 0x7fffffff }
+    how = git_opt2(r, git_texts[4490 : 4492], git_texts[4489 : 4496]) | git_opt2(r, git_texts[2975 : 2977], git_texts[15660 : 15667]) << 1 | git_opt2(r, git_texts[4923 : 4925], git_texts[4922 : 4928]) << 2
     all = git_opt(r, git_texts[4907 : 4912])
     git_opt2(r, git_texts[3025 : 3027], git_texts[6849 : 6856])
     git_no_more_options(r)
@@ -7055,12 +7046,12 @@ fn git_24_server_for(r) {
     if kind(b) == 2 { o = git_setting(r, join(git_texts[1865 : 1872], b, git_texts[1872 : 1879])) if kind(o) == 2 { if o != git_texts[81 : 82] { return o } } }
     l = git_24_servers(r)
     if count(l, '\n') == 1 { return l[0 : len(l) - 1] }
-    return git_texts[19171 : 19177]
+    return git_texts[19195 : 19201]
 }
 fn git_address_of(r, o) {
     if git_where(o, git_texts[12105 : 12108], 0) >= 0 { return o }
     u = git_setting(r, join(git_texts[1873 : 1880], o, git_texts[11846 : 11850]))
-    if kind(u) != 2 { return git_quit(r, join(git_texts[12006 : 12045], o, git_texts[19769 : 19800], o, git_texts[11933 : 11941])) }
+    if kind(u) != 2 { return git_quit(r, join(git_texts[12006 : 12045], o, git_texts[19793 : 19824], o, git_texts[11933 : 11941])) }
     return u
 }
 fn git_fetch_from(r, o, w, how) {
@@ -7085,8 +7076,8 @@ fn git_fetch_from(r, o, w, how) {
     more = git_24_tags(r, v, t, how)
     said += more
     if how & 2 { said += git_24_gone_there(r, o, t, how) }
-    if not git_p_write(r, git_ref_file(r, git_texts[19800 : 19810]), git_all_in(heads)) { return git_quit(r, git_texts[5928 : 5969]) }
-    if said == 0 and how & 1 == 0 { git_line(r, join(git_texts[19810 : 19825], git_host_of(u), git_texts[81 : 82])) }
+    if not git_p_write(r, git_ref_file(r, git_texts[19824 : 19834]), git_all_in(heads)) { return git_quit(r, git_texts[5928 : 5969]) }
+    if said == 0 and how & 1 == 0 { git_line(r, join(git_texts[19834 : 19849], git_host_of(u), git_texts[81 : 82])) }
     return join(git_all_in(heads))
 }
 fn git_24_plan(r, o, t, only) {
@@ -7101,7 +7092,7 @@ fn git_24_plan(r, o, t, only) {
         git_24_plan_rule(t, s, p)
         k += 1
     }
-    if not any { at = git_24_line_of(t, git_texts[1281 : 1285]) if at >= 0 { git_stored(p, git_texts[7 : 8]) git_stored(p, t[at : at + 40]) git_stored(p, git_texts[19825 : 19832]) } }
+    if not any { at = git_24_line_of(t, git_texts[1281 : 1285]) if at >= 0 { git_stored(p, git_texts[7 : 8]) git_stored(p, t[at : at + 40]) git_stored(p, git_texts[19849 : 19856]) } }
     return join(git_all_in(p))
 }
 fn git_24_plan_rule(t, s, p) {
@@ -7126,8 +7117,8 @@ fn git_24_plan_one(r, o, t, w) {
     if find(s, '*', 0) < len(s) { return git_24_plan_rule(t, w[1], p) }
     at = git_24_line_of(t, n)
     for k in 0 .. 2 { if at < 0 { x = join(git_texts[1285 : 1296], n) if k { x = join(git_texts[3132 : 3142], n) } at = git_24_line_of(t, x) if at >= 0 { n = x } } }
-    if at < 0 { return git_quit(r, join(git_texts[19248 : 19291], n)) }
-    if len(m) > 0 { if not git_starts(m, git_texts[1276 : 1281]) { m = join(git_texts[1285 : 1296], m) } if not git_is_ref_name(m) { return git_quit(r, join(git_texts[19832 : 19859], m)) } } else { x = git_tracking(r, o, n) if kind(x) == 2 { m = x force = git_texts[2805 : 2806] } }
+    if at < 0 { return git_quit(r, join(git_texts[19272 : 19315], n)) }
+    if len(m) > 0 { if not git_starts(m, git_texts[1276 : 1281]) { m = join(git_texts[1285 : 1296], m) } if not git_is_ref_name(m) { return git_quit(r, join(git_texts[19856 : 19883], m)) } } else { x = git_tracking(r, o, n) if kind(x) == 2 { m = x force = git_texts[2805 : 2806] } }
     git_stored(p, force)
     git_stored(p, t[at : at + 41])
     git_stored(p, n)
@@ -7157,21 +7148,21 @@ fn git_24_name_moves(r, o, l, w) {
     n = l[42 : a]
     m = l[git_least(a + 1, len(l)) : len(l)]
     git_stored(heads, join(git_hex(id), git_texts[1122 : 1123]))
-    if not git_24_for_merge(r, o, n) { git_stored(heads, git_texts[19859 : 19872]) }
+    if not git_24_for_merge(r, o, n) { git_stored(heads, git_texts[19883 : 19896]) }
     git_stored(heads, join(git_texts[1122 : 1123], git_24_what_is(n), git_texts[126 : 130], join(git_24_short_address(w[1][1]), git_texts[0 : 1])))
     if len(m) == 0 { return 0 }
     old = git_ref_id_safe(r, m)
     if kind(old) == 2 { if old == id { return 0 } }
     h = git_head_ref(r)
-    if kind(h) == 2 and kind(r[git_R_ROOT]) == 2 { if h == m { return git_quit(r, join(git_texts[10472 : 10490], git_ref_short(m), git_texts[19872 : 19912])) } }
-    why = git_texts[19912 : 19931]
+    if kind(h) == 2 and kind(r[git_R_ROOT]) == 2 { if h == m { return git_quit(r, join(git_texts[10472 : 10490], git_ref_short(m), git_texts[19896 : 19936])) } }
+    why = git_texts[19936 : 19955]
     t = join(git_texts[3781 : 3792], git_ref_short(m))
     if kind(old) == 2 {
         on = 0
         if kind(git_commit_at(r, old)) == 2 and kind(git_commit_at(r, id)) == 2 { on = git_is_before(r, git_commit_at(r, old), git_commit_at(r, id)) }
-        if on { t = join(git_texts[19931 : 19943], git_ref_short(m), join(git_texts[42 : 44], git_short(r, old), git_texts[608 : 612], git_short(r, id))) why = git_texts[19943 : 19962] }
-        else if l[0] == '+' { t = join(git_texts[19962 : 19989], git_ref_short(m), join(git_texts[42 : 44], git_short(r, old), git_texts[608 : 612], git_short(r, id))) why = git_texts[19989 : 20009] }
-        else { git_line(r, join(git_texts[20009 : 20022], git_ref_short(m), git_texts[20022 : 20069])) return 1 }
+        if on { t = join(git_texts[19955 : 19967], git_ref_short(m), join(git_texts[42 : 44], git_short(r, old), git_texts[608 : 612], git_short(r, id))) why = git_texts[19967 : 19986] }
+        else if l[0] == '+' { t = join(git_texts[19986 : 20013], git_ref_short(m), join(git_texts[42 : 44], git_short(r, old), git_texts[608 : 612], git_short(r, id))) why = git_texts[20013 : 20033] }
+        else { git_line(r, join(git_texts[20033 : 20046], git_ref_short(m), git_texts[20046 : 20093])) return 1 }
     }
     git_ref_set(r, m, id, git_told(nil, why))
     if how & 1 == 0 { git_line(r, t) }
@@ -7215,7 +7206,7 @@ fn git_24_one_tag(r, t, l, w) {
     n = t[at + 41 : l[1][0]]
     id = git_24_id_of_line(t, at)
     if kind(git_ref_id_safe(r, n)) == 2 { return 0 }
-    if git_is_here(r, id) { git_ref_set(r, n, id, git_told(nil, nil)) if w[1] & 1 == 0 { git_line(r, join(git_texts[20069 : 20080], git_ref_short(n))) } return 1 }
+    if git_is_here(r, id) { git_ref_set(r, n, id, git_told(nil, nil)) if w[1] & 1 == 0 { git_line(r, join(git_texts[20093 : 20104], git_ref_short(n))) } return 1 }
     if l[1][0] + 41 <= l[1][1] { p = git_unhex(t[l[1][0] + 1 : l[1][0] + 41]) if kind(p) == 2 { if git_is_here(r, p) { git_stored(w[0], id) } } }
     return 0
 }
@@ -7229,17 +7220,17 @@ fn git_24_gone_there(r, o, t, how) {
         x = l[at + 41 : e]
         at = e + 1
         if git_ends(x, git_texts[1280 : 1285]) { continue }
-        if git_24_line_of(t, join(git_texts[1285 : 1296], x[len(f) : len(x)])) < 0 { git_ref_gone(r, x) n += 1 if how & 1 == 0 { git_line(r, join(git_texts[20080 : 20105], git_ref_short(x))) } }
+        if git_24_line_of(t, join(git_texts[1285 : 1296], x[len(f) : len(x)])) < 0 { git_ref_gone(r, x) n += 1 if how & 1 == 0 { git_line(r, join(git_texts[20104 : 20129], git_ref_short(x))) } }
     }
     return n
 }
 fn git_cmd_lsremote(r) {
     git_find_repository(r)
     if kind(r[git_R_GIT]) != 2 { git_read_settings(r) }
-    heads = git_opt2(r, git_texts[9192 : 9194], git_texts[20105 : 20112]) + git_opt(r, git_texts[4912 : 4922])
+    heads = git_opt2(r, git_texts[9192 : 9194], git_texts[20129 : 20136]) + git_opt(r, git_texts[4912 : 4922])
     tags = git_opt2(r, git_texts[4923 : 4925], git_texts[4922 : 4928])
     git_no_more_options(r)
-    o = git_texts[19171 : 19177]
+    o = git_texts[19195 : 19201]
     if git_names(r) > 0 { o = git_word(r, 1) } else { o = git_24_server_for(r) }
     v = git_server(r, git_address_of(r, o))
     git_greeted(r, v)
@@ -7252,7 +7243,7 @@ fn git_cmd_lsremote(r) {
         ok = heads + tags == 0 or heads and git_starts(n, git_texts[1285 : 1296]) or tags and git_starts(n, git_texts[3132 : 3142])
         if ok and git_is_id(git_24_id_of_line(t, at)) {
             git_line(r, join(t[at : at + 40], git_texts[1122 : 1123], n))
-            if k < e { if t[k + 1] != '=' { git_line(r, join(t[k + 1 : k + 41], git_texts[1122 : 1123], n, git_texts[20112 : 20115])) } }
+            if k < e { if t[k + 1] != '=' { git_line(r, join(t[k + 1 : k + 41], git_texts[1122 : 1123], n, git_texts[20136 : 20139])) } }
         }
         at = e + 1
     }
@@ -7262,21 +7253,21 @@ fn git_cmd_pull(r) {
     git_needs_files(r)
     git_spread(r, git_texts[2558 : 2559], "")
     how = git_opt2(r, git_texts[4490 : 4492], git_texts[4489 : 4496]) * git_M_QUIET | (git_opt(r, git_texts[13547 : 13556]) > 0) * git_M_ONLYFF | (git_opt(r, git_texts[13540 : 13547]) > 0) * git_M_NOFF
-    if git_opt2(r, git_texts[1224 : 1226], git_texts[20115 : 20123]) { return git_quit(r, git_texts[20123 : 20203]) }
-    git_opt2(r, git_texts[20203 : 20214], git_texts[8325 : 8334])
+    if git_opt2(r, git_texts[1224 : 1226], git_texts[20139 : 20147]) { return git_quit(r, git_texts[20147 : 20227]) }
+    git_opt2(r, git_texts[20227 : 20238], git_texts[8325 : 8334])
     git_opt(r, git_texts[13547 : 13551])
     git_no_more_options(r)
     n = git_names(r)
     b = git_branch_now(r)
-    if git_has(git_merging(r)) or git_conflicts(git_index(r)) > 0 { return git_quit(r, git_texts[20214 : 20320]) }
+    if git_has(git_merging(r)) or git_conflicts(git_index(r)) > 0 { return git_quit(r, git_texts[20238 : 20344]) }
     o = git_24_server_for(r)
     if n > 0 { o = git_word(r, 1) }
     only = nil
-    if n > 2 { return git_quit(r, git_texts[20320 : 20364]) }
+    if n > 2 { return git_quit(r, git_texts[20344 : 20388]) }
     if n == 2 { only = list(1) only[0] = git_word(r, 2) }
     else {
-        if kind(b) != 2 { return git_quit(r, git_texts[20364 : 20442]) }
-        if kind(git_setting(r, join(git_texts[1865 : 1872], b, git_texts[1879 : 1885]))) != 2 { git_fetch_from(r, o, git_pair(nil, 0), how / git_M_QUIET & 1) return git_quit(r, join(git_texts[11318 : 11325], b, git_texts[20442 : 20519], b, join(git_texts[20519 : 20573], b))) }
+        if kind(b) != 2 { return git_quit(r, git_texts[20388 : 20466]) }
+        if kind(git_setting(r, join(git_texts[1865 : 1872], b, git_texts[1879 : 1885]))) != 2 { git_fetch_from(r, o, git_pair(nil, 0), how / git_M_QUIET & 1) return git_quit(r, join(git_texts[11318 : 11325], b, git_texts[20466 : 20543], b, join(git_texts[20543 : 20597], b))) }
     }
     f = git_fetch_from(r, o, git_pair(only, 0), how / git_M_QUIET & 1)
     id = nil
@@ -7284,27 +7275,27 @@ fn git_cmd_pull(r) {
     at = 0
     while at < len(f) {
         e = find(f, '\n', at)
-        if git_starts_at(f, at + 40, git_texts[20573 : 20575]) or n == 2 { id = git_unhex(f[at : at + 40]) k = find(f, '\t', at + 41) name = f[k + 1 : e] }
+        if git_starts_at(f, at + 40, git_texts[20597 : 20599]) or n == 2 { id = git_unhex(f[at : at + 40]) k = find(f, '\t', at + 41) name = f[k + 1 : e] }
         at = e + 1
     }
-    if kind(id) != 2 { return git_quit(r, join(git_texts[20575 : 20635], b)) }
+    if kind(id) != 2 { return git_quit(r, join(git_texts[20599 : 20659], b)) }
     into = ""
     if kind(b) == 2 { if b != git_texts[6177 : 6181] and b != git_texts[13751 : 13757] { into = join(git_texts[5499 : 5505], b) } }
     short_ = git_part(name, '\'', 1)
-    if kind(b) == 2 and n == 2 { if kind(git_setting(r, join(git_texts[1865 : 1872], b, git_texts[1879 : 1885]))) != 2 { git_line(r, join(git_texts[20635 : 20702], o, git_texts[68 : 69], short_)) } }
+    if kind(b) == 2 and n == 2 { if kind(git_setting(r, join(git_texts[1865 : 1872], b, git_texts[1879 : 1885]))) != 2 { git_line(r, join(git_texts[20659 : 20726], o, git_texts[68 : 69], short_)) } }
     return git_merged(r, git_commit_at(r, id), git_pair(git_hex(id), join(git_texts[13767 : 13773], name, into, git_texts[0 : 1])), how)
 }
 fn git_cmd_push(r) {
     git_needs_repository(r)
-    git_spread(r, git_texts[20702 : 20707], "")
+    git_spread(r, git_texts[20726 : 20731], "")
     keep = git_opt2(r, git_texts[3009 : 3011], git_texts[11078 : 11092])
     force = git_opt2(r, git_texts[3025 : 3027], git_texts[6849 : 6856])
     quiet = git_opt2(r, git_texts[4490 : 4492], git_texts[4489 : 4496])
     gone = git_opt2(r, git_texts[4885 : 4887], git_texts[11060 : 11068])
     tags = git_opt(r, git_texts[4922 : 4928])
     all = git_opt(r, git_texts[4907 : 4912])
-    dry = git_opt2(r, git_texts[4396 : 4398], git_texts[20707 : 20716])
-    if git_opt(r, git_texts[20716 : 20734]) { return git_quit(r, git_texts[20734 : 20851]) }
+    dry = git_opt2(r, git_texts[4396 : 4398], git_texts[20731 : 20740])
+    if git_opt(r, git_texts[20740 : 20758]) { return git_quit(r, git_texts[20758 : 20875]) }
     git_no_more_options(r)
     n = git_names(r)
     o = git_24_server_for(r)
@@ -7312,20 +7303,20 @@ fn git_cmd_push(r) {
     b = git_branch_now(r)
     s = git_store(256)
     if n > 1 { for i in 2 .. n + 1 { git_24_push_rule(r, git_word(r, i), s, gone) } }
-    else if gone { return git_quit(r, git_texts[20851 : 20926]) }
+    else if gone { return git_quit(r, git_texts[20875 : 20950]) }
     else if not tags and not all { git_24_push_this(r, b, o, s) }
     if all { l = git_refs_below(r, git_texts[1285 : 1296]) git_24_push_all(l, s) }
     if tags { l = git_refs_below(r, git_texts[3132 : 3142]) git_24_push_all(l, s) }
     u = git_setting(r, join(git_texts[1873 : 1880], o, git_texts[12090 : 12098]))
     if kind(u) != 2 { u = git_address_of(r, o) }
     v = git_server(r, u)
-    if s[1] == 0 { return git_line(r, git_texts[20926 : 20951]) }
+    if s[1] == 0 { return git_line(r, git_texts[20950 : 20975]) }
     t = git_their_refs_for_push(r, v)
     p = git_24_push_plan(r, v, t, git_pair(git_all_in(s), force))
-    if len(p) == 0 { if keep { git_24_keep_pairs(r, o, git_all_in(s)) } if not quiet { git_line(r, join(git_host_of(u), git_texts[20951 : 20976])) } return 0 }
+    if len(p) == 0 { if keep { git_24_keep_pairs(r, o, git_all_in(s)) } if not quiet { git_line(r, join(git_host_of(u), git_texts[20975 : 21000])) } return 0 }
     if dry { return git_say(r, git_24_in_words(r, p)) }
     k = git_24_pack_for(r, p, t)
-    if not quiet and k > 0 { git_line(r, join(git_texts[20976 : 20984], git_many(k, git_texts[69 : 75], git_texts[69 : 76]), git_texts[229 : 231], git_amount(r[git_R_SINK][git_S_SIZE]), git_texts[19167 : 19171])) git_shown(r) }
+    if not quiet and k > 0 { git_line(r, join(git_texts[21000 : 21008], git_many(k, git_texts[69 : 75], git_texts[69 : 76]), git_texts[229 : 231], git_amount(r[git_R_SINK][git_S_SIZE]), git_texts[19191 : 19195])) git_shown(r) }
     a = git_pushed(r, v, p, k >= 0)
     git_sink_gone_if(r)
     bad = git_24_push_result(r, o, p, git_pair(a, quiet))
@@ -7334,20 +7325,20 @@ fn git_cmd_push(r) {
 }
 fn git_sink_gone_if(r) { if kind(r[git_R_SINK]) == 3 { git_sink_gone(r) } }
 fn git_24_push_this(r, b, o, s) {
-    if kind(b) != 2 { return git_quit(r, git_texts[20984 : 21073]) }
+    if kind(b) != 2 { return git_quit(r, git_texts[21008 : 21097]) }
     id = git_head_id(r)
-    if kind(id) != 2 { return git_quit(r, git_texts[21073 : 21152]) }
+    if kind(id) != 2 { return git_quit(r, git_texts[21097 : 21176]) }
     m = git_setting(r, join(git_texts[1865 : 1872], b, git_texts[1879 : 1885]))
     x = git_setting(r, join(git_texts[1865 : 1872], b, git_texts[1872 : 1879]))
-    if kind(m) != 2 or kind(x) != 2 { return git_quit(r, join(git_texts[11318 : 11325], b, git_texts[21152 : 21240], o, join(git_texts[7 : 8], b))) }
-    if m != join(git_texts[1285 : 1296], b) and x == o { return git_quit(r, join(git_texts[11318 : 11325], b, git_texts[10807 : 10818], git_ref_short(m), join(git_texts[21240 : 21317], o, git_texts[21052 : 21058], join(m[11 : len(m)], git_texts[21317 : 21333], o, join(git_texts[7 : 8], b))))) }
+    if kind(m) != 2 or kind(x) != 2 { return git_quit(r, join(git_texts[11318 : 11325], b, git_texts[21176 : 21264], o, join(git_texts[7 : 8], b))) }
+    if m != join(git_texts[1285 : 1296], b) and x == o { return git_quit(r, join(git_texts[11318 : 11325], b, git_texts[10807 : 10818], git_ref_short(m), join(git_texts[21264 : 21341], o, git_texts[21076 : 21082], join(m[11 : len(m)], git_texts[21341 : 21357], o, join(git_texts[7 : 8], b))))) }
     git_stored(s, join(git_texts[7 : 8], git_hex(id), git_texts[6742 : 6754], join(b, git_texts[6742 : 6754], b, git_texts[0 : 1])))
 }
 fn git_24_push_all(l, s) { at = 0 while at < len(l) { e = find(l, '\n', at) git_stored(s, git_texts[7 : 8]) git_stored(s, l[at : e]) git_stored(s, git_texts[7 : 8]) git_stored(s, l[at + 41 : e]) git_stored(s, git_texts[0 : 1]) at = e + 1 } }
 fn git_24_push_rule(r, t, s, gone) {
     f = git_texts[7 : 8]
     if len(t) > 0 { if t[0] == '+' { f = git_texts[2805 : 2806] t = t[1 : len(t)] } }
-    if len(t) == 0 { return git_quit(r, git_texts[21333 : 21361]) }
+    if len(t) == 0 { return git_quit(r, git_texts[21357 : 21385]) }
     i = find(t, ':', 0)
     a = t[0 : i]
     if gone { a = "" m = t } else if i == len(t) { m = a } else { m = t[i + 1 : len(t)] }
@@ -7357,13 +7348,13 @@ fn git_24_push_rule(r, t, s, gone) {
     }
     x = git_ref_called(r, a)
     id = git_rev(r, a)
-    if kind(id) != 2 { return git_quit(r, join(git_texts[21361 : 21402], a, git_texts[198 : 203])) }
-    if kind(x) == 2 { if x == git_texts[1281 : 1285] and i == len(t) { h = git_head_ref(r) if kind(h) != 2 { return git_quit(r, git_texts[21402 : 21496]) } x = h m = h } } else { x = "" }
+    if kind(id) != 2 { return git_quit(r, join(git_texts[21385 : 21426], a, git_texts[198 : 203])) }
+    if kind(x) == 2 { if x == git_texts[1281 : 1285] and i == len(t) { h = git_head_ref(r) if kind(h) != 2 { return git_quit(r, git_texts[21426 : 21520]) } x = h m = h } } else { x = "" }
     if not git_starts(m, git_texts[1276 : 1281]) {
-        if git_starts(x, git_texts[3132 : 3142]) and i == len(t) { m = x } else if git_starts(x, git_texts[1285 : 1296]) and i == len(t) { m = x } else if git_starts(x, git_texts[1276 : 1281]) or x == git_texts[1281 : 1285] { m = join(git_texts[1285 : 1296], m) } else { return git_quit(r, join(git_texts[16429 : 16432], m, git_texts[21496 : 21562])) }
+        if git_starts(x, git_texts[3132 : 3142]) and i == len(t) { m = x } else if git_starts(x, git_texts[1285 : 1296]) and i == len(t) { m = x } else if git_starts(x, git_texts[1276 : 1281]) or x == git_texts[1281 : 1285] { m = join(git_texts[1285 : 1296], m) } else { return git_quit(r, join(git_texts[16430 : 16433], m, git_texts[21520 : 21586])) }
     }
-    if not git_is_ref_name(m) { return git_quit(r, join(git_texts[21562 : 21584], m)) }
-    if git_starts(m, git_texts[1285 : 1296]) { c = git_commit_at(r, id) if kind(c) != 2 { return git_quit(r, join(a, git_texts[21584 : 21621])) } }
+    if not git_is_ref_name(m) { return git_quit(r, join(git_texts[21586 : 21608], m)) }
+    if git_starts(m, git_texts[1285 : 1296]) { c = git_commit_at(r, id) if kind(c) != 2 { return git_quit(r, join(a, git_texts[21608 : 21645])) } }
     git_stored(s, join(f, git_hex(id), git_texts[7 : 8], join(x, git_texts[7 : 8], m, git_texts[0 : 1])))
 }
 fn git_24_theirs(t, name) { at = 0 while at < len(t) { e = find(t, '\n', at) if t[at + 41 : e] == name { return git_unhex(t[at : at + 40]) } at = e + 1 } return nil }
@@ -7386,15 +7377,15 @@ fn git_24_one_push(r, v, ids_, w) {
     old = ids_[0]
     new = ids_[1]
     m = w[0]
-    if kind(old) != 2 { if not git_is_id(new) { return git_quit(r, join(git_texts[19248 : 19266], git_ref_short(m), git_texts[21621 : 21643])) } old = git_no_id() }
+    if kind(old) != 2 { if not git_is_id(new) { return git_quit(r, join(git_texts[19272 : 19290], git_ref_short(m), git_texts[21645 : 21667])) } old = git_no_id() }
     if old == new { return "" }
-    if not git_is_id(new) and not git_server_can(v, git_texts[21643 : 21654]) { return git_quit(r, join(v[git_V_HOST], git_texts[21654 : 21692])) }
+    if not git_is_id(new) and not git_server_can(v, git_texts[21667 : 21678]) { return git_quit(r, join(v[git_V_HOST], git_texts[21678 : 21716])) }
     if git_is_id(old) and git_is_id(new) and not w[1] {
-        if git_starts(m, git_texts[3132 : 3142]) { return git_quit(r, join(git_texts[21692 : 21713], git_ref_short(m), git_texts[21713 : 21806])) }
+        if git_starts(m, git_texts[3132 : 3142]) { return git_quit(r, join(git_texts[21716 : 21737], git_ref_short(m), git_texts[21737 : 21830])) }
         c = nil
         if git_is_here(r, old) { c = git_commit_at(r, old) }
-        if kind(c) != 2 { return git_quit(r, join(v[git_V_HOST], git_texts[21806 : 21822], git_ref_short(m), git_texts[21822 : 21914])) }
-        if not git_is_before(r, c, git_commit_at(r, new)) { return git_quit(r, join(v[git_V_HOST], git_texts[21806 : 21822], git_ref_short(m), git_texts[21914 : 22062])) }
+        if kind(c) != 2 { return git_quit(r, join(v[git_V_HOST], git_texts[21830 : 21846], git_ref_short(m), git_texts[21846 : 21938])) }
+        if not git_is_before(r, c, git_commit_at(r, new)) { return git_quit(r, join(v[git_V_HOST], git_texts[21830 : 21846], git_ref_short(m), git_texts[21938 : 22086])) }
     }
     return join(git_hex(old), git_texts[7 : 8], git_hex(new), join(git_texts[7 : 8], m, git_texts[0 : 1]))
 }
@@ -7406,7 +7397,7 @@ fn git_24_in_words(r, p) {
         a = git_unhex(p[at : at + 40])
         b = git_unhex(p[at + 41 : at + 81])
         n = git_ref_short(p[at + 82 : e])
-        if not git_is_id(b) { git_stored(o, join(git_texts[22062 : 22082], n, git_texts[0 : 1])) } else if not git_is_id(a) { git_stored(o, join(git_texts[22082 : 22098], n, git_texts[0 : 1])) } else { git_stored(o, join(git_texts[22098 : 22112], n, join(git_texts[42 : 44], git_short(r, a), git_texts[608 : 612], git_short(r, b)), git_texts[0 : 1])) }
+        if not git_is_id(b) { git_stored(o, join(git_texts[22086 : 22106], n, git_texts[0 : 1])) } else if not git_is_id(a) { git_stored(o, join(git_texts[22106 : 22122], n, git_texts[0 : 1])) } else { git_stored(o, join(git_texts[22122 : 22136], n, join(git_texts[42 : 44], git_short(r, a), git_texts[608 : 612], git_short(r, b)), git_texts[0 : 1])) }
         at = e + 1
     }
     return git_all_in(o)
@@ -7523,7 +7514,7 @@ fn git_24_finish_pack(r) {
     h = git_sha_new()
     n = s[git_S_PARTS]
     if n == 0 { b = s[git_S_BUF][0 : s[git_S_FILL]] set4b(b, 8, s[git_S_N]) git_sink_put(r, git_sha1(b)) return 0 }
-    for k in 0 .. n { b = join(git_sink_piece(r, k)) if k == 0 { set4b(b, 8, s[git_S_N]) if not git_p_write(r, git_sink_name(r, 0), b) { return git_quit(r, git_texts[22112 : 22172]) } } git_sha_more(h, b) }
+    for k in 0 .. n { b = join(git_sink_piece(r, k)) if k == 0 { set4b(b, 8, s[git_S_N]) if not git_p_write(r, git_sink_name(r, 0), b) { return git_quit(r, git_texts[22136 : 22196]) } } git_sha_more(h, b) }
     b = s[git_S_BUF][0 : s[git_S_FILL]]
     k = len(b) & -64
     git_sha_more(h, b[0 : k])
@@ -7536,13 +7527,13 @@ fn git_24_keep_pairs(r, o, s) {
         k = find(s, ' ', at + 42)
         a = s[at + 42 : k]
         m = s[k + 1 : e]
-        if git_starts(a, git_texts[1285 : 1296]) and git_starts(m, git_texts[1285 : 1296]) { b = a[11 : len(a)] git_set(r, join(git_texts[1865 : 1872], b, git_texts[1872 : 1879]), o) git_set(r, join(git_texts[1865 : 1872], b, git_texts[1879 : 1885]), m) git_line(r, join(git_texts[11318 : 11325], b, git_texts[10807 : 10818], o, join(git_texts[68 : 69], m[11 : len(m)], git_texts[22172 : 22185]))) }
+        if git_starts(a, git_texts[1285 : 1296]) and git_starts(m, git_texts[1285 : 1296]) { b = a[11 : len(a)] git_set(r, join(git_texts[1865 : 1872], b, git_texts[1872 : 1879]), o) git_set(r, join(git_texts[1865 : 1872], b, git_texts[1879 : 1885]), m) git_line(r, join(git_texts[11318 : 11325], b, git_texts[10807 : 10818], o, join(git_texts[68 : 69], m[11 : len(m)], git_texts[22196 : 22209]))) }
         at = e + 1
     }
 }
 fn git_24_push_result(r, o, p, w) {
     a = w[0]
-    if not git_starts(a, git_texts[22185 : 22194]) { return git_quit(r, join(git_texts[22194 : 22234], a[git_least(7, len(a)) : find(a, '\n', 0)])) }
+    if not git_starts(a, git_texts[22209 : 22218]) { return git_quit(r, join(git_texts[22218 : 22258], a[git_least(7, len(a)) : find(a, '\n', 0)])) }
     bad = 0
     at = 0
     while at < len(p) {
@@ -7557,20 +7548,20 @@ fn git_24_one_result(r, o, l, w) {
     old = git_unhex(l[0 : 40])
     new = git_unhex(l[41 : 81])
     n = l[82 : len(l)]
-    k = git_where(join(git_texts[0 : 1], a), join(git_texts[22234 : 22238], n, git_texts[0 : 1]), 0)
+    k = git_where(join(git_texts[0 : 1], a), join(git_texts[22258 : 22262], n, git_texts[0 : 1]), 0)
     if k < 0 {
         i = git_where(a, join(git_texts[486 : 489], n, git_texts[7 : 8]), 0)
-        why = git_texts[22238 : 22262]
+        why = git_texts[22262 : 22286]
         if i >= 0 { i += 4 + len(n) why = a[i : find(a, '\n', i)] }
         git_paint(r, 4)
-        git_line(r, join(git_texts[22262 : 22286], git_ref_short(n), git_texts[114 : 116], why))
+        git_line(r, join(git_texts[22286 : 22310], git_ref_short(n), git_texts[114 : 116], why))
         git_paint(r, 1)
         return 1
     }
     x = git_tracking(r, o, n)
-    if kind(x) == 2 { if git_is_id(new) { git_ref_set(r, x, new, git_told(nil, git_texts[22286 : 22300])) } else if kind(git_ref_id_safe(r, x)) == 2 { git_ref_gone(r, x) } }
+    if kind(x) == 2 { if git_is_id(new) { git_ref_set(r, x, new, git_told(nil, git_texts[22310 : 22324])) } else if kind(git_ref_id_safe(r, x)) == 2 { git_ref_gone(r, x) } }
     if w[1] { return 0 }
-    if not git_is_id(new) { git_line(r, join(git_texts[22300 : 22311], git_ref_short(n))) } else if not git_is_id(old) { git_line(r, join(git_texts[3781 : 3792], git_ref_short(n))) } else { git_line(r, join(git_texts[22311 : 22322], git_ref_short(n), join(git_texts[42 : 44], git_short(r, old), git_texts[608 : 612], git_short(r, new)))) }
+    if not git_is_id(new) { git_line(r, join(git_texts[22324 : 22335], git_ref_short(n))) } else if not git_is_id(old) { git_line(r, join(git_texts[3781 : 3792], git_ref_short(n))) } else { git_line(r, join(git_texts[22335 : 22346], git_ref_short(n), join(git_texts[42 : 44], git_short(r, old), git_texts[608 : 612], git_short(r, new)))) }
     return 0
 }
 fn git_begun(words, folder) {
@@ -7627,17 +7618,17 @@ fn git_find_repository(r) {
 fn git_25_is_bare(r, d) { return git_has(git_p_facts(r, join(d, git_texts[1280 : 1285]))) and git_has(git_p_facts(r, join(d, git_texts[68 : 76]))) and git_has(git_p_facts(r, join(d, git_texts[6346 : 6351]))) }
 fn git_25_elsewhere(r, d) {
     t = git_p_read(r, r[git_R_GIT])
-    if not git_starts(t, git_texts[22322 : 22329]) { return git_quit(r, join(git_texts[22329 : 22377], r[git_R_GIT])) }
+    if not git_starts(t, git_texts[22346 : 22353]) { return git_quit(r, join(git_texts[22353 : 22401], r[git_R_GIT])) }
     t = git_trim(t[7 : len(t)])
     if t[0] != '/' { t = git_25_straight(join(d, git_texts[68 : 69], t)) }
     r[git_R_GIT] = join(t)
-    if git_has(git_p_facts(r, join(t, git_texts[22377 : 22387]))) { return git_quit(r, git_texts[22387 : 22489]) }
+    if git_has(git_p_facts(r, join(t, git_texts[22401 : 22411]))) { return git_quit(r, git_texts[22411 : 22513]) }
 }
 fn git_25_straight(a) { x = git_path_plain(a) return join(git_texts[68 : 69], x) }
 fn git_25_opened(r) {
     git_read_settings(r)
-    v = git_setting_or(r, git_texts[22489 : 22517], git_texts[1017 : 1018])
-    if v != git_texts[1017 : 1018] and v != git_texts[6 : 7] { return git_quit(r, join(git_texts[22517 : 22542], v, git_texts[22542 : 22575])) }
+    v = git_setting_or(r, git_texts[22513 : 22541], git_texts[1017 : 1018])
+    if v != git_texts[1017 : 1018] and v != git_texts[6 : 7] { return git_quit(r, join(git_texts[22541 : 22566], v, git_texts[22566 : 22599])) }
     if v == git_texts[6 : 7] { git_25_known_only(r) }
     git_packs_in(r)
     git_read_shallow(r)
@@ -7652,17 +7643,17 @@ fn git_25_known_only(r) {
         n = l[at : e]
         v = l[e + 1 : f]
         at = f + 1
-        if not git_starts(n, git_texts[22575 : 22586]) { continue }
-        if n == git_texts[22586 : 22601] or n == git_texts[22601 : 22627] { continue }
-        if n == git_texts[22627 : 22650] { if v == git_texts[12 : 16] { continue } return git_quit(r, join(git_texts[22650 : 22689], v, git_texts[17630 : 17655])) }
-        if n == git_texts[22689 : 22710] { if v == git_texts[2787 : 2792] { continue } }
-        if n == git_texts[22710 : 22735] { if not git_is_yes(v) { continue } }
-        if n == git_texts[22735 : 22764] { continue }
-        return git_quit(r, join(git_texts[22764 : 22823], n, git_texts[1123 : 1126], v))
+        if not git_starts(n, git_texts[22599 : 22610]) { continue }
+        if n == git_texts[22610 : 22625] or n == git_texts[22625 : 22651] { continue }
+        if n == git_texts[22651 : 22674] { if v == git_texts[12 : 16] { continue } return git_quit(r, join(git_texts[22674 : 22713], v, git_texts[17631 : 17656])) }
+        if n == git_texts[22713 : 22734] { if v == git_texts[2787 : 2792] { continue } }
+        if n == git_texts[22734 : 22759] { if not git_is_yes(v) { continue } }
+        if n == git_texts[22759 : 22788] { continue }
+        return git_quit(r, join(git_texts[22788 : 22847], n, git_texts[1123 : 1126], v))
     }
 }
-fn git_needs_repository(r) { if not git_find_repository(r) { return git_quit(r, join(git_texts[22823 : 22856], r[git_R_CWD], git_texts[22856 : 22919])) } return 1 }
-fn git_needs_files(r) { git_needs_repository(r) if kind(r[git_R_ROOT]) != 2 { return git_quit(r, git_texts[22919 : 23000]) } return 1 }
+fn git_needs_repository(r) { if not git_find_repository(r) { return git_quit(r, join(git_texts[22847 : 22880], r[git_R_CWD], git_texts[22880 : 22943])) } return 1 }
+fn git_needs_files(r) { git_needs_repository(r) if kind(r[git_R_ROOT]) != 2 { return git_quit(r, git_texts[22943 : 23024]) } return 1 }
 data git_VERSION = "0.1.0"
 fn git_obey(r) {
     c = ""
@@ -7674,12 +7665,12 @@ fn git_obey(r) {
     if x >= 0 { return x }
     x = git_25_far(r, c)
     if x >= 0 { return x }
-    if c == "" or c == git_texts[2638 : 2642] or c == git_texts[23000 : 23006] or c == git_texts[9192 : 9194] { return git_cmd_help(r) }
-    if c == git_texts[6391 : 6398] or c == git_texts[23006 : 23015] { return git_line(r, join(git_texts[1646 : 1650], git_VERSION, git_texts[23015 : 23138])) }
-    return git_quit(r, join(git_texts[23138 : 23162], c, git_texts[23162 : 23192]))
+    if c == "" or c == git_texts[2638 : 2642] or c == git_texts[23024 : 23030] or c == git_texts[9192 : 9194] { return git_cmd_help(r) }
+    if c == git_texts[6391 : 6398] or c == git_texts[23030 : 23039] { return git_line(r, join(git_texts[1646 : 1650], git_VERSION, git_texts[23039 : 23162])) }
+    return git_quit(r, join(git_texts[23162 : 23186], c, git_texts[23186 : 23216]))
 }
 fn git_25_elsewhere_first(r) {
-    if r[git_R_WORDN] < 3 { return git_quit(r, git_texts[23192 : 23213]) }
+    if r[git_R_WORDN] < 3 { return git_quit(r, git_texts[23216 : 23237]) }
     f = r[git_R_WORDS][1]
     if len(f) == 0 { f = git_texts[81 : 82] }
     if f[0] != '/' { f = join(r[git_R_CWD], git_texts[68 : 69], f) }
@@ -7690,17 +7681,17 @@ fn git_25_elsewhere_first(r) {
     r[git_R_WORDN] = r[git_R_WORDN] - 2
     return git_obey(r)
 }
-fn git_25_asks_help(r) { for i in 1 .. r[git_R_WORDN] { if r[git_R_WORDS][i] == git_texts[23000 : 23006] or r[git_R_WORDS][i] == git_texts[9192 : 9194] and r[git_R_WORDS][0] != git_texts[23213 : 23222] { return 1 } } return 0 }
+fn git_25_asks_help(r) { for i in 1 .. r[git_R_WORDN] { if r[git_R_WORDS][i] == git_texts[23024 : 23030] or r[git_R_WORDS][i] == git_texts[9192 : 9194] and r[git_R_WORDS][0] != git_texts[23237 : 23246] { return 1 } } return 0 }
 fn git_25_look(r, c) {
     if len(c) > 0 and git_25_asks_help(r) { r[git_R_WORDS][1] = c r[git_R_WORDN] = 2 return git_cmd_help(r) }
     if c == git_texts[4413 : 4419] { return git_cmd_status(r) }
     if c == git_texts[1455 : 1458] { return git_cmd_log(r) }
     if c == git_texts[4979 : 4983] { return git_cmd_show(r) }
     if c == git_texts[2681 : 2685] { return git_cmd_diff(r) }
-    if c == git_texts[23222 : 23226] { return git_cmd_fsck(r) }
-    if c == git_texts[23226 : 23232] { return git_25_reflog(r) }
-    if c == git_texts[23232 : 23241] { return git_25_rev_parse(r) }
-    if c == git_texts[23241 : 23249] { return git_25_ls_files(r) }
+    if c == git_texts[23246 : 23250] { return git_cmd_fsck(r) }
+    if c == git_texts[23250 : 23256] { return git_25_reflog(r) }
+    if c == git_texts[23256 : 23265] { return git_25_rev_parse(r) }
+    if c == git_texts[23265 : 23273] { return git_25_ls_files(r) }
     return -1
 }
 fn git_25_change(r, c) {
@@ -7717,22 +7708,22 @@ fn git_25_change(r, c) {
     if c == git_texts[1964 : 1967] { return git_cmd_tag(r) }
     if c == git_texts[1063 : 1069] { return git_cmd_config(r) }
     if c == git_texts[1880 : 1885] { return git_25_tidied(r, git_cmd_merge(r)) }
-    if c == git_texts[23249 : 23251] { return git_cmd_gc(r) }
+    if c == git_texts[23273 : 23275] { return git_cmd_gc(r) }
     return -1
 }
 fn git_25_far(r, c) {
-    if c == git_texts[18825 : 18830] { return git_cmd_clone(r) }
+    if c == git_texts[18826 : 18831] { return git_cmd_clone(r) }
     if c == git_texts[1886 : 1891] { return git_25_tidied(r, git_cmd_fetch(r)) }
     if c == git_texts[3963 : 3967] { return git_25_tidied(r, git_cmd_pull(r)) }
     if c == git_texts[3936 : 3940] { return git_cmd_push(r) }
     if c == git_texts[1511 : 1517] { return git_cmd_remote(r) }
-    if c == git_texts[23213 : 23222] { return git_cmd_lsremote(r) }
+    if c == git_texts[23237 : 23246] { return git_cmd_lsremote(r) }
     return -1
 }
 fn git_25_tidied(r, s) {
     if s != 0 { return s }
-    if not git_setting_on(r, git_texts[23251 : 23258], 1) { return s }
-    if git_count_loose(r) >= 1024 { n = git_pack_loose(r) git_line(r, join(git_texts[23258 : 23270], decimal(n), git_texts[23270 : 23319])) }
+    if not git_setting_on(r, git_texts[23275 : 23282], 1) { return s }
+    if git_count_loose(r) >= 1024 { n = git_pack_loose(r) git_line(r, join(git_texts[23282 : 23294], decimal(n), git_texts[23294 : 23343])) }
     return s
 }
 fn git_25_reflog(r) {
@@ -7749,21 +7740,21 @@ fn git_25_reflog(r) {
         git_paint(r, 3)
         git_say(r, git_short(r, id))
         git_paint(r, 1)
-        git_line(r, join(git_texts[7 : 8], git_ref_short(n), join(git_texts[1306 : 1308], decimal(i), git_texts[23319 : 23322]), l[git_least(t + 1, len(l)) : len(l)]))
+        git_line(r, join(git_texts[7 : 8], git_ref_short(n), join(git_texts[1306 : 1308], decimal(i), git_texts[23343 : 23346]), l[git_least(t + 1, len(l)) : len(l)]))
         i += 1
     }
 }
 fn git_25_rev_parse(r) {
     git_needs_repository(r)
     s = git_opt(r, git_texts[2967 : 2974])
-    a = git_opt(r, git_texts[23322 : 23334])
-    if git_opt(r, git_texts[23334 : 23349]) { git_needs_files(r) return git_line(r, r[git_R_ROOT]) }
-    git_opt2(r, git_texts[23349 : 23357], git_texts[4490 : 4492])
+    a = git_opt(r, git_texts[23346 : 23358])
+    if git_opt(r, git_texts[23358 : 23373]) { git_needs_files(r) return git_line(r, r[git_R_ROOT]) }
+    git_opt2(r, git_texts[23373 : 23381], git_texts[4490 : 4492])
     git_no_more_options(r)
     for i in 1 .. git_names(r) + 1 {
         if a and git_word(r, i) == git_texts[1281 : 1285] { b = git_branch_now(r) if kind(b) != 2 { b = git_texts[1281 : 1285] } git_line(r, b) continue }
         id = git_rev(r, git_word(r, i))
-        if kind(id) != 2 { return git_quit(r, join(git_texts[23357 : 23398], git_word(r, i))) }
+        if kind(id) != 2 { return git_quit(r, join(git_texts[23381 : 23422], git_word(r, i))) }
         if s { git_line(r, git_short(r, id)) } else { git_line(r, git_hex(id)) }
     }
     return 0
@@ -7783,7 +7774,7 @@ fn git_25_ls_files(r) {
 }
 fn git_cmd_fsck(r) {
     git_needs_repository(r)
-    git_opt2(r, git_texts[23398 : 23406], git_texts[23406 : 23412])
+    git_opt2(r, git_texts[23422 : 23430], git_texts[23430 : 23436])
     git_no_more_options(r)
     n = 0
     bad = 0
@@ -7794,7 +7785,7 @@ fn git_cmd_fsck(r) {
     s = git_store(1024)
     for i in 0 .. 256 { git_loose_list(r, i, s) }
     n += s[1] / 32
-    git_line(r, join(git_many(n, git_texts[69 : 75], git_texts[69 : 76]), git_texts[23412 : 23423]))
+    git_line(r, join(git_many(n, git_texts[69 : 75], git_texts[69 : 76]), git_texts[23436 : 23447]))
     git_shown(r)
     seen = git_ids(n + 16)
     m = 0
@@ -7803,15 +7794,15 @@ fn git_cmd_fsck(r) {
     while at < len(t) { e = find(t, '\n', at) m += git_25_reachable(r, git_unhex(t[at : at + 40]), seen) at = e + 1 }
     h = git_head_id(r)
     if kind(h) == 2 { m += git_25_reachable(r, h, seen) }
-    if bad + m == 0 { git_line(r, git_texts[23423 : 23507]) return 0 }
-    git_line(r, join(git_texts[23507 : 23534], decimal(bad), git_texts[23534 : 23542], join(decimal(m), git_texts[23498 : 23507])))
+    if bad + m == 0 { git_line(r, git_texts[23447 : 23531]) return 0 }
+    git_line(r, join(git_texts[23531 : 23558], decimal(bad), git_texts[23558 : 23566], join(decimal(m), git_texts[23522 : 23531])))
     return 1
 }
 fn git_25_packed_wrong(r, i, k) {
     p = r[git_R_PACKS][i]
     b = git_packed_view(r, i << git_P_FAR | git_index_place(p, k))
     if git_id_of(r[git_R_KIND], b) == git_index_id(p[git_P_IDS], k) { return 0 }
-    git_line(r, join(git_texts[23542 : 23551], git_hex(git_index_id(p[git_P_IDS], k))))
+    git_line(r, join(git_texts[23566 : 23575], git_hex(git_index_id(p[git_P_IDS], k))))
     return 1
 }
 fn git_25_reachable(r, id, seen) {
@@ -7825,7 +7816,7 @@ fn git_25_one_reached(r, id, seen, s) {
     if git_ids_get(seen, id) >= 0 { return 0 }
     git_ids_put(seen, id, 1)
     b = git_object_or(r, id)
-    if kind(b) != 2 { git_line(r, join(git_texts[23551 : 23562], git_hex(id))) return 1 }
+    if kind(b) != 2 { git_line(r, join(git_texts[23575 : 23586], git_hex(id))) return 1 }
     k = r[git_R_KIND]
     if k == git_TAG { x = git_unhex(git_field(b, git_texts[69 : 75], 0)) if kind(x) == 2 { git_stored(s, x) } return 0 }
     if k == git_COMMIT {
@@ -7836,7 +7827,7 @@ fn git_25_one_reached(r, id, seen, s) {
         return 0
     }
     if k == git_BLOB { return 0 }
-    if not git_is_tree(b) { git_line(r, join(git_texts[23542 : 23551], git_hex(id))) return 1 }
+    if not git_is_tree(b) { git_line(r, join(git_texts[23566 : 23575], git_hex(id))) return 1 }
     at = 0
     bad = 0
     while at < len(b) {
@@ -7845,20 +7836,20 @@ fn git_25_one_reached(r, id, seen, s) {
         at = git_entry_next(b, at)
         if git_is_module(m) { continue }
         if git_ids_get(seen, x) >= 0 { continue }
-        if git_is_folder(m) { git_stored(s, x) } else { git_ids_put(seen, x, 1) if not git_is_here(r, x) { git_line(r, join(git_texts[23551 : 23562], git_hex(x))) bad += 1 } }
+        if git_is_folder(m) { git_stored(s, x) } else { git_ids_put(seen, x, 1) if not git_is_here(r, x) { git_line(r, join(git_texts[23575 : 23586], git_hex(x))) bad += 1 } }
     }
     return bad
 }
 fn git_cmd_help(r) {
     if git_names(r) > 0 { return git_25_help_for(r, git_word(r, 1)) }
-    git_say(r, git_texts[23562 : 23694])
-    git_25_group(r, git_texts[23694 : 23699], git_texts[23699 : 23820])
-    git_25_group(r, git_texts[23820 : 23829], git_texts[23829 : 24122])
-    git_25_group(r, git_texts[24122 : 24133], git_texts[24133 : 24321])
-    git_25_group(r, git_texts[24321 : 24329], git_texts[24329 : 24540])
-    git_25_group(r, git_texts[24540 : 24550], git_texts[24550 : 24759])
-    git_25_group(r, git_texts[24759 : 24763], git_texts[24763 : 24875])
-    git_line(r, git_texts[24875 : 24969])
+    git_say(r, git_texts[23586 : 23718])
+    git_25_group(r, git_texts[23718 : 23723], git_texts[23723 : 23844])
+    git_25_group(r, git_texts[23844 : 23853], git_texts[23853 : 24146])
+    git_25_group(r, git_texts[24146 : 24157], git_texts[24157 : 24345])
+    git_25_group(r, git_texts[24345 : 24353], git_texts[24353 : 24564])
+    git_25_group(r, git_texts[24564 : 24574], git_texts[24574 : 24783])
+    git_25_group(r, git_texts[24783 : 24787], git_texts[24787 : 24899])
+    git_line(r, git_texts[24899 : 24993])
     return 0
 }
 fn git_25_group(r, title, t) {
@@ -7870,35 +7861,35 @@ fn git_25_group(r, title, t) {
 }
 fn git_25_help_for(r, c) {
     t = git_25_more_help(c)
-    if len(t) == 0 { return git_quit(r, join(git_texts[23138 : 23162], c, git_texts[23162 : 23192])) }
+    if len(t) == 0 { return git_quit(r, join(git_texts[23162 : 23186], c, git_texts[23186 : 23216])) }
     git_line(r, t)
     return 0
 }
 fn git_25_more_help(c) {
-    if c == git_texts[18825 : 18830] { return git_texts[24969 : 25485] }
-    if c == git_texts[6065 : 6069] { return git_texts[25485 : 25703] }
-    if c == git_texts[4413 : 4419] { return git_texts[25703 : 26034] }
-    if c == git_texts[3406 : 3409] { return git_texts[26034 : 26332] }
-    if c == git_texts[1553 : 1559] { return git_texts[26332 : 26749] }
-    if c == git_texts[1455 : 1458] { return git_texts[26749 : 27113] }
-    if c == git_texts[4979 : 4983] { return git_texts[27113 : 27234] }
-    if c == git_texts[2681 : 2685] { return git_texts[27234 : 27526] }
-    if c == git_texts[1865 : 1871] { return git_texts[27526 : 27899] }
-    if c == git_texts[3252 : 3258] or c == git_texts[9797 : 9805] { return git_texts[27899 : 28349] }
-    if c == git_texts[3315 : 3322] { return git_texts[28349 : 28597] }
-    if c == git_texts[9214 : 9219] { return git_texts[28597 : 29027] }
-    if c == git_texts[1880 : 1885] { return git_texts[29027 : 29382] }
-    if c == git_texts[1886 : 1891] { return git_texts[29382 : 29695] }
-    if c == git_texts[3963 : 3967] { return git_texts[29695 : 29845] }
-    if c == git_texts[3936 : 3940] { return git_texts[29845 : 30384] }
-    if c == git_texts[1511 : 1517] { return git_texts[30384 : 30573] }
-    if c == git_texts[1964 : 1967] { return git_texts[30573 : 30795] }
-    if c == git_texts[24 : 26] { return git_texts[30795 : 31061] }
-    if c == git_texts[7908 : 7910] { return git_texts[31061 : 31138] }
-    if c == git_texts[1063 : 1069] { return git_texts[31138 : 31359] }
-    if c == git_texts[23249 : 23251] { return git_texts[31359 : 31565] }
-    if c == git_texts[23222 : 23226] { return git_texts[31565 : 31671] }
-    if c == git_texts[23226 : 23232] or c == git_texts[23213 : 23222] or c == git_texts[23241 : 23249] or c == git_texts[23232 : 23241] { return git_texts[31671 : 31876] }
+    if c == git_texts[18826 : 18831] { return git_texts[24993 : 25509] }
+    if c == git_texts[6065 : 6069] { return git_texts[25509 : 25727] }
+    if c == git_texts[4413 : 4419] { return git_texts[25727 : 26058] }
+    if c == git_texts[3406 : 3409] { return git_texts[26058 : 26356] }
+    if c == git_texts[1553 : 1559] { return git_texts[26356 : 26773] }
+    if c == git_texts[1455 : 1458] { return git_texts[26773 : 27137] }
+    if c == git_texts[4979 : 4983] { return git_texts[27137 : 27258] }
+    if c == git_texts[2681 : 2685] { return git_texts[27258 : 27550] }
+    if c == git_texts[1865 : 1871] { return git_texts[27550 : 27923] }
+    if c == git_texts[3252 : 3258] or c == git_texts[9797 : 9805] { return git_texts[27923 : 28373] }
+    if c == git_texts[3315 : 3322] { return git_texts[28373 : 28621] }
+    if c == git_texts[9214 : 9219] { return git_texts[28621 : 29051] }
+    if c == git_texts[1880 : 1885] { return git_texts[29051 : 29406] }
+    if c == git_texts[1886 : 1891] { return git_texts[29406 : 29719] }
+    if c == git_texts[3963 : 3967] { return git_texts[29719 : 29869] }
+    if c == git_texts[3936 : 3940] { return git_texts[29869 : 30408] }
+    if c == git_texts[1511 : 1517] { return git_texts[30408 : 30597] }
+    if c == git_texts[1964 : 1967] { return git_texts[30597 : 30819] }
+    if c == git_texts[24 : 26] { return git_texts[30819 : 31085] }
+    if c == git_texts[7908 : 7910] { return git_texts[31085 : 31162] }
+    if c == git_texts[1063 : 1069] { return git_texts[31162 : 31383] }
+    if c == git_texts[23273 : 23275] { return git_texts[31383 : 31589] }
+    if c == git_texts[23246 : 23250] { return git_texts[31589 : 31695] }
+    if c == git_texts[23250 : 23256] or c == git_texts[23237 : 23246] or c == git_texts[23265 : 23273] or c == git_texts[23256 : 23265] { return git_texts[31695 : 31900] }
     return ""
 }
 const git_NT_SECURE = 0
@@ -7933,7 +7924,7 @@ fn git_p_now(r) { return host(0) / 1000 }
 fn git_p_zone(r) {
     p = r[git_R_PLACE]
     if kind(p[git_NT_ZONE]) == 2 { return p[git_NT_ZONE] }
-    d = read(git_texts[31876 : 31890])
+    d = read(git_texts[31900 : 31914])
     m = 0
     if kind(d) == 2 { m = number(git_trim(d)) }
     a = m
@@ -7955,7 +7946,7 @@ fn git_p_rename(r, a, b) { return kind(ask(FILES | RENAME << 8, a, b, nil)) == 1
 fn git_p_big(r, name, size) {
     p = r[git_R_PLACE]
     p[git_NT_BIG] = nil
-    if git_starts_at(name, 0, git_texts[31890 : 31897]) {
+    if git_starts_at(name, 0, git_texts[31914 : 31921]) {
         b = sheet(size)
         if kind(b) != 2 { return 0 }
         l = list(3)
@@ -7978,16 +7969,16 @@ fn git_p_big_end(r) {
     if kind(l) == 3 { ok = l[2] == len(l[1]) if ok { ok = kind(write(l[0], l[1])) == 1 } drop(l[1]) p[git_NT_BIG] = nil return ok }
     return kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) == 1
 }
-fn git_26_question(t, secret) { k = git_texts[1549 : 1550] if secret { k = git_texts[2665 : 2666] } return log(join(git_texts[31897 : 31898], k, t)) }
+fn git_26_question(t, secret) { k = git_texts[1549 : 1550] if secret { k = git_texts[2665 : 2666] } return log(join(git_texts[31921 : 31922], k, t)) }
 fn git_p_secret(r, host_, user) {
     git_shown(r)
     if len(user) == 0 {
-        log(join(git_texts[1 : 2], host_, git_texts[31898 : 32105], host_, git_texts[32105 : 32121]))
-        user = git_26_question(join(git_texts[32121 : 32135], host_, git_texts[114 : 116]), 0)
+        log(join(git_texts[1 : 2], host_, git_texts[31922 : 32129], host_, git_texts[32129 : 32145]))
+        user = git_26_question(join(git_texts[32145 : 32159], host_, git_texts[114 : 116]), 0)
         if kind(user) != 2 { return nil }
         if len(user) == 0 { return nil }
     }
-    w = git_26_question(join(git_texts[32135 : 32164], user, git_texts[32164 : 32195]), 1)
+    w = git_26_question(join(git_texts[32159 : 32188], user, git_texts[32188 : 32219]), 1)
     if kind(w) != 2 { return nil }
     if len(w) == 0 { return nil }
     return join(git_trim(user), git_texts[16 : 17], git_trim(w))
@@ -8009,20 +8000,20 @@ fn git_26_tell(p, b) { if p[git_NT_SECURE] { return tell_(p[git_NT_C], b) } retu
 fn git_p_ask(r, q) {
     p = r[git_R_PLACE]
     u = parts_of(q[git_Q_URL])
-    if kind(u) != 2 and kind(u) != 3 { return git_texts[32195 : 32222] }
+    if kind(u) != 2 and kind(u) != 3 { return git_texts[32219 : 32246] }
     until = now() + 30 * SECOND
     p[git_NT_SECURE] = u[0]
     if u[0] { t = secure(u[1], u[2], until) if kind(t[T_WHY]) == 2 { return t[T_WHY] } p[git_NT_C] = t }
-    else { p[git_NT_C] = connect(u[1], u[2], until) if kind(p[git_NT_C]) != 1 { return git_texts[32222 : 32240] } }
+    else { p[git_NT_C] = connect(u[1], u[2], until) if kind(p[git_NT_C]) != 1 { return git_texts[32246 : 32264] } }
     p[git_NT_AT] = 0
     p[git_NT_N] = 0
     p[git_NT_HOW] = 0
     host_ = u[1]
     if u[2] != 80 and u[2] != 443 { host_ = join(host_, git_texts[114 : 115], decimal(u[2])) }
-    h = join(q[git_Q_WAY], git_texts[7 : 8], u[3], join(git_texts[32240 : 32257], host_, git_texts[32257 : 32310], q[git_Q_HEAD]))
+    h = join(q[git_Q_WAY], git_texts[7 : 8], u[3], join(git_texts[32264 : 32281], host_, git_texts[32281 : 32334], q[git_Q_HEAD]))
     n = len(q[git_Q_BODY])
     if q[git_Q_PIECES] { n += r[git_R_SINK][git_S_SIZE] }
-    if q[git_Q_WAY] == git_texts[17917 : 17921] { h = join(h, git_texts[32310 : 32326], decimal(n), git_texts[13475 : 13477]) }
+    if q[git_Q_WAY] == git_texts[17918 : 17922] { h = join(h, git_texts[32334 : 32350], decimal(n), git_texts[13475 : 13477]) }
     ok = git_26_tell(p, join(h, git_texts[13475 : 13477], q[git_Q_BODY]))
     if q[git_Q_PIECES] { k = 0 while ok { x = git_sink_piece(r, k) if len(x) == 0 { break } ok = git_26_tell(p, x) k += 1 } }
     s = git_26_head(p)
@@ -8032,22 +8023,22 @@ fn git_p_ask(r, q) {
 fn git_26_head(p) {
     loop {
         b = p[git_NT_BUF][p[git_NT_AT] : p[git_NT_N]]
-        i = git_where(b, git_texts[32326 : 32330], 0)
+        i = git_where(b, git_texts[32350 : 32354], 0)
         if i >= 0 { break }
-        if len(b) > 60000 { return git_texts[32330 : 32355] }
+        if len(b) > 60000 { return git_texts[32354 : 32379] }
         x = git_26_more(p)
-        if kind(x) != 1 { return git_texts[32355 : 32375] }
-        if x == 0 { return git_texts[32375 : 32416] }
+        if kind(x) != 1 { return git_texts[32379 : 32399] }
+        if x == 0 { return git_texts[32399 : 32440] }
     }
     h = join(b[0 : i + 2])
     p[git_NT_HEAD] = h
     p[git_NT_AT] = p[git_NT_AT] + i + 4
-    if len(h) < 13 { return git_texts[32330 : 32355] }
-    if h[0 : 5] != git_texts[32241 : 32246] { return git_texts[32330 : 32355] }
-    v = git_26_line_in(h, git_texts[32416 : 32433])
-    if kind(v) == 2 { if git_where(git_lower(v), git_texts[32433 : 32440], 0) >= 0 { p[git_NT_HOW] = 2 p[git_NT_LEFT] = 0 return number(h[9 : 12]) } }
-    v = git_26_line_in(h, git_texts[32440 : 32454])
-    if kind(v) == 2 { if not git_is_number(v) { return git_texts[32330 : 32355] } p[git_NT_HOW] = 1 p[git_NT_LEFT] = number(v) }
+    if len(h) < 13 { return git_texts[32354 : 32379] }
+    if h[0 : 5] != git_texts[32265 : 32270] { return git_texts[32354 : 32379] }
+    v = git_26_line_in(h, git_texts[32440 : 32457])
+    if kind(v) == 2 { if git_where(git_lower(v), git_texts[32457 : 32464], 0) >= 0 { p[git_NT_HOW] = 2 p[git_NT_LEFT] = 0 return number(h[9 : 12]) } }
+    v = git_26_line_in(h, git_texts[32464 : 32478])
+    if kind(v) == 2 { if not git_is_number(v) { return git_texts[32354 : 32379] } p[git_NT_HOW] = 1 p[git_NT_LEFT] = number(v) }
     return number(h[9 : 12])
 }
 fn git_26_line_in(h, name) {
