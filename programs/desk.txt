@@ -32,9 +32,11 @@ const D_STATUS = 26     # who tells us how the network stands (programs/status.t
 const D_HEARD = 27
 const D_STARTED = 28
 const D_NET = 29        # what it said: lib/online.txt
+const D_LASTS = 30      # 0: files lie in memory only
 
 fn main() {
-    s = list(30)
+    s = list(31)
+    s[D_LASTS] = 1
     s[D_STATUS] = 0
     s[D_HEARD] = now()
     s[D_STARTED] = 0
@@ -262,7 +264,7 @@ fn launch(s, name, a) {
 fn answer(s, m, w) {
     a = arg(m, 0)
     b = arg(m, 1)
-    if w == STANDS { if get8(m, 0) != s[D_STATUS] or kind(a) != 2 { return reply(m, nil) } network_is(s, copied(a)) return reply(m, 1) }
+    if w == STANDS { if get8(m, 0) != s[D_STATUS] or kind(a) != 2 { return reply(m, nil) } if b == 0 and s[D_LASTS] { s[D_LASTS] = 0 paint_bar(s) } network_is(s, copied(a)) return reply(m, 1) }
     if w == GET {
         if kind(a) != 2 { return reply(m, nil) }
         if stall_of(m) != 0 and a != "theme" and a != "zone" and a != "clock" { return reply(m, nil) }
@@ -486,7 +488,7 @@ fn watch_status(s) {
     if s[D_STATUS] == 0 or t - s[D_HEARD] > 5 * SECOND and t - s[D_STARTED] > 5 * SECOND {
         if s[D_STATUS] > 0 { host(5, 8, s[D_STATUS]) }
         s[D_STARTED] = t
-        s[D_STATUS] = begin("status", options("status", SYSTEM | TIMES | 1 << 8 + NET | 1 << 8 + DESK, 1 << 22, none()))
+        s[D_STATUS] = begin("status", options("status", SYSTEM | TIMES | 1 << 8 + NET | 1 << 8 + DESK | 1 << 8 + FILES, 1 << 22, none()))
     }
 }
 # Every change is said aloud, but for the time right after the start and for "Connecting"
@@ -516,6 +518,18 @@ fn paint_network(s, g, right) {
     return bx(b)
 }
 
+# Nobody should find out only after switching it off
+fn paint_lost(s, g, right) {
+    c = g[G_C]
+    t = "Files are not kept"
+    w = width(c, t) + 34
+    b = box(right - w, 3, w, 26)
+    if hot(g, b) { pill(c, b, mix(tint(g, T_NIGHT), tint(g, T_SNOW), 50), 7) }
+    standing_mark(c, NO_INTERNET, xy(bx(b) + 14, 16), tint(g, T_NIGHT))
+    left(c, box(bx(b) + 26, 0, w, HIGH), t, tint(g, T_SNOW))
+    if clicked(g, b) { notify(s, "No place on a disk was found. Files are gone when this is switched off.") }
+}
+
 # ---- The bar
 fn list_windows(s) {
     l = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
@@ -541,11 +555,12 @@ fn paint_bar(s) {
     face(g, SANS | 14 << 8)
     x = 130
     n = s[D_WINDOWS][2047]
-    w = smaller(170, (g[G_WIDE] - 470) / larger(n, 1))
+    w = smaller(170, (g[G_WIDE] - 470 - 170 * (1 - s[D_LASTS])) / larger(n, 1))
     for k in 0 .. n { x = chip(s, g, k * 64, x | w << 32) }
     t = host(0) + number(get_(s, "zone")) * 60000
     x = show_time(g, c, t, snow)
-    paint_network(s, g, x - 10)
+    x = paint_network(s, g, x - 10)
+    if not s[D_LASTS] { paint_lost(s, g, x - 6) }
     show(g)
 }
 # One window in the bar

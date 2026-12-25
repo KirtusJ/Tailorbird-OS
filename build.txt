@@ -1,5 +1,7 @@
 # Builds Tailorbird OS: a disk image, or with a second input `efi` only the file that UEFI starts.
 #   canary make kernel/*.txt in the order of kernel/make.sh -o kernel.canary
+#   With `head` and then `tail` as the second input, and the number of bytes of a model as the third, what lies in front of the model and behind it:
+#   cat head MODEL tail is then a disk with the model in it.
 #   humboldt run build.txt system.txt --read . --allow programs --allow log --memory 1800000000 --steps 1000000000000 --output tailorbird.img
 # The first input lists what the system consists of. Each line has a kind, a name and a file:
 #   program NAME TEXT     compiled, translated, and received on the machine at every start
@@ -22,7 +24,8 @@ const RECORDS = 64
 const FIRSTPART = 15936
 
 fn main(system, what, offset) {
-    if kind(offset) == 2 { return where_is(what, number(offset)) }
+    model = 0
+    if kind(offset) == 2 { if what != "head" and what != "tail" { return where_is(what, number(offset)) } model = number(offset) }
     s = list(4)
     # What the parts are written to, how much it is, and how many parts
     s[0] = bytes(120000000)
@@ -42,7 +45,13 @@ fn main(system, what, offset) {
     if kind(g) == 0 { return 1 }
     e = efi(g, a[0 : s[1]])
     if kind(what) == 2 { if what == "efi" { put(e) return 0 } if what == "gate" { put(g) return 0 } }
-    return disk(e)
+    # in whole MiB
+    o = list(3)
+    o[0] = (model + 1048575) / 1048576 * 2048
+    o[1] = model
+    if kind(what) == 2 { if what == "head" { o[2] = 1 put(disk(e, o)) return 0 } if what == "tail" { o[2] = 2 put(disk(e, o)) return 0 } }
+    o[2] = 0
+    return disk(e, o)
 }
 # One line of the list. 1 if something is wrong
 fn line(s, l) {
@@ -339,44 +348,71 @@ fn section(h, at, name, w) { paste(h, at, name) set8(h, at + 8, w) }
 fn lies(h, at, w, c) { set8(h, at + 16, w) set4(h, at + 36, c) }
 fn upto(n, size) { return (n + size - 1) / size * size }
 
-# ---- The disk: a list of partitions (GPT), a small one that UEFI can read, and one for Humboldt
+# ---- The disk. One file that is three things: a disk with partitions (GPT), for a stick or a disk it is written to as it is; a CD (ISO 9660 with
+# El Torito), for a drive or an emulator; and a folder with EFI/BOOT/BOOTX64.EFI, for programs that unpack a CD onto a stick, such as Rufus. The
+# file for UEFI lies there once, and both the partition and the CD point to it. Partitions: 1 for UEFI, 2 a model if there is one, 3 for files
 const SECTOR = 512
 const FIRST = 2048              # where the partition for UEFI starts
 const SMALL = 131072            # its size: 64 MiB
-const MINE = 133120             # where the other starts
+const MINE = 133120             # where the next one starts
 const LARGE = 131072            # its size: 64 MiB. The system can use a larger disk too
-const LAST = 266239             # the last sector
+const TAIL = 40                 # sectors behind the last one, for the second list of partitions
 
-fn disk(e) {
-    d = bytes((LAST + 1) * SECTOR)
+# o: sectors of the model, its bytes, and what is wanted: 0 all, 1 what is in front of the model, 2 what is behind it
+fn disk(e, o) {
+    LAST_ = MINE + o[0] + LARGE + TAIL - 1
+    if o[2] == 2 { return tail(e, o, LAST_) }
+    n = LAST_ + 1
+    if o[2] == 1 { n = MINE }
+    d = bytes(n * SECTOR)
+    t = front(d, LAST_, o)
+    fat(d, FIRST * SECTOR, e)
+    cd(d, len(e), LAST_, o)
+    if o[2] == 0 { behind(d, t, LAST_, n) }
+    return d
+}
+# n: how many sectors d has, counted from the end
+fn behind(d, t, last, n) { paste(d, (n - 33) * SECTOR, t) paste(d, (n - 1) * SECTOR, header(last, 1 | last - 32 << 32, last, crc(t))) }
+fn tail(e, o, last) {
+    fill = o[0] * SECTOR - o[1]
+    d = bytes(fill + (LARGE + TAIL) * SECTOR)
+    t = front(bytes(34 * SECTOR), last, o)
+    x = bytes(33 * SECTOR)
+    behind(x, t, last, 33)
+    paste(d, len(d) - len(x), x)
+    return d
+}
+# The first 34 sectors. Returns the list
+fn front(d, LAST_, o) {
     # An old-style list that says: this disk has a new one
     d[450] = 0xee
     set4(d, 451, 0xffffff)
     set4(d, 454, 1)
-    set4(d, 458, LAST)
+    set4(d, 458, LAST_)
     set2(d, 510, 0xaa55)
     t = bytes(16384)
     entry(t, 0, "\x28\x73\x2a\xc1\x1f\xf8\xd2\x11\xba\x4b\x00\xa0\xc9\x3e\xc9\x3b", FIRST << 32 | FIRST + SMALL - 1)
-    entry(t, 128, "HUMBOLDT OS DATA", MINE << 32 | MINE + LARGE - 1)
     letters(t, 56, "UEFI")
-    letters(t, 184, "Humboldt")
+    k = 128
+    if o[0] > 0 { entry(t, k, "TAILORBIRD MODEL", MINE << 32 | MINE + o[0] - 1) letters(t, k + 56, "Model") k = 256 }
+    entry(t, k, "HUMBOLDT OS DATA", MINE + o[0] << 32 | MINE + o[0] + LARGE - 1)
+    letters(t, k + 56, "Tailorbird")
     paste(d, 2 * SECTOR, t)
-    paste(d, (LAST - 32) * SECTOR, t)
-    c = crc(t)
-    paste(d, SECTOR, header(1, LAST, 2, c))
-    paste(d, LAST * SECTOR, header(LAST, 1, LAST - 32, c))
-    fat(d, FIRST * SECTOR, e)
-    return d
+    paste(d, SECTOR, header(1, LAST_ | 2 << 32, LAST_, crc(t)))
+    return t
 }
 fn entry(t, at, type, w) {
     paste(t, at, type)
-    paste(t, at + 16, "Humboldt")
+    paste(t, at + 16, "Tailorbird")
     t[at + 24] = at / 128 + 1
     set8(t, at + 32, w >> 32)
     set8(t, at + 40, w & 0xffffffff)
 }
 fn letters(t, at, name) { for i in 0 .. len(name) { t[at + i * 2] = name[i] } }
-fn header(here, other, list, c) {
+# w: where the other one is | where its list is << 32
+fn header(here, w, last, c) {
+    other = w & 0xffffffff
+    list = w >> 32
     h = bytes(512)
     paste(h, 0, "EFI PART")
     set4(h, 8, 0x10000)
@@ -384,8 +420,8 @@ fn header(here, other, list, c) {
     set8(h, 24, here)
     set8(h, 32, other)
     set8(h, 40, 34)
-    set8(h, 48, LAST - 33)
-    paste(h, 56, "Humboldt OS disk")
+    set8(h, 48, last - 33)
+    paste(h, 56, "Tailorbird OS 01")
     set8(h, 72, list)
     set4(h, 80, 128)
     set4(h, 84, 128)
@@ -403,7 +439,7 @@ fn crc(b) {
 # FAT32 with one file, EFI/BOOT/BOOTX64.EFI. A cluster has 512 bytes.
 fn fat(d, at, e) {
     b = bytes(512)
-    paste(b, 0, "\xeb\x58\x90HUMBOLDT")
+    paste(b, 0, "\xeb\x58\x90TAILBIRD")
     set2(b, 11, 512)
     b[13] = 1
     set2(b, 14, 32)
@@ -421,7 +457,7 @@ fn fat(d, at, e) {
     b[64] = 0x80
     b[66] = 0x29
     set4(b, 67, 0x18590506)
-    paste(b, 71, "HUMBOLDT   FAT32   ")
+    paste(b, 71, "TAILORBIRD FAT32   ")
     set2(b, 510, 0xaa55)
     paste(d, at, b)
     paste(d, at + 6 * 512, b)
@@ -432,27 +468,27 @@ fn fat(d, at, e) {
     set4(i, 492, 0xffffffff)
     set4(i, 508, 0xaa550000)
     paste(d, at + 512, i)
-    # the table: 2 the root, 3 and 4 the folders, the file from 5 on
+    # the table: 2 the root, 3 and 4 the folders, the file from 6 on, because the CD needs a place that can be divided by 4 sectors
     n = (len(e) + 511) / 512
     t = bytes(size * 512)
     set4(t, 0, 0x0ffffff8)
     set4(t, 4, 0x0fffffff)
     for k in 2 .. 5 { set4(t, k * 4, 0x0fffffff) }
-    for k in 0 .. n { set4(t, 20 + k * 4, 6 + k) }
-    set4(t, 16 + n * 4, 0x0fffffff)
+    for k in 0 .. n { set4(t, 24 + k * 4, 7 + k) }
+    set4(t, 20 + n * 4, 0x0fffffff)
     paste(d, at + 32 * 512, t)
     paste(d, at + (32 + size) * 512, t)
     data = at + (32 + 2 * size) * 512
-    item(d, data, "HUMBOLDT   ", 0x08)
+    item(d, data, "TAILORBIRD ", 0x08)
     item(d, data + 32, "EFI        ", 0x10 | 3 << 8)
     item(d, data + 512, ".          ", 0x10 | 3 << 8)
     item(d, data + 544, "..         ", 0x10)
     item(d, data + 576, "BOOT       ", 0x10 | 4 << 8)
     item(d, data + 1024, ".          ", 0x10 | 4 << 8)
     item(d, data + 1056, "..         ", 0x10 | 3 << 8)
-    item(d, data + 1088, "BOOTX64 EFI", 0x20 | 5 << 8)
+    item(d, data + 1088, "BOOTX64 EFI", 0x20 | 6 << 8)
     set4(d, data + 1088 + 28, len(e))
-    paste(d, data + 3 * 512, e)
+    paste(d, data + 4 * 512, e)
 }
 # w: what it is | the first cluster << 8
 fn item(d, at, name, w) {
@@ -461,3 +497,102 @@ fn item(d, at, name, w) {
     set2(d, at + 26, w >> 8)
     set4(d, at + 22, 0x5d960000)    # 22 December 2026
 }
+
+# ---- The CD (ECMA-119, El Torito 1.0). Its sectors have 2048 bytes, and it leaves the first 16 to the list of partitions
+const CD = 2048
+const EFIAT = 1029              # where the file for UEFI lies: cluster 6 of the partition, sector 4116
+data READTHIS = "Tailorbird OS\r\n\r\nThis stick starts a computer. Switch Secure Boot off in its settings, choose this stick\r\nin its start menu, and wait for the desk.\r\n\r\nWritten to the stick as it is (in Rufus: DD image), the system keeps your files on it.\r\nUnpacked onto it (in Rufus: ISO image), it starts too, but keeps nothing: files are gone\r\nwhen the computer is switched off.\r\n\r\nIt changes no other disk by itself. More: https://github.com/KirtusJ/Tailorbird-OS\r\n"
+fn cd(d, n, last, o) {
+    p = 16 * CD
+    d[p] = 1
+    paste(d, p + 1, "CD001\x01")
+    paste(d, p + 8, spaces("", 32))
+    paste(d, p + 40, spaces("TAILORBIRD", 32))
+    both4(d, p + 80, (last + 1) / 4)
+    both2(d, p + 120, 1)
+    both2(d, p + 124, 1)
+    both2(d, p + 128, CD)
+    both4(d, p + 132, 34)
+    set4(d, p + 140, 19)
+    set4b_(d, p + 148, 20)
+    record_f(d, p + 156, "\0", 21 << 32 | CD)
+    paste(d, p + 190, spaces("", 623))
+    paste(d, p + 190, "TAILORBIRD OS")
+    for i in 0 .. 4 { paste(d, p + 813 + i * 17, "0000000000000000\0") }
+    paste(d, p + 813, "2026122500000000\0")
+    paste(d, p + 830, "2026122500000000\0")
+    d[p + 881] = 1
+    paste(d, p + CD, "\0CD001\x01EL TORITO SPECIFICATION")
+    set4(d, p + CD + 71, 24)
+    paste(d, p + 2 * CD, "\xffCD001\x01")
+    # the folders once more, as a list: number 1 the root, 2 EFI, 3 BOOT
+    for k in 0 .. 2 {
+        a = (19 + k) * CD
+        for i in 0 .. 3 {
+            m = "\0EFIBOOT"[pick3(i, 0, 1, 4) : pick3(i, 1, 4, 8)]
+            d[a] = len(m)
+            up = pick3(i, 1, 1, 2)
+            if k { set4b_(d, a + 2, 21 + i) d[a + 7] = up } else { set4(d, a + 2, 21 + i) d[a + 6] = up }
+            paste(d, a + 8, m)
+            a += 8 + len(m) + (len(m) & 1)
+        }
+    }
+    a = 21 * CD
+    a = record_f(d, a, "\0", 21 << 32 | CD)
+    a = record_f(d, a, "\x01", 21 << 32 | CD)
+    a = record_f(d, a, "EFI", 22 << 32 | CD)
+    if o[1] > 0 {
+        # no file on a stick that Rufus unpacks may have 4 GiB, so the model lies there in pieces of 2
+        left = o[1]
+        at = MINE / 4
+        i = 1
+        while left > 0 {
+            m = left
+            if m > 1 << 31 { m = 1 << 31 }
+            name = copied_("MODEL.001;1")
+            name[8] = '0' + i
+            a = record(d, a, name, at << 32 | m)
+            left -= m
+            at += m / CD
+            i += 1
+        }
+    }
+    a = record(d, a, "README.TXT;1", 25 << 32 | len(READTHIS))
+    a = record_f(d, 22 * CD, "\0", 22 << 32 | CD)
+    a = record_f(d, a, "\x01", 21 << 32 | CD)
+    a = record_f(d, a, "BOOT", 23 << 32 | CD)
+    a = record_f(d, 23 * CD, "\0", 23 << 32 | CD)
+    a = record_f(d, a, "\x01", 22 << 32 | CD)
+    a = record(d, a, "BOOTX64.EFI;1", EFIAT << 32 | n)
+    # what a computer with UEFI starts: the partition for it. It is too large for the field, and 0 means: up to the end
+    c = 24 * CD
+    d[c] = 1
+    d[c + 1] = 0xef
+    paste(d, c + 4, "TAILORBIRD OS")
+    set2(d, c + 30, 0xaa55)
+    v = 0
+    for i in 0 .. 16 { v += get2(d, c + i * 2) }
+    set2(d, c + 28, 0x10000 - (v & 0xffff) & 0xffff)
+    d[c + 32] = 0x88
+    set4(d, c + 40, FIRST / 4)
+    paste(d, 25 * CD, READTHIS)
+}
+fn copied_(b) { o = bytes(len(b)) paste(o, 0, b) return o }
+fn pick3(i, a, b, c) { if i == 0 { return a } if i == 1 { return b } return c }
+fn spaces(b, n) { o = bytes(n) for i in 0 .. n { o[i] = ' ' } paste(o, 0, b) return o }
+fn set4b_(d, at, v) { d[at] = v >> 24 & 255 d[at + 1] = v >> 16 & 255 d[at + 2] = v >> 8 & 255 d[at + 3] = v & 255 }
+fn both4(d, at, v) { set4(d, at, v) set4b_(d, at + 4, v) }
+fn both2(d, at, v) { set2(d, at, v) d[at + 2] = v >> 8 d[at + 3] = v & 255 }
+# w: how long | where << 32. Returns the place behind it
+fn record(d, at, name, w) {
+    n = 33 + len(name) + (len(name) + 1 & 1)
+    d[at] = n
+    both4(d, at + 2, w >> 32)
+    both4(d, at + 10, w & 0xffffffff)
+    d[at + 18] = 126 d[at + 19] = 12 d[at + 20] = 25
+    both2(d, at + 28, 1)
+    d[at + 32] = len(name)
+    paste(d, at + 33, name)
+    return at + n
+}
+fn record_f(d, at, name, w) { e = record(d, at, name, w) d[at + 25] = 2 return e }

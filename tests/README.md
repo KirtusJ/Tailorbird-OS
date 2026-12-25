@@ -23,6 +23,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `hostile.sh HUMBOLDT KERNEL` | 66 ways out of a stall, and 17 to more than an ordinary program may ([`intruder.txt`](programs/intruder.txt)). It counts whether all of them were tried, and whether a part of the system stopped |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 61 questions, among them damaged ones, wrong tokens and names of files elsewhere |
 | `net_state.py IMAGE [CARD]`, image from `console.sh` | is there a network? This file plays one and takes it apart: cable, addresses, router, names, what is behind them. Each time the system has to say so, soon, and with the right reason |
+| `release.py FILE.iso` | a release as people use it: written to a stick, unpacked onto one, in a drive for CDs, and started each way. sgdisk, fsck.vfat, xorriso and pycdlib say whether it is sound |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
 | `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 36 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
 | `greedy.sh HUMBOLDT KERNEL` | sixteen kinds of greedy programs, four of each at once, and the longest time others have to wait |

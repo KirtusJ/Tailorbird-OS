@@ -50,6 +50,10 @@ humboldt run build.txt system.txt --read . --allow programs --allow log --memory
 qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -cpu max -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive format=raw,file=tailorbird.img,if=virtio -nic user,model=virtio-net-pci
 ```
 
+## On a stick
+
+The image is a disk, a CD and an unpackable folder in one, so it can be called `tailorbird.iso`. With [Rufus](https://rufus.ie): choose the file, press Start, and take **DD image** when it asks. Then the system keeps your files on the stick and uses all of it. With **ISO image** it starts too, but keeps nothing, and says so in the bar. With Linux: `cp tailorbird.iso /dev/sdX`. The computer needs UEFI, and Secure Boot has to be off. `python3 tests/release.py tailorbird.iso` tries all of this in an emulator, with programs of others as judges. **It was not tried on a real computer.**
+
 Do not write the image to a disk that holds something you need.
 
 ## Without windows

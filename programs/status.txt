@@ -1,11 +1,15 @@
 # What the bar of the desk says about this computer. The desk may never wait for a part that hangs, so this program asks in its place, twice a
 # second, and tells the desk. If it falls silent itself, the desk says so and starts another one (watch_status in programs/desk.txt).
-use os, net, desk
+use os, net, desk, files
 fn main() {
+    lasts = 1
+    n = 0
     loop {
         a = ask(NET | STATE << 8, nil, nil, nil)
         if kind(a) != 2 { a = "" }
-        ask(DESK | STANDS << 8, a, nil, nil)
+        # are files kept, or do they lie in memory only? That does not change
+        if n < 20 { f = ask(FILES | SPACE << 8, nil, nil, nil) if kind(f) == 2 { lasts = f[16] n = 20 } else { n += 1 } }
+        ask(DESK | STANDS << 8, a, lasts, nil)
         sleep(SECOND / 2)
     }
 }
