@@ -114,8 +114,8 @@ fn least(a, b) { if a < b { return a } return b }
 
 # ---- What the file says about itself. 1 if it is a model this program knows, or text: why not
 fn model_begin(g, head) {
-    if len(head) < 64 { return "the file is too short" }
-    if head[0 : 4] != "GGUF" or get4(head, 4) != 3 { return "this is no model in the format GGUF 3" }
+    if len(head) < 64 { return "The file is too short to be an AI model. Delete it, and download it again." }
+    if head[0 : 4] != "GGUF" or get4(head, 4) != 3 { return "This file is not an AI model of the kind that runs here (GGUF, version 3)." }
     g[G_HEAD] = head
     g[G_PARTS] = get8(head, 8)
     g[G_SIZE] = 0
@@ -132,13 +132,13 @@ fn model_begin(g, head) {
         at += 4
         model_fact(g, name, at)
         at = behind_value(head, at, t)
-        if at < 0 { return "the model is larger at its beginning than expected" }
+        if at < 0 { return "This AI model is built in a way that this system cannot read. Choose another one." }
     }
     g[G_TENSORS] = at
-    for i in 0 .. g[G_PARTS] { n = get8(head, at) at += 8 + n at += 4 + get4(head, at) * 8 + 12 if at + 200 > len(head) { return "the model is larger at its beginning than expected" } }
+    for i in 0 .. g[G_PARTS] { n = get8(head, at) at += 8 + n at += 4 + get4(head, at) * 8 + 12 if at + 200 > len(head) { return "This AI model is built in a way that this system cannot read. Choose another one." } }
     g[G_DATA] = (at + 31) / 32 * 32
-    if g[G_E] == 0 or g[G_L] == 0 or g[G_WORDS] == 0 or g[G_H] == 0 or g[G_G] != 16 { return "only models of the family Qwen3.5 run here" }
-    if g[G_E] & 255 != 0 or g[G_FF] & 255 != 0 or g[G_E] > 4096 or g[G_FF] > 16384 or g[G_H] > 32 or g[G_NH] > 16 { return "this model of the family is too large" }
+    if g[G_E] == 0 or g[G_L] == 0 or g[G_WORDS] == 0 or g[G_H] == 0 or g[G_G] != 16 { return "Only AI models of the family Qwen3.5 run on this computer. Choose one from the program \"AI models\"." }
+    if g[G_E] & 255 != 0 or g[G_FF] & 255 != 0 or g[G_E] > 4096 or g[G_FF] > 16384 or g[G_H] > 32 or g[G_NH] > 16 { return "This AI model is too large for this system. Choose a smaller one." }
     return 1
 }
 fn model_fact(g, name, at) {
@@ -240,13 +240,13 @@ fn memory_of(g, y) {
 fn hold_all(g) {
     i = g[G_I]
     n = g[G_N]
-    if g[G_NH] % n != 0 or g[G_H] % n != 0 { return "this model cannot be shared by so many" }
+    if g[G_NH] % n != 0 or g[G_H] % n != 0 { return "This AI model cannot use this many processor cores." }
     g[G_EMB] = share(g, "token_embd.weight")
     g[G_OUT] = share(g, "output.weight")
     # the smaller ones use the same numbers for both ways
     if kind(g[G_OUT]) != 2 { g[G_OUT] = g[G_EMB] }
     g[G_NORM] = all_of(g, "output_norm.weight")
-    if kind(g[G_EMB]) != 2 or kind(g[G_NORM]) != 2 { return "a part of the model is missing" }
+    if kind(g[G_EMB]) != 2 or kind(g[G_NORM]) != 2 { return "A part of the AI model is missing in its file. Delete it, and download it again." }
     g[G_W] = list(g[G_L])
     for l in 0 .. g[G_L] {
         b = join("blk.", decimal(l), ".")
@@ -258,7 +258,7 @@ fn hold_all(g) {
         y[Y_DOWN] = share(g, join(b, "ffn_down.weight"))
         y[Y_LINEAR] = (l + 1) % 4 != 0
         if y[Y_LINEAR] { hold_linear(g, y, b) } else { hold_look(g, y, b) }
-        for k in 0 .. 9 { if kind(y[k]) != 2 { return join("a part of the model is missing or in another format, layer ", decimal(l)) } }
+        for k in 0 .. 9 { if kind(y[k]) != 2 { return join("A part of the AI model is missing in its file, or in another format (layer ", decimal(l), "). Delete it, and download it again.") } }
         g[G_W][l] = y
     }
     return 1

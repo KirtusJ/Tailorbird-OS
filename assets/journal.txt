@@ -1,33 +1,47 @@
-# What the entries of the journal say. number|words. {a} and {b} are the two numbers of an entry, {p} the program, {w} the words in it, {c} the beginning
-# of a checksum, {x} what was done and {r} why not, from the lines below. For lib/journal.txt
-1|The system began
-2|Program {p} began: {w}
-3|Program {p} was ended, reason {a}
-3.0|Program {p} ended as it should
-4|The stall was opened: {w}, for at most {a} programs
-5|The stall was halted. {a} programs ended, and its grants are void
-5.1|The stall was halted. One program ended, and its grants are void
-6|Grant {a} was given: {y}
-7|Done with grant {a}: {b}, checksum {c}
-8|Refused: {y}, {r}
-9|The stall was closed
-10|Grant {a} was taken back
-64|The checkweighman is here
-65|The firewall refused: {w}
-66|Removed, and kept: {w}
-67|The person allowed: {w}
-68|A tool of others was used: {w}
-69|What was there before came back: {w}
-70|A request from outside had a wrong token
-71|From outside, over MCP: {w}
-act1|write
-act2|remove
-act3|rename
+# What the entries of the activity log say. number|words. {a} and {b} are the two numbers of an entry, {p} the number of the program, {w} the words in it,
+# {c} the beginning of a checksum, {x} what was done and {r} why not, from the lines below. number.a is for entries whose first number is a. For lib/journal.txt
+1|The system started
+2|Program {p} started: {w}
+3|Program {p} stopped because of an error (number {a})
+3.0|Program {p} finished
+3.1|Program {p} was not started, because its machine code was refused
+3.32|Program {p} stopped because of a mistake in it: it used a value of the wrong kind
+3.33|Program {p} stopped because of a mistake in it: a place or a size was outside its limits
+3.34|Program {p} stopped because of a mistake in it: division by zero
+3.35|Program {p} stopped because of a mistake in it: a number became too large
+3.36|Program {p} was stopped, because it had used up the steps it was given
+3.37|Program {p} was stopped, because it had used up the memory it was given
+3.38|Program {p} stopped because of a mistake in it: too many calls inside of calls
+3.39|Program {p} was stopped, because it tried something that it is not allowed to do
+3.40|Program {p} was stopped, because it wrote too much
+3.41|Program {p} stopped because of a mistake in it: it tried to change something that cannot be changed
+3.42|Program {p} stopped because of an error
+3.43|Program {p} was closed
+3.44|Program {p} was closed together with its test area
+4|Test area opened for: {w} (at most {a} programs)
+5|Everything in the test area was stopped: {a} programs. Nothing it was allowed counts any more
+5.1|Everything in the test area was stopped: 1 program. Nothing it was allowed counts any more
+6|Permission {a} was given: {y}
+7|Permission {a} was used: amount {b}, checksum {c}
+8|Refused: {y}, because {r}
+9|The test area was closed
+10|Permission {a} was taken back
+64|The Safety check is ready
+65|The firewall blocked: {w}
+66|Deleted, and a copy kept: {w}
+67|You allowed: {w}
+68|A tool on another server was used: {w}
+69|The older version was brought back: {w}
+70|Somebody from outside used a wrong access code
+71|A request from an AI model or program outside: {w}
+act1|save a file
+act2|delete a file
+act3|rename a file
 act4|make a folder
-act5|start
-act16|connect
-act17|send
-act32|ask a model
-why1|nobody allowed it
-why2|it was stopped
-why3|what it was given is used up
+act5|start a program
+act16|connect to an address
+act17|send something to an address
+act32|ask an AI model
+why1|nobody had allowed it
+why2|the work had been stopped
+why3|the permission was used up

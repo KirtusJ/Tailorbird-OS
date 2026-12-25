@@ -154,3 +154,25 @@ get_no_connection|The download was interrupted again and again ({a}). Check your
 get_disk|The download stopped, because the disk with your files is full or cannot be written to. Nothing of it was kept.
 get_wrong_sum|What arrived is not the file that was expected: its checksum is different. That can be an error on the way, or a file that somebody exchanged. It was deleted. Try again, and if it happens again, do not use this AI model.
 get_no_address|The download address does not work: {a}.
+#
+# ---- Tailorbird in lines of text (lib/talk.txt), in the console and in the Terminal
+talk_no_models|There is no AI model in your list yet. Add one in the program "AI models". Without windows, type gallery to see which there are, and get NAME to add one.
+talk_no_model|There is no AI model with the name "{a}" in your list. Type models to see the list.
+talk_model|From now on Taylor uses the AI model "{a}".
+talk_templates|From now on Taylor uses no AI model, only ready-made templates.
+talk_keep|After a result works, the AI model now looks for something to improve {a} times. More takes longer.
+talk_care|From now on the AI model reads each result once more before you are asked about it.
+talk_no_care|From now on you are asked about each result at once, without a second reading.
+#
+# ---- The system without a desktop (programs/console.txt)
+console_no_file|There is no file with this name.
+console_no_folder|There is no folder with this name.
+console_not_saved|It could not be saved: the disk is full, or cannot be written to.
+console_not_deleted|It could not be deleted. Check the name.
+console_not_moved|It could not be moved. Check both names, and whether there is something with the new name already.
+console_no_log|The activity log cannot be read.
+console_get|The download has begun. Type gallery to see how far it is.
+console_get_refused|Only a person at this computer can start a download.
+console_here|runs on this computer. {a} MB to download, needs {b} GB of memory
+console_there|runs at the company that makes it. You need an API key from them
+console_version|Tailorbird OS {a}, started without a desktop

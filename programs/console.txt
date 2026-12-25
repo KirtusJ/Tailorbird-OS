@@ -1,13 +1,13 @@
-# The system without a desk. Whoever sits at the serial line types a wish and gets the same Tailorbird as in the windows: the same workshop, the same
-# checkweighman. It is there if /settings/start says "console", and is started then instead of the desk (programs/start.txt).
+# The system without a desktop. Whoever sits at the serial line types a wish and gets the same Tailorbird as in the windows: the same workshop, the same
+# Safety check. It is there if /settings/start says "console", and is started then instead of the desk (programs/start.txt).
 #
 # Whoever has this line has the computer. There is no password, as there is none in front of the desk either.
-use os, devices, words, files, stall, talk, journal, net, online
+use os, devices, words, files, stall, talk, journal, net, online, texts, version
 const PORT = 0x3f8
 const C_LINE = 0        # what was typed so far
 const C_LONG = 1
 const C_LOOKED = 2
-data HELP = "Type what you need, for example: a shopping list with milk and bread\nstop, yes, no, all\ngallery, get NAME, models, model NAME, key NAME KEY, keep N, care on, care off, show on, show off\nchange /notes/plan.txt: shorter\nremember that ...\nread FILE, list FOLDER, write FILE TEXT, remove FILE, move FILE FILE\nmade, journal, stalls, network, lamp, version, restart, off\n"
+data HELP = "Type what you need in your own words, for example: a shopping list with milk and bread\n\nWhile something is being made\n  stop                       end the work\n  yes, no, all               answer the Safety check\n\nAI models\n  gallery                    which AI models there are, and how far a download is\n  get NAME                   download one, or add it to your list\n  key NAME KEY               save your API key for it (a password from the company)\n  models                     your list\n  model NAME                 use this one from now on. Without a name: templates only\n  care on, care off          the AI model reads each result once more, or not\n  keep N                     look for something to improve N times\n  server NAME ADDRESS [KEY]  add a server with tools (MCP)\n\nChanging something\n  change FILE: what          for example: change /notes/plan.txt: make it shorter\n  back [FILE]                bring back the version before the last change\n  remember that ...          Taylor remembers it for later requests\n  made                       what Taylor has made so far\n\nFiles (names begin with /)\n  read FILE, list FOLDER, write FILE TEXT, remove FILE, move FILE NEWNAME\n\nThe system\n  network                    are you connected?\n  log [FILE]                 the activity log, or all of it into a file\n  areas                      the open test areas\n  lamp                       what the AI model on this computer is doing\n  show on, show off          show each line as it is written, or not\n  version, restart, off\n"
 
 fn main() {
     if serve(TAILOR) != 1 { log("console: somebody else is Tailorbird already\n") return 1 }
@@ -39,6 +39,7 @@ fn say_line(t, x) {
     }
     log("\n")
 }
+fn no_good(t, name) { return say_line(t, join("! ", worded(name, nil, nil))) }
 fn typed(c, t, b) {
     l = c[C_LINE]
     n = c[C_LONG]
@@ -55,28 +56,28 @@ fn order(t, w) {
     i = find(x, ' ', 0)
     y = trim(x[smaller_(i + 1, len(x)) : len(x)])
     if w == "help" { return say_line(t, HELP) }
-    if c == "read" and len(x) > 0 { if x[0] == '/' { d = read(x) if kind(d) != 2 { return say_line(t, "! There is no such file.") } return say_line(t, lines_only(d)) } }
+    if c == "read" and len(x) > 0 { if x[0] == '/' { d = read(x) if kind(d) != 2 { return no_good(t, "console_no_file") } return say_line(t, lines_only(d)) } }
     if c == "list" and len(x) > 0 { if x[0] == '/' { return say_line(t, names(x)) } }
-    if c == "write" and len(x) > 0 { if x[0] == '/' { if kind(write(x[0 : i], put_lines(y))) == 0 { return say_line(t, "! It could not be written.") } return say_line(t, "written") } }
-    if c == "remove" and len(x) > 0 { if x[0] == '/' { if kind(ask(FILES | REMOVE << 8, x, 1, nil)) == 0 { return say_line(t, "! It could not be removed.") } return say_line(t, "removed") } }
-    if c == "move" and len(y) > 0 { if x[0] == '/' { if kind(ask(FILES | RENAME << 8, x[0 : i], y, nil)) == 0 { return say_line(t, "! It could not be moved.") } return say_line(t, "moved") } }
-    if c == "key" and len(y) > 0 { if kind(ask(MODELS | M_KEY << 8, x[0 : i], y, nil)) == 0 { return say_line(t, "! It could not be kept.") } return say_line(t, "kept") }
+    if c == "write" and len(x) > 0 { if x[0] == '/' { if kind(write(x[0 : i], put_lines(y))) == 0 { return no_good(t, "console_not_saved") } return say_line(t, "saved") } }
+    if c == "remove" and len(x) > 0 { if x[0] == '/' { if kind(ask(FILES | REMOVE << 8, x, 1, nil)) == 0 { return no_good(t, "console_not_deleted") } return say_line(t, "deleted") } }
+    if c == "move" and len(y) > 0 { if x[0] == '/' { if kind(ask(FILES | RENAME << 8, x[0 : i], y, nil)) == 0 { return no_good(t, "console_not_moved") } return say_line(t, "moved") } }
+    if c == "key" and len(y) > 0 { if kind(ask(MODELS | M_KEY << 8, x[0 : i], y, nil)) == 0 { return no_good(t, "console_not_saved") } return say_line(t, "saved") }
     if c == "server" and len(y) > 0 {
         k = find(y, ' ', 0)
         d = read("/settings/partners")
         if kind(d) != 2 { d = "" }
-        if kind(write("/settings/partners", join(d, join(x[0 : i], "|", y[0 : k], "\n")))) == 0 { return say_line(t, "! It could not be kept.") }
-        if k < len(y) { v = ask(WEIGH | W_PKEY << 8, x[0 : i], trim(y[k : len(y)]), nil) if kind(v) != 2 { return say_line(t, "! Its key could not be kept.") } if v != "+" { return say_line(t, join("! ", v)) } }
-        return say_line(t, "kept")
+        if kind(write("/settings/partners", join(d, join(x[0 : i], "|", y[0 : k], "\n")))) == 0 { return no_good(t, "console_not_saved") }
+        if k < len(y) { v = ask(WEIGH | W_PKEY << 8, x[0 : i], trim(y[k : len(y)]), nil) if kind(v) != 2 { return no_good(t, "console_not_saved") } if v != "+" { return say_line(t, join("! ", v)) } }
+        return say_line(t, "saved")
     }
-    if w == "made" { d = read("/settings/made") if kind(d) != 2 { d = "Nothing yet." } return say_line(t, d) }
-    if c == "journal" { return journal(t, x) }
-    if w == "stalls" { d = ask(WEIGH | W_OPENED << 8, nil, nil, nil) if kind(d) != 2 { d = "" } return say_line(t, join("stalls:\n", d)) }
+    if w == "made" { d = read("/settings/made") if kind(d) != 2 { d = "Nothing has been made yet." } return say_line(t, d) }
+    if c == "log" or c == "journal" { return journal(t, x) }
+    if w == "areas" or w == "stalls" { d = ask(WEIGH | W_OPENED << 8, nil, nil, nil) if kind(d) != 2 { d = "" } return say_line(t, join("open test areas:\n", d)) }
     if w == "network" { d = ask(NET | STATE << 8, nil, nil, nil) return say_line(t, join(standing_word(d), ". ", standing_why(d))) }
     if c == "gallery" { return say_line(t, gallery_says()) }
-    if c == "get" { r = ask(MODELS | M_GET << 8, copied(x), nil, nil) if kind(r) == 1 { say_line(t, "It comes. Type gallery to see how far it is.") } else if kind(r) == 2 { say_line(t, join("! ", r)) } else { say_line(t, "! That is not for programs in here.") } return 0 }
+    if c == "get" { r = ask(MODELS | M_GET << 8, copied(x), nil, nil) if kind(r) == 1 { say_text(t, "console_get", "") } else if kind(r) == 2 { say_line(t, join("! ", r)) } else { no_good(t, "console_get_refused") } return 0 }
     if w == "lamp" { return say_line(t, lamp_says()) }
-    if w == "version" { return say_line(t, "Tailorbird OS 0.9.2, without a desk") }
+    if w == "version" { return say_text(t, "console_version", VERSION) }
     if w == "off" or w == "restart" { sleep(SECOND / 5) return host(5, 22, (w == "off") * 2) }
     talk_hears(t, w)
 }
@@ -91,14 +92,14 @@ fn gallery_says() {
         at = e + 1
         if len(l) == 0 { continue }
         if l[0] == '#' { continue }
-        k = "over the network, with a key"
-        if bar_part(l, 1) == "here" { k = join("runs here, ", decimal(number(bar_part(l, 3)) / 1000000), join(" MB, needs ", bar_part(l, 6), " GB of memory")) }
+        k = worded("console_there", nil, nil)
+        if bar_part(l, 1) == "here" { k = worded("console_here", number(bar_part(l, 3)) / 1000000, bar_part(l, 6)) }
         o = join(o, bar_part(l, 0), "  ", join(bar_part(l, 2), " (", k, ")\n"))
     }
     g = ask(MODELS | M_GETS << 8, nil, nil, nil)
     if kind(g) == 2 { if len(g) > 0 {
         o = join(o, "\n", bar_part(g, 0), ": ")
-        if len(bar_part(g, 3)) > 0 { o = join(o, "! ", bar_part(g, 3)) } else if bar_part(g, 1) == bar_part(g, 2) { o = join(o, "it is here") } else { o = join(o, decimal(number(bar_part(g, 1)) / 1000000), " of ", decimal(number(bar_part(g, 2)) / 1000000), " MB") }
+        if len(bar_part(g, 3)) > 0 { o = join(o, "! ", bar_part(g, 3)) } else if bar_part(g, 1) == bar_part(g, 2) { o = join(o, "downloaded, ready to use") } else { o = join(o, decimal(number(bar_part(g, 1)) / 1000000), " of ", decimal(number(bar_part(g, 2)) / 1000000), " MB") }
     } }
     return o
 }
@@ -119,7 +120,7 @@ fn lamp_says() {
 fn put_lines(x) { o = bytes(len(x)) n = 0 i = 0 while i < len(x) { if x[i] == '\\' and i + 1 < len(x) { if x[i + 1] == 'n' { o[n] = 10 n += 1 i += 2 continue } } o[n] = x[i] n += 1 i += 1 } return join(o[0 : n], "\n") }
 fn names(x) {
     d = ask(FILES | LIST << 8, x, nil, nil)
-    if kind(d) != 2 { return "! There is no such folder." }
+    if kind(d) != 2 { return join("! ", worded("console_no_folder", nil, nil)) }
     o = ""
     at = 0
     while at < len(d) { n = get2(d, at) o = join(o, d[at + 19 : at + 19 + n]) if d[at + 2] == 2 { o = join(o, "/\n") } else { o = join(o, "  ", decimal(get8(d, at + 3)), "\n") } at += 19 + n }
@@ -127,13 +128,13 @@ fn names(x) {
 }
 # The last 40 entries of the journal of the kernel in words, or all of it as lines of JSON into a file
 fn journal(t, x) {
-    if len(x) > 0 { if x[0] == '/' { if kind(write(x, journal_lines())) == 0 { return say_line(t, "! It could not be written.") } return say_line(t, "written") } }
+    if len(x) > 0 { if x[0] == '/' { if kind(write(x, journal_lines())) == 0 { return no_good(t, "console_not_saved") } return say_line(t, "saved") } }
     n = 1
     d = host(5, 31, 1)
     while kind(d) == 2 { if len(d) < 128 { break } n = get8(d, len(d) - 128) + 1 e = host(5, 31, n) if kind(e) != 2 { break } if len(e) < 128 { break } d = e }
     n = n - 40
     if n < 1 { n = 1 }
     d = host(5, 31, n)
-    if kind(d) != 2 { return say_line(t, "! The journal cannot be read.") }
-    for i in 0 .. len(d) / 128 { e = d[i * 128 : i * 128 + 128] say_line(t, join(decimal(get8(e, 0)), "  stall ", decimal(get8(e, 24) & 255), "  ", entry_text(e))) }
+    if kind(d) != 2 { return no_good(t, "console_no_log") }
+    for i in 0 .. len(d) / 128 { e = d[i * 128 : i * 128 + 128] say_line(t, join(decimal(get8(e, 0)), "  area ", decimal(get8(e, 24) & 255), "  ", entry_text(e))) }
 }

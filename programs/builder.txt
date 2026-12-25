@@ -315,7 +315,7 @@ fn with_kit(s) {
         if i == 0 { s[S_KIND] = x }
         if i == 1 { s[S_TITLE] = x }
         if i == 2 { s[S_ABOUT] = x }
-        if i == 3 { if len(x) > 0 { tell(B_SAY, join("kit\t", x)) } }
+        if i == 3 { if len(x) > 0 { tell(B_SAY, join("template\t", x)) } }
     }
     s[S_TEXT] = t[at : len(t)]
     step_(s, worded("step_write", nil, nil))

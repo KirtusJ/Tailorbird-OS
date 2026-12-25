@@ -72,10 +72,10 @@ fn newest_kept(p) {
 # Puts it back. What is there now is kept first, so that doing it twice changes nothing. "+" and the place, or why not
 fn go_back(p) {
     l = newest_kept(p)
-    if len(l) == 0 { return "nothing was kept of that" }
+    if len(l) == 0 { return "there is no older version of it" }
     p = kept_piece(l, 1)
     k = kept_piece(l, 2)
-    if keep_it(p, k, kept_piece(l, 3)) < 0 { return "the disk did not take it" }
-    if copy_all(joined_("/kept/", kept_piece(l, 0), "", ""), p, k) < 1 { return "the disk did not take it" }
+    if keep_it(p, k, kept_piece(l, 3)) < 0 { return "the disk is full, or cannot be written to" }
+    if copy_all(joined_("/kept/", kept_piece(l, 0), "", ""), p, k) < 1 { return "the disk is full, or cannot be written to" }
     return joined_("+", p, "", "")
 }

@@ -1,7 +1,7 @@
-# Tailorbird without a window: a conversation in lines. The workshop behind it is the same one, the stall, the engine, the checkweighman and the
+# Tailorbird without a window: a conversation in lines. The workshop behind it is the same one, the stall, the engine, the Safety check and the
 # grants, too. The program that uses this has a function say_line(t, text), which shows a line. t[T_PLACE] is for it. See programs/console.txt and programs/terminal.txt
 #   what begins with "*" is a step of the work, "|" a line of what is being made, "?" a question, "!" something that went wrong
-use os, stall, files, words, desk, voice
+use os, stall, files, words, desk, voice, texts
 const T_STALL = 0       # the stall where work goes on: number | term << 8, or 0
 const T_MODEL = 1       # the name of the model, or ""
 const T_KEEP = 2        # so often it looks for something to improve
@@ -9,7 +9,7 @@ const T_CARE = 3        # 1: somebody else reads it before it is weighed
 const T_LAST = 4        # what was made last
 const T_SHOW = 5        # 1: each line is shown as it comes
 const T_ASKED = 6       # a question of the model: who waits, or 0
-const T_SEEN = 7        # the question of the checkweighman that was shown last
+const T_SEEN = 7        # the question of the Safety check that was shown last
 const T_LINES = 8       # how many lines came
 const T_NEXT = 9        # what comes when this is done
 const T_BEGAN = 10
@@ -22,11 +22,12 @@ fn talk_begins() {
     return t
 }
 fn say_as(t, name, a) { say_line(t, said_as(name, a, nil)) }
+fn say_text(t, name, a) { say_line(t, worded(name, a, nil)) return 1 }
 # Something the person typed. 1 if it was understood here
 fn talk_hears(t, w) {
     w = trim(w)
     if len(w) == 0 { return 1 }
-    # an answer to the checkweighman
+    # an answer to the Safety check
     if len(t[T_SEEN]) > 0 {
         a = -1
         if w == "yes" or w == "y" { a = 1 }
@@ -39,11 +40,16 @@ fn talk_hears(t, w) {
     c = w[0 : e]
     x = trim(w[smaller_(e + 1, len(w)) : len(w)])
     if w == "stop" { return talk_stops(t) }
-    if w == "models" { d = ask(MODELS | M_LIST << 8, nil, nil, nil) if kind(d) != 2 or len(d) == 0 { say_line(t, "There are none in /settings/models.") } else { say_line(t, d) } return 1 }
-    if c == "model" { t[T_MODEL] = copied(x) if len(x) == 0 { say_line(t, "No model: only the kits are used.") } else { say_line(t, join("From now on: ", x)) } return 1 }
-    if c == "keep" { t[T_KEEP] = smaller_(larger_(number(x), 0), 20) say_line(t, join("It looks at its work again ", decimal(t[T_KEEP]), " times.")) return 1 }
-    if c == "care" { t[T_CARE] = x != "off" if t[T_CARE] { say_line(t, "Somebody else reads it before it is weighed.") } else { say_line(t, "Nobody else reads it before it is weighed.") } return 1 }
-    if c == "back" { v = ask(WEIGH | W_BACK << 8, x, nil, nil) if kind(v) != 2 { v = "nothing answered" } if starts(v, "+") { say_line(t, join("* It is as it was before: ", v[1 : len(v)])) } else { say_line(t, join("! ", v)) } return 1 }
+    if w == "models" { d = ask(MODELS | M_LIST << 8, nil, nil, nil) if kind(d) != 2 or len(d) == 0 { return say_text(t, "talk_no_models", "") } say_line(t, d) return 1 }
+    if c == "model" {
+        if len(x) > 0 and not talk_knows(x) { return say_text(t, "talk_no_model", x) }
+        t[T_MODEL] = copied(x)
+        if len(x) == 0 { return say_text(t, "talk_templates", "") }
+        return say_text(t, "talk_model", x)
+    }
+    if c == "keep" { t[T_KEEP] = smaller_(larger_(number(x), 0), 20) return say_text(t, "talk_keep", t[T_KEEP]) }
+    if c == "care" { t[T_CARE] = x != "off" if t[T_CARE] { return say_text(t, "talk_care", "") } return say_text(t, "talk_no_care", "") }
+    if c == "back" { v = ask(WEIGH | W_BACK << 8, x, nil, nil) if kind(v) != 2 { v = "the Safety check does not answer" } if starts(v, "+") { say_line(t, join("* ", said_as("back", v[1 : len(v)], nil))) } else { say_line(t, join("! ", said_as("bad_back", v, nil))) } return 1 }
     if c == "show" { t[T_SHOW] = x != "off" return 1 }
     if starts(w, "remember ") {
         d = read("/notes/What Taylor should remember.txt")
@@ -56,6 +62,14 @@ fn talk_hears(t, w) {
     if c == "change" { if len(x) > 0 { if x[0] == '/' { i = find(x, ':', 0) return talk_works(t, join("=change ", trim(x[0 : i]), "\n", trim(x[smaller_(i + 1, len(x)) : len(x)]))) } } }
     if t[T_STALL] != 0 { if len(t[T_NEXT]) > 0 { say_as(t, "next_full", "") } else { t[T_NEXT] = copied(w) say_as(t, "next", "") } return 1 }
     return talk_works(t, w)
+}
+# Is there a model with this name in the list?
+fn talk_knows(x) {
+    d = ask(MODELS | M_LIST << 8, nil, nil, nil)
+    at = 0
+    if kind(d) != 2 { return 1 }
+    while at < len(d) { if trim(d[at : smaller_(find(d, '|', at), find(d, '\n', at))]) == x { return 1 } at = find(d, '\n', at) + 1 }
+    return 0
 }
 fn talk_stops(t) {
     if t[T_STALL] == 0 { say_as(t, "idle", "") return 1 }
@@ -101,11 +115,11 @@ fn talk_told(t, m) {
 }
 # Nothing that comes from a stall can move the mark on a screen of letters, or look like a line of its own
 fn lines_only(x) { x = copied(x) for i in 0 .. len(x) { if x[i] < 32 and x[i] != 9 and x[i] != 10 or x[i] == 127 { x[i] = ' ' } } return x }
-# Now and then: is there a question of the checkweighman, has the work ended without a word, is something waiting?
+# Now and then: is there a question of the Safety check, has the work ended without a word, is something waiting?
 fn talk_looks(t) {
     if t[T_STALL] == 0 { if len(t[T_NEXT]) > 0 { w = t[T_NEXT] t[T_NEXT] = "" return talk_works(t, w) } return 0 }
     q = ask(WEIGH | W_ANSWER << 8, nil, nil, nil)
-    if kind(q) == 2 { if q != t[T_SEEN] { t[T_SEEN] = copied(q) say_line(t, join("? ", q, "  yes, no, or all (everything in the same folder)")) } return 1 }
+    if kind(q) == 2 { if q != t[T_SEEN] { t[T_SEEN] = copied(q) say_line(t, join("? ", q)) } return 1 }
     t[T_SEEN] = ""
     r = host(5, 36, t[T_STALL] & 255)
     if kind(r) == 2 { if get8(r, 0) == 1 and get8(r, 8) == t[T_STALL] >> 8 and get8(r, 24) > 0 { return 0 } }
