@@ -2,6 +2,8 @@
 
 Written on 25 December 2026 for the image `tailorbird.iso` with the checksum `cb534310…fd`, made from commit `eb7ad3e`. It closes this round of the review and not the work.
 
+**0.9.1**, later the same day, adds a network over USB and changes nothing else in the system but three programs (`usb`, `card`, `net`) and the guide. The conversations, the downloads and the release were run again on it, the other tests were not.
+
 | | |
 |---|---|
 | State | **CLOSED_INCOMPLETE.** The stages that need readers who did not take part were not done, and nothing ran on a real computer |
@@ -70,7 +72,7 @@ It came late, so its own claims were written after a part of the code, and that 
 ## Next, in this order
 
 1. Real hardware, by a person: does it start, which card, which trackpad. One evening of that is worth more than anything below.
-2. Wi-Fi, trackpads over I2C, network over USB, the state of the battery.
+2. Wi-Fi, trackpads over I2C, the state of the battery.
 3. Encryption of the disk, and a password.
 4. Separate readers for C3 to C7.
 5. A real model over the network, with a key that somebody lends for it, and a list of wishes for C13 that is written before.

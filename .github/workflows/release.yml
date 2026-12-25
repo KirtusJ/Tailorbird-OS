@@ -57,6 +57,10 @@ jobs:
         run: |
           sh tests/console.sh ../humboldt/humboldt kernel.canary /tmp/con.img; pip install --break-system-packages -q mcp || true
           for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1; r=$?; echo "::notice title=36 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || tail -30 out.txt; done
+      - name: The network over USB
+        run: |
+          python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1; r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
+          echo "::notice title=The network over USB::$(grep 'WRONG\|wrong$\|plugged' out.txt | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
   model-talks:
     runs-on: ubuntu-24.04
     timeout-minutes: 70

@@ -314,7 +314,7 @@ fn obey(s, c, w, n) {
     if c == "ls" { return ls(s, a) }
     if c == "cd" { return cd(s, a) }
     if c == "date" { return date_(s) }
-    if c == "version" { return line(s, "Tailorbird OS 0.9.0, with Humboldt 0.6") }
+    if c == "version" { return line(s, "Tailorbird OS 0.9.1, with Humboldt 0.6") }
     if c == "ps" { return ps(s) }
     if c == "log" { return line(s, host(5, 14)) }
     if c == "space" { return space(s) }

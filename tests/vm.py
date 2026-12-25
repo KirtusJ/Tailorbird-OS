@@ -19,6 +19,8 @@ def disk(image, how='virtio', keep=False):
     return f + {'virtio': ' -device virtio-blk-pci,drive=d0,bootindex=0', 'nvme': ' -device nvme,serial=1,drive=d0,bootindex=0', 'ahci': ' -device ahci,id=a0 -device ide-hd,bus=a0.0,drive=d0,bootindex=0',
                 'usb': ' -device qemu-xhci,id=x -device usb-storage,bus=x.0,drive=d0,bootindex=0'}[how]
 USER = ' -netdev user,id=n0 -device virtio-net-pci,netdev=n0'
+# NET=usb: the network hangs on USB, as with an adapter or a phone
+if os.environ.get('NET') == 'usb': USER = ('' if os.environ.get('DISK') == 'usb' else ' -device qemu-xhci') + ' -netdev user,id=n0 -device usb-net,netdev=n0'
 class VM:
     def __init__(s, disk, more=USER, machine='q35', cpu='max', memory=1024, vga='std', name='vm', cores=int(os.environ.get('CORES', '2'))):
         s.name = OUT + name; code, vars = firmware(); shutil.copy(vars, s.name + '.vars'); s.serial = s.name + '.log'

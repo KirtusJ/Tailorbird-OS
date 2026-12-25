@@ -1,6 +1,6 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 05:05 UTC, with 0.9.0. Delete what is no longer true.
+Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 05:05 UTC, with 0.9.1. Delete what is no longer true.
 
 ## What works, in the emulator
 
@@ -17,6 +17,7 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | The gallery (`assets/gallery.txt`, `programs/getter.txt`, `programs/gallery.txt`) | `tests/gallery.py`. From the real Hugging Face only outside of the system, to compare the checksums |
 | Both releases | the workflow `release.yml`, four jobs. It publishes what is on `main` under the tag in the first line of `RELEASE` when that file or the image changes |
 | Macaw | its window test, on this system |
+| Network over USB | `tests/usb_net.py`: plugged in and pulled out while it runs, CDC-ECM and RNDIS. All conversations and all downloads over it (`NET=usb`) |
 | Tailorbird with windows | by eye, with `tests/look.sh`: 32 views by day and by night, among them permissions, changed lines, going back and servers for tools. At one size of screen |
 | Hostile programs | 83 ways, none open |
 | Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
@@ -34,7 +35,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 ## What is missing from what was asked for
 
 - **Encryption of the disk.** Nothing is encrypted. Whoever has the disk can read everything, with the keys for models.
-- **Graphics cards**, sound, wireless, sleep, the state of the battery, trackpads over I2C, network over USB, scripts in the browser. Nothing is there. Kirtus Justus has an **HP EliteBook 840 G7**: its Wi-Fi is by Intel (AX201), its trackpad hangs on I2C, and it has no socket for a cable. No emulator has any of the three except network over USB (`usb-net` in QEMU), so that one can be built and tried here first. It brings a phone or an adapter on the line.
+- **Graphics cards**, sound, wireless, sleep, the state of the battery, trackpads over I2C, scripts in the browser. Nothing is there. Kirtus Justus has an **HP EliteBook 840 G7**: its Wi-Fi is by Intel (AX201), its trackpad hangs on I2C, and it has no socket for a cable. No emulator has any of the three. What helps that computer today is a network over USB (CDC-ECM and RNDIS, in `programs/usb.txt`, asked for by `programs/card.txt` when there is no other card).
 - **Calibration.** No trial of a model with known questions before it gets work.
 - **Changing an installed application** makes a new one beside it. Scripts, texts, tables, pages and pictures are changed in place.
 - **Work on a schedule** ("every morning ..."). Rounds are all there is.
@@ -57,7 +58,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 ## Next steps
 
 1. **What Kirtus reports from a real computer** goes before everything else.
-2. Network over USB (CDC-ECM, CDC-NCM and RNDIS), tried with `usb-net`. Then I2C for trackpads, and Wi-Fi, which nobody can try here.
+2. CDC-NCM, which newer adapters and phones speak. A network over USB beside a card without a cable: now the card is taken. Then I2C for trackpads, and Wi-Fi, which nobody can try here.
 3. Encryption of the disk, and a password.
 4. Separate readers for claims C3 to C7: [where the review stands](acr/06_Closing_0.9.0.md).
 5. The model on this computer reads a question as slowly as it writes. Several pieces at once would help most: the rows are there, the order of work in `programs/lamp.txt` is not.
@@ -83,7 +84,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - Taylor's pictures are made by `assets/make/taylor.py` (4 minutes) and read by `lib/sprite.txt`. Her emblem is made by `design/render.py`.
 - Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
 
-- To make a release: change the version (`grep -rn "0\.9\.0" programs lib tests RELEASE README.md`), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing is published.
+- To make a release: change the version (`grep -rn "0\.9\.1" programs lib tests RELEASE README.md`), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing is published.
 - Who has really ended is asked with `lives` and `is_gone` in `lib/os.txt`, never by the number of a process alone.
 - Only small and finished texts go into `guide/`: they are in the image.
 

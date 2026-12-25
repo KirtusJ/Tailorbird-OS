@@ -21,6 +21,12 @@ const U_STORES = 14     # disks: slots
 const U_STOREN = 15
 const U_KEY = 16        # the key that is held down, or 0
 const U_AGAIN = 17      # when it counts once more
+const U_NET = 18        # a network over USB: an adapter or a phone. Its record, or nil
+const U_NETHOW = 19     # 1 CDC-ECM, 2 RNDIS
+const U_MAC = 20
+const U_QUEUE = 21      # packets that came, each with 2 bytes of length in front
+const U_QUEUED = 22     # bytes in it
+const U_NETWHO = 23     # who is told that something came: a token, or 0
 
 const V_SLOT = 0
 const V_WHERE = 1       # speed | port of the controller << 8 | way through the hubs << 16 | port of the last hub << 40
@@ -58,7 +64,13 @@ data KEYS = 00 00 00 00 1e 30 2e 20 12 21 22 23 17 24 25 26 32 31 18 19 10 13 1f
 data SHIFTS = 1d 2a 38 db 9d 36 b8 dc
 
 fn main() {
-    u = list(20)
+    u = list(24)
+    u[U_NET] = nil
+    u[U_MAC] = nil
+    u[U_QUEUE] = bytes(65536)
+    u[U_QUEUED] = 0
+    u[U_NETWHO] = 0
+    u[U_NETHOW] = 0
     u[U_STOREN] = 0
     u[U_KEY] = 0
     u[U_CHANGED] = 0
@@ -232,6 +244,7 @@ fn came(u, c, s) {
     if k == 4 { return 0 }
     code = s >> 24
     q = get8(r, k * RING + R_KIND)
+    if q == 6 { return packet_came(u, v, k | code << 8 | (s & 0xffffff) << 16) }
     if q == 0 or q > 3 { set8(r, k * RING + R_DONE, code | (s & 0xffffff) << 8) return 0 }
     if code != 1 and code != 13 { return 0 }
     n = least_(get8(r, k * RING + R_SIZE), 256)
@@ -338,6 +351,7 @@ fn gone(u, i) {
     if v[V_PORTS] > 0 { for k in 1 .. v[V_PORTS] + 1 { if v[V_KIDS][k] != 0 { gone(u, v[V_KIDS][k]) } } }
     log("usb: ") log(v[V_NAME]) log(" is gone\n")
     if kind(v[V_LAST]) == 2 { u[U_KEY] = 0 }
+    if kind(u[U_NET]) == 3 { if u[U_NET][V_SLOT] == i { u[U_NET] = nil u[U_MAC] = nil u[U_QUEUED] = 0 } }
     u[U_DEVS][i] = nil
     ring_order(u, 0, 10 << 10 | i << 24)
     set8(u[U_M], i * 8, 0)
@@ -424,10 +438,13 @@ fn known(u, v) {
     if not control(u, v, 0x80 | 6 << 8 | 0x200 << 16 | n << 48) { return 0 }
     c = copy_(said(v, n))
     if n < 9 { return 0 }
-    # its first way to work
+    # its first way to work, unless another one is a network that needs no driver of its maker
+    w = nil
+    if d[4] != 9 and d[4] != 8 and d[4] != 3 { w = net_way(u, v, d[17]) if kind(w) == 3 { c = w[W_ALL] } }
     if not control(u, v, 9 << 8 | c[5] << 16) { return 0 }
     log("usb: ") log(v[V_NAME]) log("\n")
     if d[4] == 9 { return hub(u, v, c) }
+    if kind(w) == 3 { return net_opened(u, v, w) }
     at = 0
     used = 0
     f = ""
@@ -703,6 +720,181 @@ fn pointer(h, b) {
     ask(SCREEN | 13 << 8, 3, x | y << 16 | z << 32 | n << 48, nil)
 }
 
+# ---- A network over USB: CDC-ECM, which many adapters speak in one of their ways to work, and RNDIS, which Android phones speak
+const W_ALL = 0         # the description of this way to work
+const W_HOW = 1
+const W_TALK = 2        # the number of the part that is talked to, and of the one with the packets
+const W_DATA = 3
+const W_ALT = 4         # its version that has ends
+const W_MAC = 5         # number of the string with its address
+const W_IN = 6
+const W_OUT = 7
+fn net_way(u, v, many) {
+    found = nil
+    for i in 0 .. least_(many, 4) {
+        if control(u, v, 0x80 | 6 << 8 | 0x200 + i << 16 | 9 << 48) {
+            n = least_(get2(said(v, 9), 2), 2048)
+            if control(u, v, 0x80 | 6 << 8 | 0x200 + i << 16 | n << 48) {
+                w = net_in(copy_(said(v, n)))
+                if kind(w) == 3 { if w[W_HOW] == 1 { return w } if kind(found) == 0 { found = w } }
+            }
+        }
+    }
+    return found
+}
+fn net_in(c) {
+    w = list(8)
+    w[W_ALL] = c
+    w[W_HOW] = 0
+    w[W_MAC] = 0
+    w[W_IN] = nil
+    w[W_OUT] = nil
+    at = 0
+    while at + 2 <= len(c) {
+        l = c[at]
+        if l < 2 or at + l > len(c) { break }
+        t = c[at + 1]
+        if t == 4 and l >= 9 {
+            k = c[at + 5] << 16 | c[at + 6] << 8 | c[at + 7]
+            if w[W_HOW] == 0 {
+                if k >> 8 == 0x0206 { w[W_HOW] = 1 }
+                if k == 0xe00103 or k == 0x0202ff or k == 0xef0401 { w[W_HOW] = 2 }
+                w[W_TALK] = c[at + 2]
+            }
+            if k >> 16 == 10 and w[W_HOW] != 0 and kind(w[W_IN]) == 0 {
+                f = c[at : len(c)]
+                w[W_DATA] = c[at + 2]
+                w[W_ALT] = c[at + 3]
+                w[W_IN] = end_of(f, 0x80 | 2)
+                w[W_OUT] = end_of(f, 2)
+            }
+        }
+        if t == 0x24 and l >= 13 and w[W_HOW] == 1 { if c[at + 2] == 15 { w[W_MAC] = c[at + 3] } }
+        at += l
+    }
+    if w[W_HOW] == 0 or kind(w[W_IN]) != 2 or kind(w[W_OUT]) != 2 { return nil }
+    return w
+}
+fn net_opened(u, v, w) {
+    if kind(u[U_NET]) == 3 { return 0 }
+    if w[W_ALT] != 0 or w[W_HOW] == 1 { if not control(u, v, 1 | 11 << 8 | w[W_ALT] << 16 | w[W_DATA] << 32) { return 0 } }
+    if w[W_HOW] == 1 { a = mac_from(name_of(u, v, w[W_MAC])) }
+    else { a = rndis(u, v, w[W_TALK]) }
+    if kind(a) != 2 { return 0 }
+    v[V_NOW] = 1
+    if not opened(u, v, w[W_IN], 6) { return 0 }
+    v[V_NOW] = 2
+    if not opened(u, v, w[W_OUT], 5) { return 0 }
+    # what is meant for us, for all, and for groups
+    if w[W_HOW] == 1 { control(u, v, 0x21 | 0x43 << 8 | 14 << 16 | w[W_TALK] << 32) }
+    u[U_MAC] = a
+    u[U_NETHOW] = w[W_HOW]
+    u[U_QUEUED] = 0
+    u[U_NET] = v
+    log("usb: a network\n")
+    next_packet(u, v)
+    return 1
+}
+fn mac_from(t) {
+    if len(t) != 12 { return nil }
+    o = bytes(6)
+    for i in 0 .. 12 {
+        x = t[i]
+        if x >= '0' and x <= '9' { x -= '0' } else { x = (x | 32) - 87 }
+        if x < 0 or x > 15 { return nil }
+        o[i / 2] = o[i / 2] << 4 | x
+    }
+    return o
+}
+fn next_packet(u, v) {
+    v[V_NOW] = 1
+    put_(v, v[V_B] + 4 * PAGE, 2048 | (1 << 10 | 1 << 5 | 4) << 32)
+    ring(u, v)
+}
+# w: the ring | how it ended << 8 | what is left of the 2048 bytes << 16
+fn packet_came(u, v, w) {
+    code = w >> 8 & 255
+    if code == 1 or code == 13 {
+        n = 2048 - least_(w >> 16, 2048)
+        b = v[V_M][4 * PAGE : 4 * PAGE + n]
+        if u[U_NETHOW] == 1 { queued(u, b) }
+        else {
+            at = 0
+            while at + 44 <= n {
+                l = get4(b, at + 4)
+                from = at + 8 + get4(b, at + 8)
+                m = get4(b, at + 12)
+                if get4(b, at) != 1 or l < 44 or from > n or m > n - from { break }
+                queued(u, b[from : from + m])
+                at += l
+            }
+        }
+        next_packet(u, v)
+    }
+    else if code != 26 and code != 27 { u[U_CHANGED] = 1 }
+    return 0
+}
+# If nobody takes them, new ones are lost, as on any card
+fn queued(u, b) {
+    n = len(b)
+    if n < 14 or n > 1600 or u[U_QUEUED] + n + 2 > 60000 { return 0 }
+    set2(u[U_QUEUE], u[U_QUEUED], n)
+    paste(u[U_QUEUE], u[U_QUEUED] + 2, b)
+    if u[U_QUEUED] == 0 and u[U_NETWHO] != 0 { host(5, 25, u[U_NETWHO], 2) }
+    u[U_QUEUED] = u[U_QUEUED] + n + 2
+}
+fn net_send(u, d) {
+    v = u[U_NET]
+    if kind(v) != 3 or len(d) > 1600 { return 0 }
+    at = 4 * PAGE + 2048
+    n = len(d)
+    if u[U_NETHOW] == 2 {
+        paste(v[V_M], at, bytes(44))
+        set4(v[V_M], at, 1)
+        set4(v[V_M], at + 8, 36)
+        set4(v[V_M], at + 12, n)
+        paste(v[V_M], at + 44, d)
+        n += 44
+    } else { paste(v[V_M], at, d) }
+    # a last piece that is full does not say that it is the last. One byte more does, and nobody minds it behind a packet
+    if n % get8(v[V_RINGS], 2 * RING + R_SIZE) == 0 { v[V_M][at + n] = 0 n += 1 }
+    if u[U_NETHOW] == 2 { set4(v[V_M], at + 4, n) }
+    return bulk(u, v, 2, v[V_B] + at | n << 40)
+}
+# RNDIS, as [MS-RNDIS] says: begin, what is the address, and let packets through. Returns the address
+fn rndis(u, v, part) {
+    q = bytes(24)
+    set4(q, 0, 2) set4(q, 4, 24) set4(q, 8, 1) set4(q, 12, 1) set4(q, 20, 2048)
+    a = rndis_ask(u, v, part, q)
+    if kind(a) != 2 { return nil }
+    q = bytes(28)
+    set4(q, 0, 4) set4(q, 4, 28) set4(q, 8, 2) set4(q, 12, 0x01010101)
+    a = rndis_ask(u, v, part, q)
+    if kind(a) != 2 { return nil }
+    if len(a) < 30 or get4(a, 16) != 6 { return nil }
+    at = 8 + get4(a, 20)
+    if at + 6 > len(a) { return nil }
+    mac = copy_(a[at : at + 6])
+    q = bytes(32)
+    set4(q, 0, 5) set4(q, 4, 32) set4(q, 8, 3) set4(q, 12, 0x0001010e) set4(q, 16, 4) set4(q, 20, 20) set4(q, 28, 0x2d)
+    if kind(rndis_ask(u, v, part, q)) != 2 { return nil }
+    return mac
+}
+fn rndis_ask(u, v, part, q) {
+    paste(v[V_M], PAGE + 2048, q)
+    if not control(u, v, 0x21 | part << 32 | len(q) << 48) { return nil }
+    for i in 0 .. 50 {
+        sleep(2000000)
+        paste(v[V_M], PAGE + 2048, bytes(256))
+        if control(u, v, 0xa1 | 1 << 8 | part << 32 | 256 << 48) {
+            n = get4(said(v, 8), 4)
+            # an answer to this question that says yes
+            if get4(said(v, 8), 0) == get4(q, 0) | 0x80000000 and n >= 16 and n <= 256 and get4(said(v, 16), 8) == get4(q, 8) { if get4(said(v, 16), 12) != 0 { return nil } return copy_(said(v, n)) }
+        }
+    }
+    return nil
+}
+
 # ---- Disks: an order of 31 bytes, the data, and 13 bytes about how it went
 # n bytes at the physical address, w: that | n << 40, over ring k. 1 if it worked
 fn bulk(u, v, k, w) {
@@ -772,6 +964,9 @@ fn store(u, v, k) {
 }
 fn answer(u, m, w) {
     if get8(m, 56) & DEVICES == 0 { return reply(m, nil) }
+    if w == USB_NET { u[U_NETWHO] = int(m, 0) if u[U_QUEUED] > 0 and u[U_NETWHO] != 0 { host(5, 25, u[U_NETWHO], 2) } return reply(m, u[U_MAC]) }
+    if w == USB_SEND { d = arg(m, 0) if kind(d) != 2 { return reply(m, nil) } return reply(m, net_send(u, d)) }
+    if w == USB_TAKE { events(u) n = u[U_QUEUED] u[U_QUEUED] = 0 return reply(m, u[U_QUEUE][0 : n]) }
     if w == USB_COUNT { return reply(m, u[U_STOREN]) }
     a = int(m, 0)
     i = a & 255

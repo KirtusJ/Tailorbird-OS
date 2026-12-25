@@ -1,5 +1,5 @@
 # Network cards: virtio (emulators) and Intel's 8254x and 82574. Server 6. It hands whole Ethernet packets to `net`.
-use os, devices
+use os, devices, usb
 const S_KIND = 0        # 1 virtio, 2 Intel
 const S_REGS = 1
 const S_RX = 2          # list of places for what comes, and what goes
@@ -45,13 +45,21 @@ fn main() {
         # it goes on, so that everybody can hear why there is no network
         log("There is no network card this system knows.\n")
         serve(CARD)
-        loop { m = wait(-1) if what(m) >= 0 { if what(m) == 4 { reply(m, line(s)) } else { reply(m, nil) } } }
+        loop { m = wait(-1) if what(m) >= 0 { over_usb(s, m, what(m)) } }
     }
     log("network card ")
     for i in 0 .. 6 { log("0123456789abcdef"[s[S_MAC][i] >> 4 : (s[S_MAC][i] >> 4) + 1]) log("0123456789abcdef"[s[S_MAC][i] & 15 : (s[S_MAC][i] & 15) + 1]) }
     log("\n")
     serve(CARD)
     loop { turn(s) }
+}
+# Without a card, somebody may plug in an adapter or a phone, now or later
+fn over_usb(s, m, w) {
+    if w == 1 { s[S_WHO] = get8(m, 0) return reply(m, ask(USB | USB_NET << 8, s[S_WHO], nil, nil)) }
+    if w == 2 { d = arg(m, 0) if kind(d) != 2 { return reply(m, nil) } return reply(m, ask(USB | USB_SEND << 8, d, nil, nil)) }
+    if w == 3 { return reply(m, ask(USB | USB_TAKE << 8, nil, nil, nil)) }
+    if w == 4 { o = line(s) if kind(ask(USB | USB_NET << 8, s[S_WHO], nil, nil)) == 2 { o[0] = 2 set8(o, 5, 0) } return reply(m, o) }
+    return reply(m, nil)
 }
 fn turn(s) {
     until = -1

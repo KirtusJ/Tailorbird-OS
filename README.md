@@ -6,12 +6,12 @@
 
 # An operating system where a model works, and you decide
 
-For x86-64 computers with UEFI. **0.9.0 is a release for trying out.** It has only run in emulators, and nobody outside has reviewed it. Do not keep the only copy of anything on it.
+For x86-64 computers with UEFI. **0.9.1 is a release for trying out.** It has only run in emulators, and nobody outside has reviewed it. Do not keep the only copy of anything on it.
 
 | | Get it | |
 |---|---|---|
-| **The default** | [`tailorbird.iso`](tailorbird.iso), 90 MB, here at the front of the repository and in [the release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.0) | no model inside. Bring one with the window *Models*, use one over the network, or none at all |
-| **With Qwen3.5 9B** | [the release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.0), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2 |
+| **The default** | [`tailorbird.iso`](tailorbird.iso), 90 MB, here at the front of the repository and in [the release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.1) | no model inside. Bring one with the window *Models*, use one over the network, or none at all |
+| **With Qwen3.5 9B** | [the release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.1), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2 |
 
 With [Rufus](https://rufus.ie): choose the file, press Start, take **DD image**. Then start the computer from the stick, with Secure Boot off. [More about sticks](#on-a-stick).
 
@@ -69,7 +69,7 @@ The image is a disk, a CD and an unpackable folder in one, so it can be called `
 
 The disks of the computer itself stay as they are, unless you save something there: `python3 tests/other_disks.py tailorbird.iso` starts it from a stick beside four other disks and compares their bytes.
 
-**On a laptop:** there is no Wi-Fi yet, so it takes a network cable, or an adapter that the system knows as a network card; those for USB are not among them. Take a mouse for USB with you, because most new trackpads are connected in a way that no driver here speaks. No sleep, no sound, no state of the battery. The bar always says in words whether you are connected, and Settings says why not.
+**On a laptop:** there is no Wi-Fi yet. A network cable works with common cards, and a network over USB if the computer has no card the system knows: an adapter that speaks CDC-ECM, or an Android phone with USB tethering (RNDIS), which brings its own Wi-Fi along. An iPhone speaks neither. Take a mouse for USB with you, because most new trackpads are connected in a way that no driver here speaks. No sleep, no sound, no state of the battery. The bar always says in words whether you are connected, and Settings says why not.
 
 Do not write the image to a disk that holds something you need.
 
@@ -100,7 +100,7 @@ The journal of the kernel is on a page of its own. A click, or `journal /notes/j
 - [Notes](NOTES.md): what works, what is missing, what is known to be wrong
 - [Design](DESIGN.md), and [the kernel](kernel/README.md)
 - [The review](acr/README.md): what is claimed, and what would count against it. It was written before the code
-- [Where the review stands with 0.9.0](acr/06_Closing_0.9.0.md), claim by claim
+- [Where the review stands with 0.9](acr/06_Closing_0.9.0.md), claim by claim
 - [Tests](tests/README.md)
 - [Artwork](design/README.md)
 - [Notices](NOTICES.md): what comes from others

@@ -25,6 +25,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `net_state.py IMAGE [CARD]`, image from `console.sh` | is there a network? This file plays one and takes it apart: cable, addresses, router, names, what is behind them. Each time the system has to say so, soon, and with the right reason |
 | `release.py FILE.iso` | a release as people use it: written to a stick, unpacked onto one, in a drive for CDs, and started each way. sgdisk, fsck.vfat, xorriso and pycdlib say whether it is sound |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
+| `usb_net.py HUMBOLDT KERNEL` | a network over USB comes and goes, once as CDC-ECM and once as RNDIS. With `NET=usb DISK=usb` in front, `talk.py` and `gallery.py` go over it too |
 | `gallery.py HUMBOLDT KERNEL` | a server that this file plays gives models: whole ones, one that breaks off three times, a wrong one, one that is too large, none. What lies on the disk afterwards is compared |
 | `again.sh HUMBOLDT KERNEL` | 1,200 connections by programs that end at once. Does everybody get an answer? |
 | `with_model.sh HUMBOLDT KERNEL MODEL OUT [console]`, then `lamp_talk.py OUT [MEMORY] [CORES] [SECONDS]` | a release with a model inside, and a conversation with it. Needs KVM, or much patience |

@@ -33,7 +33,7 @@ Connecting | for some seconds after the cable was put in
 
 A click on it leads to the settings, where the reason stands as a sentence, with the address and the router.
 
-There is no wireless network yet. A network cable works with the common cards, and that is all there is.
+There is no wireless network yet. What works: a network cable at one of the common cards, and a network over USB. That can be an adapter, or an Android phone at its cable with USB tethering switched on. Such a phone brings its own Wi-Fi or mobile network along. It can be plugged in at any time, and is used if the computer has no network card of its own that this system knows.
 
 ## Files
 
@@ -70,4 +70,4 @@ boot puts the new system on the disk and keeps the one before it. If the new one
 
 ## What is missing
 
-Wireless networks, sound, sleep, the state of the battery, most trackpads that are not connected like a mouse, encryption of the disk, a password at the start, more than one person, and printing.
+Wi-Fi, sound, sleep, the state of the battery, most trackpads that are not connected like a mouse, encryption of the disk, a password at the start, more than one person, and printing.

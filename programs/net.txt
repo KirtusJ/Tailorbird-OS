@@ -1196,6 +1196,8 @@ fn look_at_line(s, t) {
     if kind(l) == 2 { l = copied(l) }
     s[N_LINE] = l
     up = line_of_card(s)
+    # what was plugged in just now has an address of its own
+    if up and s[N_UP] == 0 { m = ask(CARD | 1 << 8, nil, nil, nil) if kind(m) == 2 { s[N_MAC] = copied(m) } }
     if up and s[N_UP] == 0 { s[N_UP] = t s[N_IP] = 0 s[N_DHCP] = 0 s[N_DHCPTIME] = t paste(s[N_ARP], 0, bytes(32 * 24)) forget_router(s) }
     if not up and s[N_UP] != 0 { s[N_UP] = 0 forget_router(s) }
 }
