@@ -13,7 +13,7 @@ Take this one if you use USB sticks or a computer that has disks of its own.
 - **Fourteen faults** found and repaired by another session: folders on sticks that were erased after a bad read, keys that reached the wrong window, JSON, the journal, lengths of messages ([pull request 8](https://github.com/KirtusJ/Tailorbird-OS/pull/8), S5).
 - A kernel message out of a stall is at most 16 MiB.
 
-Tried: disks that come and go, bad reads, 83 hostile attempts, 40 conversations, the release on a stick, a disk and a CD, other disks in the same computer, the kernel against its model (200,000 events), 60 disks with 291 power cuts, 33 greedy programs. **The version with Qwen 9B was not made again:** it is still 0.9.0, without these repairs.
+Tried: disks that come and go, bad reads, 83 hostile attempts, 40 conversations, the release on a stick, a disk and a CD, other disks in the same computer, the kernel against its model (200,000 events), 60 disks with 291 power cuts, 33 greedy programs. The version with Qwen 9B came later the same day, from the same commit: GitHub's workflow made both, and tried both before they were published.
 
 ## 0.9.2, 25 December 2026
 
