@@ -2,12 +2,12 @@
 # checkweighman. It is there if /settings/start says "console", and is started then instead of the desk (programs/start.txt).
 #
 # Whoever has this line has the computer. There is no password, as there is none in front of the desk either.
-use os, devices, words, files, stall, talk, journal
+use os, devices, words, files, stall, talk, journal, net, online
 const PORT = 0x3f8
 const C_LINE = 0        # what was typed so far
 const C_LONG = 1
 const C_LOOKED = 2
-data HELP = "Type what you need, for example: a shopping list with milk and bread\nstop, yes, no, all\nmodels, model NAME, key NAME KEY, keep N, care on, care off, show on, show off\nchange /notes/plan.txt: shorter\nremember that ...\nread FILE, list FOLDER, write FILE TEXT, remove FILE, move FILE FILE\nmade, journal, stalls, version, restart, off\n"
+data HELP = "Type what you need, for example: a shopping list with milk and bread\nstop, yes, no, all\nmodels, model NAME, key NAME KEY, keep N, care on, care off, show on, show off\nchange /notes/plan.txt: shorter\nremember that ...\nread FILE, list FOLDER, write FILE TEXT, remove FILE, move FILE FILE\nmade, journal, stalls, network, version, restart, off\n"
 
 fn main() {
     if serve(TAILOR) != 1 { log("console: somebody else is Tailorbird already\n") return 1 }
@@ -72,6 +72,7 @@ fn order(t, w) {
     if w == "made" { d = read("/settings/made") if kind(d) != 2 { d = "Nothing yet." } return say_line(t, d) }
     if c == "journal" { return journal(t, x) }
     if w == "stalls" { d = ask(WEIGH | W_OPENED << 8, nil, nil, nil) if kind(d) != 2 { d = "" } return say_line(t, join("stalls:\n", d)) }
+    if w == "network" { d = ask(NET | STATE << 8, nil, nil, nil) return say_line(t, join(standing_word(d), ". ", standing_why(d))) }
     if w == "version" { return say_line(t, "Tailorbird OS 0.1, without a desk") }
     if w == "off" or w == "restart" { sleep(SECOND / 5) return host(5, 22, (w == "off") * 2) }
     talk_hears(t, w)

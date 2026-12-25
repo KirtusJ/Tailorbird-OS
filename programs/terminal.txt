@@ -1,5 +1,5 @@
 # The terminal: commands, and programs from their text.
-use os, gui, desk, files, words, make, net, url, talk
+use os, gui, desk, files, words, make, net, url, talk, online
 const S_G = 0
 const S_OUT = 1         # what was written. A byte below 8 says which colour follows.
 const S_LONG = 2
@@ -536,7 +536,8 @@ fn find_one(s, w, n) {
 # ---- The network
 fn net_state(s) {
     x = ask(NET | STATE << 8, nil, nil, nil)
-    if kind(x) == 0 { return line(s, "There is no network.") }
+    line(s, join3(standing_word(x), ". ", standing_why(x)))
+    if kind(x) != 2 { return 0 }
     line(s, join4("card ", hex_text(get4(x, 0), 8), " ", join4("address ", dotted(x, 6), ", way out ", dotted(x, 10))))
     line(s, join4("names from ", dotted(x, 14), ", received ", join4(size_text(get8(x, 18)), ", sent ", size_text(get8(x, 26)), "")))
 }

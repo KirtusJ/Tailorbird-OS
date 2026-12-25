@@ -23,6 +23,7 @@ program mcp programs/mcp.txt
 program tailorbird programs/tailorbird.txt
 program taylor programs/taylor.txt
 program desk programs/desk.txt
+program status programs/status.txt
 program terminal programs/terminal.txt
 program files_ programs/folder.txt
 program text programs/text.txt
@@ -120,6 +121,8 @@ file lib/make.txt lib/make.txt
 file lib/json.txt lib/json.txt
 file lib/stall.txt lib/stall.txt
 file lib/net.txt lib/net.txt
+file lib/online.txt lib/online.txt
+file lib/mark.txt lib/mark.txt
 file lib/os.txt lib/os.txt
 file lib/picture.txt lib/picture.txt
 file lib/pieces.txt lib/pieces.txt

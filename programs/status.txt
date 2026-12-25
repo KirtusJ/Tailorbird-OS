@@ -1,0 +1,11 @@
+# What the bar of the desk says about this computer. The desk may never wait for a part that hangs, so this program asks in its place, twice a
+# second, and tells the desk. If it falls silent itself, the desk says so and starts another one (watch_status in programs/desk.txt).
+use os, net, desk
+fn main() {
+    loop {
+        a = ask(NET | STATE << 8, nil, nil, nil)
+        if kind(a) != 2 { a = "" }
+        ask(DESK | STANDS << 8, a, nil, nil)
+        sleep(SECOND / 2)
+    }
+}
