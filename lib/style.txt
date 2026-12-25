@@ -1,0 +1,1029 @@
+# Which rules fit which element, and what comes of it: a style for each element. Elements that look the same share one, so that a page with 30,000
+# elements has a few hundred styles. https://www.w3.org/TR/css-cascade-5/
+#
+#   style_begin(c)      once, after css_static        style_forget(c)     after sheets or the window changed: all is found again
+#   style_find(c)       gives all elements that need it a style. What has to be done then is in d[DC_DIRTY]
+#   st(c, s, AT_WIDTH)  the value of a property in style s, sx(c, s, SX_SIZE) what was worked out of them
+# Whoever uses this has fn face_for(c, families, weight, italic): the number of a font, and fn face_line(c, face, size): the height of a line in it.
+use css
+const SX = 1368         # where a style has more than its properties: (LAST_OWN + 1) * 8
+const SX_ENV = 1368     # own properties
+const SX_FACE = 1372    # font
+const SX_SIZE = 1376    # size of its letters, 1/64
+const SX_LINE = 1380    # height of a line, 1/64
+const SX_BEFORE = 1384  # styles of ::before and ::after, or 0
+const SX_AFTER = 1388
+const SX_MARKER = 1392
+const SX_HINT = 1396    # ::placeholder
+const SX_DARK = 1400    # it is meant for the dark
+const SX_CHECK = 1404
+const SZ = 1408
+const MOSTSTYLES = 45000
+data INITIAL = "color:#000;font-family:serif;font-size:16px;font-weight:400;font-style:normal;line-height:normal;letter-spacing:normal;word-spacing:normal;text-align:start;text-indent:0;text-transform:none;white-space:normal;list-style-type:disc;list-style-position:outside;list-style-image:none;visibility:visible;cursor:auto;direction:ltr;word-break:normal;overflow-wrap:normal;border-collapse:separate;border-spacing:0;caption-side:top;empty-cells:show;pointer-events:auto;fill:#000;stroke:none;stroke-width:1px;fill-rule:nonzero;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;text-anchor:start;fill-opacity:1;stroke-opacity:1;text-shadow:none;tab-size:8;text-wrap:wrap;user-select:auto;accent-color:auto;text-underline-offset:auto;clip-rule:nonzero;color-scheme:normal;display:inline;position:static;float:none;clear:none;width:auto;height:auto;min-width:auto;min-height:auto;max-width:none;max-height:none;margin:0;padding:0;border:medium none currentcolor;border-radius:0;inset:auto;z-index:auto;overflow-x:visible;overflow-y:visible;box-sizing:content-box;background:none;opacity:1;vertical-align:baseline;text-decoration:none;flex:0 1 auto;flex-direction:row;flex-wrap:nowrap;justify-content:normal;align-items:normal;align-content:normal;align-self:auto;justify-items:normal;justify-self:auto;order:0;row-gap:normal;column-gap:normal;grid-template-columns:none;grid-template-rows:none;grid-template-areas:none;grid-auto-flow:row;grid-auto-columns:auto;grid-auto-rows:auto;grid-area:auto/auto/auto/auto;table-layout:auto;transform:none;transform-origin:50% 50%;translate:none;rotate:none;scale:none;box-shadow:none;outline:medium none currentcolor;outline-offset:0;content:normal;object-fit:fill;object-position:50% 50%;aspect-ratio:auto;text-overflow:clip;clip:auto;clip-path:none;column-count:auto;column-width:auto;filter:none;counter-reset:none;counter-increment:none;line-clamp:none;box-orient:horizontal;appearance:none;isolation:auto;mix-blend-mode:normal;mask:none;stop-color:#000;stop-opacity:1;scroll-behavior:auto;resize:none;content-visibility:visible"
+
+fn st(c, s, p) { return get8(c[CS_STYLES], s * SZ + p * 8) }
+fn sx(c, s, f) { return get4(c[CS_STYLES], s * SZ + f) }
+# The word a property has, or 0 if it is something else
+fn stw(c, s, p) { b = c[CS_STYLES] o = s * SZ + p * 8 if b[o] != VT_KEY { return 0 } return get4(b, o + 1) }
+fn style_begin(c) {
+    c[CS_STYLES] = mem_of(SZ * (MOSTSTYLES + 10))
+    c[CS_KNOWN] = mem_of(16 << 17)
+    c[CS_FOUND] = mem_of(16 * 6000)
+    c[CS_VARS] = mem_of(16 * 400000)
+    c[CS_ENVS] = mem_of(8 * 100000)
+    c[CS_OPEN] = mem_of(32 * (MOSTDEEP_ + 8))
+    c[CS_VARCACHE] = mem_of(24 << 16)
+    w = c[CS_WHO]
+    c[CS_WHO] = 0
+    n = c[CS_DECLN]
+    css_block(c, INITIAL, "", 1)
+    b = c[CS_STYLES]
+    v = c[CS_DECLS]
+    for i in n .. c[CS_DECLN] { set8(b, SZ + get4(v, i * 16) * 8, get8(v, i * 16 + 8)) }
+    set4(b, SZ + SX_SIZE, 1024)
+    c[CS_DECLN] = n
+    c[CS_WHO] = w
+    style_forget(c)
+}
+const MOSTDEEP_ = 600
+fn style_forget(c) {
+    c[CS_STYLEN] = 2
+    c[CS_VARN] = 1
+    c[CS_ENVN] = 1
+    paste(c[CS_KNOWN], 0, bytes(16 << 17))
+    paste(c[CS_VARCACHE], 0, bytes(24 << 16))
+    b = c[CS_STYLES]
+    set4(b, SZ + SX_FACE, face_for(c, st(c, 1, AT_FONT_FAMILY), 400, 0))
+    set4(b, SZ + SX_LINE, face_line(c, get4(b, SZ + SX_FACE), 1024))
+    d = c[CS_DOC]
+    d[DC_DIRTY] = d[DC_DIRTY] | DD_STYLE | DD_BOXES
+    n = dom_html(d)
+    if n > 0 { dom_bit(d, 1, NB_BELOW, 1) dom_bit(d, n, NB_STYLE, 1) }
+}
+
+# ---- Does it fit?
+# Does the selector whose words begin at `at` fit node n? 1 yes, 0 no, -1 no, and not from any node above either
+fn sel_fits(c, n, at) {
+    d = c[CS_DOC]
+    w = c[CS_CODE]
+    loop {
+        x = get4(w, at * 4)
+        k = x & 255
+        a = x >> 8
+        if k == SO_END { return 1 }
+        if k >= SO_BELOW { return sel_from(c, n, at + 1, k) }
+        if k == SO_TAG { t = get4(d[DC_NODES], n * DN + DN_NAME) if t != a { if dom_space(d, n) == 0 { return 0 } if not same_small(atom_text(d, t), atom_text(d, a)) { return 0 } } }
+        else if k == SO_CLASS { if not dom_has_class(d, n, a) { return 0 } }
+        else if k == SO_ID { if get4(d[DC_NODES], n * DN + DN_ID) != a { return 0 } }
+        else if k == SO_IS { if not sel_is(c, n, a) { return 0 } }
+        else if k == SO_HAS { if not dom_has_attr(d, n, a) { return 0 } }
+        else if k == SO_ATTR { if not sel_attr(c, n, a, at) { return 0 } }
+        else if k == SO_NTH { if not sel_nth(c, n, a, at) { return 0 } }
+        else if k == SO_ANY { if not sel_any(c, n, at + 1, at + 1 + a) { return 0 } }
+        else if k == SO_NOT { if sel_any(c, n, at + 1, at + 1 + a) { return 0 } }
+        else if k == SO_INSIDE { if not sel_inside(c, n, at + 1, at + 1 + a) { return 0 } }
+        else if k == SO_LANG { if not sel_lang(c, n, at) { return 0 } }
+        else { return 0 }
+        at = css_word_after(w, at)
+    }
+}
+# What stands left of a sign: some node above, the parent, a brother before
+fn sel_from(c, n, at, how) {
+    d = c[CS_DOC]
+    if how == SO_CHILD { n = dom_up(d, n) if dom_kind(d, n) != 1 { return -1 } return sel_fits(c, n, at) }
+    if how == SO_BELOW {
+        loop {
+            n = dom_up(d, n)
+            if n == 0 { return -1 }
+            if dom_kind(d, n) != 1 { return -1 }
+            r = sel_fits(c, n, at)
+            if r != 0 { return r }
+        }
+    }
+    if how == SO_NEXT { n = dom_prev_element(d, n) if n == 0 { return 0 } return sel_fits(c, n, at) }
+    loop { n = dom_prev_element(d, n) if n == 0 { return 0 } r = sel_fits(c, n, at) if r != 0 { return r } }
+}
+fn sel_any(c, n, a, e) {
+    w = c[CS_CODE]
+    while a < e { if sel_fits(c, n, a + 1) == 1 { return 1 } l = get4(w, a * 4) if l == 0 { return 0 } a += l }
+    return 0
+}
+# :has(> a b): is there such a node in n, or behind it? At most some thousand are looked at
+fn sel_inside(c, n, a, e) {
+    w = c[CS_CODE]
+    d = c[CS_DOC]
+    while a < e {
+        l = get4(w, a * 4)
+        if l == 0 { return 0 }
+        how = get4(w, a * 4 + 4)
+        left_ = 20000
+        k = 0
+        if how == SO_BELOW or how == SO_CHILD { k = dom_first_element(d, n) } else { k = dom_next_element(d, n) }
+        root_ = n
+        if how == SO_NEXT or how == SO_AFTER { root_ = dom_up(d, n) }
+        while k > 0 and left_ > 0 {
+            left_ -= 1
+            if dom_kind(d, k) == 1 { if sel_fits(c, k, a + 2) == 1 { if how == SO_BELOW or sel_linked(d, n, k, how) { return 1 } } }
+            if how == SO_NEXT { k = dom_after(d, k, k) if k == 0 { break } } else { k = dom_after(d, k, root_) }
+        }
+        a += l
+    }
+    return 0
+}
+# :has(> x y) means a chain from n on. Only its length one, two ... is looked at: is a node above k, or k itself, a child or a brother of n?
+fn sel_linked(d, n, k, how) {
+    p = n
+    if how != SO_CHILD { p = dom_up(d, n) }
+    while k > 0 { if dom_up(d, k) == p { break } k = dom_up(d, k) }
+    if k == 0 { return 0 }
+    if how == SO_CHILD { return 1 }
+    if how == SO_NEXT { return dom_prev_element(d, k) == n }
+    while k > 0 { k = dom_prev(d, k) if k == n { return 1 } }
+    return 0
+}
+fn sel_attr(c, n, a, at) {
+    d = c[CS_DOC]
+    v = dom_attr(d, n, a)
+    if kind(v) != 2 { return 0 }
+    w = c[CS_CODE]
+    x = get4(w, at * 4 + 4)
+    o = get4(w, at * 4 + 8)
+    p = d[DC_TEXT][o : o + (x & 0xffff)]
+    how = x >> 24
+    if x >> 23 & 1 { v = small_text(v) }
+    l = len(p)
+    if how == '=' { return v == p }
+    if how == '|' { if len(v) < l { return 0 } if len(v) == l { return v == p } return v[0 : l] == p and v[l] == '-' }
+    if l == 0 or len(v) < l { return 0 }
+    if how == '^' { return v[0 : l] == p }
+    if how == '$' { return v[len(v) - l : len(v)] == p }
+    i = find_words(v, p, 0, len(v))
+    if how == '*' { return i < len(v) }
+    while i < len(v) {
+        ok = 1
+        if i > 0 { ok = v[i - 1] <= ' ' }
+        if i + l < len(v) and ok { ok = v[i + l] <= ' ' }
+        if ok { return 1 }
+        i = find_words(v, p, i + 1, len(v))
+    }
+    return 0
+}
+fn sel_lang(c, n, at) {
+    d = c[CS_DOC]
+    w = c[CS_CODE]
+    o = get4(w, at * 4 + 4)
+    t = d[DC_TEXT][o : o + get4(w, at * 4 + 8)]
+    while n > 0 {
+        v = dom_attr(d, n, AT_LANG)
+        if kind(v) == 2 {
+            v = small_text(v)
+            i = 0
+            while i <= len(t) { k = find(t, ',', i) p = t[css_blank(t, i, k) : css_trim(t, i, k)] l = len(p) if l > 0 and len(v) >= l { if v[0 : l] == p { if len(v) == l { return 1 } if v[l] == '-' { return 1 } } } i = k + 1 }
+            return 0
+        }
+        n = dom_up(d, n)
+    }
+    return 0
+}
+# The how manieth child is it? The last answers are kept, because brothers are asked one after the other
+fn sel_place(c, n, a) {
+    d = c[CS_DOC]
+    last = a == AT_NTH_LAST_CHILD or a == AT_NTH_LAST_OF_TYPE
+    same = a == AT_NTH_OF_TYPE or a == AT_NTH_LAST_OF_TYPE
+    t = dom_name(d, n)
+    i = 1
+    if not last and not same {
+        o = 32 * MOSTDEEP_ + (dom_up(d, n) & 15) * 16
+        b = c[CS_OPEN]
+        k = dom_prev_element(d, n)
+        if k > 0 and get4(b, o) == k and get4(b, o + 8) == c[CS_FOUNDN] >> 32 { i = get4(b, o + 4) + 1 } else { while k > 0 { i += 1 k = dom_prev_element(d, k) } }
+        set4(b, o, n)
+        set4(b, o + 4, i)
+        return i
+    }
+    k = n
+    loop {
+        if last { k = dom_next_element(d, k) } else { k = dom_prev_element(d, k) }
+        if k == 0 { return i }
+        if not same or dom_name(d, k) == t { i += 1 }
+    }
+}
+fn sel_nth(c, n, a, at) {
+    w = c[CS_CODE]
+    x = signed(get4(w, at * 4 + 4), 32)
+    y = signed(get4(w, at * 4 + 8), 32)
+    i = sel_place(c, n, a) - y
+    if x == 0 { return i == 0 }
+    return i % x == 0 and i / x >= 0
+}
+const NB_HOVERS = 256   # a rule asked whether the pointer is on this node
+fn sel_is(c, n, a) {
+    d = c[CS_DOC]
+    if a == AT_HOVER or a == AT_ACTIVE { dom_bit(d, n, NB_HOVERS, 1) if a == AT_HOVER { return dom_state(d, n, NS_HOVER) } return dom_state(d, n, NS_ACTIVE) }
+    if a == AT_ROOT { return dom_kind(d, dom_up(d, n)) == 9 }
+    if a == AT_FIRST_CHILD { return dom_prev_element(d, n) == 0 }
+    if a == AT_LAST_CHILD { return dom_next_element(d, n) == 0 }
+    if a == AT_ONLY_CHILD { return dom_prev_element(d, n) == 0 and dom_next_element(d, n) == 0 }
+    if a == AT_FIRST_OF_TYPE { return sel_place(c, n, AT_NTH_OF_TYPE) == 1 }
+    if a == AT_LAST_OF_TYPE { return sel_place(c, n, AT_NTH_LAST_OF_TYPE) == 1 }
+    if a == AT_ONLY_OF_TYPE { return sel_place(c, n, AT_NTH_OF_TYPE) == 1 and sel_place(c, n, AT_NTH_LAST_OF_TYPE) == 1 }
+    t = dom_tag(d, n)
+    if a == AT_LINK or a == AT_ANY_LINK { return (t == AT_A or t == AT_AREA) and dom_has_attr(d, n, AT_HREF) }
+    if a == AT_EMPTY { k = dom_first(d, n) while k > 0 { if dom_kind(d, k) == 1 { return 0 } if dom_kind(d, k) == 3 and dn(d, k, DN_LONG) > 0 { return 0 } k = dom_next(d, k) } return 1 }
+    if a == AT_FOCUS or a == AT_FOCUS_VISIBLE { return dom_state(d, n, NS_FOCUS) }
+    if a == AT_FOCUS_WITHIN { return d[DC_FOCUS] > 0 and dom_inside(d, d[DC_FOCUS], n) }
+    if a == AT_TARGET { return d[DC_TARGET] == n }
+    if a == AT_DEFINED { return 1 }
+    if a == AT_SCOPE { return dom_kind(d, dom_up(d, n)) == 9 }
+    if a == AT_OPEN { return dom_state(d, n, NS_OPEN) }
+    if a == AT_DIR { return 1 }
+    return sel_field(d, n, t, a)
+}
+fn is_field(t) { return t == AT_INPUT or t == AT_BUTTON or t == AT_SELECT or t == AT_TEXTAREA or t == AT_OPTION or t == AT_OPTGROUP or t == AT_FIELDSET }
+fn is_off(d, n) {
+    if dom_has_attr(d, n, AT_DISABLED) { return 1 }
+    n = dom_up(d, n)
+    while n > 0 { if dom_tag(d, n) == AT_FIELDSET { if dom_has_attr(d, n, AT_DISABLED) { return 1 } } n = dom_up(d, n) }
+    return 0
+}
+fn sel_field(d, n, t, a) {
+    f = is_field(t)
+    if a == AT_CHECKED { return (t == AT_INPUT or t == AT_OPTION) and dom_state(d, n, NS_CHECKED) }
+    if a == AT_DISABLED { return f and is_off(d, n) }
+    if a == AT_ENABLED { return f and not is_off(d, n) }
+    if a == AT_INDETERMINATE { return dom_state(d, n, NS_MIXED) }
+    if a == AT_REQUIRED { return f and dom_has_attr(d, n, AT_REQUIRED) }
+    if a == AT_OPTIONAL { return (t == AT_INPUT or t == AT_SELECT or t == AT_TEXTAREA) and not dom_has_attr(d, n, AT_REQUIRED) }
+    if a == AT_READ_WRITE { return (t == AT_INPUT or t == AT_TEXTAREA) and not dom_has_attr(d, n, AT_READONLY) and not is_off(d, n) }
+    if a == AT_READ_ONLY { return not ((t == AT_INPUT or t == AT_TEXTAREA) and not dom_has_attr(d, n, AT_READONLY) and not is_off(d, n)) }
+    if a == AT_PLACEHOLDER_SHOWN { return (t == AT_INPUT or t == AT_TEXTAREA) and dom_has_attr(d, n, AT_PLACEHOLDER) and dn(d, n, DN_MORE) == 0 and not dom_has_attr(d, n, AT_VALUE) and dom_first(d, n) == 0 }
+    if a == AT_VALID { return f and not dom_has_attr(d, n, AT_REQUIRED) }
+    if a == AT_DEFAULT { return dom_has_attr(d, n, AT_CHECKED) or dom_has_attr(d, n, AT_SELECTED) }
+    return 0
+}
+
+# ---- All elements
+# Finds the styles of all elements that need one. Whether boxes have to be made again or only painted is noted in the document.
+fn style_find(c) {
+    d = c[CS_DOC]
+    b = d[DC_NODES]
+    if c[CS_STYLEN] > MOSTSTYLES - 2000 { style_forget(c) }
+    d[DC_DIRTY] = d[DC_DIRTY] & (0xffff ^ DD_STYLE)
+    c[CS_FOUNDN] = (c[CS_FOUNDN] >> 32) + 1 << 32
+    n = dom_first(d, 1)
+    # up to here all are found again: this node is outside of it
+    out = 0
+    deep = 1
+    force = 0
+    top = 0
+    dom_bit(d, 1, NB_BELOW, 0)
+    while n > 0 {
+        down = 0
+        bits = get2(b, n * DN + DN_BITS)
+        if b[n * DN] == 1 {
+            if bits & NB_STYLE and not force { force = 1 top = n }
+            if force { style_one(c, n, deep) down = 1 } else { down = bits & NB_BELOW != 0 if down { style_row(c, n, deep) } }
+            if bits & (NB_STYLE | NB_BELOW) { set2(b, n * DN + DN_BITS, get2(b, n * DN + DN_BITS) & (0xffff ^ NB_STYLE ^ NB_BELOW)) }
+        }
+        if down { k = get4(b, n * DN + DN_FIRST) if k > 0 { n = k deep += 1 continue } }
+        loop {
+            if n == top and force { force = 0 top = 0 }
+            k = get4(b, n * DN + DN_NEXT)
+            if k > 0 { n = k break }
+            n = get4(b, n * DN + DN_UP)
+            deep -= 1
+            if n <= 1 { return 1 }
+        }
+    }
+    return 1
+}
+# The bits of what is open above, and of n itself
+fn style_row(c, n, deep) {
+    if deep >= MOSTDEEP_ { return 0 }
+    o = c[CS_OPEN]
+    r = deep * 32
+    paste(o, r, o[r - 32 : r])
+    d = c[CS_DOC]
+    b = css_bit_of(dom_name(d, n), SO_TAG)
+    o[r + (b >> 3)] = o[r + (b >> 3)] | 1 << (b & 7)
+    i = dn(d, n, DN_ID)
+    if i > 0 { b = css_bit_of(i, SO_ID) o[r + (b >> 3)] = o[r + (b >> 3)] | 1 << (b & 7) }
+    k = dn(d, n, DN_CLASS)
+    if k > 0 {
+        q = d[DC_CLASSES]
+        e = k + get4(q, k * 4)
+        while k < e { k += 1 b = css_bit_of(get4(q, k * 4), SO_CLASS) o[r + (b >> 3)] = o[r + (b >> 3)] | 1 << (b & 7) }
+    }
+}
+fn style_one(c, n, deep) {
+    d = c[CS_DOC]
+    style_row(c, n, deep)
+    up_ = 1
+    p = dom_up(d, n)
+    if p > 1 { up_ = dn(d, p, DN_STYLE) if up_ == 0 { up_ = 1 } }
+    old = dn(d, n, DN_STYLE)
+    s = style_new(c, n, up_, deep)
+    if s != old {
+        dn_set(d, n, DN_STYLE, s)
+        if old == 0 or old >= c[CS_STYLEN] { d[DC_DIRTY] = d[DC_DIRTY] | DD_BOXES } else { d[DC_DIRTY] = d[DC_DIRTY] | style_differs(c, old, s) }
+    }
+}
+# What has to be done if a style takes the place of another one
+fn style_differs(c, a, b) {
+    s = c[CS_STYLES]
+    a = a * SZ
+    b = b * SZ
+    if s[a : a + SX] == s[b : b + SX] and get4(s, a + SX_BEFORE) == get4(s, b + SX_BEFORE) and get4(s, a + SX_AFTER) == get4(s, b + SX_AFTER) { return 0 }
+    for i in 1 .. LAST_OWN + 1 {
+        if get8(s, a + i * 8) != get8(s, b + i * 8) {
+            if not (i == AT_COLOR or i >= AT_BORDER_TOP_COLOR and i <= AT_BORDER_LEFT_COLOR or i >= AT_BACKGROUND_COLOR and i <= AT_BACKGROUND_ATTACHMENT or i >= AT_TEXT_DECORATION_LINE and i <= AT_TEXT_DECORATION_THICKNESS or i >= AT_OUTLINE_WIDTH and i <= AT_OUTLINE_OFFSET or i == AT_BOX_SHADOW or i == AT_TEXT_SHADOW or i == AT_CURSOR or i == AT_FILL or i == AT_STROKE or i == AT_TRANSITION or i == AT_ANIMATION or i == AT_WILL_CHANGE or i == AT_VISIBILITY or i >= AT_BORDER_TOP_LEFT_RADIUS and i <= AT_BORDER_BOTTOM_LEFT_RADIUS or i == AT_TEXT_UNDERLINE_OFFSET) { return DD_BOXES }
+        }
+    }
+    if get4(s, a + SX_BEFORE) != get4(s, b + SX_BEFORE) or get4(s, a + SX_AFTER) != get4(s, b + SX_AFTER) { return DD_BOXES }
+    return DD_PAINT
+}
+
+# ---- The rules for one element
+fn style_new(c, n, up_, deep) {
+    d = c[CS_DOC]
+    if deep >= MOSTDEEP_ { deep = MOSTDEEP_ - 1 }
+    # how many were found so far | how often styles were found << 32
+    turn = c[CS_FOUNDN] >> 32 << 32
+    c[CS_FOUNDN] = turn
+    q = c[CS_KEYS]
+    k = dn(d, n, DN_ID)
+    if k > 0 { style_chain(c, n, get4(q, k * 12), deep) }
+    k = dn(d, n, DN_CLASS)
+    if k > 0 {
+        b = d[DC_CLASSES]
+        e = k + get4(b, k * 4)
+        while k < e { k += 1 x = get4(q, get4(b, k * 4) * 12 + 4) if x > 0 { style_chain(c, n, x, deep) } }
+    }
+    k = dom_name(d, n)
+    # rules are written with small letters, SVG names have large ones
+    if dom_space(d, n) > 0 { k = atom_small(d, atom_text(d, k)) }
+    style_chain(c, n, get4(q, k * 12 + 8), deep)
+    style_chain(c, n, c[CS_ANY], deep)
+    f = c[CS_FOUNDN] - turn
+    style_sort(c[CS_FOUND], f)
+    # what the element says itself: old attributes, and style="..."
+    first = c[CS_DECLN]
+    w = c[CS_WHO]
+    c[CS_WHO] = 1
+    if dn(d, n, DN_ATTR) > 0 { style_hints(c, n, up_) }
+    mid = c[CS_DECLN]
+    v = dom_attr(d, n, AT_STYLE)
+    if kind(v) == 2 { css_block(c, v, "", 1) }
+    c[CS_WHO] = w
+    end = c[CS_DECLN]
+    # the same rules below the same style give the same style
+    h = style_hash(up_, c[CS_FOUND][0 : f * 16], c[CS_DECLS][first * 16 : end * 16])
+    if dom_kind(d, dom_up(d, n)) == 9 { h = h ^ 77 }
+    s = style_known(c, h)
+    if s == 0 { s = style_made(c, list_of(up_, f, first | mid << 32, end), h) }
+    if c[CS_DECLN] == end { c[CS_DECLN] = first }
+    return s
+}
+fn list_of(a, b, x, y) { l = list(5) l[0] = a l[1] = b l[2] = x l[3] = y l[4] = 0 return l }
+fn style_chain(c, n, i, deep) {
+    r = c[CS_RULES]
+    o = c[CS_OPEN]
+    d = c[CS_DOC]
+    f = c[CS_FOUND]
+    while i > 0 {
+        q = i * RU
+        i_ = i
+        i = get4(r, q + RU_NEXT)
+        # what has to be above?
+        a = get4(r, q + RU_ABOVE)
+        if a != 0xffffffff { if not style_above(o, deep * 32 - 32, a) { continue } }
+        k = get4(r, q + RU_COND)
+        if k > 0 { if get4(c[CS_CONDS], k * 24 + 16) == 0 { continue } }
+        if sel_fits(c, n, get4(r, q + RU_CODE)) != 1 { continue }
+        p = get4(r, q + RU_PSEUDO)
+        g = 0
+        if p > 0 {
+            if p == AT_BEFORE { g = 1 } else if p == AT_AFTER { g = 2 } else if p == AT_MARKER { g = 3 } else if p == AT_PLACEHOLDER { g = 4 } else { continue }
+        }
+        m = c[CS_FOUNDN]
+        t = m & 0xffffffff
+        if t >= 5999 { return 0 }
+        set8(f, t * 16, style_weight(c, r, q, i_ | g << 32))
+        set8(f, t * 16 + 8, i_)
+        c[CS_FOUNDN] = m + 1
+    }
+}
+fn style_above(o, r, a) {
+    while a & 255 != 255 { b = a & 255 if o[r + (b >> 3)] >> (b & 7) & 1 == 0 { return 0 } a = a >> 8 | 0xff000000 }
+    return 1
+}
+# Which rule counts more: group, whose sheet, layer, selector, place in the sheet. All in one number
+fn style_weight(c, r, q, ig) {
+    w = get4(r, q + RU_WEIGHT)
+    l = get4(r, q + RU_LAYER)
+    k = 1023
+    if l & 0xffffff > 0 { k = get4(c[CS_LAYERS], (l & 0xffffff) * 16 + 8) }
+    ids = w >> 16 if ids > 255 { ids = 255 }
+    return (ig >> 32) << 59 | l >> 24 << 57 | k << 46 | ids << 38 | (w & 0xffff) << 22 | ig & 0x3fffff
+}
+fn style_sort(f, n) {
+    gap = 1
+    while gap * 3 < n { gap = gap * 3 + 1 }
+    while gap > 0 {
+        i = gap
+        while i < n {
+            x = get8(f, i * 16)
+            y = get8(f, i * 16 + 8)
+            j = i
+            while j >= gap { if get8(f, (j - gap) * 16) <= x { break } set8(f, j * 16, get8(f, (j - gap) * 16)) set8(f, j * 16 + 8, get8(f, (j - gap) * 16 + 8)) j -= gap }
+            set8(f, j * 16, x)
+            set8(f, j * 16 + 8, y)
+            i += 1
+        }
+        gap = gap / 3
+    }
+}
+fn style_hash(a, f, d) {
+    h = mul64(a + 1, 0x1e3779b97f4a7c15)
+    i = 8
+    while i < len(f) { h = mul64(h ^ get8(f, i), 0x1e3779b97f4a7c15) h = h ^ h >> 29 i += 16 }
+    i = 0
+    while i < len(d) { h = mul64(h ^ get8(d, i), 0x1e3779b97f4a7c15) h = h ^ h >> 29 h = mul64(h ^ get8(d, i + 8), 0x1e3779b97f4a7c15) h = h ^ h >> 31 i += 16 }
+    if h == 0 { h = 1 }
+    return h
+}
+fn style_known(c, h) {
+    k = c[CS_KNOWN]
+    i = h >> 20 & 0x1ffff
+    loop { x = get8(k, i * 16) if x == 0 { return 0 } if x == h { return get8(k, i * 16 + 8) } i = i + 1 & 0x1ffff }
+}
+fn style_note(c, h, s) {
+    k = c[CS_KNOWN]
+    i = h >> 20 & 0x1ffff
+    loop { if get8(k, i * 16) == 0 { break } i = i + 1 & 0x1ffff }
+    set8(k, i * 16, h)
+    set8(k, i * 16 + 8, s)
+}
+# l: the style above, how many rules, declarations of the element: first | middle << 32, end. A new style
+fn style_made(c, l, h) {
+    f = c[CS_FOUND]
+    # the rules of the element itself come first, then those of ::before and the others
+    e = 0
+    while e < l[1] { if get8(f, e * 16) >> 59 > 0 { break } e += 1 }
+    # what is worked out for ::before uses the same list again
+    found = join(f[0 : l[1] * 16])
+    s = style_compute(c, l[0], found[0 : e * 16], l)
+    if s == 1 { return 1 }
+    b = c[CS_STYLES]
+    while e < l[1] {
+        g = get8(found, e * 16) >> 59
+        i = e
+        while e < l[1] { if get8(found, e * 16) >> 59 != g { break } e += 1 }
+        k = style_compute(c, s, found[i * 16 : e * 16], nil)
+        if k > 1 { set4(b, s * SZ + SX_BEFORE + (g - 1) * 4, k) }
+    }
+    style_note(c, h, s)
+    return s
+}
+fn style_compute(c, up_, f, l) {
+    s = c[CS_STYLEN]
+    if s >= MOSTSTYLES { return 1 }
+    c[CS_STYLEN] = s + 1
+    b = c[CS_STYLES]
+    o = s * SZ
+    paste(b, o, b[SZ : 2 * SZ])
+    paste(b, o + 8, b[up_ * SZ + 8 : up_ * SZ + (LAST_INHERITED + 1) * 8])
+    paste(b, o + SX, bytes(SZ - SX))
+    set4(b, o + SX_ENV, get4(b, up_ * SZ + SX_ENV))
+    style_own(c, s, f, l)
+    w = list_of(c, s, up_, 0)
+    who = 0
+    any = 0
+    r = c[CS_RULES]
+    i = 0
+    while i < len(f) {
+        q = get8(f, i + 8) * RU
+        if get4(r, q + RU_LAYER) >> 24 != who { who = 1 w[3] = join(b[o : o + SX]) if kind(l) == 3 { style_apply(w, l[2] & 0xffffffff, l[2] >> 32, 0) } }
+        n = get4(r, q + RU_DECLN)
+        if n >> 31 { any = 1 n = n & 0x7fffffff }
+        a = get4(r, q + RU_DECL)
+        style_apply(w, a, a + n, 0)
+        i += 16
+    }
+    if kind(l) == 3 {
+        if who == 0 { w[3] = join(b[o : o + SX]) style_apply(w, l[2] & 0xffffffff, l[2] >> 32, 0) }
+        style_apply(w, l[2] >> 32, l[3], 0)
+    }
+    # what is important, in the other order: the page first, then the browser
+    if any {
+        for turn in 0 .. 2 { i = 0 while i < len(f) {
+            q = get8(f, i + 8) * RU
+            n = get4(r, q + RU_DECLN)
+            if n >> 31 and get4(r, q + RU_LAYER) >> 24 == 1 - turn { a = get4(r, q + RU_DECL) style_apply(w, a, a + (n & 0x7fffffff), 1) }
+            i += 16
+        } }
+    }
+    if kind(l) == 3 { style_apply(w, l[2] >> 32, l[3], 1) }
+    style_finish(c, s, up_, l)
+    return s
+}
+# Declarations a to e of the important or the other kind. w: c, the style, the one above, what the browser alone would say
+fn style_apply(w, a, e, important) {
+    c = w[0]
+    v = c[CS_DECLS]
+    b = c[CS_STYLES]
+    o = w[1] * SZ
+    while a < e {
+        p = get4(v, a * 16)
+        x = get8(v, a * 16 + 8)
+        if get4(v, a * 16 + 4) == important and p < OWN_ {
+            if x & 255 == VT_VAR { style_filled(w, p, x) } else if x & 255 == VT_KEY { set8(b, o + p * 8, style_word(w, p, x)) } else { set8(b, o + p * 8, x) }
+        }
+        a += 1
+    }
+}
+# inherit, initial, unset, revert
+fn style_word(w, p, x) {
+    a = x >> 8
+    if a < AT_INHERIT or a > AT_REVERT_LAYER { return x }
+    b = w[0][CS_STYLES]
+    if a == AT_REVERT or a == AT_REVERT_LAYER { if kind(w[3]) == 2 { return get8(w[3], p * 8) } a = AT_UNSET }
+    if a == AT_UNSET { a = AT_INITIAL if p <= LAST_INHERITED { a = AT_INHERIT } }
+    if a == AT_INHERIT { return get8(b, w[2] * SZ + p * 8) }
+    return get8(b, SZ + p * 8)
+}
+# ---- Own properties and var()
+# --name: value in any of the rules: a new set, which goes back to the one above
+fn style_own(c, s, f, l) {
+    v = c[CS_DECLS]
+    r = c[CS_RULES]
+    new = 0
+    for turn in 0 .. 2 {
+        i = 0
+        while i < len(f) {
+            q = get8(f, i + 8) * RU
+            a = get4(r, q + RU_DECL)
+            e = a + (get4(r, q + RU_DECLN) & 0x7fffffff)
+            while a < e { if get4(v, a * 16) >= OWN_ { if get4(v, a * 16 + 4) == turn { new = style_own_one(c, s, new, a) } } a += 1 }
+            i += 16
+        }
+        if kind(l) == 3 { a = l[2] >> 32 while a < l[3] { if get4(v, a * 16) >= OWN_ { if get4(v, a * 16 + 4) == turn { new = style_own_one(c, s, new, a) } } a += 1 } }
+    }
+}
+fn style_own_one(c, s, new, a) {
+    e = c[CS_ENVS]
+    b = c[CS_STYLES]
+    if new == 0 {
+        new = c[CS_ENVN]
+        if new * 8 + 8 > len(e) { return 0 }
+        c[CS_ENVN] = new + 1
+        set4(e, new * 8, get4(b, s * SZ + SX_ENV))
+        set4(e, new * 8 + 4, 0)
+        set4(b, s * SZ + SX_ENV, new)
+    }
+    v = c[CS_VARS]
+    k = c[CS_VARN]
+    if k * 16 + 16 > len(v) { return new }
+    c[CS_VARN] = k + 1
+    x = get8(c[CS_DECLS], a * 16 + 8)
+    set4(v, k * 16, get4(c[CS_DECLS], a * 16) - OWN_)
+    set4(v, k * 16 + 4, x >> 32)
+    set4(v, k * 16 + 8, x >> 8 & 0xffffff)
+    set4(v, k * 16 + 12, get4(e, new * 8 + 4))
+    set4(e, new * 8 + 4, k)
+    return new
+}
+# The text of own property a in set e: place << 32 | length, or -1. The set above is asked, too
+fn style_var(c, e, a) {
+    v = c[CS_VARS]
+    s = c[CS_ENVS]
+    while e > 0 {
+        k = get4(s, e * 8 + 4)
+        while k > 0 { if get4(v, k * 16) == a {
+            o = get4(v, k * 16 + 4)
+            n = get4(v, k * 16 + 8)
+            if n == 7 { t = c[CS_DOC][DC_TEXT][o : o + n] if t == "initial" { return -1 } if t == "inherit" { break } }
+            return o << 32 | n
+        } k = get4(v, k * 16 + 12) }
+        e = get4(s, e * 8)
+    }
+    return -1
+}
+# Declaration p with var() in it: read with what the own properties say. The same one with the same set is read once
+fn style_filled(w, p, x) {
+    c = w[0]
+    b = c[CS_STYLES]
+    e = get4(b, w[1] * SZ + SX_ENV)
+    k = c[CS_VARCACHE]
+    h = (x >> 32 ^ e * 2654435761) + p * 40503 & 0xffffffff
+    h = (h ^ h >> 13) & 0xffff
+    key = x >> 32 | p << 32 | 1 << 62
+    tries = 0
+    i = h
+    while tries < 8 {
+        q = get8(k, i * 24)
+        if q == 0 { break }
+        if q == key and get4(k, i * 24 + 8) == e { n = get4(k, i * 24 + 16) if n == 0xffffffff { return set8(b, w[1] * SZ + p * 8 * (p <= LAST_OWN), style_word(w, p * (p <= LAST_OWN), css_word(AT_UNSET))) } a = get4(k, i * 24 + 12) return style_apply(w, a, a + n, 0) }
+        i = i + 1 & 0xffff
+        tries += 1
+    }
+    a = c[CS_DECLN]
+    who = c[CS_WHO]
+    c[CS_WHO] = 1
+    o = list(2)
+    o[0] = c[CS_SCRATCH]
+    o[1] = 0
+    t = css_text(c, x)
+    if style_fill(c, o, t, e | 0 << 32) { if css_items(c, o[0][0 : o[1]]) { css_put(c, p) } }
+    c[CS_WHO] = who
+    n = c[CS_DECLN] - a
+    set8(k, i * 24, key)
+    set4(k, i * 24 + 8, e)
+    set4(k, i * 24 + 12, a)
+    set4(k, i * 24 + 16, n)
+    if n > 0 { return style_apply(w, a, a + n, 0) }
+    # it makes no sense with these values: as if it was not there at all
+    set4(k, i * 24 + 16, 0xffffffff)
+    if p <= LAST_OWN { set8(b, w[1] * SZ + p * 8, style_word(w, p, css_word(AT_UNSET))) } else { set4(k, i * 24 + 16, 0) }
+}
+# Writes t to o with the values of all var() in it. ed: the set | how deep << 32. 0: one of them has none
+fn style_fill(c, o, t, ed) {
+    if ed >> 32 > 24 { return 0 }
+    i = 0
+    a = 0
+    n = len(t)
+    loop {
+        i = find(t, '(', i)
+        if i >= n { break }
+        what = 0
+        if i >= 3 { if same_small(t[i - 3 : i], "var") { what = 1 } else if same_small(t[i - 3 : i], "env") { what = 2 } }
+        if what == 2 and i > 3 { if css_letter(t[i - 4]) { what = 0 } }
+        if what == 0 { i += 1 continue }
+        if not style_out(o, t[a : i - 3]) { return 0 }
+        z = css_close(t, i, n)
+        y = z - (t[z - 1] == ')')
+        k = css_find(t, i + 1, y, ',')
+        name = t[css_blank(t, i + 1, k) : css_trim(t, i + 1, k)]
+        done = 0
+        if what == 1 {
+            v = style_var(c, ed & 0xffffffff, atom_known(c[CS_DOC], css_bare(name)))
+            if v >= 0 {
+                was = o[1]
+                q = v >> 32
+                done = style_fill(c, o, c[CS_DOC][DC_TEXT][q : q + (v & 0xffffffff)], ed + (1 << 32))
+                if not done { o[1] = was }
+            }
+        }
+        if not done { if k >= y { if what == 1 { return 0 } if not style_out(o, "0px") { return 0 } } else { if not style_fill(c, o, t[css_blank(t, k + 1, y) : y], ed + (1 << 32)) { return 0 } } }
+        i = z
+        a = z
+    }
+    return style_out(o, t[a : n])
+}
+fn style_out(o, b) { n = o[1] if n + len(b) > 1000000 { return 0 } paste(o[0], n, b) o[1] = n + len(b) return 1 }
+
+# ---- What was declared becomes numbers
+fn style_finish(c, s, up_, l) {
+    b = c[CS_STYLES]
+    o = s * SZ
+    u = up_ * SZ
+    size = style_size(c, get8(b, o + AT_FONT_SIZE * 8), get4(b, u + SX_SIZE))
+    set4(b, o + SX_SIZE, size)
+    set8(b, o + AT_FONT_SIZE * 8, css_pack(VT_PX, size))
+    if up_ == 1 and kind(l) == 3 { c[CS_ROOT] = size }
+    # light or dark
+    set4(b, o + SX_DARK, get4(b, u + SX_DARK))
+    v = get8(b, o + AT_COLOR_SCHEME * 8)
+    if v != get8(b, u + AT_COLOR_SCHEME * 8) { set4(b, o + SX_DARK, css_mentions(c, v, AT_DARK) and (c[CS_DARK] or not css_mentions(c, v, AT_LIGHT))) if up_ == 1 and get4(b, o + SX_DARK) and get8(b, o + 8) == get8(b, SZ + 8) { set8(b, o + 8, css_pack(VT_COLOUR, 0xffffffff)) } }
+    w = get8(b, o + AT_FONT_WEIGHT * 8)
+    if w & 255 == VT_KEY {
+        a = w >> 8
+        w = 400
+        if a == AT_BOLD { w = 700 }
+        if a == AT_BOLDER { w = get8(b, u + AT_FONT_WEIGHT * 8) >> 24 if w < 350 { w = 400 } else if w < 550 { w = 700 } else { w = larger_(w, 900) } }
+        if a == AT_LIGHTER { w = get8(b, u + AT_FONT_WEIGHT * 8) >> 24 if w < 550 { w = 100 } else if w < 750 { w = 400 } else { w = 700 } }
+        set8(b, o + AT_FONT_WEIGHT * 8, w << 24 | VT_NUM)
+    } else { w = w >> 24 }
+    v = get8(b, o + AT_FONT_FAMILY * 8)
+    i = get8(b, o + AT_FONT_STYLE * 8) != css_word(AT_NORMAL)
+    if v == get8(b, u + AT_FONT_FAMILY * 8) and get8(b, o + AT_FONT_WEIGHT * 8) == get8(b, u + AT_FONT_WEIGHT * 8) and get8(b, o + AT_FONT_STYLE * 8) == get8(b, u + AT_FONT_STYLE * 8) and up_ > 1 { set4(b, o + SX_FACE, get4(b, u + SX_FACE)) } else { set4(b, o + SX_FACE, face_for(c, v, w, i)) }
+    # all lengths in points
+    e = list(4)
+    e[0] = size
+    e[1] = get4(b, o + SX_FACE)
+    e[2] = get4(b, u + SX_LINE)
+    e[3] = 0
+    for p in 1 .. LAST_OWN + 1 {
+        t = b[o + p * 8]
+        if t >= VT_CALC { if t <= VT_FUNC or t >= VT_EM and t <= VT_LASTUNIT { if t != VT_TEXT and t != VT_URL { set8(b, o + p * 8, css_fixed(c, get8(b, o + p * 8), e, 0)) } } }
+    }
+    style_line(c, b, o, e)
+    style_lines(b, o)
+    style_places(c, b, o, u | (kind(l) == 3 and up_ == 1) << 40)
+}
+fn css_mentions(c, v, a) {
+    if v & 255 == VT_KEY { return v >> 8 == a }
+    if v & 255 != VT_LIST { return 0 }
+    for k in 1 .. css_count(c, v >> 8) + 1 { if css_at_list(c, v >> 8, k) == css_word(a) { return 1 } }
+    return 0
+}
+data SIZES = "\x09\x0a\x0d\x10\x12\x18\x20\x30"
+fn style_size(c, v, up_) {
+    t = v & 255
+    x = sar(v, 8)
+    if t == VT_PX { r = x } else if t == VT_KEY {
+        r = up_
+        if x == AT_LARGER { r = up_ * 6 / 5 } else if x == AT_SMALLER { r = up_ * 5 / 6 } else if x == AT_MEDIUM { r = 1024 } else if x == AT_SMALL { r = 13 * 64 } else if x == AT_LARGE { r = 18 * 64 }
+        else if x >= AT_XX_SMALL and x <= AT_X_SMALL { r = SIZES[x - AT_XX_SMALL] * 64 } else if x >= AT_X_LARGE and x <= AT_XXX_LARGE { r = SIZES[x - AT_X_LARGE + 5] * 64 }
+    } else {
+        e = list(4)
+        e[0] = up_
+        e[1] = 0
+        e[2] = up_
+        e[3] = 0
+        r = css_length(c, css_fixed(c, v, e, 0), up_)
+    }
+    if r < 0 { return 0 }
+    if r > 640000 { return 640000 }
+    return r
+}
+# v with all that depends on the size of letters or of the window as points. e: size, font, line above
+fn css_fixed(c, v, e, deep) {
+    t = v & 255
+    x = sar(v, 8)
+    if t >= VT_EM and t <= VT_LASTUNIT { return css_pack(VT_PX, css_unit_px(c, t, x, e)) }
+    if t < VT_CALC or t > VT_FUNC or t == VT_TEXT or t == VT_URL or deep > 20 { return v }
+    n = css_count(c, x)
+    changed_ = 0
+    for k in 1 .. n + 1 {
+        y = css_at_list(c, x, k)
+        if y & 255 >= VT_CALC {
+            z = css_fixed(c, y, e, deep + 1)
+            if z != y {
+                # a copy, because others have the same list
+                if not changed_ {
+                    changed_ = c[CS_VALN]
+                    b = c[CS_VALS]
+                    if (changed_ + n + 1) * 8 > len(b) { return v }
+                    paste(b, changed_ * 8, b[x * 8 : (x + n + 1) * 8])
+                    c[CS_VALN] = changed_ + n + 1
+                }
+                set8(c[CS_VALS], (changed_ + k) * 8, z)
+            }
+        }
+    }
+    if changed_ { v = css_pack(t, changed_) }
+    if t == VT_CALC { return css_folded_all(c, v, 0) }
+    return v
+}
+fn css_folded_all(c, v, deep) {
+    if v & 255 != VT_CALC or deep > 20 { return v }
+    i = v >> 8
+    for k in 1 .. css_count(c, i) + 1 { x = css_at_list(c, i, k) if x & 255 == VT_CALC { set8(c[CS_VALS], (i + k) * 8, css_folded_all(c, x, deep + 1)) } }
+    return css_folded(c, v)
+}
+fn css_unit_px(c, t, x, e) {
+    if x > 1 << 40 { x = 1 << 40 }
+    if x < -(1 << 40) { x = -(1 << 40) }
+    m = e[0]
+    if t == VT_REM { m = c[CS_ROOT] }
+    if t == VT_VW { m = c[CS_WIDE] x = x / 100 }
+    if t == VT_VH { m = c[CS_HIGH] x = x / 100 }
+    if t == VT_VMIN or t == VT_VMAX { m = c[CS_WIDE] x = x / 100 if (c[CS_HIGH] < m) == (t == VT_VMIN) { m = c[CS_HIGH] } }
+    if t == VT_CH { m = face_zero(c, e[1], e[0]) }
+    if t == VT_EX { m = m / 2 }
+    if t == VT_LH { m = e[2] }
+    return sar(x * m + 32768, 16)
+}
+# A value of any kind as 1/64 points. base: what 100 % is. auto and other words are 0
+fn css_length(c, v, base) {
+    t = v & 255
+    x = sar(v, 8)
+    if t == VT_PX { return x }
+    if t == VT_PCT { if x > 1 << 32 { x = 1 << 32 } if x < -(1 << 32) { x = -(1 << 32) } return sar(x * base, 20) }
+    if t == VT_CALC { r = css_worked(c, x, base, 0) if r > 1 << 31 { return 1 << 31 } if r < -(1 << 31) { return -(1 << 31) } return r }
+    return 0
+}
+# A tree of calc(). Numbers are 1/65536, lengths 1/64
+fn css_worked(c, i, base, deep) {
+    if deep > 20 { return 0 }
+    op = css_called(c, i)
+    n = css_count(c, i)
+    a = css_at_list(c, i, 1)
+    x = css_part_worked(c, a, base, deep)
+    if n < 2 { return x }
+    b = css_at_list(c, i, 2)
+    y = css_part_worked(c, b, base, deep)
+    if op == 1 { return css_far(x + y) }
+    if op == 2 { return css_far(x - y) }
+    if op == 3 { return css_times(x, y) }
+    if op == 4 { if y == 0 { return 0 } return css_over(x, y) }
+    if op == AT_CLAMP { z = css_part_worked(c, css_at_list(c, i, 3), base, deep) if y > z { y = z } if y < x { y = x } return y }
+    for k in 2 .. n + 1 { y = css_part_worked(c, css_at_list(c, i, k), base, deep) if op == AT_MIN and y < x or op == AT_MAX and y > x { x = y } }
+    return x
+}
+fn css_far(x) { if x > 1 << 44 { return 1 << 44 } if x < -(1 << 44) { return -(1 << 44) } return x }
+fn css_part_worked(c, v, base, deep) { if v & 255 == VT_CALC { return css_worked(c, v >> 8, base, deep + 1) } if v & 255 == VT_NUM { return css_far(sar(v, 8)) } return css_length(c, v, base) }
+# Does it depend on what 100 % is?
+fn css_relative(c, v) {
+    t = v & 255
+    if t == VT_PCT { return 1 }
+    if t != VT_CALC { return 0 }
+    for k in 1 .. css_count(c, v >> 8) + 1 { if css_relative(c, css_at_list(c, v >> 8, k)) { return 1 } }
+    return 0
+}
+fn style_line(c, b, o, e) {
+    v = get8(b, o + AT_LINE_HEIGHT * 8)
+    t = v & 255
+    x = sar(v, 8)
+    if t == VT_KEY { x = face_line(c, e[1], e[0]) } else if t == VT_NUM { x = sar(css_far(x) / 16 * e[0], 12) } else { x = css_length(c, v, e[0]) set8(b, o + AT_LINE_HEIGHT * 8, css_pack(VT_PX, x)) }
+    if x < 0 { x = 0 }
+    if x > 1 << 24 { x = 1 << 24 }
+    set4(b, o + SX_LINE, x)
+}
+# Lines without a style have no width. The others have whole points
+fn style_lines(b, o) {
+    for i in 0 .. 4 { p = o + (AT_BORDER_TOP_WIDTH + i) * 8 set8(b, p, style_thick(get8(b, p), get8(b, o + (AT_BORDER_TOP_STYLE + i) * 8))) }
+    p = o + AT_OUTLINE_WIDTH * 8
+    set8(b, p, style_thick(get8(b, p), get8(b, o + AT_OUTLINE_STYLE * 8)))
+}
+fn style_thick(v, s) {
+    if s >> 8 == AT_NONE or s >> 8 == AT_HIDDEN { return VT_PX }
+    if v & 255 == VT_KEY { a = v >> 8 if a == AT_THIN { return css_pack(VT_PX, 64) } if a == AT_THICK { return css_pack(VT_PX, 320) } return css_pack(VT_PX, 192) }
+    x = sar(v, 8)
+    if v & 255 != VT_PX or x <= 0 { return VT_PX }
+    if x < 64 { return css_pack(VT_PX, 64) }
+    return css_pack(VT_PX, x & -64)
+}
+# u: the style above | 1 << 40 for the root
+fn style_places(c, b, o, u) {
+    top = u >> 40
+    u = u & 0xffffffff
+    p = get8(b, o + AT_POSITION * 8) >> 8
+    if p == AT_ABSOLUTE or p == AT_FIXED { set8(b, o + AT_FLOAT * 8, css_word(AT_NONE)) }
+    k = get8(b, o + AT_DISPLAY * 8) >> 8
+    up_ = get8(b, u + AT_DISPLAY * 8) >> 8
+    alone = p == AT_ABSOLUTE or p == AT_FIXED or get8(b, o + AT_FLOAT * 8) >> 8 != AT_NONE or top or up_ == AT_FLEX or up_ == AT_INLINE_FLEX or up_ == AT_GRID or up_ == AT_INLINE_GRID
+    if alone and k != AT_NONE and k != AT_CONTENTS {
+        if k == AT_INLINE_FLEX { k = AT_FLEX } else if k == AT_INLINE_GRID { k = AT_GRID } else if k == AT_INLINE_TABLE { k = AT_TABLE } else if k == AT__WEBKIT_INLINE_BOX { k = AT__WEBKIT_BOX }
+        else if k == AT_INLINE or k == AT_INLINE_BLOCK or k >= AT_TABLE_ROW and k <= AT_TABLE_CELL or k >= AT_TABLE_ROW_GROUP and k <= AT_TABLE_CAPTION or k == AT_RUBY { k = AT_BLOCK }
+        set8(b, o + AT_DISPLAY * 8, css_word(k))
+    }
+    x = get8(b, o + AT_OVERFLOW_X * 8) >> 8
+    y = get8(b, o + AT_OVERFLOW_Y * 8) >> 8
+    if (x == AT_VISIBLE or x == AT_CLIP) != (y == AT_VISIBLE or y == AT_CLIP) {
+        if x == AT_VISIBLE { x = AT_AUTO } else if x == AT_CLIP { x = AT_HIDDEN }
+        if y == AT_VISIBLE { y = AT_AUTO } else if y == AT_CLIP { y = AT_HIDDEN }
+        set8(b, o + AT_OVERFLOW_X * 8, css_word(x))
+        set8(b, o + AT_OVERFLOW_Y * 8, css_word(y))
+    }
+    # start and end are left and right here
+    a = get8(b, o + AT_TEXT_ALIGN * 8) >> 8
+    if a == AT_MATCH_PARENT_ { set8(b, o + AT_TEXT_ALIGN * 8, get8(b, u + AT_TEXT_ALIGN * 8)) }
+}
+const AT_MATCH_PARENT_ = 0x7ffffffd
+# The colour a property has in style s, 0xAARRGGBB
+fn style_colour(c, s, p) { return colour_in(c, s, st(c, s, p)) }
+fn colour_in(c, s, v) {
+    if v & 255 == VT_COLOUR { return v >> 8 }
+    if v & 255 == VT_KEY { if v >> 8 == AT_CURRENTCOLOR { v = st(c, s, AT_COLOR) if v & 255 == VT_COLOUR { return v >> 8 } if v & 255 == VT_FUNC { return colour_in(c, s, v) } return 0xff000000 } v = css_colour(c, v) if v & 255 == VT_COLOUR { return v >> 8 } return 0 }
+    if v & 255 == VT_FUNC { if css_called(c, v >> 8) == AT_LIGHT_DARK { x = css_at_list(c, v >> 8, 1 + 2 * sx(c, s, SX_DARK)) if x & 255 == VT_FUNC { return 0 } return colour_in(c, s, x) } v = css_colour(c, v) if v & 255 == VT_COLOUR { return v >> 8 } }
+    return 0
+}
+
+# ---- What old pages say with attributes: <table width=100 bgcolor=red>. They count less than any rule of the page.
+fn hint_px(c, p, v) { css_add(c, p, css_pack(VT_PX, v * 64)) }
+# "50", "50%", "50px"
+fn hint_length(c, p, t) {
+    if len(t) == 0 { return 0 }
+    i = css_number(c, t, css_blank(t, 0, len(t)), len(t))
+    if i == 0 { v = 0 k = 0 while k < len(t) { if t[k] >= '0' and t[k] <= '9' { break } k += 1 } if k == len(t) { return 0 } return 0 }
+    v = c[CS_V]
+    if v & 255 == VT_PCT { if v < 0 { return 0 } return css_add(c, p, v) }
+    if v & 255 == VT_PX { return css_add(c, p, v) }
+    v = sar(v, 8)
+    if v & 255 == 0 and v < 0 { return 0 }
+    return css_add(c, p, css_pack(VT_PX, sar(v + 512, 10)))
+}
+fn hint_colour(c, p, t) {
+    t = t[css_blank(t, 0, len(t)) : css_trim(t, 0, len(t))]
+    if len(t) == 0 { return 0 }
+    if t[0] == '#' { i = css_hex(c, t, 0, len(t)) if i == len(t) { return css_add(c, p, c[CS_V]) } }
+    v = css_colour(c, atom_word(c, t) << 8 | VT_KEY)
+    if v & 255 == VT_COLOUR { return css_add(c, p, v) }
+    # the rule for texts that are no colour: https://html.spec.whatwg.org/#rules-for-parsing-a-legacy-colour-value
+    if len(t) == 6 { if hex_digit(t[0]) >= 0 and hex_digit(t[5]) >= 0 and hex_digit(t[2]) >= 0 and hex_digit(t[3]) >= 0 { return css_add(c, p, css_pack(VT_COLOUR, 0xff000000 | hex_number(t))) } }
+    return 0
+}
+fn style_hints(c, n, up_) {
+    d = c[CS_DOC]
+    t = dom_tag(d, n)
+    a = dn(d, n, DN_ATTR)
+    if t == 0 { if dom_space(d, n) == 1 { return hints_svg(c, d, a) } return 0 }
+    # the attributes that matter are few: is one of them there?
+    while a > 0 {
+        k = dom_attr_name(d, a)
+        if k >= AT_ALIGN and k <= AT_START or k == AT_WIDTH or k == AT_HEIGHT or k == AT_COLOR or k == AT_SIZE or k == AT_FACE or k == AT_BORDER or k == AT_BACKGROUND or k == AT_TEXT or k == AT_TYPE or k == AT_ROWS or k == AT_COLS { hint_one(c, n, t, k | a << 32) }
+        a = dom_attr_next(d, a)
+    }
+    if t == AT_TD or t == AT_TH { hint_cell(c, d, n) }
+}
+fn hint_one(c, n, t, ka) {
+    d = c[CS_DOC]
+    k = ka & 0xffffffff
+    v = dom_value(d, ka >> 32)
+    big_ = t == AT_IMG or t == AT_VIDEO or t == AT_CANVAS or t == AT_IFRAME or t == AT_EMBED or t == AT_OBJECT or t == AT_MARQUEE or t == AT_SOURCE
+    tabular = t == AT_TABLE or t == AT_TD or t == AT_TH or t == AT_COL or t == AT_COLGROUP or t == AT_TR or t == AT_TBODY or t == AT_THEAD or t == AT_TFOOT
+    if k == AT_WIDTH {
+        if big_ or tabular or t == AT_HR or t == AT_INPUT or t == AT_PRE {
+            hint_length(c, AT_WIDTH, v)
+            # so that room is kept before the picture has come
+            if t == AT_IMG or t == AT_VIDEO or t == AT_CANVAS { h = dom_attr(d, n, AT_HEIGHT) if kind(h) == 2 { x = number(v) y = number(h) if x > 0 and y > 0 and x < 100000 and y < 100000 { c[CS_ITEMN] = 4 set8(c[CS_ITEMS], 0, css_word(AT_AUTO)) set8(c[CS_ITEMS], 8, css_pack(VT_NUM, x << 16)) set8(c[CS_ITEMS], 16, VT_SLASH) set8(c[CS_ITEMS], 24, css_pack(VT_NUM, y << 16)) css_add(c, AT_ASPECT_RATIO, css_listed(c, 0, 4)) } } }
+        }
+        return 0
+    }
+    if k == AT_HEIGHT { if big_ or tabular or t == AT_INPUT { hint_length(c, AT_HEIGHT, v) } return 0 }
+    if k == AT_BGCOLOR { if tabular or t == AT_BODY or t == AT_MARQUEE { hint_colour(c, AT_BACKGROUND_COLOR, v) } return 0 }
+    if k == AT_COLOR { if t == AT_FONT { hint_colour(c, AT_COLOR, v) } if t == AT_HR { hint_colour(c, AT_COLOR, v) hint_colour(c, AT_BACKGROUND_COLOR, v) } return 0 }
+    if k == AT_TEXT { if t == AT_BODY { hint_colour(c, AT_COLOR, v) } return 0 }
+    if k == AT_FACE { if t == AT_FONT { css_property(c, AT_FONT_FAMILY, v) } return 0 }
+    if k == AT_SIZE { if t == AT_FONT { return hint_size(c, v) } if t == AT_HR { return hint_px(c, AT_HEIGHT, larger_(number(v) - 2, 0)) } return 0 }
+    if k == AT_BORDER {
+        if t == AT_TABLE { x = number(v) if len(v) == 0 { x = 1 } if x < 0 or x > 1000 { x = 1 } for i in 0 .. 4 { hint_px(c, AT_BORDER_TOP_WIDTH + i, x) if x > 0 { css_add(c, AT_BORDER_TOP_STYLE + i, css_word(AT_OUTSET)) css_add(c, AT_BORDER_TOP_COLOR + i, css_pack(VT_COLOUR, 0xff808080)) } } }
+        if t == AT_IMG { for i in 0 .. 4 { hint_px(c, AT_BORDER_TOP_WIDTH + i, larger_(0, smaller_(number(v), 1000))) css_add(c, AT_BORDER_TOP_STYLE + i, css_word(AT_SOLID)) } }
+        return 0
+    }
+    if k == AT_CELLSPACING { if t == AT_TABLE { hint_length(c, AT_BORDER_SPACING, v) } return 0 }
+    if k == AT_NOWRAP { if tabular { css_add(c, AT_WHITE_SPACE, css_word(AT_NOWRAP)) } return 0 }
+    if k == AT_HSPACE or k == AT_VSPACE { if big_ { p = AT_MARGIN_LEFT q = AT_MARGIN_RIGHT if k == AT_VSPACE { p = AT_MARGIN_TOP q = AT_MARGIN_BOTTOM } hint_length(c, p, v) hint_length(c, q, v) } return 0 }
+    if k == AT_BACKGROUND { if tabular or t == AT_BODY { if len(v) > 0 { u = whole_url(c[CS_BASE], v) o = dom_keep(d, u) if o >= 0 { css_add(c, AT_BACKGROUND_IMAGE, o << 32 | len(u) << 8 | VT_URL) } } } return 0 }
+    if k == AT_VALIGN { if tabular { a = atom_small(d, v) if a == AT_TOP or a == AT_BOTTOM or a == AT_MIDDLE or a == AT_BASELINE { css_add(c, AT_VERTICAL_ALIGN, css_word(a)) } } return 0 }
+    if k == AT_ALIGN { return hint_align(c, t, atom_small(d, v), big_) }
+    if k == AT_START or k == AT_TYPE { return hint_kind(c, d, n, t | k << 32) }
+}
+fn hint_kind(c, d, n, tk) {
+    t = tk & 0xffffffff
+    if tk >> 32 != AT_TYPE or t != AT_OL and t != AT_UL and t != AT_LI { return 0 }
+    v = dom_attr(d, n, AT_TYPE)
+    if len(v) == 1 {
+        x = v[0]
+        a = 0
+        if x == '1' { a = AT_DECIMAL } else if x == 'a' { a = AT_LOWER_ALPHA } else if x == 'A' { a = AT_UPPER_ALPHA } else if x == 'i' { a = AT_LOWER_ROMAN } else if x == 'I' { a = AT_UPPER_ROMAN }
+        if a > 0 { css_add(c, AT_LIST_STYLE_TYPE, css_word(a)) }
+        return 0
+    }
+    a = atom_small(d, v)
+    if a == AT_DISC or a == AT_CIRCLE or a == AT_SQUARE or a == AT_NONE { css_add(c, AT_LIST_STYLE_TYPE, css_word(a)) }
+}
+fn hint_size(c, v) {
+    x = number(v)
+    i = css_blank(v, 0, len(v))
+    if i == len(v) { return 0 }
+    if v[i] == '+' { x = 3 + number(v[i + 1 : len(v)]) } else if v[i] == '-' { x = 3 + x }
+    if x < 1 { x = 1 }
+    if x > 7 { x = 7 }
+    css_add(c, AT_FONT_SIZE, css_pack(VT_PX, SIZES[x] * 64))
+}
+fn hint_align(c, t, a, big_) {
+    auto_ = css_word(AT_AUTO)
+    if big_ or t == AT_INPUT {
+        if a == AT_LEFT or a == AT_RIGHT { return css_add(c, AT_FLOAT, css_word(a)) }
+        if a == AT_MIDDLE or a == AT_TOP or a == AT_BOTTOM { return css_add(c, AT_VERTICAL_ALIGN, css_word(a)) }
+        return 0
+    }
+    if t == AT_TABLE or t == AT_HR {
+        if a == AT_CENTER { css_add(c, AT_MARGIN_LEFT, auto_) return css_add(c, AT_MARGIN_RIGHT, auto_) }
+        if t == AT_TABLE and (a == AT_LEFT or a == AT_RIGHT) { return css_add(c, AT_FLOAT, css_word(a)) }
+        return 0
+    }
+    if t == AT_LEGEND { return 0 }
+    if a == AT_MIDDLE { a = AT_CENTER }
+    # they move blocks, too: that is what the words with -webkit- mean
+    if a == AT_CENTER { a = AT__WEBKIT_CENTER_ } else if a == AT_RIGHT { a = AT__WEBKIT_RIGHT_ } else if a == AT_LEFT { a = AT__WEBKIT_LEFT_ } else if a != AT_JUSTIFY { return 0 }
+    return css_add(c, AT_TEXT_ALIGN, css_word(atom_centre(c, a)))
+}
+const AT__WEBKIT_CENTER_ = 1
+const AT__WEBKIT_RIGHT_ = 2
+const AT__WEBKIT_LEFT_ = 3
+fn atom_centre(c, a) { d = c[CS_DOC] if a == 1 { return atom(d, "-webkit-center") } if a == 2 { return atom(d, "-webkit-right") } if a == 3 { return atom(d, "-webkit-left") } return a }
+# Lines and room in the cells of a table with border or cellpadding
+fn hint_cell(c, d, n) {
+    t = dom_up(d, n)
+    k = 0
+    while t > 0 and k < 4 { if dom_tag(d, t) == AT_TABLE { break } t = dom_up(d, t) k += 1 }
+    if t == 0 { return 0 }
+    if dom_tag(d, t) != AT_TABLE { return 0 }
+    v = dom_attr(d, t, AT_CELLPADDING)
+    if kind(v) == 2 { for i in 0 .. 4 { hint_length(c, AT_PADDING_TOP + i, v) } }
+    v = dom_attr(d, t, AT_BORDER)
+    if kind(v) == 2 { x = number(v) if len(v) == 0 or x > 0 { for i in 0 .. 4 { hint_px(c, AT_BORDER_TOP_WIDTH + i, 1) css_add(c, AT_BORDER_TOP_STYLE + i, css_word(AT_INSET)) css_add(c, AT_BORDER_TOP_COLOR + i, css_pack(VT_COLOUR, 0xff808080)) } } }
+}
+# <path fill="red">: properties written as attributes
+fn hints_svg(c, d, a) {
+    while a > 0 {
+        k = dom_attr_name(d, a)
+        if k <= LAST_OWN and (k >= AT_FILL and k <= AT_STROKE_OPACITY or k == AT_CLIP_RULE or k == AT_COLOR or k == AT_OPACITY or k == AT_FONT_SIZE or k == AT_FONT_FAMILY or k == AT_FONT_WEIGHT or k == AT_DISPLAY or k == AT_VISIBILITY or k == AT_STOP_COLOR or k == AT_STOP_OPACITY or k == AT_CLIP_PATH) { css_property(c, k, dom_value(d, a)) }
+        if k == AT_WIDTH or k == AT_HEIGHT { hint_length(c, k, dom_value(d, a)) }
+        a = dom_attr_next(d, a)
+    }
+}

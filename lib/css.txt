@@ -1,0 +1,2105 @@
+# Style sheets become rules: selectors as numbers that are quick to compare, and values that are read once. https://www.w3.org/TR/css-syntax-3/,
+# selectors-4, css-values-4, css-cascade-5, css-color-4, mediaqueries-5, css-nesting. What is not known here is left out, as those texts want it.
+#
+#   c = css_new(d)      css_begin(c)      css_sheet(c, text, address, who: 0 the browser, 1 the page)      css_done(c)
+# When a sheet comes or goes, all of them are read again: 500 KB take some milliseconds.
+use dom, colours, url
+const CS_DOC = 0
+const CS_VALS = 1       # values that are lists: 8 bytes each. First how many | name of the function << 32, then the values
+const CS_VALN = 2
+const CS_CODE = 3       # selectors: u32 words, see SO_
+const CS_CODEN = 4
+const CS_RULES = 5      # 40 bytes for each selector of each rule, see RU_
+const CS_RULEN = 6
+const CS_DECLS = 7      # 16 bytes for each declaration: u32 property, u32 1 if important, value
+const CS_DECLN = 8
+const CS_KEYS = 9       # u32, 3 for each name: the first rule for this id, class, tag
+const CS_ANY = 10       # the first rule without such a name
+const CS_CONDS = 11     # 24 bytes for each condition (@media): parent, kind, text place, text length, holds
+const CS_CONDN = 12
+const CS_LAYERS = 13    # 16 bytes for each @layer: parent, name, rank
+const CS_LAYERN = 14
+const CS_WIDE = 15      # the window, in 1/64 points
+const CS_HIGH = 16
+const CS_DARK = 17
+const CS_FINE = 18      # points of the screen for 16 of the page
+const CS_ROOT = 19      # size of letters of the root, 1/64
+const CS_ITEMS = 20     # the values of the declaration that is read: 8 bytes each
+const CS_ITEMN = 21
+const CS_V = 22         # what the last function read
+const CS_WHO = 23       # whose sheet it is
+const CS_BASE = 24      # its address
+const CS_COND = 25      # the condition we are in, 0 none
+const CS_LAYER = 26     # the layer, 0 none
+const CS_LEAST = 27     # what a selector weighs: ids << 16 | classes << 8 | tags
+const CS_PSEUDO = 28    # the pseudo element it is for
+const CS_IMPORTS = 29   # sheets that are wanted: 16 bytes: place, length of the address, condition, layer
+const CS_IMPORTN = 30
+const CS_FACES = 31     # @font-face: 32 bytes: name, weight from, to, italic, address place, length, state
+const CS_FACEN = 32
+const CS_ALLOWED = 33   # bits: may this property be this word?
+const CS_KINDS = 34     # u8 for each property: PK_
+const CS_COLOURN = 35   # the names of colours begin with this number
+const CS_COLOURS = 36   # u32 each
+const CS_BITS = 37      # what the sheets make use of, CB_
+const CS_DEEP = 38
+const CS_STYLES = 39    # the styles, see style.txt
+const CS_STYLEN = 40
+const CS_KNOWN = 41     # finds a style that was made before
+const CS_FOUND = 42     # the rules that fit an element: 16 bytes: weight, rule
+const CS_FOUNDN = 43
+const CS_VARS = 44      # own properties: 16 bytes: name, place, length, the next one
+const CS_VARN = 45
+const CS_ENVS = 46      # 8 bytes for each set of them: the set it goes back to, its first one
+const CS_ENVN = 47
+const CS_OPEN = 48      # bits of what stands above an element, 32 bytes for each depth
+const CS_SCRATCH = 49   # room for texts that are put together
+const CS_STATIC = 50    # where the sheet of the browser ends: rules, declarations, code, values. It is not read again
+const CS_VARCACHE = 51
+const CS_SCRIPTING = 52
+const CS_SEEN = 53      # address of the page, for links that were seen
+const CS_KEYFRAMES = 54
+const CS_SIZE = 56
+
+# A value: its kind in the lowest 8 bits, and above them a number with a sign
+const VT_NONE = 0
+const VT_KEY = 1        # a word: its number
+const VT_PX = 2         # 1/64 points
+const VT_PCT = 3        # 1 << 20 is 100 %
+const VT_NUM = 4        # 1/65536
+const VT_COLOUR = 5     # 0xAARRGGBB
+const VT_CALC = 6       # has to be worked out with what 100 % is: place in CS_VALS
+const VT_TEXT = 7       # in quotes: place << 24 | length, in the texts of the document
+const VT_URL = 8
+const VT_LIST = 9       # several values: place in CS_VALS
+const VT_COMMAS = 10    # several values with commas between them
+const VT_FUNC = 11      # a function: place in CS_VALS
+const VT_COMMA = 12
+const VT_SLASH = 13
+const VT_VAR = 14       # has var() in it and is read when it is needed: place << 24 | length
+const VT_NAMES = 15     # [a b] in a grid: place in CS_VALS
+const VT_EM = 16        # from here on lengths that depend on something: 1/65536 of it
+const VT_REM = 17
+const VT_VW = 18
+const VT_VH = 19
+const VT_VMIN = 20
+const VT_VMAX = 21
+const VT_CH = 22
+const VT_EX = 23
+const VT_LH = 24
+const VT_LASTUNIT = 24
+const VT_FR = 25
+const VT_DEG = 26
+const VT_TIME = 27      # milliseconds
+const VT_DPPX = 28
+data UNITS = "px 2 em 16 rem 17 vw 18 vh 19 vmin 20 vmax 21 ch 22 ex 23 lh 24 fr 25 deg 26 s 27 ms 27 dppx 28 dpi 28 x 28 pt 2 pc 2 in 2 cm 2 mm 2 q 2 rad 26 grad 26 turn 26 svw 18 svh 19 lvw 18 lvh 19 dvw 18 dvh 19 vi 18 vb 19 dvi 18 dvb 19 cqw 18 cqh 19 cqi 18 cqb 19 cqmin 20 cqmax 21 ic 16 cap 23 rlh 17 rex 23 rch 22 svmin 20 svmax 21 dvmin 20 dvmax 21 "
+
+const RU = 40
+const RU_CODE = 0       # where its selector begins
+const RU_WEIGHT = 4     # ids << 16 | classes << 8 | tags
+const RU_DECL = 8       # its first declaration
+const RU_DECLN = 12     # how many | 1 << 31 if some are important
+const RU_COND = 16      # it counts under this condition
+const RU_LAYER = 20     # | who << 24
+const RU_PSEUDO = 24
+const RU_NEXT = 28      # the next one with the same name
+const RU_ABOVE = 32     # 4 bits that have to be there above it, a byte each. 255 none
+
+# Words of a selector, read from right to left. The lowest 8 bits, and a name or a number above them
+const SO_END = 0
+const SO_TAG = 1
+const SO_CLASS = 2
+const SO_ID = 3
+const SO_HAS = 4        # [a]
+const SO_ATTR = 5       # [a=b]: then how << 24 | length, place
+const SO_IS = 6         # :hover and the like: the number of the word
+const SO_NTH = 7        # of which kind, then a and b as numbers of 32 bits with a sign
+const SO_ANY = 8        # :is, :where: how many, then for each its length and its words
+const SO_NOT = 9
+const SO_INSIDE = 10    # :has
+const SO_NEVER = 11
+const SO_LANG = 12      # place, length
+const SO_BELOW = 20     # what stands left of it is above (a b), its parent (a > b), its brother before (a + b), one before (a ~ b)
+const SO_CHILD = 21
+const SO_NEXT = 22
+const SO_AFTER = 23
+
+const CB_BROTHERS = 1   # there are selectors that look at brothers or at what is inside
+const CB_HAS = 2
+const CB_HOVER = 4
+
+const CK_MEDIA = 1
+const CK_NEVER = 2
+const CK_CONTAINER = 3
+
+# What a property can be
+const PK_WORD = 1       # one of its words (WORDS_OF)
+const PK_LENGTH = 2     # a length, or one of its words
+const PK_COLOUR = 3
+const PK_NUMBER = 4
+const PK_ANY = 5        # several values, kept as they are
+const PK_LENGTH0 = 6    # a length that is not below 0
+data KINDS = "2 letter-spacing word-spacing text-indent margin-top margin-right margin-bottom margin-left top right bottom left outline-offset text-underline-offset 6 width height min-width min-height max-width max-height padding-top padding-right padding-bottom padding-left border-top-width border-right-width border-bottom-width border-left-width outline-width row-gap column-gap flex-basis column-width font-size stroke-width text-decoration-thickness vertical-align 3 color border-top-color border-right-color border-bottom-color border-left-color background-color text-decoration-color outline-color fill stroke stop-color accent-color 4 opacity flex-grow flex-shrink order z-index line-height font-weight fill-opacity stroke-opacity stop-opacity stroke-miterlimit column-count line-clamp tab-size 5 font-family border-spacing quotes stroke-dasharray text-shadow border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius background-image background-position-x background-position-y background-size background-repeat background-origin background-clip background-attachment text-decoration-line grid-template-columns grid-template-rows grid-template-areas grid-auto-flow grid-auto-columns grid-auto-rows grid-row-start grid-row-end grid-column-start grid-column-end transform transform-origin translate rotate scale box-shadow content object-position aspect-ratio clip clip-path filter counter-reset counter-increment mask-image mask-size mask-position mask-repeat will-change contain transition animation animation-name font-variant color-scheme list-style-image container-type cursor "
+data WORDS_OF = "display none block inline inline-block flow flow-root flex inline-flex grid inline-grid contents table table-row table-cell inline-table table-row-group table-header-group table-footer-group table-column table-column-group table-caption list-item -webkit-box -webkit-inline-box -webkit-flex -ms-flexbox ruby ; position static relative absolute fixed sticky -webkit-sticky ; float left right none ; clear left right both none ; font-style normal italic oblique ; font-weight normal bold bolder lighter ; font-size xx-small x-small small medium large x-large xx-large xxx-large smaller larger ; line-height normal ; letter-spacing normal ; word-spacing normal ; text-align left right center justify start end -webkit-center -webkit-left -webkit-right match-parent ; text-transform none capitalize uppercase lowercase full-width ; white-space normal pre nowrap pre-wrap pre-line break-spaces collapse ; list-style-type none disc circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-latin upper-latin lower-roman upper-roman lower-greek disclosure-open disclosure-closed ; list-style-position inside outside ; visibility visible hidden collapse ; direction ltr rtl ; word-break normal break-all keep-all break-word ; overflow-wrap normal break-word anywhere ; border-collapse collapse separate ; caption-side top bottom ; empty-cells show hide ; pointer-events auto none all ; fill none ; stroke none ; fill-rule nonzero evenodd ; clip-rule nonzero evenodd ; stroke-linecap butt round square ; stroke-linejoin miter round bevel ; text-anchor start middle end ; text-wrap wrap nowrap balance pretty stable ; user-select auto none text all ; accent-color auto ; text-underline-offset auto ; width auto min-content max-content fit-content -webkit-fill-available stretch -moz-available ; height auto min-content max-content fit-content -webkit-fill-available stretch ; min-width auto min-content max-content fit-content -webkit-fill-available stretch ; min-height auto min-content max-content fit-content -webkit-fill-available stretch ; max-width none min-content max-content fit-content -webkit-fill-available stretch ; max-height none min-content max-content fit-content -webkit-fill-available stretch ; margin-top auto ; margin-right auto ; margin-bottom auto ; margin-left auto ; top auto ; right auto ; bottom auto ; left auto ; z-index auto ; border-top-width thin medium thick ; border-right-width thin medium thick ; border-bottom-width thin medium thick ; border-left-width thin medium thick ; outline-width thin medium thick ; border-top-style none hidden solid dashed dotted double groove ridge inset outset ; border-right-style none hidden solid dashed dotted double groove ridge inset outset ; border-bottom-style none hidden solid dashed dotted double groove ridge inset outset ; border-left-style none hidden solid dashed dotted double groove ridge inset outset ; outline-style none auto hidden solid dashed dotted double groove ridge inset outset ; outline-color invert ; overflow-x visible hidden scroll auto clip overlay ; overflow-y visible hidden scroll auto clip overlay ; box-sizing border-box content-box ; vertical-align baseline sub super text-top text-bottom middle top bottom -webkit-baseline-middle ; text-decoration-style solid dashed dotted double wavy ; text-decoration-thickness auto from-font ; flex-direction row row-reverse column column-reverse ; flex-wrap nowrap wrap wrap-reverse ; justify-content normal start end center flex-start flex-end left right space-between space-around space-evenly stretch baseline ; align-items normal start end center flex-start flex-end self-start self-end stretch baseline first last ; align-content normal start end center flex-start flex-end space-between space-around space-evenly stretch baseline ; align-self auto normal start end center flex-start flex-end self-start self-end stretch baseline ; justify-items normal start end center flex-start flex-end self-start self-end stretch baseline left right legacy ; justify-self auto normal start end center flex-start flex-end self-start self-end stretch baseline left right ; flex-basis auto content min-content max-content fit-content ; row-gap normal ; column-gap normal ; table-layout auto fixed ; object-fit fill contain cover none scale-down ; text-overflow clip ellipsis ; column-count auto ; column-width auto ; line-clamp none ; box-orient vertical horizontal inline-axis block-axis ; appearance none auto button textfield searchfield menulist checkbox radio listbox meter push-button progress-bar square-button textarea ; isolation auto isolate ; mix-blend-mode normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-lighter ; scroll-behavior auto smooth ; resize none both horizontal vertical block inline ; content-visibility visible auto hidden ; "
+
+fn css_new(d) {
+    c = list(CS_SIZE)
+    for i in 0 .. CS_SIZE { c[i] = 0 }
+    c[CS_DOC] = d
+    c[CS_VALS] = mem_of(32000000)
+    c[CS_CODE] = mem_of(16000000)
+    c[CS_RULES] = mem_of(RU * 400000)
+    c[CS_DECLS] = mem_of(16 * 1600000)
+    c[CS_KEYS] = mem_of(12 * 400000)
+    c[CS_CONDS] = mem_of(24 * 20000)
+    c[CS_LAYERS] = mem_of(16 * 1000)
+    c[CS_ITEMS] = mem_of(8 * 70000)
+    c[CS_IMPORTS] = mem_of(16 * 200)
+    c[CS_FACES] = mem_of(32 * 1000)
+    c[CS_SCRATCH] = mem_of(4000000)
+    c[CS_ALLOWED] = mem_of((LAST_OWN + 1) * (LAST_TYPES + 7) / 8 + 8)
+    c[CS_KINDS] = mem_of(LAST_OWN + 1)
+    c[CS_BASE] = ""
+    c[CS_SEEN] = ""
+    c[CS_WIDE] = 1024 * 64
+    c[CS_HIGH] = 768 * 64
+    c[CS_FINE] = 16
+    c[CS_ROOT] = 1024
+    c[CS_CODEN] = 1
+    c[CS_VALN] = 1
+    css_words(c)
+    return c
+}
+# Tables out of the texts above
+fn css_words(c) {
+    d = c[CS_DOC]
+    at = 0
+    k = 0
+    while at < len(KINDS) {
+        e = find(KINDS, ' ', at)
+        if KINDS[at] <= '9' { k = number(KINDS[at : e]) } else { a = atom(d, KINDS[at : e]) if a > LAST_OWN { stop("no property: ", KINDS[at : e]) } c[CS_KINDS][a] = k }
+        at = e + 1
+    }
+    at = 0
+    k = 0
+    o = c[CS_ALLOWED]
+    while at < len(WORDS_OF) {
+        e = find(WORDS_OF, ' ', at)
+        if WORDS_OF[at] == ';' { k = 0 } else {
+            a = atom(d, WORDS_OF[at : e])
+            if k == 0 { k = a if a > LAST_OWN { stop("no property: ", WORDS_OF[at : e]) } if c[CS_KINDS][k] == 0 { c[CS_KINDS][k] = PK_WORD } }
+            else if a <= LAST_TYPES { i = k * (LAST_TYPES + 1) + a o[i >> 3] = o[i >> 3] | 1 << (i & 7) } else { css_late(c, k, a) }
+        }
+        at = e + 1
+    }
+    # colours. No page was read yet, so their names get numbers one after the other
+    c[CS_COLOURN] = d[DC_ATOMN]
+    c[CS_COLOURS] = mem_of(4 * 400)
+    at = 0
+    while at < len(COLOURS) {
+        e = find(COLOURS, ' ', at)
+        a = atom(d, COLOURS[at : e])
+        n = a - c[CS_COLOURN]
+        if n >= 0 and n < 400 { set4(c[CS_COLOURS], n * 4, 0xff000000 | hex_number(COLOURS[e + 1 : e + 7])) }
+        at = e + 8
+    }
+}
+# A word of a property that is in no list of names yet: there are few, and they are only looked at by name
+fn css_late(c, k, a) { return 0 }
+fn css_allowed(c, prop, a) { if a > LAST_TYPES { return 0 } i = prop * (LAST_TYPES + 1) + a return c[CS_ALLOWED][i >> 3] >> (i & 7) & 1 }
+fn hex_digit(d) { if d >= '0' and d <= '9' { return d - '0' } d = d | 32 if d >= 'a' and d <= 'f' { return d - 87 } return -1 }
+fn hex_number(b) { v = 0 for i in 0 .. len(b) { v = v << 4 | hex_digit(b[i]) & 15 } return v }
+
+# All sheets of the page are read anew: what came from the browser itself stays.
+fn css_begin(c) {
+    s = c[CS_STATIC]
+    n = c[CS_RULEN]
+    if kind(s) != 3 { s = list(8) for i in 0 .. 8 { s[i] = 0 } s[2] = 1 s[3] = 1 }
+    c[CS_RULEN] = s[0]
+    c[CS_DECLN] = s[1]
+    c[CS_CODEN] = s[2]
+    c[CS_VALN] = s[3]
+    c[CS_CONDN] = 0
+    c[CS_LAYERN] = 0
+    c[CS_IMPORTN] = 0
+    c[CS_FACEN] = 0
+    c[CS_BITS] = 0
+    # the chains of names
+    if s[0] < n { css_clear_keys(c, s[0], n) }
+}
+fn css_clear_keys(c, a, b) {
+    k = c[CS_KEYS]
+    paste(k, 0, bytes(12 * c[CS_DOC][DC_ATOMN]))
+    c[CS_ANY] = 0
+    for i in 1 .. a { css_chain(c, i) }
+}
+# What was read so far belongs to the browser, for all pages
+fn css_static(c) {
+    s = list(8)
+    s[0] = c[CS_RULEN]
+    s[1] = c[CS_DECLN]
+    s[2] = c[CS_CODEN]
+    s[3] = c[CS_VALN]
+    c[CS_STATIC] = s
+}
+fn css_sheet(c, t, base, who) {
+    c[CS_WHO] = who
+    c[CS_BASE] = base
+    c[CS_COND] = 0
+    c[CS_LAYER] = 0
+    c[CS_DEEP] = 0
+    # Comments go first. Texts in quotes can look like some
+    o = mem_of(len(t) + 1)
+    n = css_plain(o, t)
+    css_rules(c, o[0 : n], 0, n)
+}
+fn css_plain(o, t) {
+    n = 0
+    i = 0
+    e = len(t)
+    if e == 0 { return 0 }
+    if find(t, '*', 0) == e { paste(o, 0, t) return e }
+    while i < e {
+        c = t[i]
+        if c == '/' and i + 1 < e { if t[i + 1] == '*' { k = i + 2 loop { k = find(t, '*', k) if k + 1 >= e { return n } if t[k + 1] == '/' { break } k += 1 } i = k + 2 continue } }
+        if c == '"' or c == 39 {
+            k = i + 1
+            while k < e { if t[k] == c or t[k] == 10 { break } if t[k] == '\\' { k += 1 } k += 1 }
+            if k >= e { k = e - 1 }
+            paste(o, n, t[i : k + 1])
+            n += k + 1 - i
+            i = k + 1
+            continue
+        }
+        o[n] = c
+        n += 1
+        i += 1
+    }
+    return n
+}
+# After the last sheet: the order of the layers, and whether conditions hold
+fn css_done(c) {
+    if c[CS_LAYERN] > 0 { css_rank(c, 0, 1) }
+    css_conditions(c)
+}
+fn css_rank(c, p, r) {
+    l = c[CS_LAYERS]
+    for i in 1 .. c[CS_LAYERN] + 1 { if get4(l, i * 16) == p { r = css_rank(c, i, r) } }
+    if p > 0 { set4(l, p * 16 + 8, r) }
+    return r + 1
+}
+
+# ---- Reading
+fn css_blank(b, i, e) { while i < e { c = b[i] if c > ' ' { break } i += 1 } return i }
+fn css_letter(c) { return c | 32 >= 'a' and c | 32 <= 'z' or c >= '0' and c <= '9' or c == '-' or c == '_' or c >= 128 }
+# Where the name that begins at i ends
+fn css_name(b, i, e) { while i < e { c = b[i] if c == '\\' { i += 2 continue } if not css_letter(c) { break } i += 1 } if i > e { return e } return i }
+# A name without its \
+fn css_bare(b) {
+    if find(b, '\\', 0) == len(b) { return b }
+    o = bytes(len(b) + 4)
+    n = 0
+    i = 0
+    while i < len(b) {
+        if b[i] != '\\' { o[n] = b[i] n += 1 i += 1 continue }
+        i += 1
+        if i == len(b) { break }
+        if hex_digit(b[i]) < 0 { o[n] = b[i] n += 1 i += 1 continue }
+        v = 0
+        k = i
+        while i < len(b) and i < k + 6 { if hex_digit(b[i]) < 0 { break } v = v << 4 | hex_digit(b[i]) i += 1 }
+        if i < len(b) { if b[i] <= ' ' { i += 1 } }
+        if v == 0 or v > 0x10ffff { v = 0xfffd }
+        if n + 4 < len(o) { n = css_utf8(o, n, v) }
+    }
+    return o[0 : n]
+}
+fn css_utf8(o, n, v) {
+    if v < 0x80 { o[n] = v return n + 1 }
+    if v < 0x800 { o[n] = 0xc0 | v >> 6 o[n + 1] = 0x80 | v & 63 return n + 2 }
+    if v < 0x10000 { o[n] = 0xe0 | v >> 12 o[n + 1] = 0x80 | v >> 6 & 63 o[n + 2] = 0x80 | v & 63 return n + 3 }
+    o[n] = 0xf0 | v >> 18 & 7 o[n + 1] = 0x80 | v >> 12 & 63 o[n + 2] = 0x80 | v >> 6 & 63 o[n + 3] = 0x80 | v & 63
+    return n + 4
+}
+# The end of the text in quotes that begins at i
+fn css_quoted(b, i, e) { q = b[i] i += 1 while i < e { if b[i] == q { return i + 1 } if b[i] == '\\' { i += 1 } else if b[i] == 10 { return i } i += 1 } return e }
+# Where the bracket that opens at i closes: behind it
+fn css_close(b, i, e) {
+    deep = 0
+    while i < e {
+        c = b[i]
+        if c == '"' or c == 39 { i = css_quoted(b, i, e) continue }
+        if c == '\\' { i += 2 continue }
+        if c == '(' or c == '[' or c == '{' { deep += 1 } else if c == ')' or c == ']' or c == '}' { deep -= 1 if deep <= 0 { return i + 1 } }
+        i += 1
+    }
+    return e
+}
+# The next place where p, q or r stands outside of all brackets
+fn css_find(b, i, e, pqr) {
+    p = pqr & 255
+    q = pqr >> 8 & 255
+    r = pqr >> 16
+    while i < e {
+        c = b[i]
+        if c >= 'a' and c <= 'z' or c == ' ' or c == '-' { i += 1 continue }
+        if c == p or c == q or c == r { return i }
+        if c == '"' or c == 39 { i = css_quoted(b, i, e) continue }
+        if c == '\\' { i += 2 continue }
+        if c == '(' or c == '[' { i = css_close(b, i, e) continue }
+        i += 1
+    }
+    return e
+}
+fn css_trim(b, i, e) { while e > i { if b[e - 1] > ' ' { break } e -= 1 } return e }
+
+# ---- Rules
+const TO_BLOCK = 0x7d3b7b    # { ; }
+const TO_LINE = 0x7d3b       # ; }
+fn css_rules(c, b, i, e) {
+    if c[CS_DEEP] > 30 { return 0 }
+    c[CS_DEEP] = c[CS_DEEP] + 1
+    loop {
+        i = css_blank(b, i, e)
+        if i >= e { break }
+        if b[i] == '@' { i = css_at(c, b, i, e) continue }
+        if b[i] == '}' or b[i] == ';' { i += 1 continue }
+        if b[i] == '<' or b[i] == '-' { if i + 3 <= e { if b[i : i + 3] == "-->" { i += 3 continue } if i + 4 <= e { if b[i : i + 4] == "<!--" { i += 4 continue } } } }
+        k = css_find(b, i, e, '{')
+        if k >= e { break }
+        z = css_close(b, k, e)
+        css_rule(c, b[i : css_trim(b, i, k)], b[k + 1 : z - (b[z - 1] == '}')], "")
+        css_queue(c)
+        i = z
+    }
+    c[CS_DEEP] = c[CS_DEEP] - 1
+}
+# The rules that lay inside of the last one
+fn css_queue(c) {
+    l = c[CS_KEYFRAMES]
+    if kind(l) != 3 { return 0 }
+    q = l[1]
+    t = c[CS_DOC][DC_TEXT]
+    cond = c[CS_COND]
+    layer = c[CS_LAYER]
+    i = 0
+    while i < l[0] {
+        o = i * 64
+        s = t[get4(q, o) : get4(q, o) + get4(q, o + 4)]
+        b = t[get4(q, o + 8) : get4(q, o + 8) + get4(q, o + 12)]
+        above = t[get4(q, o + 16) : get4(q, o + 16) + get4(q, o + 20)]
+        c[CS_COND] = get4(q, o + 24)
+        c[CS_LAYER] = get4(q, o + 28)
+        if len(s) > 0 { if s[0] == '@' {
+            k = css_name(s, 1, len(s))
+            a = atom_small(c[CS_DOC], s[1 : k])
+            w = s[css_blank(s, k, len(s)) : len(s)]
+            ok = 1
+            if a == AT_MEDIA { c[CS_COND] = css_condition(c, CK_MEDIA, w) } else if a == AT_CONTAINER { c[CS_COND] = css_condition(c, CK_CONTAINER, w) }
+            else if a == AT_SUPPORTS { ok = css_holds(c, w, 2) } else if a == AT_LAYER { c[CS_LAYER] = css_layer(c, w) } else { ok = 0 }
+            if ok { css_rule(c, above, b, "") }
+        } else { css_rule(c, s, b, above) } }
+        i += 1
+    }
+    l[0] = 0
+    c[CS_COND] = cond
+    c[CS_LAYER] = layer
+}
+# A rule: selectors, and what stands between { and }. above: the selectors of the rule it lies in
+fn css_rule(c, s, b, above) {
+    if c[CS_RULEN] == 0 { c[CS_RULEN] = 1 }
+    first = c[CS_RULEN]
+    from = c[CS_CODEN]
+    if len(above) > 0 { s = css_nested(c, s, above) }
+    # every selector becomes a rule of its own, with the same declarations. A single wrong one makes all of them wrong
+    i = 0
+    ok = 1
+    while i <= len(s) and ok {
+        k = css_find(s, i, len(s), ',')
+        ok = css_selector(c, s, css_blank(s, i, k), k)
+        i = k + 1
+    }
+    if not ok { c[CS_RULEN] = first c[CS_CODEN] = from }
+    d = c[CS_DECLN]
+    css_block(c, b, s, ok)
+    css_given(c, first, d, 0)
+}
+# The rules from `first` on get the declarations from d on, and are found by their names from now on.
+fn css_given(c, first, d, x) {
+    r = c[CS_RULES]
+    # rules that lay inside of this one come behind it, and have theirs
+    n = c[CS_DECLN] - d
+    v = c[CS_DECLS]
+    m = 0
+    for i in d .. c[CS_DECLN] { if get4(v, i * 16 + 4) { m = 1 << 31 break } }
+    i = first
+    while i < c[CS_RULEN] {
+        o = i * RU
+        if get4(r, o + RU_DECLN) == 0 and get4(r, o + RU_DECL) == 0 {
+            set4(r, o + RU_DECL, d)
+            set4(r, o + RU_DECLN, n | m)
+            if n > 0 { css_chain(c, i) }
+        }
+        i += 1
+    }
+}
+# & stands for what is above. Without it the selector is meant for what lies in there.
+fn css_nested(c, s, above) {
+    o = c[CS_SCRATCH]
+    n = 0
+    i = 0
+    one = css_find(above, 0, len(above), ',') == len(above)
+    while i <= len(s) {
+        k = css_find(s, i, len(s), ',')
+        a = css_blank(s, i, k)
+        if n + (len(above) + 8) * (1 + count(s[a : k], '&')) + k - a + 8 > len(o) { break }
+        if n > 0 { o[n] = ',' n += 1 }
+        if count(s[a : k], '&') == 0 { n = css_above(o, n, above, one) if n > 0 { o[n] = ' ' n += 1 } }
+        while a < k { if s[a] == '&' { n = css_above(o, n, above, one and a == css_blank(s, i, k)) a += 1 } else { o[n] = s[a] n += 1 a += 1 } }
+        i = k + 1
+    }
+    # it is kept, because what lies in this one needs it
+    t = c[CS_DOC]
+    at = dom_keep(t, o[0 : n])
+    if at < 0 { return s }
+    return t[DC_TEXT][at : at + n]
+}
+fn css_above(o, n, above, one) {
+    if one { paste(o, n, above) return n + len(above) }
+    paste(o, n, ":is(")
+    paste(o, n + 4, above)
+    o[n + 4 + len(above)] = ')'
+    return n + 5 + len(above)
+}
+# Declarations, and rules in it. s: the selectors it belongs to. ok 0: they are wrong, and what lies inside is, too
+fn css_block(c, b, s, ok) {
+    i = 0
+    e = len(b)
+    inner_ = 0
+    loop {
+        i = css_blank(b, i, e)
+        if i >= e { break }
+        if b[i] == ';' or b[i] == '}' { i += 1 continue }
+        k = css_find(b, i, e, TO_BLOCK)
+        own = 0
+        if k < e { if b[k] == '{' { own = 1 if b[i] == '-' and i + 1 < e { if b[i + 1] == '-' { own = 0 k = css_find(b, i, e, ';') } } } }
+        if own { inner_ += 1 i = css_close(b, k, e) continue }
+        if ok { css_line(c, b, i, k) }
+        i = k + 1
+    }
+    if inner_ > 0 and ok and c[CS_DEEP] < 12 { css_inside(c, b, s) }
+}
+fn css_inside(c, b, s) {
+    # what comes now has declarations of its own
+    first = c[CS_RULEN]
+    c[CS_DEEP] = c[CS_DEEP] + 1
+    i = 0
+    e = len(b)
+    d = c[CS_DECLN]
+    loop {
+        i = css_blank(b, i, e)
+        if i >= e { break }
+        if b[i] == ';' or b[i] == '}' { i += 1 continue }
+        k = css_find(b, i, e, TO_BLOCK)
+        if k >= e { break }
+        if b[k] != '{' { i = k + 1 continue }
+        z = css_close(b, k, e)
+        css_later(c, b[i : css_trim(b, i, k)], b[k + 1 : z - (b[z - 1] == '}')], s)
+        i = z
+    }
+    c[CS_DEEP] = c[CS_DEEP] - 1
+}
+# Rules inside of a rule are kept until that one is finished: list in CS_KEYFRAMES
+fn css_later(c, s, b, above) {
+    l = c[CS_KEYFRAMES]
+    if kind(l) != 3 { l = list(2) l[0] = 0 l[1] = mem_of(64 * 20000) c[CS_KEYFRAMES] = l }
+    n = l[0]
+    if n >= 20000 { return 0 }
+    d = c[CS_DOC]
+    q = l[1]
+    a = dom_keep(d, s)
+    x = dom_keep(d, b)
+    y = dom_keep(d, above)
+    if y < 0 { return 0 }
+    set4(q, n * 64, a) set4(q, n * 64 + 4, len(s))
+    set4(q, n * 64 + 8, x) set4(q, n * 64 + 12, len(b))
+    set4(q, n * 64 + 16, y) set4(q, n * 64 + 20, len(above))
+    set4(q, n * 64 + 24, c[CS_COND]) set4(q, n * 64 + 28, c[CS_LAYER])
+    l[0] = n + 1
+}
+# A rule becomes known under the name that is rarest in its last part.
+fn css_chain(c, i) {
+    r = c[CS_RULES]
+    o = i * RU
+    a = get4(r, o + RU_CODE)
+    w = c[CS_CODE]
+    best = 0
+    name = 0
+    loop {
+        v = get4(w, a * 4)
+        k = v & 255
+        if k == SO_TAG and best < 1 { best = 1 name = v >> 8 } else if k == SO_CLASS and best < 2 { best = 2 name = v >> 8 } else if k == SO_ID { best = 3 name = v >> 8 }
+        a = css_word_after(w, a)
+        if k == SO_END or k >= SO_BELOW { break }
+    }
+    if best == 0 { set4(r, o + RU_NEXT, c[CS_ANY]) c[CS_ANY] = i return 0 }
+    k = name * 12 + (3 - best) * 4
+    q = c[CS_KEYS]
+    if k + 4 > len(q) { return 0 }
+    set4(r, o + RU_NEXT, get4(q, k))
+    set4(q, k, i)
+}
+# The word behind the one at a, with all that belongs to it
+fn css_word_after(w, a) {
+    v = get4(w, a * 4)
+    k = v & 255
+    if k == SO_ATTR or k == SO_NTH or k == SO_LANG { return a + 3 }
+    if k == SO_ANY or k == SO_NOT or k == SO_INSIDE { return a + 1 + (v >> 8) }
+    return a + 1
+}
+
+# ---- @media and the like
+fn css_at(c, b, i, e) {
+    k = css_name(b, i + 1, e)
+    a = atom_small(c[CS_DOC], css_trimmed_name(b[i + 1 : k]))
+    z = css_find(b, k, e, 0x3b7b)
+    p = css_blank(b, k, z)
+    t = b[p : css_trim(b, p, z)]
+    if z >= e or b[z] == ';' {
+        if a == AT_IMPORT { css_import(c, t) }
+        if a == AT_LAYER { css_layers(c, t) }
+        return z + 1
+    }
+    y = css_close(b, z, e)
+    q = b[z + 1 : y - (b[y - 1] == '}')]
+    cond = c[CS_COND]
+    layer = c[CS_LAYER]
+    if a == AT_MEDIA { c[CS_COND] = css_condition(c, CK_MEDIA, t) css_rules(c, q, 0, len(q)) }
+    else if a == AT_SUPPORTS { if css_holds(c, t, 2) { css_rules(c, q, 0, len(q)) } }
+    else if a == AT_LAYER { c[CS_LAYER] = css_layer(c, t) css_rules(c, q, 0, len(q)) }
+    else if a == AT_CONTAINER { c[CS_COND] = css_condition(c, CK_CONTAINER, t) css_rules(c, q, 0, len(q)) }
+    else if a == AT_FONT_FACE { css_face(c, q) }
+    else if a == AT_STARTING_STYLE or a == AT_KEYFRAMES { a = 0 }
+    c[CS_COND] = cond
+    c[CS_LAYER] = layer
+    return y
+}
+fn css_trimmed_name(b) { return b }
+# A condition that rules can stand under: a number
+fn css_condition(c, how, t) {
+    n = c[CS_CONDN] + 1
+    q = c[CS_CONDS]
+    # the same again?
+    if n > 1 { o = (n - 1) * 24 if get4(q, o) == c[CS_COND] and get4(q, o + 4) == how and get4(q, o + 12) == len(t) { if c[CS_DOC][DC_TEXT][get4(q, o + 8) : get4(q, o + 8) + len(t)] == t { return n - 1 } } }
+    if n * 24 + 24 > len(q) { return c[CS_COND] }
+    a = dom_keep(c[CS_DOC], t)
+    if a < 0 { return c[CS_COND] }
+    c[CS_CONDN] = n
+    o = n * 24
+    set4(q, o, c[CS_COND])
+    set4(q, o + 4, how)
+    set4(q, o + 8, a)
+    set4(q, o + 12, len(t))
+    return n
+}
+# After the window or the colours of the system have changed
+fn css_conditions(c) {
+    q = c[CS_CONDS]
+    t = c[CS_DOC][DC_TEXT]
+    changed_ = 0
+    for i in 1 .. c[CS_CONDN] + 1 {
+        o = i * 24
+        w = t[get4(q, o + 8) : get4(q, o + 8) + get4(q, o + 12)]
+        v = 1
+        if get4(q, o) > 0 { v = get4(q, get4(q, o) * 24 + 16) }
+        if v { if get4(q, o + 4) == CK_MEDIA { v = css_media(c, w) } else { v = css_contained(c, w) } }
+        if get4(q, o + 16) != v { changed_ = 1 set4(q, o + 16, v) }
+    }
+    return changed_
+}
+# @container: the width of what an element lies in is only known when all is laid out. What is meant for wide ones is not used
+fn css_contained(c, t) { return find(t, '<', 0) < len(t) or css_has_word(t, "max-width") or css_has_word(t, "max-inline-size") }
+fn css_has_word(t, w) { return find_words(t, w, 0, len(t)) < len(t) }
+fn css_import(c, t) {
+    c[CS_ITEMN] = 0
+    i = css_item(c, t, 0, len(t))
+    v = c[CS_V]
+    if v & 255 != VT_TEXT and v & 255 != VT_URL { return 0 }
+    n = c[CS_IMPORTN]
+    if n >= 199 { return 0 }
+    u = css_text(c, v)
+    if v & 255 == VT_TEXT { u = whole_url(c[CS_BASE], u) }
+    i = css_blank(t, i, len(t))
+    layer = c[CS_LAYER]
+    if len(t) >= i + 5 { if t[i : i + 5] == "layer" {
+        z = i + 5
+        w = ""
+        if z < len(t) { if t[z] == '(' { z = css_close(t, z, len(t)) w = t[i + 6 : z - 1] } }
+        layer = css_layer(c, w)
+        i = css_blank(t, z, len(t))
+    } }
+    if len(t) >= i + 9 { if t[i : i + 9] == "supports(" { z = css_close(t, i + 8, len(t)) if not css_holds(c, t[i + 8 : z], 2) { return 0 } i = css_blank(t, z, len(t)) } }
+    cond = c[CS_COND]
+    if i < len(t) { cond = css_condition(c, CK_MEDIA, t[i : len(t)]) }
+    q = c[CS_IMPORTS]
+    a = dom_keep(c[CS_DOC], u)
+    if a < 0 { return 0 }
+    set4(q, n * 16, a)
+    set4(q, n * 16 + 4, len(u))
+    set4(q, n * 16 + 8, cond)
+    set4(q, n * 16 + 12, layer)
+    c[CS_IMPORTN] = n + 1
+}
+# @layer a, b.c;
+fn css_layers(c, t) { i = 0 while i < len(t) { k = css_find(t, i, len(t), ',') a = css_blank(t, i, k) css_layer(c, t[a : css_trim(t, a, k)]) i = k + 1 } }
+# The layer called t in the one we are in: a number. "" is one of its own
+fn css_layer(c, t) {
+    p = c[CS_LAYER]
+    if len(t) == 0 { return css_layer_new(c, p, 0) }
+    i = 0
+    while i < len(t) {
+        k = find(t, '.', i)
+        a = atom(c[CS_DOC], t[i : k])
+        l = c[CS_LAYERS]
+        f = 0
+        for j in 1 .. c[CS_LAYERN] + 1 { if get4(l, j * 16) == p and get4(l, j * 16 + 4) == a { f = j break } }
+        if f == 0 { f = css_layer_new(c, p, a) }
+        p = f
+        i = k + 1
+    }
+    return p
+}
+fn css_layer_new(c, p, a) {
+    n = c[CS_LAYERN] + 1
+    if n >= 999 { return p }
+    c[CS_LAYERN] = n
+    set4(c[CS_LAYERS], n * 16, p)
+    set4(c[CS_LAYERS], n * 16 + 4, a)
+    return n
+}
+# @font-face
+fn css_face(c, b) {
+    n = c[CS_FACEN]
+    if n >= 999 { return 0 }
+    f = c[CS_FACES]
+    paste(f, n * 32, bytes(32))
+    set4(f, n * 32 + 4, 400)
+    set4(f, n * 32 + 8, 400)
+    i = 0
+    while i < len(b) {
+        k = css_find(b, i, len(b), TO_LINE)
+        i = css_blank(b, i, k)
+        z = css_name(b, i, k)
+        a = atom_small(c[CS_DOC], b[i : z])
+        z = css_blank(b, z, k)
+        if z < k { if b[z] == ':' { css_items(c, b[z + 1 : k]) css_face_line(c, f, n * 32, a) } }
+        i = k + 1
+    }
+    # without a name or an address it is of no use
+    if get4(f, n * 32) > 0 and get4(f, n * 32 + 20) > 0 { c[CS_FACEN] = n + 1 }
+}
+fn css_face_line(c, f, o, a) {
+    v = c[CS_ITEMS]
+    x = get8(v, 0)
+    if c[CS_ITEMN] == 0 { return 0 }
+    if a == AT_FONT_FAMILY { set4(f, o, css_family_name(c, x)) }
+    if a == AT_FONT_STYLE { set4(f, o + 12, x != AT_NORMAL << 8 | VT_KEY) }
+    if a == AT_FONT_WEIGHT {
+        w = css_weight(x)
+        set4(f, o + 4, w)
+        set4(f, o + 8, w)
+        if c[CS_ITEMN] > 1 { set4(f, o + 8, css_weight(get8(v, 8))) }
+    }
+    # the first one this can read: TrueType, WOFF and WOFF2 all begin with something of their own, so the address decides nothing
+    if a == AT_SRC { for i in 0 .. c[CS_ITEMN] { x = get8(v, i * 8) if x & 255 == VT_URL { set4(f, o + 16, x >> 32) set4(f, o + 20, x >> 8 & 0xffffff) break } } }
+}
+fn css_weight(x) { if x == AT_BOLD << 8 | VT_KEY { return 700 } if x & 255 == VT_NUM { return x >> 24 } return 400 }
+# The name of a font as one number, in small letters
+fn css_family_name(c, x) {
+    d = c[CS_DOC]
+    if x & 255 == VT_KEY { return atom_small(d, atom_text(d, x >> 8)) }
+    if x & 255 == VT_TEXT { return atom_small(d, css_text(c, x)) }
+    if x & 255 == VT_LIST {
+        # a name of several words without quotes
+        i = x >> 8
+        o = bytes(200)
+        n = 0
+        for k in 1 .. css_count(c, i) + 1 { y = css_at_list(c, i, k) if y & 255 == VT_KEY { w = atom_text(d, y >> 8) if n + len(w) < 198 { if n > 0 { o[n] = ' ' n += 1 } paste(o, n, w) n += len(w) } } }
+        return atom_small(d, o[0 : n])
+    }
+    return 0
+}
+
+# ---- Conditions: not, and, or, brackets. how: 1 media, 2 supports
+fn css_media(c, t) {
+    i = 0
+    if len(t) == 0 { return 1 }
+    while i <= len(t) { k = css_find(t, i, len(t), ',') a = css_blank(t, i, k) if css_holds(c, t[a : css_trim(t, a, k)], 1) { return 1 } i = k + 1 }
+    return 0
+}
+fn css_holds(c, t, how) {
+    i = 0
+    e = len(t)
+    all = 1
+    some = 0
+    or_ = 0
+    first = 1
+    loop {
+        i = css_blank(t, i, e)
+        if i >= e { break }
+        neg = 0
+        k = css_name(t, i, e)
+        if k > i {
+            w = atom_small(c[CS_DOC], t[i : k])
+            if w == AT_AND or w == AT_ONLY { i = k continue }
+            if w == AT_OR { or_ = 1 i = k continue }
+            if w == AT_NOT { neg = 1 i = css_blank(t, k, e) k = css_name(t, i, e) }
+        }
+        if i >= e { break }
+        if k > i {
+            # a kind of device, or a function like selector(...)
+            if k < e { if t[k] == '(' { z = css_close(t, k, e) v = css_asked(c, t[i : z], how) i = z k = 0 } }
+            if k > 0 { w = atom_small(c[CS_DOC], t[i : k]) v = w == AT_ALL or w == AT_SCREEN i = k }
+        } else if t[i] == '(' {
+            z = css_close(t, i, e)
+            v = css_asked(c, t[i : z], how)
+            i = z
+        } else { return 0 }
+        if v > 1 { v = 0 neg = 0 }
+        if neg { v = not v }
+        all = all and v
+        some = some or v
+        first = 0
+    }
+    if or_ { return some }
+    return all
+}
+# One question, in brackets
+fn css_asked(c, t, how) {
+    if t[0] != '(' {
+        if len(t) > 10 { if t[0 : 9] == "selector(" { n = c[CS_CODEN] r = c[CS_RULEN] ok = css_selector(c, t, 9, len(t) - 1) c[CS_CODEN] = n c[CS_RULEN] = r return ok } }
+        return 0
+    }
+    t = t[1 : len(t) - (t[len(t) - 1] == ')')]
+    i = css_blank(t, 0, len(t))
+    if i == len(t) { return 0 }
+    k = css_name(t, i, len(t))
+    # more brackets?
+    if t[i] == '(' { return css_holds(c, t, how) }
+    a = 0
+    if k > i { a = atom_small(c[CS_DOC], t[i : k]) if a == AT_NOT { return css_holds(c, t, how) } }
+    if how == 2 {
+        z = css_blank(t, k, len(t))
+        if z >= len(t) { return 0 }
+        if t[z] != ':' { return 0 }
+        if t[i] == '-' and i + 1 < len(t) { if t[i + 1] == '-' { return 1 } }
+        n = c[CS_DECLN]
+        css_line(c, t, i, len(t))
+        ok = c[CS_DECLN] > n
+        c[CS_DECLN] = n
+        return ok
+    }
+    return css_feature(c, t, i, k | a << 32)
+}
+# (min-width: 600px), (width >= 600px), (400px < width < 700px), (hover)
+fn css_feature(c, t, i, w) {
+    k = w & 0xffffffff
+    a = w >> 32
+    e = len(t)
+    z = css_blank(t, k, e)
+    if z == e { return css_has_feature(c, a) }
+    if t[z] == ':' { css_items(c, t[z + 1 : e]) if c[CS_ITEMN] == 0 { return 0 } return css_compare(c, a, get8(c[CS_ITEMS], 0), 0) }
+    # with signs: one or two comparisons
+    if k > i and a > 0 and (t[z] == '<' or t[z] == '>' or t[z] == '=') { s = css_sign(t, z) css_items(c, t[z + (s >> 4) : e]) if c[CS_ITEMN] == 0 { return 0 } return css_compare(c, a, get8(c[CS_ITEMS], 0), s & 15) }
+    z = i
+    while z < e { if t[z] == '<' or t[z] == '>' or t[z] == '=' { break } z += 1 }
+    if z == e { return 0 }
+    s = css_sign(t, z)
+    css_items(c, t[i : z])
+    v = get8(c[CS_ITEMS], 0)
+    i = css_blank(t, z + (s >> 4), e)
+    k = css_name(t, i, e)
+    a = atom_small(c[CS_DOC], t[i : k])
+    # 400px < width is width > 400px
+    f = css_turned(s & 15)
+    if not css_compare(c, a, v, f) { return 0 }
+    z = css_blank(t, k, e)
+    if z == e { return 1 }
+    s = css_sign(t, z)
+    css_items(c, t[z + (s >> 4) : e])
+    return css_compare(c, a, get8(c[CS_ITEMS], 0), s & 15)
+}
+# 1 <, 2 <=, 3 >, 4 >=, 5 =, | its length << 4
+fn css_sign(t, z) {
+    if z >= len(t) { return 5 | 16 }
+    two_ = 0
+    if z + 1 < len(t) { two_ = t[z + 1] == '=' }
+    if t[z] == '<' { return 1 + two_ | 1 + two_ << 4 }
+    if t[z] == '>' { return 3 + two_ | 1 + two_ << 4 }
+    return 5 | 16
+}
+fn css_turned(s) { if s == 5 { return 5 } if s < 3 { return s + 2 } return s - 2 }
+fn css_has_feature(c, a) { return a == AT_COLOR or a == AT_HOVER or a == AT_ANY_HOVER or a == AT_POINTER or a == AT_ANY_POINTER or a == AT_WIDTH or a == AT_HEIGHT or a == AT_SCRIPTING and c[CS_SCRIPTING] }
+fn css_compare(c, a, v, s) {
+    w = v >> 8
+    word = v & 255 == VT_KEY
+    x = 0
+    if a == AT_MIN_WIDTH or a == AT_MIN_DEVICE_WIDTH { a = AT_WIDTH s = 4 } else if a == AT_MAX_WIDTH or a == AT_MAX_DEVICE_WIDTH { a = AT_WIDTH s = 2 }
+    else if a == AT_MIN_HEIGHT { a = AT_HEIGHT s = 4 } else if a == AT_MAX_HEIGHT { a = AT_HEIGHT s = 2 }
+    if a == AT_WIDTH or a == AT_HEIGHT or a == AT_DEVICE_WIDTH or a == AT_DEVICE_HEIGHT {
+        x = c[CS_WIDE]
+        if a == AT_HEIGHT or a == AT_DEVICE_HEIGHT { x = c[CS_HIGH] }
+        v = css_absolute(c, v, 1024)
+        if v & 255 != VT_PX and v != VT_NUM { return 0 }
+        return css_so(x, sar(v, 8), s)
+    }
+    if a == AT_PREFERS_COLOR_SCHEME { return w == AT_LIGHT and not c[CS_DARK] or w == AT_DARK and c[CS_DARK] }
+    if a == AT_ORIENTATION { return (w == AT_LANDSCAPE) == (c[CS_WIDE] > c[CS_HIGH]) }
+    if a == AT_HOVER or a == AT_ANY_HOVER { return w == AT_HOVER }
+    if a == AT_POINTER or a == AT_ANY_POINTER { return w == AT_FINE }
+    if a == AT_PREFERS_REDUCED_MOTION or a == AT_PREFERS_CONTRAST or a == AT_PREFERS_REDUCED_TRANSPARENCY { return w == AT_NO_PREFERENCE }
+    if a == AT_FORCED_COLORS or a == AT_INVERTED_COLORS or a == AT_MONOCHROME { return w == AT_NONE or w == 0 }
+    if a == AT_DISPLAY_MODE { return w == AT_BROWSER }
+    if a == AT_SCRIPTING { return w == AT_ENABLED and c[CS_SCRIPTING] or w == AT_NONE and not c[CS_SCRIPTING] }
+    if a == AT_COLOR_GAMUT { return w == AT_SRGB }
+    if a == AT_GRID { return w == 0 }
+    if a == AT_MIN_RESOLUTION or a == AT_MAX_RESOLUTION or a == AT_RESOLUTION or a == AT__WEBKIT_MIN_DEVICE_PIXEL_RATIO or a == AT_MIN_DEVICE_PIXEL_RATIO or a == AT__WEBKIT_MAX_DEVICE_PIXEL_RATIO {
+        if a == AT_MAX_RESOLUTION or a == AT__WEBKIT_MAX_DEVICE_PIXEL_RATIO { s = 2 } else if a != AT_RESOLUTION { s = 4 }
+        return css_so(c[CS_FINE] << 12, w, s)
+    }
+    if a == AT_MIN_ASPECT_RATIO or a == AT_MAX_ASPECT_RATIO {
+        q = 65536
+        if c[CS_ITEMN] > 2 { q = get8(c[CS_ITEMS], 16) >> 8 }
+        s = 4
+        if a == AT_MAX_ASPECT_RATIO { s = 2 }
+        return css_so(c[CS_WIDE] * (q >> 8), c[CS_HIGH] * (w >> 8), s)
+    }
+    return 2
+}
+fn css_so(x, y, s) { if s == 0 or s == 5 { return x == y } if s == 1 { return x < y } if s == 2 { return x <= y } if s == 3 { return x > y } return x >= y }
+
+# ---- Selectors
+# One selector of a list, from i to e. It becomes a rule. 0: it is wrong
+fn css_selector(c, s, i, e) {
+    e = css_trim(s, i, e)
+    if i >= e { return 0 }
+    c[CS_LEAST] = 0
+    c[CS_PSEUDO] = 0
+    at = css_complex(c, s, i, e)
+    if at == 0 { return 0 }
+    n = c[CS_RULEN]
+    r = c[CS_RULES]
+    if n * RU + RU > len(r) { c[CS_DOC][DC_FULL] = 1 return 0 }
+    o = n * RU
+    paste(r, o, bytes(RU))
+    set4(r, o + RU_CODE, at)
+    set4(r, o + RU_WEIGHT, c[CS_LEAST])
+    set4(r, o + RU_COND, c[CS_COND])
+    set4(r, o + RU_LAYER, c[CS_LAYER] | c[CS_WHO] << 24)
+    set4(r, o + RU_PSEUDO, c[CS_PSEUDO])
+    set4(r, o + RU_ABOVE, css_bits_above(c, at))
+    c[CS_RULEN] = n + 1
+    return 1
+}
+# Names that have to be somewhere above: up to 4, as places in a row of 256 bits, see style.txt. Most rules are out after a look at these.
+fn css_bits_above(c, at) {
+    w = c[CS_CODE]
+    v = 0xffffffff
+    n = 0
+    up = 0
+    loop {
+        x = get4(w, at * 4)
+        k = x & 255
+        if k == SO_END or n == 4 { return v }
+        if k == SO_BELOW or k == SO_CHILD { up = 1 } else if k == SO_NEXT or k == SO_AFTER { up = 0 }
+        else if up and k >= SO_TAG and k <= SO_ID { b = css_bit_of(x >> 8, k) if b != 255 { v = v & (0xffffffff ^ 255 << n * 8) | b << n * 8 n += 1 } }
+        at = css_word_after(w, at)
+    }
+}
+fn css_bit_of(a, k) { return (a * 0x9e3779b1 + k * 77 & 0xffffffff) >> 24 }
+fn css_say(c, v) { n = c[CS_CODEN] w = c[CS_CODE] if n * 4 + 4 > len(w) { c[CS_DOC][DC_FULL] = 1 return 0 } set4(w, n * 4, v & 0xffffffff) c[CS_CODEN] = n + 1 return n }
+# a b > c: its parts from right to left. Where its words begin, or 0
+fn css_complex(c, s, i, e) {
+    # where each part begins, and what stands before it
+    parts_ = bytes(8 * 64)
+    n = 0
+    how = 0
+    while i < e {
+        if n == 64 { return 0 }
+        k = css_part_end(s, i, e)
+        if k == i { return 0 }
+        set4(parts_, n * 8, i)
+        set4(parts_, n * 8 + 4, k | how << 24)
+        n += 1
+        i = css_blank(s, k, e)
+        how = SO_BELOW
+        if i < e { x = s[i] if x == '>' { how = SO_CHILD } else if x == '+' { how = SO_NEXT } else if x == '~' { how = SO_AFTER } if how != SO_BELOW { i = css_blank(s, i + 1, e) if i == e { return 0 } } }
+    }
+    # the words of parts that have others in them are made first, so that they do not lie between these
+    at = c[CS_CODEN]
+    n -= 1
+    while n >= 0 {
+        k = get4(parts_, n * 8 + 4)
+        if not css_compound(c, s, get4(parts_, n * 8), k & 0xffffff) { return 0 }
+        if n > 0 { if css_say(c, k >> 24) == 0 { return 0 } if k >> 24 > SO_CHILD { c[CS_BITS] = c[CS_BITS] | CB_BROTHERS } }
+        n -= 1
+    }
+    if css_say(c, SO_END) == 0 { return 0 }
+    return at
+}
+fn css_part_end(s, i, e) {
+    while i < e {
+        c = s[i]
+        if c <= ' ' or c == '>' or c == '+' or c == '~' or c == ',' { return i }
+        if c == '\\' { i += 2 continue }
+        if c == '[' or c == '(' { i = css_close(s, i, e) continue }
+        i += 1
+    }
+    if i > e { return e }
+    return i
+}
+fn css_weighs(c, v) { c[CS_LEAST] = c[CS_LEAST] + v }
+# div.a#b[c]:d
+fn css_compound(c, s, i, e) {
+    d = c[CS_DOC]
+    first = i
+    while i < e {
+        x = s[i]
+        if x == '*' and i == first { i += 1 if i < e { if s[i] == '|' { i += 1 first = i } } continue }
+        if x == '|' and i == first { i += 1 first = i continue }
+        if x == '&' { css_say(c, SO_IS | AT_SCOPE << 8) i += 1 continue }
+        k = i
+        if x == '.' or x == '#' { k = i + 1 }
+        z = css_name(s, k, e)
+        if x == '.' or x == '#' {
+            if z == k { return 0 }
+            a = dom_named(d, css_bare(s[k : z]))
+            if x == '.' { css_say(c, SO_CLASS | a << 8) css_weighs(c, 256) } else { css_say(c, SO_ID | a << 8) css_weighs(c, 65536) }
+        } else if x == '[' { z = css_close(s, i, e) if not css_attribute(c, s[i + 1 : z - 1]) { return 0 } css_weighs(c, 256) }
+        else if x == ':' { z = css_pseudo(c, s, i, e) if z == 0 { return 0 } }
+        else {
+            if z == k or i != first { return 0 }
+            if z < e { if s[z] == '|' { i = z + 1 first = i continue } }
+            if s[k] >= '0' and s[k] <= '9' { return 0 }
+            css_say(c, SO_TAG | atom_small(d, css_bare(s[k : z])) << 8)
+            css_weighs(c, 1)
+        }
+        i = z
+    }
+    return 1
+}
+# [name], [name=value], ~= |= ^= $= *=, and i behind it
+fn css_attribute(c, t) {
+    d = c[CS_DOC]
+    i = css_blank(t, 0, len(t))
+    k = css_name(t, i, len(t))
+    if k < len(t) { if t[k] == '|' and k + 1 < len(t) { if t[k + 1] != '=' { i = k + 1 k = css_name(t, i, len(t)) } } }
+    if k == i { return 0 }
+    a = atom_small(d, css_bare(t[i : k]))
+    i = css_blank(t, k, len(t))
+    if i == len(t) { return css_say(c, SO_HAS | a << 8) }
+    how = t[i]
+    if how != '=' { i += 1 if i == len(t) { return 0 } if t[i] != '=' { return 0 } }
+    i = css_blank(t, i + 1, len(t))
+    if i == len(t) { return 0 }
+    if t[i] == '"' or t[i] == 39 { k = css_quoted(t, i, len(t)) v = css_bare(t[i + 1 : k - 1]) } else { k = css_name(t, i, len(t)) v = css_bare(t[i : k]) }
+    i = css_blank(t, k, len(t))
+    small_ = 0
+    if i < len(t) { if t[i] | 32 == 'i' { small_ = 1 } }
+    # the values of some are the same in large letters
+    if a == AT_TYPE or a == AT_LANG or a == AT_DIR or a == AT_METHOD or a == AT_REL or a == AT_ALIGN or a == AT_VALIGN or a == AT_CHECKED or a == AT_DISABLED { small_ = 1 }
+    if small_ { v = small_text(v) }
+    o = dom_keep(d, v)
+    if o < 0 or len(v) > 0xffff { return 0 }
+    css_say(c, SO_ATTR | a << 8)
+    css_say(c, how << 24 | small_ << 23 | len(v))
+    return css_say(c, o)
+}
+# :hover, :nth-child(2n + 1), ::before. Where it ends, or 0 if it is unknown
+fn css_pseudo(c, s, i, e) {
+    d = c[CS_DOC]
+    element = 0
+    k = i + 1
+    if k < e { if s[k] == ':' { element = 1 k += 1 } }
+    z = css_name(s, k, e)
+    if z == k { return 0 }
+    a = atom_small(d, s[k : z])
+    t = ""
+    if z < e { if s[z] == '(' { y = css_close(s, z, e) t = s[z + 1 : y - 1] z = y if len(t) == 0 { return 0 } } }
+    if a == AT_BEFORE or a == AT_AFTER or a == AT_FIRST_LINE or a == AT_FIRST_LETTER { element = 1 }
+    if element {
+        css_weighs(c, 1)
+        if a == AT__WEBKIT_INPUT_PLACEHOLDER { a = AT_PLACEHOLDER }
+        c[CS_PSEUDO] = a
+        if a == AT_SLOTTED or a == AT_PART { css_say(c, SO_NEVER) }
+        if a > LAST_PSEUDO or a < LAST_WORDS { if s[k] != '-' and a != AT_PLACEHOLDER { return 0 } css_say(c, SO_NEVER) }
+        return z
+    }
+    if a == AT_NOT or a == AT_IS or a == AT_WHERE or a == AT_HAS or a == AT_MATCHES or a == AT__WEBKIT_ANY or a == AT__MOZ_ANY { if not css_pseudo_list(c, a, t) { return 0 } return z }
+    css_weighs(c, 256)
+    if a >= AT_NTH_CHILD and a <= AT_NTH_LAST_OF_TYPE { c[CS_BITS] = c[CS_BITS] | CB_BROTHERS if not css_nth(c, a, t) { return 0 } return z }
+    if a == AT_LANG { o = dom_keep(d, small_text(t)) css_say(c, SO_LANG) css_say(c, o) css_say(c, len(t)) return z }
+    if a == AT_DIR { css_say(c, SO_IS | a << 8) return z }
+    if a == AT_HOST or a == AT_HOST_CONTEXT { css_say(c, SO_NEVER) return z }
+    if a == AT_HOVER or a == AT_ACTIVE { c[CS_BITS] = c[CS_BITS] | CB_HOVER }
+    if a >= AT_FIRST_CHILD and a <= AT_ONLY_OF_TYPE or a == AT_EMPTY { c[CS_BITS] = c[CS_BITS] | CB_BROTHERS }
+    # the words between LAST_WORDS and LAST_PSEUDO, and some that are names of something else, too
+    known = a > LAST_WORDS and a <= AT_POPOVER_OPEN or a == AT_LINK or a == AT_DISABLED or a == AT_CHECKED or a == AT_REQUIRED or a == AT_OPTIONAL or a == AT_TARGET or a == AT_SCOPE or a == AT_DEFAULT or a == AT_OPEN
+    if not known { return 0 }
+    css_say(c, SO_IS | a << 8)
+    return z
+}
+fn css_pseudo_list(c, a, t) {
+    was = c[CS_LEAST]
+    p = c[CS_PSEUDO]
+    op = SO_ANY
+    if a == AT_NOT { op = SO_NOT }
+    if a == AT_HAS { op = SO_INSIDE c[CS_BITS] = c[CS_BITS] | CB_BROTHERS | CB_HAS }
+    at = css_say(c, op)
+    if at == 0 { return 0 }
+    most = 0
+    i = 0
+    while i <= len(t) {
+        k = css_find(t, i, len(t), ',')
+        x = css_blank(t, i, k)
+        y = css_trim(t, x, k)
+        m = css_say(c, 0)
+        c[CS_LEAST] = 0
+        how = 0
+        if a == AT_HAS {
+            how = SO_BELOW
+            if x < y { if t[x] == '>' { how = SO_CHILD } else if t[x] == '+' { how = SO_NEXT } else if t[x] == '~' { how = SO_AFTER } if how != SO_BELOW { x = css_blank(t, x + 1, y) } }
+            css_say(c, how)
+        }
+        ok = 0
+        if x < y { ok = css_complex(c, t, x, y) }
+        if ok == 0 {
+            # a wrong one in :is does not matter, in :not it does
+            if op != SO_ANY { return 0 }
+            c[CS_CODEN] = m
+        } else {
+            set4(c[CS_CODE], m * 4, c[CS_CODEN] - m)
+            if c[CS_LEAST] > most { most = c[CS_LEAST] }
+        }
+        i = k + 1
+    }
+    set4(c[CS_CODE], at * 4, op | c[CS_CODEN] - at - 1 << 8)
+    c[CS_LEAST] = was
+    c[CS_PSEUDO] = p
+    if a != AT_WHERE { css_weighs(c, most) }
+    return 1
+}
+# 2n+1, odd, even, 3, -n+4, and `of ...`, which is not read
+fn css_nth(c, a, t) {
+    t = small_text(t)
+    x = 0
+    y = 0
+    i = css_blank(t, 0, len(t))
+    e = css_trim(t, i, len(t))
+    if i >= e { return 0 }
+    if t[i : e] == "odd" { x = 2 y = 1 } else if t[i : e] == "even" { x = 2 } else {
+        n = find(t, 'n', i)
+        if n < e {
+            v = t[i : n]
+            if len(v) == 0 or v == "+" { x = 1 } else if v == "-" { x = -1 } else { x = css_whole(v) }
+            i = n + 1
+        }
+        v = css_joined(t[i : e])
+        if len(v) > 0 { y = css_whole(v) }
+        if x > 1000000 or x < -1000000 or y > 1000000 or y < -1000000 { return 0 }
+    }
+    css_say(c, SO_NTH | a << 8)
+    css_say(c, x)
+    return css_say(c, y)
+}
+fn css_joined(b) { o = bytes(len(b)) n = 0 for i in 0 .. len(b) { if b[i] > ' ' { o[n] = b[i] n += 1 } } return o[0 : n] }
+fn css_whole(b) {
+    i = 0
+    s = 1
+    if b[0] == '-' { s = -1 i = 1 } else if b[0] == '+' { i = 1 }
+    v = 0
+    while i < len(b) { if b[i] < '0' or b[i] > '9' { return 1 << 40 } if v < 1 << 30 { v = v * 10 + b[i] - '0' } i += 1 }
+    return v * s
+}
+
+# ---- Declarations and values
+fn css_add(c, prop, v) {
+    n = c[CS_DECLN]
+    b = c[CS_DECLS]
+    if n * 16 + 16 > len(b) { c[CS_DOC][DC_FULL] = 1 return 0 }
+    set4(b, n * 16, prop)
+    set4(b, n * 16 + 4, c[CS_WHO] >> 8)
+    set8(b, n * 16 + 8, v)
+    c[CS_DECLN] = n + 1
+    return 1
+}
+const OWN_ = 1048576    # own properties: this and the number of their name
+# name: value !important
+fn css_line(c, b, i, e) {
+    k = css_name(b, i, e)
+    z = css_blank(b, k, e)
+    if k == i or z >= e { return 0 }
+    if b[z] != ':' { return 0 }
+    d = c[CS_DOC]
+    e = css_trim(b, z, e)
+    who = c[CS_WHO] & 255
+    c[CS_WHO] = who
+    # !important
+    if e > z + 9 { if b[e - 1] | 32 == 't' { x = e - 9 if same_small(b[x : e], "important") { x = css_trim(b, z, x) if x > z { if b[x - 1] == '!' { e = css_trim(b, z, x - 1) c[CS_WHO] = who | 256 } } } } }
+    z = css_blank(b, z + 1, e)
+    if b[i] == '-' and k > i + 2 { if b[i + 1] == '-' {
+        a = atom(d, css_bare(b[i : k]))
+        n = dom_keep(d, b[z : e])
+        if n >= 0 { css_add(c, OWN_ + a, n << 32 | e - z << 8 | VT_VAR) }
+        c[CS_WHO] = who
+        return 0
+    } }
+    p = atom_small(d, b[i : k])
+    if p > LAST_SHORT and k > i + 8 { if same_small(b[i : i + 8], "-webkit-") { p = atom_small(d, b[i + 8 : k]) if p == AT_MARGIN { p = 0 } } }
+    if p > 0 and p <= LAST_SHORT { css_property(c, p, b[z : e]) }
+    c[CS_WHO] = who
+}
+fn css_property(c, p, t) {
+    if css_has_var(t) {
+        n = dom_keep(c[CS_DOC], t)
+        if n >= 0 and len(t) < 0xffffff { css_add(c, p, n << 32 | len(t) << 8 | VT_VAR) }
+        return 0
+    }
+    if css_items(c, t) { css_put(c, p) }
+}
+fn css_has_var(t) {
+    i = 0
+    loop {
+        i = find(t, '(', i)
+        if i == len(t) { return 0 }
+        if i >= 3 { if t[i - 1] | 32 == 'r' and t[i - 2] | 32 == 'a' and t[i - 3] | 32 == 'v' or t[i - 1] | 32 == 'v' and t[i - 2] | 32 == 'n' and t[i - 3] | 32 == 'e' { return 1 } }
+        i += 1
+    }
+}
+# Reads all values of t into CS_ITEMS. 0: something in it makes no sense
+fn css_items(c, t) {
+    c[CS_ITEMN] = 0
+    return css_items_into(c, t, 0, len(t))
+}
+fn css_items_into(c, t, i, e) {
+    loop {
+        i = css_blank(t, i, e)
+        if i >= e { return 1 }
+        i = css_item(c, t, i, e)
+        if i == 0 { return 0 }
+        n = c[CS_ITEMN]
+        if n * 8 + 8 > len(c[CS_ITEMS]) { return 0 }
+        set8(c[CS_ITEMS], n * 8, c[CS_V])
+        c[CS_ITEMN] = n + 1
+    }
+}
+# One value at i. Where it ends; c[CS_V] is what it is. 0: it makes no sense
+fn css_item(c, t, i, e) {
+    x = t[i]
+    d = c[CS_DOC]
+    if x >= '0' and x <= '9' or x == '.' or x == '-' or x == '+' {
+        k = css_number(c, t, i, e)
+        if k > 0 { return k }
+        if x == '.' or x == '+' { c[CS_V] = x << 8 | VT_KEY return i + 1 }
+    }
+    if x == ',' { c[CS_V] = VT_COMMA return i + 1 }
+    if x == '/' { c[CS_V] = VT_SLASH return i + 1 }
+    if x == '#' { return css_hex(c, t, i, e) }
+    if x == '"' or x == 39 {
+        k = css_quoted(t, i, e)
+        z = k - (t[k - 1] == x and k > i + 1)
+        w = css_bare(t[i + 1 : z])
+        n = dom_keep(d, w)
+        if n < 0 or len(w) > 0xffffff { return 0 }
+        c[CS_V] = n << 32 | len(w) << 8 | VT_TEXT
+        return k
+    }
+    if x == '[' { return css_names(c, t, i, e) }
+    if x == '(' { return css_function(c, t, i, i | e << 32) }
+    k = css_name(t, i, e)
+    if k == i { if x == '*' or x == '<' or x == '=' or x == '>' or x == '!' or x == '%' or x == '$' or x == '&' { c[CS_V] = VT_NONE return 0 } return 0 }
+    if k < e { if t[k] == '(' { return css_function(c, t, i, k | e << 32) } }
+    c[CS_V] = atom_word(c, css_bare(t[i : k])) << 8 | VT_KEY
+    return k
+}
+# Words of CSS are the same in large and small letters. Names of animations and grids are not, but nobody writes them in two ways
+fn atom_word(c, w) { return atom_small(c[CS_DOC], w) }
+fn css_text(c, v) { o = v >> 32 return c[CS_DOC][DC_TEXT][o : o + (v >> 8 & 0xffffff)] }
+fn css_number(c, t, i, e) {
+    s = 1
+    if t[i] == '-' { s = -1 i += 1 } else if t[i] == '+' { i += 1 }
+    v = 0
+    n = 0
+    while i < e { x = t[i] if x < '0' or x > '9' { break } if v < 1 << 26 { v = v * 10 + x - '0' } n += 1 i += 1 }
+    v = v << 16
+    if i + 1 < e { if t[i] == '.' and t[i + 1] >= '0' and t[i + 1] <= '9' {
+        i += 1
+        f = 0
+        m = 1
+        while i < e { x = t[i] if x < '0' or x > '9' { break } if m < 100000000 { f = f * 10 + x - '0' m = m * 10 } n += 1 i += 1 }
+        v += ((f << 16) + m / 2) / m
+    } }
+    if n == 0 { return 0 }
+    if i + 1 < e { if t[i] | 32 == 'e' and (t[i + 1] >= '0' and t[i + 1] <= '9' or t[i + 1] == '-') {
+        k = i + 1
+        neg = t[k] == '-'
+        k += neg
+        x = 0
+        z = k
+        while k < e { if t[k] < '0' or t[k] > '9' { break } if x < 100 { x = x * 10 + t[k] - '0' } k += 1 }
+        if k > z and (k == e or not css_letter_at(t, k, e)) { while x > 0 { x -= 1 if neg { v = v / 10 } else if v < 1 << 40 { v = v * 10 } } i = k }
+    } }
+    if v > 1 << 42 { v = 1 << 42 }
+    v = v * s
+    if i < e { if t[i] == '%' { c[CS_V] = css_pack(VT_PCT, v * 16 / 100) return i + 1 } }
+    k = css_name(t, i, e)
+    if k == i { c[CS_V] = css_pack(VT_NUM, v) return i }
+    return css_unit(c, t[i : k], v, k)
+}
+fn css_letter_at(t, k, e) { if k >= e { return 0 } x = t[k] | 32 return x >= 'a' and x <= 'z' }
+fn css_pack(k, v) { return v << 8 & -256 | k }
+fn css_unit(c, u, v, k) {
+    if len(u) > 5 { return 0 }
+    # the unit points are by far the most frequent one
+    if len(u) == 2 { if u[0] | 32 == 'p' and u[1] | 32 == 'x' { c[CS_V] = css_pack(VT_PX, sar(v + 512, 10)) return k } }
+    u = small_text(u)
+    at = 0
+    while at < len(UNITS) { e = find(UNITS, ' ', at) z = find(UNITS, ' ', e + 1) if UNITS[at : e] == u { break } at = z + 1 }
+    if at >= len(UNITS) { return 0 }
+    x = number(UNITS[e + 1 : z])
+    if x == VT_PX {
+        # 96 of them are an inch
+        m = 96
+        if u == "pt" { v = v / 72 } else if u == "pc" { m = 16 } else if u == "cm" { v = v * 100 / 254 } else if u == "mm" { v = v * 10 / 254 } else if u == "q" { v = v * 10 / 1016 }
+        c[CS_V] = css_pack(VT_PX, v * m >> 10)
+        if v < 0 { c[CS_V] = css_pack(VT_PX, sar(v * m, 10)) }
+        return k
+    }
+    if u == "s" { v = v * 1000 }
+    if u == "turn" { v = v * 360 }
+    if u == "rad" { v = v * 57296 / 1000 }
+    if u == "grad" { v = v * 9 / 10 }
+    if u == "dpi" { v = v / 96 }
+    c[CS_V] = css_pack(x, v)
+    return k
+}
+fn css_hex(c, t, i, e) {
+    k = css_name(t, i + 1, e)
+    n = k - i - 1
+    v = 0
+    for j in i + 1 .. k { x = hex_digit(t[j]) if x < 0 { return 0 } v = v << 4 | x if n > 8 { return 0 } }
+    if n == 3 { v = v << 4 | 15 n = 4 }
+    if n == 4 { v = (v >> 12 & 15) * 0x11 << 24 | (v >> 8 & 15) * 0x11 << 16 | (v >> 4 & 15) * 0x11 << 8 | (v & 15) * 0x11 n = 8 }
+    if n == 6 { v = v << 8 | 255 n = 8 }
+    if n != 8 { return 0 }
+    c[CS_V] = css_pack(VT_COLOUR, v >> 8 | (v & 255) << 24)
+    return k
+}
+# [a b]
+fn css_names(c, t, i, e) {
+    k = css_close(t, i, e)
+    n = c[CS_ITEMN]
+    if not css_items_into(c, t, i + 1, k - 1) { return 0 }
+    c[CS_V] = css_pack(VT_NAMES, css_taken(c, n, 0))
+    return k
+}
+# The values from place n on become a list of their own. name: that of the function, or 0
+fn css_taken(c, n, name) {
+    m = c[CS_ITEMN] - n
+    v = c[CS_VALS]
+    o = c[CS_VALN]
+    if (o + m + 1) * 8 > len(v) { c[CS_DOC][DC_FULL] = 1 c[CS_ITEMN] = n return 0 }
+    set8(v, o * 8, m | name << 32)
+    paste(v, o * 8 + 8, c[CS_ITEMS][n * 8 : (n + m) * 8])
+    c[CS_VALN] = o + m + 1
+    c[CS_ITEMN] = n
+    return o
+}
+fn css_count(c, i) { return get4(c[CS_VALS], i * 8) }
+fn css_called(c, i) { return get4(c[CS_VALS], i * 8 + 4) }
+# Value k of list i, from 1 on
+fn css_at_list(c, i, k) { return get8(c[CS_VALS], (i + k) * 8) }
+# name(...), from i on. ke: where its bracket opens | the end << 32
+fn css_function(c, t, i, ke) {
+    k = ke & 0xffffffff
+    e = ke >> 32
+    z = css_close(t, k, e)
+    y = z - (t[z - 1] == ')')
+    name = 0
+    if k > i { name = atom_small(c[CS_DOC], t[i : k]) }
+    if c[CS_DEEP] > 60 { return 0 }
+    if name == AT_URL { return css_url(c, t, k, y | z << 32) }
+    c[CS_DEEP] = c[CS_DEEP] + 1
+    n = c[CS_ITEMN]
+    ok = 0
+    if name == 0 or name == AT_CALC or name == AT_MIN or name == AT_MAX or name == AT_CLAMP { ok = css_sum_list(c, t, k + 1, y | name << 32) } else { ok = css_items_into(c, t, k + 1, y) if ok { ok = css_made(c, name, n) } }
+    c[CS_DEEP] = c[CS_DEEP] - 1
+    if not ok { c[CS_ITEMN] = n return 0 }
+    return z
+}
+fn css_url(c, t, k, yz) {
+    y = yz & 0xffffffff
+    a = css_blank(t, k + 1, y)
+    b = css_trim(t, a, y)
+    if b > a { if t[a] == '"' or t[a] == 39 { b = css_quoted(t, a, b) a += 1 if b > a { b -= 1 } } }
+    u = css_bare(t[a : b])
+    data_ = 0
+    if len(u) > 5 { data_ = same_small(u[0 : 5], "data:") }
+    if len(u) > 0 and not data_ { if u[0] != '#' { u = whole_url(c[CS_BASE], u) } }
+    n = dom_keep(c[CS_DOC], u)
+    if n < 0 or len(u) > 0xffffff { return 0 }
+    c[CS_V] = n << 32 | len(u) << 8 | VT_URL
+    return yz >> 32
+}
+# A function with its values from place n on: colours are worked out at once
+fn css_made(c, name, n) {
+    m = c[CS_ITEMN] - n
+    if name == AT_RGB or name == AT_RGBA or name == AT_HSL or name == AT_HSLA or name == AT_HWB or name == AT_OKLAB or name == AT_OKLCH or name == AT_LAB or name == AT_LCH or name == AT_COLOR { v = css_colour_function(c, name, n) c[CS_ITEMN] = n if v == 0 { return 0 } c[CS_V] = v return 1 }
+    c[CS_V] = css_pack(VT_FUNC, css_taken(c, n, name))
+    return 1
+}
+# calc(), min(), max(), clamp(): a tree. Its functions are numbers below 5: 1 +, 2 -, 3 *, 4 /
+fn css_sum_list(c, t, i, yn) {
+    y = yn & 0xffffffff
+    name = yn >> 32
+    n = c[CS_ITEMN]
+    while i <= y {
+        k = css_find(t, i, y, ',')
+        if not css_sum(c, t, i, k) { return 0 }
+        set8(c[CS_ITEMS], c[CS_ITEMN] * 8, c[CS_V])
+        c[CS_ITEMN] = c[CS_ITEMN] + 1
+        i = k + 1
+    }
+    m = c[CS_ITEMN] - n
+    if name == 0 or name == AT_CALC { v = get8(c[CS_ITEMS], n * 8) c[CS_ITEMN] = n if m != 1 { return 0 } c[CS_V] = v return 1 }
+    if name == AT_CLAMP and m != 3 { return 0 }
+    c[CS_V] = css_folded(c, css_pack(VT_CALC, css_taken(c, n, name)))
+    return 1
+}
+# a + b - c, where signs have blanks around them. A result in c[CS_V]
+fn css_sum(c, t, i, e) {
+    i = css_blank(t, i, e)
+    i = css_product(c, t, i, e)
+    if i == 0 { return 0 }
+    left_ = c[CS_V]
+    loop {
+        i = css_blank(t, i, e)
+        if i >= e { break }
+        x = t[i]
+        if x != '+' and x != '-' { return 0 }
+        i = css_product(c, t, css_blank(t, i + 1, e), e)
+        if i == 0 { return 0 }
+        left_ = css_pair(c, 1 + (x == '-'), left_, c[CS_V])
+    }
+    c[CS_V] = left_
+    return 1
+}
+fn css_product(c, t, i, e) {
+    if i >= e { return 0 }
+    i = css_item(c, t, i, e)
+    if i == 0 { return 0 }
+    left_ = c[CS_V]
+    loop {
+        k = css_blank(t, i, e)
+        if k >= e { break }
+        x = t[k]
+        if x != '*' and x != '/' { break }
+        i = css_blank(t, k + 1, e)
+        if i >= e { return 0 }
+        i = css_item(c, t, i, e)
+        if i == 0 { return 0 }
+        left_ = css_pair(c, 3 + (x == '/'), left_, c[CS_V])
+    }
+    c[CS_V] = left_
+    return i
+}
+fn css_pair(c, op, a, b) {
+    n = c[CS_ITEMN]
+    set8(c[CS_ITEMS], n * 8, a)
+    set8(c[CS_ITEMS], n * 8 + 8, b)
+    c[CS_ITEMN] = n + 2
+    return css_folded(c, css_pack(VT_CALC, css_taken(c, n, op)))
+}
+# A tree in which all is of the same kind becomes that one value.
+fn css_folded(c, v) {
+    i = v >> 8
+    op = css_called(c, i)
+    n = css_count(c, i)
+    a = css_at_list(c, i, 1)
+    ka = a & 255
+    if ka == VT_CALC or ka == VT_KEY { return v }
+    if n == 1 { return a }
+    b = css_at_list(c, i, 2)
+    kb = b & 255
+    x = sar(a, 8)
+    y = sar(b, 8)
+    if op == 3 { if ka == VT_NUM and kb != VT_CALC { return css_pack(kb, css_times(x, y)) } if kb == VT_NUM { return css_pack(ka, css_times(x, y)) } return v }
+    if op == 4 { if kb == VT_NUM and y != 0 { return css_pack(ka, css_over(x, y)) } return v }
+    for k in 2 .. n + 1 { if css_at_list(c, i, k) & 255 != ka { return v } }
+    if op == 1 { return css_pack(ka, x + y) }
+    if op == 2 { return css_pack(ka, x - y) }
+    if op == AT_CLAMP { z = sar(css_at_list(c, i, 3), 8) if y > z { y = z } if y < x { y = x } return css_pack(ka, y) }
+    for k in 2 .. n + 1 { y = sar(css_at_list(c, i, k), 8) if op == AT_MIN and y < x or op == AT_MAX and y > x { x = y } }
+    return css_pack(ka, x)
+}
+# x times y / 65536, without leaving 64 bits
+fn css_times(x, y) { if x > 1 << 44 or x < -(1 << 44) or y > 1 << 44 or y < -(1 << 44) { return 0 } if x > 1 << 30 or x < -(1 << 30) or y > 1 << 30 or y < -(1 << 30) { return sar(x, 8) * sar(y, 8) } return sar(x * y + 32768, 16) }
+fn css_over(x, y) { if x > 1 << 46 or x < -(1 << 46) { return 0 } return (x << 16) / y }
+
+# ---- What a declaration sets. Its values lie in CS_ITEMS.
+fn it(c, i) { if i >= c[CS_ITEMN] { return 0 } return get8(c[CS_ITEMS], i * 8) }
+fn is_word(v, a) { return v == a << 8 | VT_KEY }
+fn css_word(a) { return a << 8 | VT_KEY }
+fn css_put(c, p) {
+    n = c[CS_ITEMN]
+    if n == 0 { return 0 }
+    v = it(c, 0)
+    if n == 1 and v & 255 == VT_KEY { a = v >> 8 if a == AT_INHERIT or a == AT_INITIAL or a == AT_UNSET or a == AT_REVERT or a == AT_REVERT_LAYER { if p > LAST_OWN { return css_all_of(c, p, v) } return css_add(c, p, v) } }
+    if p > LAST_OWN { return css_short(c, p, n) }
+    v = css_checked(c, p, n)
+    if v == 0 { return 0 }
+    return css_add(c, p, v)
+}
+fn css_listed(c, a, b) {
+    # the values a to b as one value
+    if b - a == 1 { return it(c, a) }
+    was = c[CS_ITEMN]
+    v = c[CS_VALS]
+    o = c[CS_VALN]
+    if (o + b - a + 1) * 8 > len(v) or b <= a { return 0 }
+    set8(v, o * 8, b - a)
+    paste(v, o * 8 + 8, c[CS_ITEMS][a * 8 : b * 8])
+    c[CS_VALN] = o + b - a + 1
+    return css_pack(VT_LIST, o)
+}
+# Is it a value property p can have? The value as it is kept, or 0
+fn css_checked(c, p, n) {
+    k = c[CS_KINDS][p]
+    v = it(c, 0)
+    t = v & 255
+    if k == PK_ANY { return css_any(c, p, n) }
+    if n > 1 {
+        # `safe center`, `first baseline`: the last word says what matters
+        if k == PK_WORD and (p == AT_ALIGN_ITEMS or p == AT_ALIGN_SELF or p == AT_JUSTIFY_CONTENT or p == AT_ALIGN_CONTENT or p == AT_JUSTIFY_ITEMS or p == AT_JUSTIFY_SELF) { v = it(c, 1) t = v & 255 }
+        else if p == AT_DISPLAY { return css_two_words(c, v, it(c, 1)) }
+        else { return 0 }
+    }
+    if t == VT_KEY {
+        a = v >> 8
+        if k == PK_COLOUR { if css_allowed(c, p, a) { return v } return css_colour(c, v) }
+        if css_allowed(c, p, a) { return css_same_word(p, v) }
+        if p == AT_LIST_STYLE_TYPE { return css_word(AT_DECIMAL) }
+        if p == AT_VISIBILITY or p == AT_DISPLAY { return 0 }
+        return 0
+    }
+    if k == PK_COLOUR { return css_colour(c, v) }
+    if k == PK_NUMBER {
+        if t == VT_NUM or t == VT_CALC { return v }
+        if p == AT_LINE_HEIGHT and (t == VT_PX or t == VT_PCT or t >= VT_EM and t <= VT_LASTUNIT) { return v }
+        if p == AT_TAB_SIZE and t == VT_PX { return v }
+        if t == VT_PCT and p != AT_Z_INDEX and p != AT_ORDER { return css_pack(VT_NUM, sar(sar(v, 8), 4)) }
+        return 0
+    }
+    if k == PK_LENGTH or k == PK_LENGTH0 {
+        if t == VT_NUM { if v == VT_NUM or p == AT_STROKE_WIDTH { return css_pack(VT_PX, sar(sar(v, 8), 10)) } if c[CS_DOC][DC_QUIRKS] == 2 and p > LAST_INHERITED and p != AT_FLEX_BASIS { return css_pack(VT_PX, sar(sar(v, 8), 10)) } return 0 }
+        if k == PK_LENGTH0 and p != AT_VERTICAL_ALIGN and sar(v, 8) < 0 and t != VT_CALC { return 0 }
+        if t == VT_PX or t == VT_PCT or t == VT_CALC or t >= VT_EM and t <= VT_LASTUNIT { return v }
+        if t == VT_FUNC and css_called(c, v >> 8) == AT_FIT_CONTENT { return css_word(AT_FIT_CONTENT) }
+        return 0
+    }
+    if t == VT_TEXT and (p == AT_LIST_STYLE_TYPE or p == AT_TEXT_OVERFLOW) { return v }
+    return 0
+}
+# Old names of the same thing
+fn css_same_word(p, v) {
+    a = v >> 8
+    if p == AT_DISPLAY { if a == AT__WEBKIT_FLEX or a == AT__MS_FLEXBOX { return css_word(AT_FLEX) } if a == AT_FLOW { return css_word(AT_BLOCK) } }
+    if p == AT_POSITION and a == AT__WEBKIT_STICKY { return css_word(AT_STICKY) }
+    if a == AT_STRETCH or a == AT__MOZ_AVAILABLE { if p == AT_WIDTH or p == AT_MIN_WIDTH or p == AT_MAX_WIDTH or p == AT_HEIGHT or p == AT_MIN_HEIGHT or p == AT_MAX_HEIGHT { return css_word(AT__WEBKIT_FILL_AVAILABLE) } }
+    if p == AT_LIST_STYLE_TYPE { if a == AT_LOWER_LATIN { return css_word(AT_LOWER_ALPHA) } if a == AT_UPPER_LATIN { return css_word(AT_UPPER_ALPHA) } }
+    if a == AT_OVERLAY and (p == AT_OVERFLOW_X or p == AT_OVERFLOW_Y) { return css_word(AT_AUTO) }
+    if p == AT_WORD_BREAK and a == AT_BREAK_WORD { return v }
+    return v
+}
+fn css_two_words(c, v, w) {
+    a = v >> 8
+    b = w >> 8
+    if v & 255 != VT_KEY or w & 255 != VT_KEY { return 0 }
+    if a == AT_BLOCK { if b == AT_FLOW { return v } return w }
+    if a == AT_INLINE { if b == AT_FLOW { return v } if b == AT_FLOW_ROOT { return css_word(AT_INLINE_BLOCK) } if b == AT_FLEX { return css_word(AT_INLINE_FLEX) } if b == AT_GRID { return css_word(AT_INLINE_GRID) } if b == AT_TABLE { return css_word(AT_INLINE_TABLE) } }
+    return 0
+}
+# Properties with several values: with commas each part becomes one
+fn css_any(c, p, n) {
+    commas = 0
+    for i in 0 .. n { if it(c, i) == VT_COMMA { commas += 1 } }
+    v = it(c, 0)
+    if p == AT_CONTENT and v & 255 == VT_KEY and n == 1 and v >> 8 != AT_NONE and v >> 8 != AT_NORMAL and (v >> 8 < AT_OPEN_QUOTE or v >> 8 > AT_NO_CLOSE_QUOTE) { return 0 }
+    if p == AT_BACKGROUND_IMAGE or p == AT_MASK_IMAGE { for i in 0 .. n { x = it(c, i) if x & 255 != VT_URL and x & 255 != VT_FUNC and x != VT_COMMA and not is_word(x, AT_NONE) { return 0 } } }
+    if commas == 0 { return css_listed(c, 0, n) }
+    # the parts are written over the values, because they are shorter
+    o = bytes(8 * (commas + 1))
+    k = 0
+    a = 0
+    for i in 0 .. n + 1 {
+        if i < n { if it(c, i) != VT_COMMA { continue } }
+        if i == a { return 0 }
+        set8(o, k * 8, css_listed(c, a, i))
+        k += 1
+        a = i + 1
+    }
+    paste(c[CS_ITEMS], 0, o)
+    c[CS_ITEMN] = k
+    v = css_listed(c, 0, k)
+    return v & -256 | VT_COMMAS
+}
+# inherit and the like for a short form: for each of its parts
+data PARTS_OF = "margin margin-top margin-right margin-bottom margin-left ; padding padding-top padding-right padding-bottom padding-left ; border border-width border-style border-color ; border-width border-top-width border-right-width border-bottom-width border-left-width ; border-style border-top-style border-right-style border-bottom-style border-left-style ; border-color border-top-color border-right-color border-bottom-color border-left-color ; border-top border-top-width border-top-style border-top-color ; border-right border-right-width border-right-style border-right-color ; border-bottom border-bottom-width border-bottom-style border-bottom-color ; border-left border-left-width border-left-style border-left-color ; border-radius border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius ; background background-color background-image background-position-x background-position-y background-size background-repeat background-origin background-clip background-attachment ; background-position background-position-x background-position-y ; font font-style font-weight font-size line-height font-family ; list-style list-style-type list-style-position list-style-image ; overflow overflow-x overflow-y ; flex flex-grow flex-shrink flex-basis ; flex-flow flex-direction flex-wrap ; gap row-gap column-gap ; grid-gap row-gap column-gap ; grid-row grid-row-start grid-row-end ; grid-column grid-column-start grid-column-end ; grid-area grid-row-start grid-column-start grid-row-end grid-column-end ; inset top right bottom left ; outline outline-width outline-style outline-color ; text-decoration text-decoration-line text-decoration-style text-decoration-color text-decoration-thickness ; columns column-width column-count ; margin-inline margin-left margin-right ; margin-block margin-top margin-bottom ; padding-inline padding-left padding-right ; padding-block padding-top padding-bottom ; inset-inline left right ; inset-block top bottom ; border-inline-width border-left-width border-right-width ; border-block-width border-top-width border-bottom-width ; border-inline-style border-left-style border-right-style ; border-block-style border-top-style border-bottom-style ; border-inline-color border-left-color border-right-color ; border-block-color border-top-color border-bottom-color ; margin-inline-start margin-left ; margin-inline-end margin-right ; margin-block-start margin-top ; margin-block-end margin-bottom ; padding-inline-start padding-left ; padding-inline-end padding-right ; padding-block-start padding-top ; padding-block-end padding-bottom ; inset-inline-start left ; inset-inline-end right ; inset-block-start top ; inset-block-end bottom ; inline-size width ; block-size height ; min-inline-size min-width ; min-block-size min-height ; max-inline-size max-width ; max-block-size max-height ; border-inline-start border-left ; border-inline-end border-right ; border-block-start border-top ; border-block-end border-bottom ; border-inline-start-width border-left-width ; border-inline-end-width border-right-width ; border-block-start-width border-top-width ; border-block-end-width border-bottom-width ; border-inline-start-style border-left-style ; border-inline-end-style border-right-style ; border-block-start-style border-top-style ; border-block-end-style border-bottom-style ; border-inline-start-color border-left-color ; border-inline-end-color border-right-color ; border-block-start-color border-top-color ; border-block-end-color border-bottom-color ; border-start-start-radius border-top-left-radius ; border-start-end-radius border-top-right-radius ; border-end-start-radius border-bottom-left-radius ; border-end-end-radius border-bottom-right-radius ; grid-row-gap row-gap ; grid-column-gap column-gap ; word-wrap overflow-wrap ; overflow-inline overflow-x ; overflow-block overflow-y ; font-variant-caps font-variant ; mask mask-image mask-size mask-position mask-repeat ; place-content align-content justify-content ; place-items align-items justify-items ; place-self align-self justify-self ; grid grid-template-rows grid-template-columns grid-template-areas ; grid-template grid-template-rows grid-template-columns grid-template-areas ; border-inline border-left border-right ; border-block border-top border-bottom ; "
+# Where the parts of short form p are in that text: the first one. 0: it has none
+fn css_parts(c, p) {
+    w = atom_text(c[CS_DOC], p)
+    at = 0
+    while at < len(PARTS_OF) {
+        e = find(PARTS_OF, ' ', at)
+        if PARTS_OF[at : e] == w { return e + 1 }
+        at = find(PARTS_OF, ';', e) + 2
+    }
+    return 0
+}
+# The next part from at on: its number | where the one behind it begins << 32, or 0
+fn css_part(c, at) {
+    if PARTS_OF[at] == ';' { return 0 }
+    e = find(PARTS_OF, ' ', at)
+    return atom(c[CS_DOC], PARTS_OF[at : e]) | e + 1 << 32
+}
+fn css_all_of(c, p, v) {
+    if p == AT_ALL { for i in 1 .. LAST_OWN + 1 { if i != AT_DIRECTION { css_add(c, i, v) } } return 1 }
+    at = css_parts(c, p)
+    if at == 0 { return 0 }
+    loop { x = css_part(c, at) if x == 0 { return 1 } q = x & 0xffffffff if q > LAST_OWN { css_all_of(c, q, v) } else { css_add(c, q, v) } at = x >> 32 }
+}
+fn css_short(c, p, n) {
+    if p == AT_BORDER or p >= AT_BORDER_TOP and p <= AT_BORDER_LEFT or p == AT_OUTLINE { return css_border(c, p, n) }
+    if p == AT_BORDER_INLINE or p == AT_BORDER_BLOCK { css_border(c, css_part(c, css_parts(c, p)) & 0xffffffff, n) return css_border(c, css_part(c, css_part(c, css_parts(c, p)) >> 32) & 0xffffffff, n) }
+    if p == AT_BACKGROUND { return css_background(c, n, AT_BACKGROUND_IMAGE) }
+    if p == AT_MASK { return css_background(c, n, AT_MASK_IMAGE) }
+    if p == AT_FONT { return css_font(c, n) }
+    if p == AT_FLEX { return css_flex(c, n) }
+    if p == AT_BORDER_RADIUS { return css_radius(c, n) }
+    if p == AT_BACKGROUND_POSITION { return css_positions(c, n) }
+    if p == AT_LIST_STYLE { return css_list_style(c, n) }
+    if p == AT_TEXT_DECORATION { return css_decoration(c, n) }
+    if p == AT_GRID_ROW or p == AT_GRID_COLUMN or p == AT_GRID_AREA { return css_lines(c, p, n) }
+    if p == AT_GRID or p == AT_GRID_TEMPLATE { return css_template(c, p, n) }
+    if p == AT_FLEX_FLOW or p == AT_COLUMNS {
+        for i in 0 .. n {
+            v = it(c, i)
+            q = AT_FLEX_DIRECTION
+            if p == AT_COLUMNS { q = AT_COLUMN_WIDTH if v & 255 == VT_NUM { q = AT_COLUMN_COUNT } } else if v >> 8 == AT_WRAP or v >> 8 == AT_NOWRAP or v >> 8 == AT_WRAP_REVERSE { q = AT_FLEX_WRAP }
+            css_one(c, q, v)
+        }
+        return 1
+    }
+    if p == AT_WHITE_SPACE_COLLAPSE or p == AT_TEXT_WRAP_MODE { v = it(c, 0) if is_word(v, AT_NOWRAP) or is_word(v, AT_PRESERVE_) { css_add(c, AT_WHITE_SPACE, css_word(AT_NOWRAP)) } return 1 }
+    if p == AT_CONTAINER { return 0 }
+    at = css_parts(c, p)
+    if at == 0 { return 0 }
+    # up to four values for the four sides, or two for two, or one for one
+    k = 0
+    q = bytes(16)
+    loop { x = css_part(c, at) if x == 0 or k == 4 { break } set4(q, k * 4, x & 0xffffffff) k += 1 at = x >> 32 }
+    if n > k and p != AT_PLACE_ITEMS and p != AT_PLACE_CONTENT and p != AT_PLACE_SELF { return 0 }
+    if get4(q, 0) > LAST_OWN { return css_short(c, get4(q, 0), n) }
+    # all of them have to be right
+    o = bytes(32)
+    for i in 0 .. n { v = it(c, i) set8(c[CS_ITEMS], 0, v) c[CS_ITEMN] = 1 set8(o, i * 8, css_checked(c, get4(q, i * 4), 1)) if get8(o, i * 8) == 0 { return 0 } c[CS_ITEMN] = n set8(c[CS_ITEMS], 0, get8(o, 0)) if i == 0 { set8(o, 0, css_first(c, get8(o, 0))) } }
+    if n < 2 { set8(o, 8, get8(o, 0)) }
+    if n < 3 { set8(o, 16, get8(o, 0)) }
+    if n < 4 { set8(o, 24, get8(o, 8)) }
+    for i in 0 .. k { css_add(c, get4(q, i * 4), get8(o, i * 8)) }
+    return 1
+}
+const AT_PRESERVE_ = 0x7fffffff
+fn css_first(c, v) { return v }
+# Property p gets the one value v, if it can have it.
+fn css_one(c, p, v) {
+    n = c[CS_ITEMN]
+    was = get8(c[CS_ITEMS], 0)
+    set8(c[CS_ITEMS], 0, v)
+    c[CS_ITEMN] = 1
+    v = css_checked(c, p, 1)
+    c[CS_ITEMN] = n
+    set8(c[CS_ITEMS], 0, was)
+    if v == 0 { return 0 }
+    return css_add(c, p, v)
+}
+fn is_line_style(c, v) { return v & 255 == VT_KEY and css_allowed(c, AT_OUTLINE_STYLE, v >> 8) }
+fn is_length(v) { t = v & 255 return t == VT_PX or t == VT_CALC or t >= VT_EM and t <= VT_LASTUNIT or v == VT_NUM }
+fn css_border(c, p, n) {
+    w = css_word(AT_MEDIUM)
+    s = css_word(AT_NONE)
+    k = css_word(AT_CURRENTCOLOR)
+    if n > 3 { return 0 }
+    for i in 0 .. n {
+        v = it(c, i)
+        if is_line_style(c, v) { s = v } else if is_length(v) or v & 255 == VT_KEY and css_allowed(c, AT_OUTLINE_WIDTH, v >> 8) { w = v if v == VT_NUM { w = VT_PX } } else { k = css_colour(c, v) if k == 0 { return 0 } }
+    }
+    if p == AT_BORDER { for i in 0 .. 4 { css_add(c, AT_BORDER_TOP_WIDTH + i, w) css_add(c, AT_BORDER_TOP_STYLE + i, s) css_add(c, AT_BORDER_TOP_COLOR + i, k) } return 1 }
+    if p == AT_OUTLINE { css_add(c, AT_OUTLINE_WIDTH, w) css_add(c, AT_OUTLINE_STYLE, s) return css_add(c, AT_OUTLINE_COLOR, k) }
+    if p < AT_BORDER_TOP or p > AT_BORDER_LEFT { p = css_part(c, css_parts(c, p)) & 0xffffffff }
+    i = p - AT_BORDER_TOP
+    css_add(c, AT_BORDER_TOP_WIDTH + i, w)
+    css_add(c, AT_BORDER_TOP_STYLE + i, s)
+    return css_add(c, AT_BORDER_TOP_COLOR + i, k)
+}
+# a b c d / e f g h
+fn css_radius(c, n) {
+    s = n
+    for i in 0 .. n { if it(c, i) == VT_SLASH { s = i } }
+    if s == 0 or s > 4 or s < n and (n - s < 2 or n - s > 5) { return 0 }
+    o = bytes(64)
+    for i in 0 .. 4 {
+        k = i
+        if k >= s { k -= 2 if k < 0 { k = 0 } }
+        if k >= s { k = 0 }
+        set8(o, i * 16, css_plain_length(it(c, k)))
+        set8(o, i * 16 + 8, css_plain_length(it(c, k)))
+        if s < n { m = n - s - 1 k = i if k >= m { k -= 2 if k < 0 { k = 0 } } if k >= m { k = 0 } set8(o, i * 16 + 8, css_plain_length(it(c, s + 1 + k))) }
+        if get8(o, i * 16) == 0 or get8(o, i * 16 + 8) == 0 { return 0 }
+    }
+    for i in 0 .. 4 {
+        v = get8(o, i * 16)
+        if get8(o, i * 16 + 8) != v { paste(c[CS_ITEMS], 0, o[i * 16 : i * 16 + 16]) v = css_listed(c, 0, 2) }
+        css_add(c, AT_BORDER_TOP_LEFT_RADIUS + i, v)
+    }
+    return 1
+}
+fn css_plain_length(v) { if v == VT_NUM { return VT_PX } if is_length(v) or v & 255 == VT_PCT { return v } return 0 }
+fn css_list_style(c, n) {
+    t = css_word(AT_DISC)
+    p = css_word(AT_OUTSIDE)
+    m = css_word(AT_NONE)
+    nones = 0
+    for i in 0 .. n {
+        v = it(c, i)
+        if v & 255 == VT_URL or v & 255 == VT_FUNC { m = v } else if is_word(v, AT_NONE) { nones += 1 t = v } else if is_word(v, AT_INSIDE) or is_word(v, AT_OUTSIDE) { p = v }
+        else if v & 255 == VT_KEY { t = css_word(AT_DECIMAL) if css_allowed(c, AT_LIST_STYLE_TYPE, v >> 8) { t = css_same_word(AT_LIST_STYLE_TYPE, v) } } else if v & 255 == VT_TEXT { t = v } else { return 0 }
+    }
+    css_add(c, AT_LIST_STYLE_TYPE, t)
+    css_add(c, AT_LIST_STYLE_POSITION, p)
+    return css_add(c, AT_LIST_STYLE_IMAGE, m)
+}
+fn css_decoration(c, n) {
+    l = 0
+    s = css_word(AT_SOLID)
+    k = css_word(AT_CURRENTCOLOR)
+    w = css_word(AT_AUTO)
+    a = 0
+    o = bytes(8 * 8)
+    for i in 0 .. n {
+        v = it(c, i)
+        x = v >> 8
+        if v & 255 == VT_KEY and (x == AT_UNDERLINE or x == AT_OVERLINE or x == AT_LINE_THROUGH or x == AT_NONE or x == AT_BLINK) { if l < 8 { set8(o, l * 8, v) l += 1 } }
+        else if v & 255 == VT_KEY and css_allowed(c, AT_TEXT_DECORATION_STYLE, x) { s = v } else if is_length(v) or v & 255 == VT_PCT or is_word(v, AT_AUTO) { w = v } else { k = css_colour(c, v) if k == 0 { return 0 } }
+    }
+    if l == 0 { set8(o, 0, css_word(AT_NONE)) l = 1 }
+    paste(c[CS_ITEMS], 0, o[0 : l * 8])
+    css_add(c, AT_TEXT_DECORATION_LINE, css_listed(c, 0, l))
+    css_add(c, AT_TEXT_DECORATION_STYLE, s)
+    css_add(c, AT_TEXT_DECORATION_COLOR, k)
+    return css_add(c, AT_TEXT_DECORATION_THICKNESS, w)
+}
+fn css_flex(c, n) {
+    g = 65536
+    s = 65536
+    b = VT_PCT
+    k = 0
+    v = it(c, 0)
+    if n == 1 and is_word(v, AT_NONE) { g = 0 s = 0 b = css_word(AT_AUTO) } else if n == 1 and is_word(v, AT_AUTO) { b = css_word(AT_AUTO) } else {
+        for i in 0 .. n {
+            v = it(c, i)
+            if v & 255 == VT_NUM and k < 2 { if k == 0 { g = v >> 8 } else { s = v >> 8 } k += 1 } else {
+                if v == VT_NUM { v = VT_PX }
+                if v & 255 == VT_NUM or v == VT_COMMA { return 0 }
+                b = v
+                if n == 1 { g = 65536 }
+            }
+        }
+    }
+    css_add(c, AT_FLEX_GROW, css_pack(VT_NUM, g))
+    css_add(c, AT_FLEX_SHRINK, css_pack(VT_NUM, s))
+    return css_one(c, AT_FLEX_BASIS, b)
+}
+# style variant weight size/line-height family, family
+fn css_font(c, n) {
+    v = it(c, 0)
+    if n == 1 {
+        if v & 255 != VT_KEY { return 0 }
+        a = v >> 8
+        if a != AT_CAPTION and a != AT_ICON and a != AT_MENU and a != AT_MESSAGE_BOX and a != AT_SMALL_CAPTION and a != AT_STATUS_BAR { return 0 }
+        css_add(c, AT_FONT_SIZE, css_pack(VT_PX, 13 * 64))
+        return css_add(c, AT_FONT_FAMILY, css_word(AT_SYSTEM_UI))
+    }
+    s = css_word(AT_NORMAL)
+    w = css_pack(VT_NUM, 400 << 16)
+    i = 0
+    while i < n {
+        v = it(c, i)
+        a = v >> 8
+        if v & 255 == VT_KEY {
+            if a == AT_ITALIC or a == AT_OBLIQUE { s = v } else if a == AT_BOLD or a == AT_BOLDER or a == AT_LIGHTER { w = v } else if a != AT_NORMAL and a != AT_SMALL_CAPS { break }
+        } else if v & 255 == VT_NUM and v >> 24 >= 1 and v >> 24 <= 1000 and i + 1 < n { w = v } else { break }
+        i += 1
+    }
+    if i >= n - 1 { return 0 }
+    z = it(c, i)
+    i += 1
+    l = css_word(AT_NORMAL)
+    if it(c, i) == VT_SLASH { l = it(c, i + 1) i += 2 }
+    if i >= n { return 0 }
+    c[CS_ITEMN] = n - i
+    paste(c[CS_ITEMS], 0, c[CS_ITEMS][i * 8 : n * 8])
+    f = css_any(c, AT_FONT_FAMILY, n - i)
+    if f == 0 { return 0 }
+    c[CS_ITEMN] = 1
+    if not css_one(c, AT_FONT_SIZE, z) { return 0 }
+    css_add(c, AT_FONT_STYLE, s)
+    css_add(c, AT_FONT_WEIGHT, w)
+    css_one(c, AT_LINE_HEIGHT, l)
+    return css_add(c, AT_FONT_FAMILY, f)
+}
+# a / b, a / b / c / d
+fn css_lines(c, p, n) {
+    o = bytes(32)
+    k = 0
+    a = 0
+    for i in 0 .. n + 1 {
+        if i < n { if it(c, i) != VT_SLASH { continue } }
+        if i == a or k == 4 { return 0 }
+        set8(o, k * 8, css_listed(c, a, i))
+        k += 1
+        a = i + 1
+    }
+    # a name counts for both ends, a number for one
+    for i in k .. 4 { v = get8(o, (i - 2) * 8 * (i > 1)) if v & 255 != VT_KEY { v = css_word(AT_AUTO) } set8(o, i * 8, v) }
+    if p == AT_GRID_AREA { css_add(c, AT_GRID_ROW_START, get8(o, 0)) css_add(c, AT_GRID_COLUMN_START, get8(o, 8)) css_add(c, AT_GRID_ROW_END, get8(o, 16)) return css_add(c, AT_GRID_COLUMN_END, get8(o, 24)) }
+    if k > 2 { return 0 }
+    q = AT_GRID_ROW_START
+    if p == AT_GRID_COLUMN { q = AT_GRID_COLUMN_START }
+    css_add(c, q, get8(o, 0))
+    return css_add(c, q + 1, get8(o, 8))
+}
+# rows / columns, with names of areas between them, and `auto-flow`
+fn css_template(c, p, n) {
+    none_ = css_word(AT_NONE)
+    s = n
+    texts = 0
+    for i in 0 .. n { v = it(c, i) if v == VT_SLASH { s = i } if v & 255 == VT_TEXT { texts += 1 } }
+    if n == 1 and is_word(it(c, 0), AT_NONE) { css_add(c, AT_GRID_TEMPLATE_ROWS, none_) css_add(c, AT_GRID_TEMPLATE_COLUMNS, none_) return css_add(c, AT_GRID_TEMPLATE_AREAS, none_) }
+    if s == 0 or s >= n - 1 and texts == 0 { return 0 }
+    cols = none_
+    if s < n { cols = css_listed(c, s + 1, n) }
+    if texts == 0 {
+        # auto-flow / columns, rows / auto-flow
+        rows_ = css_listed(c, 0, s)
+        for i in 0 .. s { if is_word(it(c, i), AT_AUTO_FLOW_) { rows_ = none_ } }
+        css_add(c, AT_GRID_TEMPLATE_ROWS, rows_)
+        css_add(c, AT_GRID_TEMPLATE_COLUMNS, cols)
+        return css_add(c, AT_GRID_TEMPLATE_AREAS, none_)
+    }
+    # "a a" 50px "b b": texts are areas, what stands behind one is its height
+    was = c[CS_ITEMN]
+    o = c[CS_ITEMS]
+    m = n + 2
+    if (m + 2 * s + 2) * 8 > len(o) { return 0 }
+    a = m
+    r = m + s + 1
+    for i in 0 .. s {
+        v = it(c, i)
+        if v & 255 == VT_TEXT {
+            set8(o, a * 8, v)
+            a += 1
+            size = css_word(AT_AUTO)
+            if i + 1 < s { w = it(c, i + 1) if w & 255 != VT_TEXT and w & 255 != VT_NAMES { size = w } }
+            set8(o, r * 8, size)
+            r += 1
+        }
+    }
+    c[CS_ITEMN] = r
+    css_add(c, AT_GRID_TEMPLATE_AREAS, css_listed(c, m, a))
+    css_add(c, AT_GRID_TEMPLATE_ROWS, css_listed(c, m + s + 1, r))
+    c[CS_ITEMN] = was
+    return css_add(c, AT_GRID_TEMPLATE_COLUMNS, cols)
+}
+const AT_AUTO_FLOW_ = 0x7ffffffe
+# left 10px top 20px, center, 50%: x and y of one layer, from a to b. Both as values, into o at place at
+fn css_place(c, a, b, o) {
+    x = 0
+    y = 0
+    i = a
+    while i < b {
+        v = it(c, i)
+        w = v >> 8
+        next_ = 0
+        if i + 1 < b { next_ = it(c, i + 1) }
+        long = is_length(next_) or next_ & 255 == VT_PCT
+        if v & 255 == VT_KEY {
+            if w == AT_LEFT or w == AT_RIGHT { x = css_side(c, w == AT_RIGHT, next_, long and b - a > 2) if long and b - a > 2 { i += 1 } }
+            else if w == AT_TOP or w == AT_BOTTOM { y = css_side(c, w == AT_BOTTOM, next_, long and b - a > 2) if long and b - a > 2 { i += 1 } }
+            else if w == AT_CENTER { if x == 0 and (next_ == 0 or not (is_word(next_, AT_LEFT) or is_word(next_, AT_RIGHT))) { x = css_pack(VT_PCT, 1 << 19) } else { y = css_pack(VT_PCT, 1 << 19) } }
+            else { return 0 }
+        } else if is_length(v) or v & 255 == VT_PCT { if v == VT_NUM { v = VT_PX } if x == 0 { x = v } else { y = v } } else { return 0 }
+        i += 1
+    }
+    if x == 0 { x = css_pack(VT_PCT, 1 << 19) }
+    if y == 0 { y = css_pack(VT_PCT, 1 << 19) }
+    set8(o, 0, x)
+    set8(o, 8, y)
+    return 1
+}
+# from the left or top edge, or with other_ from the right or lower one
+fn css_side(c, other_, v, long) {
+    if not long { return css_pack(VT_PCT, other_ << 20) }
+    if v == VT_NUM { v = VT_PX }
+    if not other_ { return v }
+    return css_pair(c, 2, css_pack(VT_PCT, 1 << 20), v)
+}
+fn css_positions(c, n) {
+    o = bytes(16)
+    k = 0
+    a = 0
+    xs = bytes(8 * 32)
+    ys = bytes(8 * 32)
+    for i in 0 .. n + 1 {
+        if i < n { if it(c, i) != VT_COMMA { continue } }
+        if i == a or k == 32 { return 0 }
+        if not css_place(c, a, i, o) { return 0 }
+        set8(xs, k * 8, get8(o, 0))
+        set8(ys, k * 8, get8(o, 8))
+        k += 1
+        a = i + 1
+    }
+    css_add(c, AT_BACKGROUND_POSITION_X, css_layers_of(c, xs, k))
+    return css_add(c, AT_BACKGROUND_POSITION_Y, css_layers_of(c, ys, k))
+}
+# k values for k layers as one value
+fn css_layers_of(c, o, k) {
+    if k == 1 { return get8(o, 0) }
+    v = c[CS_VALS]
+    n = c[CS_VALN]
+    if (n + k + 1) * 8 > len(v) { return 0 }
+    set8(v, n * 8, k)
+    paste(v, n * 8 + 8, o[0 : k * 8])
+    c[CS_VALN] = n + k + 1
+    return css_pack(VT_COMMAS, n)
+}
+# background and mask: layers with commas, each with a picture, a place / size, how it repeats, boxes. what: the property for the picture
+fn css_background(c, n, what) {
+    # 8 values for each layer: picture, x, y, size, repeat, origin, clip, attachment
+    m = bytes(64 * 32)
+    colour = 0
+    k = 0
+    a = 0
+    for i in 0 .. n + 1 {
+        if i < n { if it(c, i) != VT_COMMA { continue } }
+        if i == a or k == 32 { return 0 }
+        r = css_background_layer(c, a, i, m[k * 64 : k * 64 + 64])
+        if r == 0 { return 0 }
+        if r != 1 { colour = r }
+        k += 1
+        a = i + 1
+    }
+    if what == AT_BACKGROUND_IMAGE { if colour == 0 { colour = VT_COLOUR } css_add(c, AT_BACKGROUND_COLOR, colour) }
+    o = bytes(8 * 32)
+    for f in 0 .. 8 {
+        for i in 0 .. k { set8(o, i * 8, get8(m, i * 64 + f * 8)) }
+        v = css_layers_of(c, o, k)
+        if what == AT_BACKGROUND_IMAGE { css_add(c, AT_BACKGROUND_IMAGE + f, v) }
+        else if f == 0 { css_add(c, AT_MASK_IMAGE, v) } else if f == 1 { x = v } else if f == 2 { set8(o, 0, x) set8(o, 8, v) if k == 1 { css_add(c, AT_MASK_POSITION, css_layers_of(c, o, 2) & -256 | VT_LIST) } }
+        else if f == 3 { css_add(c, AT_MASK_SIZE, v) } else if f == 4 { css_add(c, AT_MASK_REPEAT, v) }
+    }
+    return 1
+}
+# 0 wrong, 1 right, otherwise its colour
+fn css_background_layer(c, a, b, o) {
+    set8(o, 0, css_word(AT_NONE))
+    set8(o, 8, VT_PCT)
+    set8(o, 16, VT_PCT)
+    set8(o, 24, css_word(AT_AUTO))
+    set8(o, 32, css_word(AT_REPEAT))
+    set8(o, 40, css_word(AT_PADDING_BOX))
+    set8(o, 48, css_word(AT_BORDER_BOX))
+    set8(o, 56, css_word(AT_SCROLL))
+    colour = 1
+    boxes = 0
+    i = a
+    while i < b {
+        v = it(c, i)
+        w = v >> 8
+        t = v & 255
+        if t == VT_URL or t == VT_FUNC { if t == VT_FUNC and css_called(c, w) == AT_LIGHT_DARK { colour = css_colour(c, v) if colour == 0 { return 0 } } else { set8(o, 0, v) } i += 1 continue }
+        if t == VT_KEY {
+            i += 1
+            if w == AT_NONE { continue }
+            if w >= AT_REPEAT and w <= AT_ROUND { z = v if i < b { x = it(c, i) if x & 255 == VT_KEY and x >> 8 >= AT_REPEAT and x >> 8 <= AT_ROUND { z = css_listed(c, i - 1, i + 1) i += 1 } } set8(o, 32, z) continue }
+            if w == AT_SCROLL or w == AT_FIXED or w == AT_LOCAL { set8(o, 56, v) continue }
+            if w == AT_BORDER_BOX or w == AT_PADDING_BOX or w == AT_CONTENT_BOX or w == AT_TEXT { if boxes == 0 and w != AT_TEXT { set8(o, 40, v) } set8(o, 48, v) boxes += 1 continue }
+            i -= 1
+        }
+        # a place, up to 4 values, and behind / a size
+        z = i
+        while z < b { x = it(c, z) if is_length(x) or x & 255 == VT_PCT or is_word(x, AT_LEFT) or is_word(x, AT_RIGHT) or is_word(x, AT_TOP) or is_word(x, AT_BOTTOM) or is_word(x, AT_CENTER) { z += 1 } else { break } }
+        if z > i {
+            if not css_place(c, i, z, o[8 : 24]) { return 0 }
+            i = z
+            if i < b { if it(c, i) == VT_SLASH { z = i + 1 while z < b and z < i + 3 { x = it(c, z) if is_length(x) or x & 255 == VT_PCT or is_word(x, AT_AUTO) or is_word(x, AT_COVER) or is_word(x, AT_CONTAIN) { z += 1 } else { break } } if z == i + 1 { return 0 } set8(o, 24, css_listed(c, i + 1, z)) i = z } }
+            continue
+        }
+        colour = css_colour(c, v)
+        if colour == 0 { return 0 }
+        i += 1
+    }
+    return colour
+}
+
+# ---- Colours
+# Any value as a colour: one that is known, `currentcolor`, or light-dark(), which is decided when it is used. 0: it is none
+fn css_colour(c, v) {
+    t = v & 255
+    a = v >> 8
+    if t == VT_COLOUR { return v }
+    if t == VT_KEY {
+        if a == AT_TRANSPARENT { return VT_COLOUR }
+        if a == AT_CURRENTCOLOR { return v }
+        n = a - c[CS_COLOURN]
+        if n >= 0 and n < 400 { x = get4(c[CS_COLOURS], n * 4) if x > 0 { return x << 8 | VT_COLOUR } }
+        return 0
+    }
+    if t == VT_FUNC {
+        n = css_called(c, a)
+        if n == AT_LIGHT_DARK and css_count(c, a) == 3 { if css_colour(c, css_at_list(c, a, 1)) == 0 or css_colour(c, css_at_list(c, a, 3)) == 0 { return 0 } return v }
+        if n == AT_COLOR_MIX { return css_mix(c, a) }
+    }
+    return 0
+}
+# color-mix(in oklab, red 30%, blue)
+fn css_mix(c, i) {
+    n = css_count(c, i)
+    if n < 5 { return 0 }
+    space = css_at_list(c, i, 2) >> 8
+    k = 3
+    while k <= n { if css_at_list(c, i, k) == VT_COMMA { break } k += 1 }
+    p = list(4)
+    for j in 0 .. 2 {
+        p[j] = 0
+        p[j + 2] = -1
+        while k < n { k += 1 v = css_at_list(c, i, k) if v == VT_COMMA { break } if v & 255 == VT_PCT { p[j + 2] = sar(v, 8) } else { p[j] = css_colour(c, v) } }
+        if p[j] & 255 != VT_COLOUR { return p[j] }
+    }
+    a = p[2]
+    b = p[3]
+    if a < 0 and b < 0 { a = ONE / 2 b = ONE / 2 } else if a < 0 { a = ONE - b } else if b < 0 { b = ONE - a }
+    whole_ = a + b
+    if whole_ < 1 { return 0 }
+    a = (a << 20) / whole_
+    if whole_ > ONE { whole_ = ONE }
+    return css_mixed(p[0] >> 8, p[1] >> 8, a, whole_ | (space == AT_SRGB or space == AT_HSL or space == AT_HWB) << 32)
+}
+# x and y, a of ONE of x. ws: how much of it is there | 1 << 32 mixed as the screen counts
+fn css_mixed(x, y, a, ws) {
+    b = ONE - a
+    ax = (x >> 24) * a
+    ay = (y >> 24) * b
+    all = ax + ay
+    if all < ONE / 512 { return VT_COLOUR }
+    alpha = fx(sar(all + 524288, 20), ws & 0xffffffff)
+    m = (ax << 20) / all
+    if ws >> 32 {
+        v = 0
+        for i in 0 .. 3 { v = v << 8 | in_byte((fx((x >> 16 - i * 8 & 255) << 20, m) + fx((y >> 16 - i * 8 & 255) << 20, ONE - m)) / 255) }
+        return css_pack(VT_COLOUR, alpha << 24 | v)
+    }
+    p = oklab_of(x)
+    q = oklab_of(y)
+    for i in 0 .. 3 { p[i] = fx(p[i], m) + fx(q[i], ONE - m) }
+    return css_pack(VT_COLOUR, colour_of_light(light_of_oklab(p[0], p[1], p[2]), alpha))
+}
+# rgb(), hsl() and the others, with their values from place n on
+fn css_colour_function(c, name, n) {
+    o = list(5)
+    k = 0
+    a = ONE
+    slash = 0
+    space = AT_SRGB
+    for i in n .. c[CS_ITEMN] {
+        v = it(c, i)
+        t = v & 255
+        if v == VT_COMMA { continue }
+        if v == VT_SLASH { slash = 1 continue }
+        if t == VT_KEY { if v >> 8 == AT_NONE { v = VT_NUM t = VT_NUM } else if name == AT_COLOR and k == 0 { space = v >> 8 continue } else { return 0 } }
+        if k > 3 { return 0 }
+        x = sar(v, 8)
+        if t == VT_NUM { x = x * 16 } else if t == VT_DEG { x = x * 16 } else if t != VT_PCT { return 0 }
+        # what is given in % is noted
+        o[k] = x << 1 | t == VT_PCT
+        k += 1
+        if x > 1 << 45 or x < -(1 << 45) { return 0 }
+    }
+    if k < 3 { return 0 }
+    if k == 4 { a = sar(o[3], 1) if a > ONE { a = ONE } if a < 0 { a = 0 } }
+    v = css_colour_from(name, o, in_byte(a), space)
+    if v < 0 { return 0 }
+    return css_pack(VT_COLOUR, v)
+}
+fn css_colour_from(name, o, a, space) {
+    x = sar(o[0], 1)
+    y = sar(o[1], 1)
+    z = sar(o[2], 1)
+    px = o[0] & 1
+    if name == AT_RGB or name == AT_RGBA {
+        if not px { x = x / 255 }
+        if not o[1] & 1 { y = y / 255 }
+        if not o[2] & 1 { z = z / 255 }
+        return a << 24 | in_byte(x) << 16 | in_byte(y) << 8 | in_byte(z)
+    }
+    if name == AT_COLOR {
+        if space == AT_SRGB { return a << 24 | in_byte(x) << 16 | in_byte(y) << 8 | in_byte(z) }
+        if space == AT_SRGB_LINEAR { return colour_of_light(three(x, y, z), a) }
+        if space == AT_DISPLAY_P3 {
+            x = from_screen(x) y = from_screen(y) z = from_screen(z)
+            return colour_of_light(three(fx(1284412, x) - fx(235836, y), fx(-44094, x) + fx(1092670, y), fx(-20591, x) - fx(82453, y) + fx(1151620, z)), a)
+        }
+        return -1
+    }
+    if name == AT_HSL or name == AT_HSLA or name == AT_HWB {
+        # plain numbers are % here
+        if not o[1] & 1 { y = y / 100 }
+        if not o[2] & 1 { z = z / 100 }
+        y = held_to(y, ONE)
+        z = held_to(z, ONE)
+        if name == AT_HWB {
+            if y + z >= ONE { v = in_byte((y << 20) / (y + z)) return a << 24 | v * 0x10101 }
+            v = colour_of_hue(x / 16, ONE | ONE / 2 << 32, 0)
+            r = 0
+            for i in 0 .. 3 { r = r << 8 | in_byte((v >> 16 - i * 8 & 255) * (ONE - y - z) / 255 + y) }
+            return a << 24 | r
+        }
+        return colour_of_hue(x / 16, y | z << 32, a)
+    }
+    ok = name == AT_OKLAB or name == AT_OKLCH
+    if not ok { if px { x = x * 100 } x = held_to(x, 100 * ONE) } else { x = held_to(x, ONE) }
+    if name == AT_OKLCH or name == AT_LCH {
+        # the length of the way from grey, and its direction
+        if o[1] & 1 { if ok { y = y * 4 / 10 } else { y = y * 150 } }
+        h = z / 16
+        z = fx(y, fx_sin(h))
+        y = fx(y, fx_cos(h))
+    } else {
+        m = 125
+        if o[1] & 1 { if ok { y = y * 4 / 10 } else { y = y * m } }
+        if o[2] & 1 { if ok { z = z * 4 / 10 } else { z = z * m } }
+    }
+    if ok { return colour_of_light(light_of_oklab(x, y, z), a) }
+    return colour_of_light(light_of_lab(x, y, z), a)
+}
+fn held_to(v, most) { if v < 0 { return 0 } if v > most { return most } return v }

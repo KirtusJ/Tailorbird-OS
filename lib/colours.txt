@@ -1,0 +1,112 @@
+# Colours of the web: their names, and those written as numbers of light, of hue, or of what an eye sees. https://www.w3.org/TR/css-color-4/
+# Everything is counted in whole numbers: ONE is 1.
+data COLOURS = "aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 blanchedalmond ffebcd blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e coral ff7f50 cornflowerblue 6495ed cornsilk fff8dc crimson dc143c cyan 00ffff darkblue 00008b darkcyan 008b8b darkgoldenrod b8860b darkgray a9a9a9 darkgreen 006400 darkgrey a9a9a9 darkkhaki bdb76b darkmagenta 8b008b darkolivegreen 556b2f darkorange ff8c00 darkorchid 9932cc darkred 8b0000 darksalmon e9967a darkseagreen 8fbc8f darkslateblue 483d8b darkslategray 2f4f4f darkslategrey 2f4f4f darkturquoise 00ced1 darkviolet 9400d3 deeppink ff1493 deepskyblue 00bfff dimgray 696969 dimgrey 696969 dodgerblue 1e90ff firebrick b22222 floralwhite fffaf0 forestgreen 228b22 fuchsia ff00ff gainsboro dcdcdc ghostwhite f8f8ff gold ffd700 goldenrod daa520 gray 808080 green 008000 greenyellow adff2f grey 808080 honeydew f0fff0 hotpink ff69b4 indianred cd5c5c indigo 4b0082 ivory fffff0 khaki f0e68c lavender e6e6fa lavenderblush fff0f5 lawngreen 7cfc00 lemonchiffon fffacd lightblue add8e6 lightcoral f08080 lightcyan e0ffff lightgoldenrodyellow fafad2 lightgray d3d3d3 lightgreen 90ee90 lightgrey d3d3d3 lightpink ffb6c1 lightsalmon ffa07a lightseagreen 20b2aa lightskyblue 87cefa lightslategray 778899 lightslategrey 778899 lightsteelblue b0c4de lightyellow ffffe0 lime 00ff00 limegreen 32cd32 linen faf0e6 magenta ff00ff maroon 800000 mediumaquamarine 66cdaa mediumblue 0000cd mediumorchid ba55d3 mediumpurple 9370db mediumseagreen 3cb371 mediumslateblue 7b68ee mediumspringgreen 00fa9a mediumturquoise 48d1cc mediumvioletred c71585 midnightblue 191970 mintcream f5fffa mistyrose ffe4e1 moccasin ffe4b5 navajowhite ffdead navy 000080 oldlace fdf5e6 olive 808000 olivedrab 6b8e23 orange ffa500 orangered ff4500 orchid da70d6 palegoldenrod eee8aa palegreen 98fb98 paleturquoise afeeee palevioletred db7093 papayawhip ffefd5 peachpuff ffdab9 peru cd853f pink ffc0cb plum dda0dd powderblue b0e0e6 purple 800080 rebeccapurple 663399 red ff0000 rosybrown bc8f8f royalblue 4169e1 saddlebrown 8b4513 salmon fa8072 sandybrown f4a460 seagreen 2e8b57 seashell fff5ee sienna a0522d silver c0c0c0 skyblue 87ceeb slateblue 6a5acd slategray 708090 slategrey 708090 snow fffafa springgreen 00ff7f steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0 violet ee82ee wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32 canvas ffffff canvastext 000000 linktext 0000ee visitedtext 551a8b activetext ff0000 buttonface efefef buttontext 000000 buttonborder 767676 field ffffff fieldtext 000000 highlight b5d5ff highlighttext 000000 selecteditem b5d5ff selecteditemtext 000000 marktext 000000 graytext 808080 accentcolortext ffffff threedface efefef windowtext 000000 window ffffff infobackground ffffff infotext 000000 menutext 000000 "
+const ONE = 1048576
+
+fn fx(a, b) { return sar(a * b + 524288, 20) }
+# The sine of d, in 1/65536 degrees, for ONE
+fn fx_sin(d) {
+    d = d % 23592960
+    if d < 0 { d += 23592960 }
+    s = 1
+    if d >= 11796480 { d -= 11796480 s = -1 }
+    if d > 5898240 { d = 11796480 - d }
+    # to radians: pi / 180 / 65536 * ONE
+    x = d * 18301 / 65536
+    y = fx(x, x)
+    r = ONE - y / 72
+    r = ONE - fx(y, r) / 42
+    r = ONE - fx(y, r) / 20
+    r = ONE - fx(y, r) / 6
+    return fx(x, r) * s
+}
+fn fx_cos(d) { return fx_sin(d + 5898240) }
+fn fx_root(n) {
+    if n < 2 { return larger_(n, 0) }
+    x = 1
+    m = n
+    while m > 0 { m = m >> 2 x = x << 1 }
+    loop { y = (x + n / x) >> 1 if y >= x { return x } x = y }
+}
+fn fx_cube_root(x) {
+    # of x / ONE, as r / ONE: r * r * r = x * ONE * ONE
+    if x < 0 { return 0 - fx_cube_root(0 - x) }
+    if x == 0 { return 0 }
+    n = x << 20
+    r = ONE
+    for i in 0 .. 60 { q = (2 * r + (n / larger_(r, 1) << 20) / larger_(r, 1)) / 3 if q == r { break } if i > 30 and (q == r + 1 or q == r - 1) { break } r = q }
+    return r
+}
+# Light as it is, into the steps a screen has, and back
+fn to_screen(x) {
+    if x < 0 { return 0 - to_screen(0 - x) }
+    if x <= 3283 { return x * 1292 / 100 }
+    r = fx_cube_root(x)
+    # r to the power of 5/4
+    q = fx_root(fx_root(r << 20) << 20)
+    return fx(1106248, fx(r, q)) - 57672
+}
+fn from_screen(x) {
+    if x < 0 { return 0 - from_screen(0 - x) }
+    if x <= 42441 { return x * 100 / 1292 }
+    # ((x + 0.055) / 1.055) to the power of 2.4 = y * y * y^(2/5); the fifth root by Newton
+    y = ((x + 57672) << 20) / 1106248
+    s = fx(y, y)
+    r = ONE
+    for i in 0 .. 40 { p = fx(fx(r, r), fx(r, r)) if p < 1 { break } q = (4 * r + (s << 20) / p) / 5 if q == r { break } r = q }
+    return fx(s, r)
+}
+fn in_byte(x) { x = sar(x * 255 + 524288, 20) if x < 0 { return 0 } if x > 255 { return 255 } return x }
+fn colour_of_light(l, a) { return a << 24 | in_byte(to_screen(l[0])) << 16 | in_byte(to_screen(l[1])) << 8 | in_byte(to_screen(l[2])) }
+fn three(a, b, c) { l = list(3) l[0] = a l[1] = b l[2] = c return l }
+# Oklab to light, and back
+fn light_of_oklab(l, a, b) {
+    x = l + fx(415586, a) + fx(226314, b)
+    y = l - fx(110689, a) - fx(66955, b)
+    z = l - fx(93898, a) - fx(1354230, b)
+    x = fx(fx(x, x), x)
+    y = fx(fx(y, y), y)
+    z = fx(fx(z, z), z)
+    return three(fx(4274769, x) - fx(3468248, y) + fx(242055, z), fx(-1329968, x) + fx(2735915, y) - fx(357371, z), fx(-4401, x) - fx(737552, y) + fx(1790529, z))
+}
+fn oklab_of(v) {
+    r = from_screen((v >> 16 & 255) * ONE / 255)
+    g = from_screen((v >> 8 & 255) * ONE / 255)
+    b = from_screen((v & 255) * ONE / 255)
+    l = fx_cube_root(fx(432241, r) + fx(562339, g) + fx(53996, b))
+    m = fx_cube_root(fx(222194, r) + fx(713861, g) + fx(112521, b))
+    s = fx_cube_root(fx(92577, r) + fx(295412, g) + fx(660587, b))
+    return three(fx(220674, l) + fx(832166, m) - fx(4264, s), fx(2074136, l) - fx(2546535, m) + fx(472399, s), fx(27162, l) + fx(820833, m) - fx(847995, s))
+}
+# Lab with the white of D50
+fn light_of_lab(l, a, b) {
+    # l from 0 to 100 * ONE
+    y = (l + 16 * ONE) / 116
+    x = y + a / 500
+    z = y - b / 200
+    x = fx(1011089, lab_back(x))
+    y = lab_back(y)
+    z = fx(865233, lab_back(z))
+    return three(fx(3286060, x) - fx(1695794, y) - fx(514418, z), fx(-1026434, x) + fx(2009345, y) + fx(35042, z), fx(75370, x) - fx(239934, y) + fx(1474104, z))
+}
+fn lab_back(t) { if t > 216949 { return fx(fx(t, t), t) } return (116 * t - 16 * ONE) * 27 / 24389 }
+# hue in 1/65536 degrees, s and l for ONE
+fn colour_of_hue(h, sl, a) {
+    s = sl & 0xffffffff
+    l = sl >> 32
+    m = ONE - l
+    if l < m { m = l }
+    m = fx(s, m)
+    return a << 24 | hue_part(h, l, m, 0) << 16 | hue_part(h, l, m, 8) << 8 | hue_part(h, l, m, 4)
+}
+fn hue_part(h, l, m, n) {
+    h = h % 23592960
+    if h < 0 { h += 23592960 }
+    # k from 0 to 12, for ONE
+    k = (n * ONE + h * 8 / 15) % (12 * ONE)
+    v = k - 3 * ONE
+    if 9 * ONE - k < v { v = 9 * ONE - k }
+    if v > ONE { v = ONE }
+    if v < 0 - ONE { v = 0 - ONE }
+    return in_byte(l - fx(m, v))
+}

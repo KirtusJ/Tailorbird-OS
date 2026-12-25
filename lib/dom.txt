@@ -219,6 +219,8 @@ fn dom_state_set(d, n, bit, on) {
     if on { w = w | bit }
     if v == w { return 0 }
     dn_set(d, n, DN_STATE, w)
+    # no rule ever asked whether the pointer is here (NB_HOVERS in style.txt): nothing looks different
+    if (bit == NS_HOVER or bit == NS_ACTIVE) and not dom_has(d, n, 256) { return 1 }
     if bit != NS_TOUCHED { dom_restyle(d, n) }
     return 1
 }
