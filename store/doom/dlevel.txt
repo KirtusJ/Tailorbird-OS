@@ -1,0 +1,482 @@
+# A level and everything in it, as numbers in a few large pieces of memory, so that a game is saved by writing them down as they are.
+# Things, doors, lifts and lights that change are records in one of them, W_M; what refers to one holds its place there, and 0 is nobody.
+use dmath, dwad
+const W_D = 0           # the files, dwad.txt
+const W_T = 1           # tables of numbers, dmath.txt
+const W_M = 2           # things and whatever else does something in each tick
+const W_SEC = 3
+const W_LINE = 4
+const W_SIDE = 5
+const W_SEG = 6
+const W_SUB = 7
+const W_NODE = 8
+const W_BLOCK = 9       # which lines are in which block of 128 x 128: as in the file, 2 bytes each
+const W_HEADS = 10      # the first thing in each block
+const W_REJ = 11        # who can certainly not see whom
+const W_N = 12          # numbers, see below
+const W_P = 13          # four players
+const W_STATE = 14
+const W_KIND = 15
+const W_RULE = 16
+const W_NUMBERS = 17    # which kind has which number in a level
+const W_Q = 18          # what the last look at a place found, see dmove.txt
+const W_TOUCH = 19      # lines that are crossed there
+const W_HITS = 20       # what lies on a straight way
+const W_NEAR = 21       # the lines of each sector
+const W_BUTTONS = 22    # switches that jump back
+const W_WEAPON = 23
+const W_WORDS = 24      # texts: name, text, name, text ...
+const W_SOUNDS = 25     # names of sounds
+const W_MOVING = 26     # pictures that move: 1 wall or 0 floor, first, how many
+const W_NOISE = 27      # what was to be heard in this tick: number of the sound and who made it, 16 bytes each. There is no sound yet, but this is where it begins
+const W_PARS = 28
+const W_SWAY = 29       # bodies of players, for the order in which they go
+const W_SPITS = 30      # where the cubes of the last level go
+const WLIST = 31
+
+const N_TIME = 0        # ticks since the level began
+const N_RND = 8         # where in the list of random numbers the game is
+const N_RND2 = 16       # and what is only for show
+const N_SKILL = 24      # 0 to 4
+const N_EPI = 32
+const N_MAP = 40
+const N_NET = 48        # several players
+const N_DM = 56         # and they fight each other
+const N_RESPAWN = 64    # monsters come back
+const N_FAST = 72
+const N_NOMON = 80
+const N_ME = 88         # which player looks at the screen
+const N_HEAD = 96       # the first record that does something, and the last
+const N_TAIL = 104
+const N_FREE = 112      # records that nobody needs
+const N_TOP = 120       # none beyond this one was ever needed
+const N_KILLS = 128     # how many there are in the level
+const N_ITEMS = 136
+const N_SECRETS = 144
+const N_SERIAL = 152    # so many things were made
+const N_BX = 160        # the corner of the first block, and how many there are
+const N_BY = 168
+const N_BW = 176
+const N_BH = 184
+const N_SECS = 192      # how many bytes the lists have
+const N_LINES = 200
+const N_NODES = 208
+const N_LOOK = 216      # each look at the lines has a number
+const N_OUT = 224       # the level is over: 1, or 2 by the secret way
+const N_BRAIN = 232     # which place the next cube goes to
+const N_EASY = 240
+const N_BODIES = 248
+const N_TWO = 256       # a file with MAP01 instead of E1M1
+const N_NOISES = 264
+const N_DEHBFG = 272    # what a patch can change: how much one shot of the largest weapon takes
+const N_DEMO = 280
+const N_NTOUCH = 288
+const N_NHITS = 296
+const N_NSPITS = 304
+const N_WHY = 312
+const N_STARTS = 320    # places where the four players begin: there is one, x, y, angle
+const N_DMSTARTS = 448  # how many, and 64 of them with x, y, angle
+const N_SIZE = 2048
+
+# A record in W_M. All begin with the first four numbers
+const R_KIND = 0        # 0 free, 1 a thing, others see dplace.txt
+const R_NEXT = 8
+const R_PREV = 16
+const R_GONE = 24       # it is over and goes away when its turn comes
+const T_X = 32
+const T_Y = 40
+const T_Z = 48
+const T_A = 56
+const T_STATE = 64
+const T_TICS = 72
+const T_TYPE = 80
+const T_FLAGS = 88
+const T_HEALTH = 96
+const T_MX = 104        # how fast it moves
+const T_MY = 112
+const T_MZ = 120
+const T_R = 128
+const T_H = 136
+const T_FLOOR = 144     # how far down and up there is room
+const T_CEIL = 152
+const T_SEC = 160       # its sector, or -1 while it is nowhere
+const T_SNEXT = 168     # others in the same sector
+const T_SPREV = 176
+const T_BNEXT = 184     # and in the same block
+const T_BPREV = 192
+const T_DIR = 200       # 0 to 7 from east on, 8 nowhere
+const T_COUNT = 208     # so many steps until it thinks again
+const T_TARGET = 216    # whom it wants. For what flies: who sent it. The place | the number of that thing << 32
+const T_REACT = 224
+const T_THRESH = 232    # so long it stays with this target
+const T_PLAYER = 240    # 1 to 4, or 0
+const T_LOOK = 248      # which player it looks for next
+const T_TRACER = 256
+const T_SPAWN = 264     # where it was in the file: x, y, angle, number, options: 2 bytes each
+const T_SPAWN2 = 272
+const T_OX = 280        # where it was before this tick, for pictures between two ticks
+const T_OY = 288
+const T_OZ = 296
+const T_OA = 304
+const T_SERIAL = 312
+const T_BLOCK = 320     # the block in whose list it is, or -1
+const TSZ = 328
+const THINGS = 12000    # so many records there can be
+
+# What a thing is
+const F_SPECIAL = 1
+const F_SOLID = 2
+const F_TARGET = 4
+const F_NOSECTOR = 8
+const F_NOBLOCK = 0x10
+const F_DEAF = 0x20
+const F_JUSTHIT = 0x40
+const F_JUSTSHOT = 0x80
+const F_CEILING = 0x100
+const F_FLIES = 0x200
+const F_DROPS = 0x400
+const F_PICKS = 0x800
+const F_GHOST = 0x1000
+const F_FLOATS = 0x4000
+const F_CLIMBS = 0x8000
+const F_MISSILE = 0x10000
+const F_DROPPED = 0x20000
+const F_FUZZY = 0x40000
+const F_NOBLOOD = 0x80000
+const F_CORPSE = 0x100000
+const F_INFLOAT = 0x200000
+const F_KILL = 0x400000
+const F_ITEM = 0x800000
+const F_CHARGES = 0x1000000
+const F_NODM = 0x2000000
+data FLAGNAMES = "special solid target nosector noblock deaf . . ceiling flies drops picksup ghost . floats climbs missile . fuzzy noblood . . kill item . nodm"
+
+const S_FLOOR = 0
+const S_CEIL = 8
+const S_FPIC = 16
+const S_CPIC = 24
+const S_LIGHT = 32
+const S_SPECIAL = 40
+const S_TAG = 48
+const S_HEARD = 56      # when a shot was heard here last, and through how many walls
+const S_THROUGH = 64
+const S_TARGET = 72
+const S_BTOP = 80       # the blocks it reaches into
+const S_BBOTTOM = 88
+const S_BLEFT = 96
+const S_BRIGHT = 104
+const S_THINGS = 112
+const S_BUSY = 120      # what moves its floor or ceiling now
+const S_LINES = 128     # where its lines stand in W_NEAR, and how many
+const S_COUNT = 136
+const S_OFLOOR = 144    # before this tick
+const S_OCEIL = 152
+const S_NUMBER = 160
+const S_SKYTOP = 168
+const SSZ = 176
+
+const L_X = 0
+const L_Y = 8
+const L_DX = 16
+const L_DY = 24
+const L_FLAGS = 32
+const L_SPECIAL = 40
+const L_TAG = 48
+const L_SIDE0 = 56      # places in W_SIDE, or -1
+const L_SIDE1 = 64
+const L_TOP = 72
+const L_BOTTOM = 80
+const L_LEFT = 88
+const L_RIGHT = 96
+const L_SLOPE = 104     # 0 along x, 1 along y, 2 rising, 3 falling
+const L_FRONT = 112     # sectors, or -1
+const L_BACK = 120
+const L_SEEN = 128
+const L_X2 = 136
+const L_Y2 = 144
+const LSZ = 152
+# Flags of a line
+const LF_BLOCKS = 1
+const LF_NOMONSTERS = 2
+const LF_TWO = 4        # there is a sector on both sides
+const LF_TOPDOWN = 8    # the upper texture begins at the top
+const LF_BOTTOMUP = 16  # and the lower one at the bottom
+const LF_SECRET = 32
+const LF_QUIET = 64
+const LF_HIDDEN = 128
+const LF_SEEN = 256
+
+const I_X = 0           # sides: offsets, textures, sector
+const I_Y = 8
+const I_UP = 16
+const I_LOW = 24
+const I_MID = 32
+const I_SEC = 40
+const ISZ = 48
+
+const G_X1 = 0          # segs
+const G_Y1 = 8
+const G_X2 = 16
+const G_Y2 = 24
+const G_ALONG = 32      # how far along its line it begins
+const G_SIDE = 40
+const G_LINE = 48
+const G_FRONT_ = 56
+const G_BACK_ = 64
+const G_OTHER = 72      # the side behind it
+const GSZ = 80
+
+const O_X = 0           # nodes: a line, two boxes (top, bottom, left, right), two children: a node, or 1 << 40 | a subsector
+const O_Y = 8
+const O_DX = 16
+const O_DY = 24
+const O_BOX = 32
+const O_CHILD = 96
+const OSZ = 112
+const LEAF = 1 << 40
+const U_SEC = 0         # subsectors: sector, first seg, how many
+const U_FIRST = 8
+const U_COUNT = 16
+const USZ = 24
+
+# States: sprite, picture | 32768 if it shines, ticks, what is done, the next one
+const Z_SPRITE = 0
+const Z_FRAME = 8
+const Z_TICS = 16
+const Z_ACT = 24
+const Z_NEXT = 32
+const ZSZ = 40
+const STATES = 967
+
+const K_NUMBER = 0
+const K_REST = 8
+const K_SEE = 16
+const K_PAIN = 24
+const K_MELEE = 32
+const K_MISSILE = 40
+const K_DEATH = 48
+const K_XDEATH = 56
+const K_RAISE = 64
+const K_HEALTH = 72
+const K_SPEED = 80
+const K_R = 88
+const K_H = 96
+const K_MASS = 104
+const K_CHANCE = 112
+const K_DAMAGE = 120
+const K_REACT = 128
+const K_FLAGS = 136
+const K_SEEN = 144      # sounds
+const K_SHOTS = 152
+const K_HURTS = 160
+const K_DIES = 168
+const K_NOWTHEN = 176
+const KSZ = 184
+const KINDS = 137
+
+# ---- Texts with words in them
+# The next word of b from i on, not beyond e: where it begins | where it ends << 32
+fn word_(b, i, e) {
+    while i < e { if b[i] != ' ' { break } i += 1 }
+    return i | least(find(b, ' ', i), e) << 32
+}
+# Word n of line b[i : e]
+fn word_n(b, w, n) {
+    i = w & 0xffffffff
+    e = w >> 32
+    while n > 0 { i = word_(b, i, e) >> 32 n -= 1 }
+    k = word_(b, i, e)
+    return b[k & 0xffffffff : k >> 32]
+}
+# The place of word x among the words of list b, from 0 on, or -1
+fn place_in(b, x) {
+    i = 0
+    n = 0
+    while i < len(b) {
+        e = find(b, ' ', i)
+        if e - i == len(x) { if b[i : e] == x { return n } }
+        i = e + 1
+        n += 1
+    }
+    return -1
+}
+fn number_(b) { if len(b) == 0 { return 0 } if b[0] == '-' { return 0 - number(b[1 : len(b)]) } return number(b) }
+
+# What each state does. The numbers A_ in dacts.txt are places in this list
+data ACTIONS = "- look chase face scream xscream fall pain explode playerscream onebullet threebullets chainbullet chainrefire troopattack bite headattack bruiserattack skullattack vilechase vilestart viletarget vileattack startfire fire firecrackle tracer skelwhoosh skelfist skelmissile fatraise fatattack1 fatattack2 fatattack3 bossdeath spiderrefire babyattack babymetal metal hoof cyberattack painattack paindie keendie brainpain brainscream braindie brainexplode brainawake brainspit spawnsound spawnfly spray light0 light1 light2 ready lower raise punch pistol shotgun supershotgun chaingun rocket plasma bfg saw bfgsound flash refire checkreload open2 load2 close2"
+
+# ---- The tables: actors.txt, rules.txt and words.txt
+fn dworld(d, actors, rules, words) {
+    w = list(WLIST)
+    for i in 0 .. WLIST { w[i] = "" }
+    w[W_D] = d
+    w[W_T] = dtables()
+    w[W_N] = bytes(N_SIZE)
+    w[W_P] = bytes(4 * PSZ)
+    w[W_STATE] = bytes(STATES * ZSZ)
+    w[W_KIND] = bytes(KINDS * KSZ)
+    w[W_RULE] = bytes(142 * 64)
+    w[W_WEAPON] = bytes(9 * 64)
+    w[W_Q] = bytes(QSZ)
+    w[W_TOUCH] = bytes(1024 * 8)
+    w[W_HITS] = bytes(4096 * 24)
+    w[W_BUTTONS] = bytes(64 * 32)
+    w[W_NOISE] = bytes(64 * 16)
+    w[W_PARS] = bytes(64 * 8)
+    w[W_SWAY] = bytes(32 * 8)
+    w[W_SPITS] = bytes(64 * 8)
+    w[W_MOVING] = ""
+    # sounds first: things name them
+    at = find_line(rules, "sounds ")
+    w[W_SOUNDS] = rules[at + 7 : find(rules, '\n', at)]
+    at = find_line(rules, "pictures ")
+    p = rules[at + 9 : find(rules, '\n', at)]
+    at = 0
+    while at < len(actors) {
+        e = find(actors, '\n', at)
+        if actors[at] == 's' { states_line(w, actors, at | e << 32, p) }
+        if actors[at] == 't' { kind_line(w, actors, at | e << 32) }
+        at = e + 1
+    }
+    at = 0
+    while at < len(rules) {
+        e = find(rules, '\n', at)
+        if rules[at] == 'l' { rule_line(w, rules, at | e << 32) }
+        if rules[at] == 'm' { moving_line(w, rules, at | e << 32) }
+        if rules[at] == 'w' { l = number(word_n(rules, at | e << 32, 1)) * 64 for i in 0 .. 7 { set8(w[W_WEAPON], l + i * 8, number(word_n(rules, at | e << 32, 2 + i))) } }
+        at = e + 1
+    }
+    texts(w, words)
+    # which kind has which number in a level. The first one counts
+    b = bytes(4096 * 2)
+    for i in 0 .. KINDS { k = KINDS - 1 - i n = get8(w[W_KIND], k * KSZ) if n > 0 and n < 4096 { set2(b, n * 2, k + 1) } }
+    w[W_NUMBERS] = b
+    set8(w[W_N], N_TWO, part_called(d, "MAP01") >= 0)
+    set8(w[W_N], N_DEHBFG, 40)
+    return w
+}
+fn find_line(b, x) {
+    at = 0
+    while at + len(x) < len(b) { if b[at : at + len(x)] == x { return at } at = find(b, '\n', at) + 1 }
+    return 0
+}
+# "states POSS 174 AB10look>174 ..."
+fn states_line(w, b, l, pictures) {
+    s = place_in(pictures, word_n(b, l, 1))
+    n = number(word_n(b, l, 2)) * ZSZ
+    k = 3
+    z = w[W_STATE]
+    loop {
+        p = word_n(b, l, k)
+        if len(p) == 0 { return 0 }
+        k += 1
+        i = 0
+        while p[i] >= 'A' and p[i] <= ']' { i += 1 }
+        e = i
+        shines = p[i] == '*'
+        i += shines
+        t = number_(p[i : len(p)])
+        i += p[i] == '-'
+        while i < len(p) { if p[i] < '0' or p[i] > '9' { break } i += 1 }
+        g = find(p, '>', i)
+        a = 0
+        if g > i { a = place_in(ACTIONS, p[i : g]) }
+        for j in 0 .. e {
+            set8(z, n + Z_SPRITE, s)
+            set8(z, n + Z_FRAME, p[j] - 65 | shines << 15)
+            set8(z, n + Z_TICS, t)
+            set8(z, n + Z_ACT, a)
+            set8(z, n + Z_NEXT, (n / ZSZ + 1) * (t >= 0))
+            n += ZSZ
+        }
+        if g < len(p) { set8(z, n - ZSZ + Z_NEXT, number(p[g + 1 : len(p)])) }
+    }
+}
+# "thing 1 zombieman 3004 | 174 176 187 0 184 189 194 203 | 20 8 20 56 100 200 0 8 | solid target kill | posit1 pistol popain podth1 posact"
+fn kind_line(w, b, l) {
+    k = w[W_KIND]
+    at = number(word_n(b, l, 1)) * KSZ
+    set8(k, at + K_NUMBER, number_(word_n(b, l, 3)))
+    for i in 0 .. 8 { set8(k, at + K_REST + i * 8, number(word_n(b, l, 5 + i))) }
+    for i in 0 .. 8 {
+        x = word_n(b, l, 14 + i)
+        v = number(x)
+        # the speed of what flies is in whole units, that of who walks in units for each step
+        if i == 1 { if x[len(x) - 1] == 'f' { v = v * FU } }
+        if i == 2 or i == 3 { v = v * FU }
+        set8(k, at + K_HEALTH + i * 8, v)
+    }
+    f = 0
+    i = 23
+    while word_n(b, l, i) != "|" { f = f | 1 << place_in(FLAGNAMES, word_n(b, l, i)) i += 1 }
+    set8(k, at + K_FLAGS, f)
+    for j in 0 .. 5 { set8(k, at + K_SEEN + j * 8, place_in(w[W_SOUNDS], word_n(b, l, i + 1 + j)) + 1) }
+}
+
+# What a line does: see dplace.txt
+const E_HOW = 0         # 'W', 'S', 'G', 'P', or 0
+const E_AGAIN = 8
+const E_WHO = 16        # 0 players, 1 monsters, too, 2 only monsters
+const E_WHAT = 24
+const E_MODE = 32
+const E_SPEED = 40
+const E_MORE = 48       # a key: 1 blue, 2 yellow, 3 red. Or 4: without noise
+data WHATS = "- door floor ceiling lift stairs light teleport exit donut stopcrusher stoplift scroll"
+data MODES = "- pass open close reopen highest lowest highest8 ceiling ceiling8 next up24 up512 texture change24 lowestchange floor floor8 crush wait perpetual changenext change32 brightest darkest strobe normal secret 255 35 8 16"
+data MORES = "- blue yellow red quiet"
+fn rule_line(w, b, l) {
+    r = w[W_RULE]
+    at = number(word_n(b, l, 1)) * 64
+    h = word_n(b, l, 2)
+    if h[0] != '-' {
+        set8(r, at + E_HOW, h[0])
+        set8(r, at + E_AGAIN, h[1] == 'R')
+        if len(h) > 2 { set8(r, at + E_WHO, 1 + (h[2] == 'M')) }
+    }
+    set8(r, at + E_WHAT, place_in(WHATS, word_n(b, l, 3)))
+    set8(r, at + E_MODE, place_in(MODES, word_n(b, l, 4)))
+    set8(r, at + E_SPEED, number(word_n(b, l, 5)) * (FU / 8))
+    if len(word_n(b, l, 6)) > 0 { set8(r, at + E_MORE, place_in(MORES, word_n(b, l, 6))) }
+}
+# "moves flat NUKAGE1 NUKAGE3"
+fn moving_line(w, b, l) {
+    d = w[W_D]
+    wall = word_n(b, l, 1) == "wall"
+    if wall { x = wall_called(d, name8(word_n(b, l, 2))) y = wall_called(d, name8(word_n(b, l, 3))) }
+    else { x = floor_called(d, name8(word_n(b, l, 2))) y = floor_called(d, name8(word_n(b, l, 3))) }
+    if x < 0 or y <= x { return 0 }
+    o = bytes(24)
+    set8(o, 0, wall)
+    set8(o, 8, x)
+    set8(o, 16, y - x + 1)
+    w[W_MOVING] = join(w[W_MOVING], o)
+}
+# Texts: "NAME text", one in each line, \n in them is a new line
+fn texts(w, b) {
+    n = count(b, '\n')
+    l = list(n * 2 + 2)
+    at = 0
+    k = 0
+    while at < len(b) {
+        e = find(b, '\n', at)
+        i = find(b, ' ', at)
+        if b[at] != '#' and i < e { l[k] = join(b[at : i]) l[k + 1] = lines_in(b[i + 1 : e]) k += 2 }
+        at = e + 1
+    }
+    w[W_WORDS] = l
+}
+fn lines_in(b) {
+    o = bytes(len(b))
+    n = 0
+    i = 0
+    while i < len(b) {
+        c = b[i]
+        if c == '\\' and i + 1 < len(b) { if b[i + 1] == 'n' { c = 10 i += 1 } }
+        o[n] = c
+        n += 1
+        i += 1
+    }
+    return join(o[0 : n])
+}
+fn text_place(w, name) { l = w[W_WORDS] i = 0 while i < len(l) { if kind(l[i]) != 2 { return -1 } if l[i] == name { return i } i += 2 } return -1 }
+fn text_of(w, name) { i = text_place(w, name) if i < 0 { return name } return w[W_WORDS][i + 1] }

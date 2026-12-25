@@ -1,0 +1,637 @@
+# What things do: their states one after the other, harm and death, what is picked up, how monsters think, and what each of them does.
+use dmath, dlevel, dmove
+const M_PLAYER = 0
+const M_ZOMBIE = 1
+const M_SHOTGUNNER = 2
+const M_VILE = 3
+const M_FIRE = 4
+const M_REVENANT = 5
+const M_HOMING = 6
+const M_SMOKE = 7
+const M_MANCUBUS = 8
+const M_FATSHOT = 9
+const M_CHAINGUNNER = 10
+const M_IMP = 11
+const M_DEMON = 12
+const M_SPECTRE = 13
+const M_CACO = 14
+const M_BARON = 15
+const M_BARONSHOT = 16
+const M_KNIGHT = 17
+const M_SOUL = 18
+const M_SPIDER = 19
+const M_BABY = 20
+const M_CYBER = 21
+const M_PAIN = 22
+const M_OFFICER = 23
+const M_KEEN = 24
+const M_BRAIN = 25
+const M_SPOT = 27
+const M_CUBE = 28
+const M_CUBEFIRE = 29
+const M_IMPSHOT = 31
+const M_CACOSHOT = 32
+const M_ROCKET = 33
+const M_PLASMA = 34
+const M_BFG = 35
+const M_BABYSHOT = 36
+const M_PUFF = 37
+const M_BLOOD = 38
+const M_FOG = 39
+const M_ITEMFOG = 40
+const M_TELESPOT = 41
+const M_BFGHIT = 42
+const M_CLIP = 63
+const M_CHAINGUN = 73
+const M_SHOTGUN = 77
+const ONFLOOR = -0x80000000
+const ONCEILING = 0x7fffffff
+const REACH = 0x400000      # how far arms go, 64 units
+const SHOTRANGE = 0x8000000 # and bullets, 2048
+
+const A_LOOK = 1
+const A_CHASE = 2
+const A_FACE = 3
+const A_SCREAM = 4
+const A_XSCREAM = 5
+const A_FALL = 6
+const A_PAIN = 7
+const A_EXPLODE = 8
+const A_PLAYERSCREAM = 9
+const A_ONEBULLET = 10
+const A_THREEBULLETS = 11
+const A_CHAINBULLET = 12
+const A_CHAINREFIRE = 13
+const A_TROOP = 14
+const A_BITE = 15
+const A_HEAD = 16
+const A_BRUISER = 17
+const A_SKULL = 18
+const A_VILECHASE = 19
+const A_VILESTART = 20
+const A_VILETARGET = 21
+const A_VILEATTACK = 22
+const A_STARTFIRE = 23
+const A_FIRE = 24
+const A_CRACKLE = 25
+const A_TRACER = 26
+const A_WHOOSH = 27
+const A_FIST = 28
+const A_SKELMISSILE = 29
+const A_FATRAISE = 30
+const A_FAT1 = 31
+const A_BOSSDEATH = 34
+const A_SPIDERREFIRE = 35
+const A_BABY = 36
+const A_BABYMETAL = 37
+const A_METAL = 38
+const A_HOOF = 39
+const A_CYBER = 40
+const A_PAINATTACK = 41
+const A_PAINDIE = 42
+const A_KEENDIE = 43
+const A_BRAINPAIN = 44
+const A_BRAINSCREAM = 45
+const A_BRAINDIE = 46
+const A_BRAINEXPLODE = 47
+const A_BRAINAWAKE = 48
+const A_BRAINSPIT = 49
+const A_SPAWNSOUND = 50
+const A_SPAWNFLY = 51
+const A_SPRAY = 52
+const A_LIGHT0 = 53     # from here on: what weapons do, dhero.txt
+
+# ---- Sounds. There is no sound in the system yet: what would be heard is written into a list, its number and who made it. w[W_NOISE] is emptied in each tick
+const N_PISTOL = 1
+const N_SHOTGN = 2
+const N_DSHTGN = 4
+const N_DBOPN = 5
+const N_DBCLS = 6
+const N_DBLOAD = 7
+const N_PLASMA_ = 8
+const N_BFG_ = 9
+const N_SAWUP = 10
+const N_SAWIDL = 11
+const N_SAWFUL = 12
+const N_SAWHIT = 13
+const N_PSTART = 18
+const N_PSTOP = 19
+const N_DOROPN = 20
+const N_DORCLS = 21
+const N_STNMOV = 22
+const N_SWTCHN = 23
+const N_SWTCHX = 24
+const N_SLOP = 31
+const N_ITEMUP = 32
+const N_WPNUP = 33
+const N_OOF = 34
+const N_TELEPT = 35
+const N_POSIT1 = 36
+const N_BGSIT1 = 39
+const N_SKEPCH = 53
+const N_VILATK = 54
+const N_CLAW = 55
+const N_SKESWG = 56
+const N_PLDETH = 57
+const N_PDIEHI = 58
+const N_PODTH1 = 59
+const N_BGDTH1 = 62
+const N_BSPWLK = 79
+const N_NOWAY = 81
+const N_BAREXP = 82
+const N_PUNCH = 83
+const N_HOOF = 84
+const N_METAL = 85
+const N_BDOPN = 88
+const N_BDCLS = 89
+const N_ITMBK = 90
+const N_FLAME = 91
+const N_FLAMST = 92
+const N_GETPOW = 93
+const N_BOSPIT = 94
+const N_BOSCUB = 95
+const N_BOSSIT = 96
+const N_BOSPN = 97
+const N_BOSDTH = 98
+const N_MANATK = 99
+fn noise(w, t, s) {
+    n = w[W_N]
+    k = get8(n, N_NOISES)
+    if s <= 0 or k >= 64 { return 0 }
+    set8(w[W_NOISE], k * 16, s)
+    set8(w[W_NOISE], k * 16 + 8, t)
+    set8(n, N_NOISES, k + 1)
+}
+
+# ---- Records: things, and whatever else does something in each tick. New ones come to the end of the line
+fn new_record(w, k) {
+    n = w[W_N]
+    m = w[W_M]
+    r = get8(n, N_FREE)
+    if r != 0 { set8(n, N_FREE, get8(m, r + R_NEXT)) } else {
+        r = get8(n, N_TOP) + TSZ
+        if r + TSZ > len(m) { stop("There are too many things in this level for the game.") }
+        set8(n, N_TOP, r)
+    }
+    paste(m, r, bytes(TSZ))
+    s = get8(n, N_SERIAL) + 1
+    set8(n, N_SERIAL, s)
+    set8(m, r + T_SERIAL, s)
+    set8(m, r + R_KIND, k)
+    e = get8(n, N_TAIL)
+    set8(m, r + R_PREV, e)
+    if e != 0 { set8(m, e + R_NEXT, r) } else { set8(n, N_HEAD, r) }
+    set8(n, N_TAIL, r)
+    return r
+}
+# It ends. It is taken out of the line when its turn comes, because somebody may be going through the line now
+fn ends(w, r) { set8(w[W_M], r + R_GONE, 1) }
+fn free_record(w, r) {
+    n = w[W_N]
+    m = w[W_M]
+    a = get8(m, r + R_PREV)
+    b = get8(m, r + R_NEXT)
+    if a != 0 { set8(m, a + R_NEXT, b) } else { set8(n, N_HEAD, b) }
+    if b != 0 { set8(m, b + R_PREV, a) } else { set8(n, N_TAIL, a) }
+    set8(m, r + R_KIND, 0)
+    set8(m, r + T_SERIAL, 0)
+    set8(m, r + R_NEXT, get8(n, N_FREE))
+    set8(n, N_FREE, r)
+}
+# A thing, as others remember it: its place in memory may belong to another one later
+fn ref(w, t) { if t == 0 { return 0 } return t | get8(w[W_M], t + T_SERIAL) << 32 }
+fn whom(w, r) {
+    t = r & 0xffffffff
+    if t == 0 { return 0 }
+    m = w[W_M]
+    if get8(m, t + T_SERIAL) != r >> 32 or get8(m, t + R_GONE) { return 0 }
+    return t
+}
+fn place3(x, y, z) { p = list(3) p[0] = x p[1] = y p[2] = z return p }
+
+# ---- A new thing of kind k at p
+fn spawn(w, p, k) {
+    m = w[W_M]
+    a = w[W_KIND]
+    i = k * KSZ
+    t = new_record(w, 1)
+    set8(m, t + T_TYPE, k)
+    set8(m, t + T_X, p[0])
+    set8(m, t + T_Y, p[1])
+    set8(m, t + T_R, get8(a, i + K_R))
+    set8(m, t + T_H, get8(a, i + K_H))
+    set8(m, t + T_FLAGS, get8(a, i + K_FLAGS))
+    set8(m, t + T_HEALTH, get8(a, i + K_HEALTH))
+    if get8(w[W_N], N_SKILL) != 4 { set8(m, t + T_REACT, get8(a, i + K_REACT)) }
+    set8(m, t + T_LOOK, rnd(w) & 3)
+    s = get8(a, i + K_REST)
+    set8(m, t + T_STATE, s)
+    set8(m, t + T_TICS, get8(w[W_STATE], s * ZSZ + Z_TICS))
+    put_in(w, t)
+    c = get8(m, t + T_SEC)
+    lo = get8(w[W_SEC], c + S_FLOOR)
+    hi = get8(w[W_SEC], c + S_CEIL)
+    set8(m, t + T_FLOOR, lo)
+    set8(m, t + T_CEIL, hi)
+    z = p[2]
+    if z == ONFLOOR { z = lo }
+    if z == ONCEILING { z = hi - get8(a, i + K_H) }
+    set8(m, t + T_Z, z)
+    stays(w, t)
+    return t
+}
+# For pictures between two ticks: it was here before, too
+fn stays(w, t) {
+    m = w[W_M]
+    set8(m, t + T_OX, get8(m, t + T_X))
+    set8(m, t + T_OY, get8(m, t + T_Y))
+    set8(m, t + T_OZ, get8(m, t + T_Z))
+    set8(m, t + T_OA, get8(m, t + T_A))
+}
+fn vanish(w, t) {
+    m = w[W_M]
+    # what players leave lying for others comes back when they fight each other
+    f = get8(m, t + T_FLAGS)
+    if get8(w[W_N], N_DM) == 2 { if f & F_SPECIAL and f & F_DROPPED == 0 and get8(m, t + T_TYPE) != 56 and get8(m, t + T_TYPE) != 58 { comes_back(w, t) } }
+    take_out(w, t)
+    ends(w, t)
+}
+fn comes_back(w, t) { r = new_record(w, R_ITEM) m = w[W_M] set8(m, r + T_SPAWN, get8(m, t + T_SPAWN)) set8(m, r + T_SPAWN2, get8(m, t + T_SPAWN2)) set8(m, r + T_COUNT, 30 * 35) }
+const R_ITEM = 9
+# A little earlier or later than the others
+fn vary(w, t, n) { m = w[W_M] set8(m, t + T_TICS, most(1, get8(m, t + T_TICS) - (rnd(w) & n))) }
+
+# ---- States. 0: the thing is gone
+fn state(w, t, s) {
+    m = w[W_M]
+    z = w[W_STATE]
+    loop {
+        if s <= 0 or s >= STATES { set8(m, t + T_STATE, 0) vanish(w, t) return 0 }
+        r = s * ZSZ
+        set8(m, t + T_STATE, s)
+        set8(m, t + T_TICS, get8(z, r + Z_TICS))
+        a = get8(z, r + Z_ACT)
+        if a > 0 { act(w, t, a) }
+        s = get8(z, r + Z_NEXT)
+        if get8(m, t + T_TICS) != 0 { return 1 }
+    }
+}
+fn info(w, t, k) { return get8(w[W_KIND], get8(w[W_M], t + T_TYPE) * KSZ + k) }
+
+# One tick of a thing
+fn thing_tick(w, t) {
+    m = w[W_M]
+    if get8(m, t + T_MX) != 0 or get8(m, t + T_MY) != 0 or get8(m, t + T_FLAGS) & F_CHARGES != 0 {
+        glide(w, t)
+        if get8(m, t + R_GONE) { return 0 }
+    }
+    if get8(m, t + T_Z) != get8(m, t + T_FLOOR) or get8(m, t + T_MZ) != 0 {
+        falls(w, t)
+        if get8(m, t + R_GONE) { return 0 }
+    }
+    k = get8(m, t + T_TICS)
+    if k != -1 {
+        set8(m, t + T_TICS, k - 1)
+        if k == 1 { state(w, t, get8(w[W_STATE], get8(m, t + T_STATE) * ZSZ + Z_NEXT)) }
+        return 0
+    }
+    # dead monsters that come back
+    n = w[W_N]
+    if get8(m, t + T_FLAGS) & F_KILL == 0 or get8(n, N_RESPAWN) == 0 { return 0 }
+    k = get8(m, t + T_COUNT) + 1
+    set8(m, t + T_COUNT, k)
+    if k < 12 * 35 or get8(n, N_TIME) & 31 != 0 { return 0 }
+    if rnd(w) > 4 { return 0 }
+    rises(w, t)
+}
+fn rises(w, t) {
+    m = w[W_M]
+    a = get8(m, t + T_SPAWN)
+    x = signed(a, 16) * FU
+    y = signed(a >> 16, 16) * FU
+    if not look_at(w, t, x, y) { return 0 }
+    f = get8(w[W_SEC], get8(m, t + T_SEC) + S_FLOOR)
+    noise(w, spawn(w, place3(get8(m, t + T_X), get8(m, t + T_Y), f), M_FOG), N_TELEPT)
+    noise(w, spawn(w, place3(x, y, get8(w[W_SEC], sector_at(w, x, y) + S_FLOOR)), M_FOG), N_TELEPT)
+    z = ONFLOOR
+    if info(w, t, K_FLAGS) & F_CEILING { z = ONCEILING }
+    o = spawn(w, place3(x, y, z), get8(m, t + T_TYPE))
+    set8(m, o + T_SPAWN, a)
+    set8(m, o + T_SPAWN2, get8(m, t + T_SPAWN2))
+    set8(m, o + T_A, A45 * ((a >> 32 & 0xffff) / 45))
+    stays(w, o)
+    if get8(m, t + T_SPAWN2) & 8 { set8(m, o + T_FLAGS, get8(m, o + T_FLAGS) | F_DEAF) }
+    set8(m, o + T_REACT, 18)
+    vanish(w, t)
+}
+
+# It goes on by itself, and slows down
+fn stop_charge(w, t) {
+    m = w[W_M]
+    set8(m, t + T_FLAGS, get8(m, t + T_FLAGS) & -1 - F_CHARGES)
+    set8(m, t + T_MX, 0)
+    set8(m, t + T_MY, 0)
+    set8(m, t + T_MZ, 0)
+    state(w, t, info(w, t, K_REST))
+}
+fn glide(w, t) {
+    m = w[W_M]
+    mx = get8(m, t + T_MX)
+    my = get8(m, t + T_MY)
+    if mx == 0 and my == 0 { return stop_charge(w, t) }
+    mx = between(mx, 0 - FASTEST, FASTEST)
+    my = between(my, 0 - FASTEST, FASTEST)
+    set8(m, t + T_MX, mx)
+    set8(m, t + T_MY, my)
+    # far ways in two steps
+    while mx != 0 or my != 0 {
+        x = mx
+        y = my
+        if mx > FASTEST / 2 or my > FASTEST / 2 { x = mx / 2 y = my / 2 mx = sar(mx, 1) my = sar(my, 1) } else { mx = 0 my = 0 }
+        if go_to(w, t, get8(m, t + T_X) + x, get8(m, t + T_Y) + y) { continue }
+        if get8(m, t + T_PLAYER) { slide(w, t) continue }
+        if get8(m, t + T_FLAGS) & F_MISSILE {
+            # what flies into the sky is gone
+            l = get8(w[W_Q], Q_CEILLINE)
+            if l >= 0 { b = get8(w[W_LINE], l + L_BACK) if b >= 0 { if get8(w[W_SEC], b + S_CPIC) == w[W_D][D_SKY] { return vanish(w, t) } } }
+            bursts(w, t)
+        } else { set8(m, t + T_MX, 0) set8(m, t + T_MY, 0) }
+    }
+    slows(w, t)
+}
+const RUBBING = 0xe800
+fn slows(w, t) {
+    m = w[W_M]
+    f = get8(m, t + T_FLAGS)
+    if f & (F_MISSILE | F_CHARGES) or get8(m, t + T_Z) > get8(m, t + T_FLOOR) { return 0 }
+    mx = get8(m, t + T_MX)
+    my = get8(m, t + T_MY)
+    # a body slides over an edge instead of stopping halfway
+    if f & F_CORPSE { if away(mx) > FU / 4 or away(my) > FU / 4 { if get8(m, t + T_FLOOR) != get8(w[W_SEC], get8(m, t + T_SEC) + S_FLOOR) { return 0 } } }
+    p = get8(m, t + T_PLAYER)
+    if away(mx) < 0x1000 and away(my) < 0x1000 {
+        still = 1
+        if p { r = (p - 1) * PSZ still = get8(w[W_P], r + P_FORWARD) == 0 and get8(w[W_P], r + P_SIDE) == 0 }
+        if still {
+            if p { s = get8(m, get8(w[W_P], r + P_MO) + T_STATE) if s >= 150 and s < 154 { state(w, get8(w[W_P], r + P_MO), 149) } }
+            set8(m, t + T_MX, 0)
+            set8(m, t + T_MY, 0)
+            return 0
+        }
+    }
+    set8(m, t + T_MX, fmul(mx, RUBBING))
+    set8(m, t + T_MY, fmul(my, RUBBING))
+}
+fn falls(w, t) {
+    m = w[W_M]
+    z = get8(m, t + T_Z)
+    lo = get8(m, t + T_FLOOR)
+    p = get8(m, t + T_PLAYER)
+    f = get8(m, t + T_FLAGS)
+    # a step up: the eyes follow smoothly
+    if p and z < lo { r = (p - 1) * PSZ v = get8(w[W_P], r + P_VIEWH) - (lo - z) set8(w[W_P], r + P_VIEWH, v) set8(w[W_P], r + P_DVIEWH, sar(EYES - v, 3)) }
+    z += get8(m, t + T_MZ)
+    if f & F_FLOATS { z += drift(w, t, z, f) }
+    if z <= lo {
+        # souls bounce off the floor in one of the two games
+        bounce = f & F_CHARGES and not get8(w[W_N], N_TWO)
+        v = get8(m, t + T_MZ)
+        if bounce { v = 0 - v }
+        if v < 0 {
+            if p and v < -8 * WEIGHT { set8(w[W_P], (p - 1) * PSZ + P_DVIEWH, sar(v, 3)) noise(w, t, N_OOF) }
+            v = 0
+        }
+        set8(m, t + T_MZ, v)
+        z = lo
+        if f & F_MISSILE and f & F_GHOST == 0 { set8(m, t + T_Z, z) return bursts(w, t) }
+    } else if f & F_FLIES == 0 {
+        v = get8(m, t + T_MZ)
+        if v == 0 { v = 0 - WEIGHT }
+        set8(m, t + T_MZ, v - WEIGHT)
+    }
+    set8(m, t + T_Z, z)
+    if z + get8(m, t + T_H) > get8(m, t + T_CEIL) {
+        v = least(get8(m, t + T_MZ), 0)
+        if get8(m, t + T_MZ) > 0 { v = 0 }
+        set8(m, t + T_Z, get8(m, t + T_CEIL) - get8(m, t + T_H))
+        if f & F_CHARGES { v = 0 - v }
+        set8(m, t + T_MZ, v)
+        if f & F_MISSILE and f & F_GHOST == 0 { return bursts(w, t) }
+    }
+}
+# Up or down towards whom it wants
+fn drift(w, t, z, f) {
+    m = w[W_M]
+    o = whom(w, get8(m, t + T_TARGET))
+    if o == 0 or f & (F_CHARGES | F_INFLOAT) { return 0 }
+    d = far(get8(m, t + T_X) - get8(m, o + T_X), get8(m, t + T_Y) - get8(m, o + T_Y))
+    e = get8(m, o + T_Z) + sar(get8(m, t + T_H), 1) - z
+    if e < 0 and d < 0 - e * 3 { return -4 * FU }
+    if e > 0 and d < e * 3 { return 4 * FU }
+    return 0
+}
+fn bursts(w, t) {
+    m = w[W_M]
+    set8(m, t + T_MX, 0)
+    set8(m, t + T_MY, 0)
+    set8(m, t + T_MZ, 0)
+    state(w, t, info(w, t, K_DEATH))
+    vary(w, t, 3)
+    set8(m, t + T_FLAGS, get8(m, t + T_FLAGS) & -1 - F_MISSILE)
+    noise(w, t, info(w, t, K_DIES))
+}
+fn puff(w, p, range) {
+    p[2] = p[2] + rnd2(w) * 1024
+    t = spawn(w, p, M_PUFF)
+    set8(w[W_M], t + T_MZ, FU)
+    vary(w, t, 3)
+    if range == REACH { state(w, t, 95) }
+}
+fn blood(w, p, harm) {
+    p[2] = p[2] + rnd2(w) * 1024
+    t = spawn(w, p, M_BLOOD)
+    set8(w[W_M], t + T_MZ, 2 * FU)
+    vary(w, t, 3)
+    if harm <= 12 and harm >= 9 { state(w, t, 91) } else if harm < 9 { state(w, t, 92) }
+}
+
+# ---- What flies
+fn starts_flying(w, t) {
+    vary(w, t, 3)
+    m = w[W_M]
+    # half a step, so that it can be seen, and so that it hits what stands right in front
+    for i in 0 .. 3 { set8(m, t + T_X + i * 8, get8(m, t + T_X + i * 8) + sar(get8(m, t + T_MX + i * 8), 1)) }
+    if not go_to(w, t, get8(m, t + T_X), get8(m, t + T_Y)) { bursts(w, t) }
+    return t
+}
+fn heads_for(w, t, a, speed) {
+    m = w[W_M]
+    set8(m, t + T_A, a)
+    set8(m, t + T_MX, fmul(speed, dcos(w[W_T], a)))
+    set8(m, t + T_MY, fmul(speed, dsin(w[W_T], a)))
+}
+fn angle_to(w, t, o) { m = w[W_M] return angle_of(w[W_T], get8(m, o + T_X) - get8(m, t + T_X), get8(m, o + T_Y) - get8(m, t + T_Y)) }
+fn far_from(w, t, o) { m = w[W_M] return far(get8(m, o + T_X) - get8(m, t + T_X), get8(m, o + T_Y) - get8(m, t + T_Y)) }
+# Thing t sends a k to thing o
+fn throws(w, t, o, k) {
+    m = w[W_M]
+    s = spawn(w, place3(get8(m, t + T_X), get8(m, t + T_Y), get8(m, t + T_Z) + 32 * FU), k)
+    noise(w, s, info(w, s, K_SEEN))
+    set8(m, s + T_TARGET, ref(w, t))
+    a = angle_to(w, t, o)
+    if get8(m, o + T_FLAGS) & F_FUZZY { a = a + rnd2(w) * 0x100000 & 0xffffffff }
+    v = info(w, s, K_SPEED)
+    heads_for(w, s, a, v)
+    set8(m, s + T_MZ, (get8(m, o + T_Z) - get8(m, t + T_Z)) / most(1, far_from(w, t, o) / v))
+    return starts_flying(w, s)
+}
+# A player does: at somebody who stands there, or a little to the left or right of there
+fn sends(w, t, k) {
+    m = w[W_M]
+    q = w[W_Q]
+    a = get8(m, t + T_A)
+    e = aim(w, t, a, 1024 * FU)
+    if get8(q, Q_AIMED) == 0 { a = a + 0x4000000 & 0xffffffff e = aim(w, t, a, 1024 * FU) }
+    if get8(q, Q_AIMED) == 0 { a = a - 0x8000000 & 0xffffffff e = aim(w, t, a, 1024 * FU) }
+    if get8(q, Q_AIMED) == 0 { a = get8(m, t + T_A) e = 0 }
+    s = spawn(w, place3(get8(m, t + T_X), get8(m, t + T_Y), get8(m, t + T_Z) + 32 * FU), k)
+    noise(w, s, info(w, s, K_SEEN))
+    set8(m, s + T_TARGET, ref(w, t))
+    v = info(w, s, K_SPEED)
+    heads_for(w, s, a, v)
+    set8(m, s + T_MZ, fmul(v, e))
+    return starts_flying(w, s)
+}
+
+# ---- Harm. by: what hit it, and who did that; 0 is the place itself
+fn hurt(w, t, by, harm) {
+    m = w[W_M]
+    f = get8(m, t + T_FLAGS)
+    if f & F_TARGET == 0 or get8(m, t + T_HEALTH) <= 0 { return 0 }
+    if f & F_CHARGES { set8(m, t + T_MX, 0) set8(m, t + T_MY, 0) set8(m, t + T_MZ, 0) }
+    p = get8(m, t + T_PLAYER)
+    s = by[1]
+    if p and get8(w[W_N], N_SKILL) == 0 { harm = harm >> 1 }
+    if by[0] != 0 and f & F_GHOST == 0 {
+        saw = 0
+        if s != 0 { if get8(m, s + T_PLAYER) { saw = get8(w[W_P], (get8(m, s + T_PLAYER) - 1) * PSZ + P_READY) == 7 } }
+        if not saw { pushes(w, t, by[0], harm) }
+    }
+    if p { harm = armour(w, t, s, harm) if harm < 0 { return 0 } }
+    h = get8(m, t + T_HEALTH) - harm
+    set8(m, t + T_HEALTH, h)
+    if h <= 0 { return dies(w, t, s) }
+    if rnd(w) < info(w, t, K_CHANCE) and get8(m, t + T_FLAGS) & F_CHARGES == 0 {
+        set8(m, t + T_FLAGS, get8(m, t + T_FLAGS) | F_JUSTHIT)
+        state(w, t, info(w, t, K_PAIN))
+    }
+    set8(m, t + T_REACT, 0)
+    if s == 0 or s == t { return 0 }
+    if get8(m, t + T_THRESH) != 0 and get8(m, t + T_TYPE) != M_VILE or get8(m, s + T_TYPE) == M_VILE { return 0 }
+    # it turns to whoever did this
+    set8(m, t + T_TARGET, ref(w, s))
+    set8(m, t + T_THRESH, 100)
+    if get8(m, t + T_STATE) == info(w, t, K_REST) and info(w, t, K_SEE) != 0 { state(w, t, info(w, t, K_SEE)) }
+}
+fn pushes(w, t, o, harm) {
+    m = w[W_M]
+    a = angle_to(w, o, t)
+    v = sign32(harm * (FU >> 3) * 100) / info(w, t, K_MASS)
+    # sometimes somebody falls forward from a height
+    if harm < 40 and harm > get8(m, t + T_HEALTH) and get8(m, t + T_Z) - get8(m, o + T_Z) > 64 * FU { if rnd(w) & 1 { a = a + A180 & 0xffffffff v = v * 4 } }
+    set8(m, t + T_MX, get8(m, t + T_MX) + fmul(v, dcos(w[W_T], a)))
+    set8(m, t + T_MY, get8(m, t + T_MY) + fmul(v, dsin(w[W_T], a)))
+}
+# What is left of it for player t behind his armour. -1: it does nothing at all
+fn armour(w, t, s, harm) {
+    m = w[W_M]
+    q = w[W_P]
+    r = (get8(m, t + T_PLAYER) - 1) * PSZ
+    h = get8(m, t + T_HEALTH)
+    # the floor that ends the level leaves one point of life
+    if get8(w[W_SEC], get8(m, t + T_SEC) + S_SPECIAL) == 11 and harm >= h { harm = h - 1 }
+    if harm < 1000 { if get8(q, r + P_CHEATS) & 2 or get8(q, r + P_POWER) > 0 { return -1 } }
+    k = get8(q, r + P_ARMOURKIND)
+    if k {
+        a = get8(q, r + P_ARMOUR)
+        v = harm / 2
+        if k == 1 { v = harm / 3 }
+        if a <= v { v = a set8(q, r + P_ARMOURKIND, 0) }
+        set8(q, r + P_ARMOUR, a - v)
+        harm -= v
+    }
+    set8(q, r + P_HEALTH, most(0, get8(q, r + P_HEALTH) - harm))
+    set8(q, r + P_ATTACKER, ref(w, s))
+    set8(q, r + P_HURT, least(100, get8(q, r + P_HURT) + harm))
+    return harm
+}
+fn dies(w, t, s) {
+    m = w[W_M]
+    q = w[W_P]
+    n = w[W_N]
+    k = get8(m, t + T_TYPE)
+    f = get8(m, t + T_FLAGS) & -1 - (F_TARGET | F_FLOATS | F_CHARGES)
+    if k != M_SOUL { f = f & -1 - F_FLIES }
+    f = f | F_CORPSE | F_DROPS
+    set8(m, t + T_H, sar(get8(m, t + T_H), 2))
+    p = get8(m, t + T_PLAYER)
+    a = 0
+    if s != 0 { a = get8(m, s + T_PLAYER) }
+    if a {
+        a = (a - 1) * PSZ
+        if f & F_KILL { set8(q, a + P_KILLS, get8(q, a + P_KILLS) + 1) }
+        if p { one_more(q, a + P_FRAGS + (p - 1) * 8) }
+    } else if not get8(n, N_NET) and f & F_KILL { one_more(q, P_KILLS) }
+    if p {
+        r = (p - 1) * PSZ
+        if s == 0 { one_more(q, r + P_FRAGS + (p - 1) * 8) }
+        f = f & -1 - F_SOLID
+        set8(q, r + P_LIFE, 1)
+    }
+    set8(m, t + T_FLAGS, f)
+    if p { weapon_down(w, r) }
+    e = info(w, t, K_DEATH)
+    if get8(m, t + T_HEALTH) < 0 - info(w, t, K_HEALTH) and info(w, t, K_XDEATH) != 0 { e = info(w, t, K_XDEATH) }
+    state(w, t, e)
+    vary(w, t, 3)
+    # what it carried
+    g = 0
+    if k == M_ZOMBIE or k == M_OFFICER { g = M_CLIP }
+    if k == M_SHOTGUNNER { g = M_SHOTGUN }
+    if k == M_CHAINGUNNER { g = M_CHAINGUN }
+    if g == 0 { return 0 }
+    o = spawn(w, place3(get8(m, t + T_X), get8(m, t + T_Y), ONFLOOR), g)
+    set8(m, o + T_FLAGS, get8(m, o + T_FLAGS) | F_DROPPED)
+}
+fn one_more(b, i) { set8(b, i, get8(b, i) + 1) }
+# An explosion at thing t, made by s
+fn blast(w, t, s, harm) {
+    m = w[W_M]
+    n = w[W_N]
+    x = get8(m, t + T_X)
+    y = get8(m, t + T_Y)
+    d = harm * FU
+    y1 = least(get8(n, N_BH) - 1, sar(y + d - get8(n, N_BY), 23))
+    x1 = least(get8(n, N_BW) - 1, sar(x + d - get8(n, N_BX), 23))
+    j = most(0, sar(y - d - get8(n, N_BY), 23))
+    while j <= y1 {
+        i = most(0, sar(x - d - get8(n, N_BX), 23))
+        while i <= x1 {
+            o = get8(w[W_HEADS], (j * get8(n, N_BW) + i) * 8)
+            while o != 0 { blast_one(w, o, pair(t, s), harm) o = get8(m, o + T_BNEXT) }
+            i += 1
+        }
+        j += 1
+    }
+}
+fn blast_one(w, o, by, harm) {
+    m = w[W_M]
+    if get8(m, o + T_FLAGS) & F_TARGET == 0 { return 0 }
+    k = get8(m, o + T_TYPE)
+    if k == M_CYBER or k == M_SPIDER { return 0 }
+    t = by[0]
+    d = most(away(get8(m, o + T_X) - get8(m, t + T_X)), away(get8(m, o + T_Y) - get8(m, t + T_Y)))
+    d = most(0, sar(d - get8(m, o + T_R), 16))
+    if d >= harm { return 0 }
+    if sees(w, o, t) { hurt(w, o, by, harm - d) }
+}

@@ -1,0 +1,185 @@
+# What lines do, which pictures move, and other facts about the game, for the engine in this folder. From the Unofficial Doom Specs and the Doom Wiki.
+#
+# line NUMBER HOW WHAT MODE SPEED MORE
+#   how: W walked over, S used like a switch, G shot, P pushed at the door itself. 1 once, R again and again. m: monsters can do it, too, M: only they
+#   speed: eighths of a unit in each tick
+line 1 PRm door pass 16
+line 2 W1 door open 16
+line 3 W1 door close 16
+line 4 W1m door pass 16
+line 5 W1 floor ceiling 8
+line 6 W1 ceiling crush 16
+line 7 S1 stairs 8 2
+line 8 W1 stairs 8 2
+line 9 S1 donut - 4
+line 10 W1m lift wait 32
+line 11 S1 exit normal 0
+line 12 W1 light brightest 0
+line 13 W1 light 255 0
+line 14 S1 lift change32 4
+line 15 S1 lift change24 4
+line 16 W1 door reopen 16
+line 17 W1 light strobe 0
+line 18 S1 floor next 8
+line 19 W1 floor highest 8
+line 20 S1 lift changenext 4
+line 21 S1 lift wait 32
+line 22 W1 lift changenext 4
+line 23 S1 floor lowest 8
+line 24 G1 floor ceiling 8
+line 25 W1 ceiling crush 8
+line 26 PR door pass 16 blue
+line 27 PR door pass 16 yellow
+line 28 PR door pass 16 red
+line 29 S1 door pass 16
+line 30 W1 floor texture 8
+line 31 P1 door open 16
+line 32 P1m door open 16 blue
+line 33 P1m door open 16 red
+line 34 P1m door open 16 yellow
+line 35 W1 light 35 0
+line 36 W1 floor highest8 32
+line 37 W1 floor lowestchange 8
+line 38 W1 floor lowest 8
+line 39 W1m teleport - 0
+line 40 W1 ceiling highest 8
+line 41 S1 ceiling floor 8
+line 42 SR door close 16
+line 43 SR ceiling floor 8
+line 44 W1 ceiling floor8 8
+line 45 SR floor highest 8
+line 46 GRm door open 16
+line 47 G1 lift changenext 4
+line 48 - scroll - 0
+line 49 S1 ceiling crush 8
+line 50 S1 door close 16
+line 51 S1 exit secret 0
+line 52 W1 exit normal 0
+line 53 W1 lift perpetual 8
+line 54 W1 stoplift - 0
+line 55 S1 floor ceiling8 8
+line 56 W1 floor ceiling8 8
+line 57 W1 stopcrusher - 0
+line 58 W1 floor up24 8
+line 59 W1 floor change24 8
+line 60 SR floor lowest 8
+line 61 SR door open 16
+line 62 SR lift wait 32
+line 63 SR door pass 16
+line 64 SR floor ceiling 8
+line 65 SR floor ceiling8 8
+line 66 SR lift change24 4
+line 67 SR lift change32 4
+line 68 SR lift changenext 4
+line 69 SR floor next 8
+line 70 SR floor highest8 32
+line 71 S1 floor highest8 32
+line 72 WR ceiling floor8 8
+line 73 WR ceiling crush 8
+line 74 WR stopcrusher - 0
+line 75 WR door close 16
+line 76 WR door reopen 16
+line 77 WR ceiling crush 16
+line 79 WR light 35 0
+line 80 WR light brightest 0
+line 81 WR light 255 0
+line 82 WR floor lowest 8
+line 83 WR floor highest 8
+line 84 WR floor lowestchange 8
+line 86 WR door open 16
+line 87 WR lift perpetual 8
+line 88 WRm lift wait 32
+line 89 WR stoplift - 0
+line 90 WR door pass 16
+line 91 WR floor ceiling 8
+line 92 WR floor up24 8
+line 93 WR floor change24 8
+line 94 WR floor ceiling8 8
+line 95 WR lift changenext 4
+line 96 WR floor texture 8
+line 97 WRm teleport - 0
+line 98 WR floor highest8 32
+line 99 SR door open 64 blue
+line 100 W1 stairs 16 32
+line 101 S1 floor ceiling 8
+line 102 S1 floor highest 8
+line 103 S1 door open 16
+line 104 W1 light darkest 0
+line 105 WR door pass 64
+line 106 WR door open 64
+line 107 WR door close 64
+line 108 W1 door pass 64
+line 109 W1 door open 64
+line 110 W1 door close 64
+line 111 S1 door pass 64
+line 112 S1 door open 64
+line 113 S1 door close 64
+line 114 SR door pass 64
+line 115 SR door open 64
+line 116 SR door close 64
+line 117 PR door pass 64
+line 118 P1 door open 64
+line 119 W1 floor next 8
+line 120 WR lift wait 64
+line 121 W1 lift wait 64
+line 122 S1 lift wait 64
+line 123 SR lift wait 64
+line 124 W1 exit secret 0
+line 125 W1M teleport - 0
+line 126 WRM teleport - 0
+line 127 S1 stairs 16 32
+line 128 WR floor next 8
+line 129 WR floor next 32
+line 130 W1 floor next 32
+line 131 S1 floor next 32
+line 132 SR floor next 32
+line 133 S1 door open 64 blue
+line 134 SR door open 64 red
+line 135 S1 door open 64 red
+line 136 SR door open 64 yellow
+line 137 S1 door open 64 yellow
+line 138 SR light 255 0
+line 139 SR light 35 0
+line 140 S1 floor up512 8
+line 141 W1 ceiling crush 8 quiet
+#
+# moves: pictures that follow each other, from the first to the last as they lie in the file, 8 ticks each
+moves flat NUKAGE1 NUKAGE3
+moves flat FWATER1 FWATER4
+moves flat SWATER1 SWATER4
+moves flat LAVA1 LAVA4
+moves flat BLOOD1 BLOOD3
+moves flat RROCK05 RROCK08
+moves flat SLIME01 SLIME04
+moves flat SLIME05 SLIME08
+moves flat SLIME09 SLIME12
+moves wall BLODGR1 BLODGR4
+moves wall SLADRIP1 SLADRIP3
+moves wall BLODRIP1 BLODRIP4
+moves wall FIREWALA FIREWALL
+moves wall GSTFONT1 GSTFONT3
+moves wall FIRELAV3 FIRELAVA
+moves wall FIREMAG1 FIREMAG3
+moves wall FIREBLU1 FIREBLU2
+moves wall ROCKRED1 ROCKRED3
+moves wall BFALL1 BFALL4
+moves wall SFALL1 SFALL4
+moves wall WFALL1 WFALL4
+moves wall DBRAIN1 DBRAIN4
+#
+# weapon NUMBER AMMO USES RAISED LOWERED READY SHOT FLASH: which ammunition (4 none), how much for one shot, and the states of actors.txt
+weapon 0 4 0 4 3 2 5 0
+weapon 1 0 1 12 11 10 13 17
+weapon 2 1 1 20 19 18 21 30
+weapon 3 0 1 51 50 49 52 55
+weapon 4 3 1 59 58 57 60 63
+weapon 5 2 1 76 75 74 77 79
+weapon 6 2 40 83 82 81 84 88
+weapon 7 4 0 70 69 67 71 0
+weapon 8 1 2 34 33 32 35 47
+#
+# The names of all sounds, by their numbers from 1 on. DS and the name is the part of the WAD
+sounds pistol shotgn sgcock dshtgn dbopn dbcls dbload plasma bfg sawup sawidl sawful sawhit rlaunc rxplod firsht firxpl pstart pstop doropn dorcls stnmov swtchn swtchx plpain dmpain popain vipain mnpain pepain slop itemup wpnup oof telept posit1 posit2 posit3 bgsit1 bgsit2 sgtsit cacsit brssit cybsit spisit bspsit kntsit vilsit mansit pesit sklatk sgtatk skepch vilatk claw skeswg pldeth pdiehi podth1 podth2 podth3 bgdth1 bgdth2 sgtdth cacdth skldth brsdth cybdth spidth bspdth vildth kntdth pedth skedth posact bgact dmact bspact bspwlk vilact noway barexp punch hoof metal chgun tink bdopn bdcls itmbk flame flamst getpow bospit boscub bossit bospn bosdth manatk mandth sssit ssdth keenpn keendt skeact skesit skeatk radio
+#
+# The first four letters of the pictures of things, by the numbers that patches use
+pictures TROO SHTG PUNG PISG PISF SHTF SHT2 CHGG CHGF MISG MISF SAWG PLSG PLSF BFGG BFGF BLUD PUFF BAL1 BAL2 PLSS PLSE MISL BFS1 BFE1 BFE2 TFOG IFOG PLAY POSS SPOS VILE FIRE FATB FBXP SKEL MANF FATT CPOS SARG HEAD BAL7 BOSS BOS2 SKUL SPID BSPI APLS APBX CYBR PAIN SSWV KEEN BBRN BOSF ARM1 ARM2 BAR1 BEXP FCAN BON1 BON2 BKEY RKEY YKEY BSKU RSKU YSKU STIM MEDI SOUL PINV PSTR PINS MEGA SUIT PMAP PVIS CLIP AMMO ROCK BROK CELL CELP SHEL SBOX BPAK BFUG MGUN CSAW LAUN PLAS SHOT SGN2 COLU SMT2 GOR1 POL2 POL5 POL4 POL3 POL1 POL6 GOR2 GOR3 GOR4 GOR5 SMIT COL1 COL2 COL3 COL4 CAND CBRA COL6 TRE1 TRE2 ELEC CEYE FSKU COL5 TBLU TGRN TRED SMBT SMGT SMRT HDB1 HDB2 HDB3 HDB4 HDB5 HDB6 POB1 POB2 BRS1 TLMP TLP2

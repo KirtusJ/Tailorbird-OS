@@ -1,0 +1,323 @@
+# Reading a level: its parts lie behind its name in the file. Every number that leads to something else is looked at before it is used, so that
+# a damaged file ends with a sentence and never in the middle of a game.
+use dmath, dwad, dlevel
+
+fn s16(b, i) { return signed(get2(b, i), 16) }
+# 1, or what is wrong
+fn load_lists(w, i) {
+    d = w[W_D]
+    if i + 10 >= d[D_N] { return "The level is not complete in this file." }
+    n = w[W_N]
+    v = lump(d, i + 4)
+    r = sectors_in(w, lump(d, i + 8))
+    if kind(r) == 2 { return r }
+    r = sides_in(w, lump(d, i + 3))
+    if kind(r) == 2 { return r }
+    r = lines_in_level(w, lump(d, i + 2), v)
+    if kind(r) == 2 { return r }
+    r = segs_in(w, lump(d, i + 5), v)
+    if kind(r) == 2 { return r }
+    r = subs_in(w, lump(d, i + 6))
+    if kind(r) == 2 { return r }
+    r = nodes_in(w, lump(d, i + 7))
+    if kind(r) == 2 { return r }
+    blocks_in(w, lump(d, i + 10))
+    # who cannot see whom: one bit for each two sectors. Without it everybody might
+    k = get8(n, N_SECS) / SSZ
+    x = bytes((k * k + 7) / 8)
+    y = lump(d, i + 9)
+    paste(x, 0, y[0 : least(len(y), len(x))])
+    w[W_REJ] = x
+    near_lines(w)
+    return 1
+}
+fn sectors_in(w, b) {
+    k = len(b) / 26
+    if k == 0 or k > 32000 { return "The level has no rooms (SECTORS)." }
+    d = w[W_D]
+    s = bytes(k * SSZ)
+    for i in 0 .. k {
+        at = i * 26
+        r = i * SSZ
+        set8(s, r + S_FLOOR, s16(b, at) * FU)
+        set8(s, r + S_CEIL, s16(b, at + 2) * FU)
+        set8(s, r + S_OFLOOR, s16(b, at) * FU)
+        set8(s, r + S_OCEIL, s16(b, at + 2) * FU)
+        set8(s, r + S_FPIC, most(0, floor_called(d, name8(b[at + 4 : at + 12]))))
+        set8(s, r + S_CPIC, most(0, floor_called(d, name8(b[at + 12 : at + 20]))))
+        set8(s, r + S_LIGHT, s16(b, at + 20))
+        set8(s, r + S_SPECIAL, s16(b, at + 22))
+        set8(s, r + S_TAG, s16(b, at + 24))
+        set8(s, r + S_NUMBER, i)
+    }
+    w[W_SEC] = s
+    set8(w[W_N], N_SECS, k * SSZ)
+    return 1
+}
+fn sides_in(w, b) {
+    k = len(b) / 30
+    if k == 0 { return "The level has no walls (SIDEDEFS)." }
+    d = w[W_D]
+    s = bytes(k * ISZ)
+    for i in 0 .. k {
+        at = i * 30
+        r = i * ISZ
+        set8(s, r + I_X, s16(b, at) * FU)
+        set8(s, r + I_Y, s16(b, at + 2) * FU)
+        # a wall with an unknown name is left out
+        for j in 0 .. 3 { set8(s, r + I_UP + j * 8, most(0, wall_called(d, name8(b[at + 4 + j * 8 : at + 12 + j * 8])))) }
+        x = get2(b, at + 28) * SSZ
+        if x >= len(w[W_SEC]) { return "The level is damaged: a wall belongs to a room that is not there." }
+        set8(s, r + I_SEC, x)
+    }
+    w[W_SIDE] = s
+    return 1
+}
+fn lines_in_level(w, b, v) {
+    k = len(b) / 14
+    if k == 0 { return "The level has no lines (LINEDEFS)." }
+    l = bytes(k * LSZ)
+    for i in 0 .. k { if not one_line(w, l[i * LSZ : i * LSZ + LSZ], b[i * 14 : i * 14 + 14], v) { return "The level is damaged: a line belongs to something that is not there." } }
+    w[W_LINE] = l
+    set8(w[W_N], N_LINES, len(l))
+    return 1
+}
+fn one_line(w, r, b, v) {
+    i = get2(b, 0) * 4
+    j = get2(b, 2) * 4
+    if i + 4 > len(v) or j + 4 > len(v) { return 0 }
+    x = s16(v, i) * FU
+    y = s16(v, i + 2) * FU
+    x2 = s16(v, j) * FU
+    y2 = s16(v, j + 2) * FU
+    set8(r, L_X, x)
+    set8(r, L_Y, y)
+    set8(r, L_X2, x2)
+    set8(r, L_Y2, y2)
+    set8(r, L_DX, x2 - x)
+    set8(r, L_DY, y2 - y)
+    s = 2
+    if (x2 > x) != (y2 > y) { s = 3 }
+    if y2 == y { s = 0 }
+    if x2 == x { s = 1 }
+    set8(r, L_SLOPE, s)
+    set8(r, L_LEFT, least(x, x2))
+    set8(r, L_RIGHT, most(x, x2))
+    set8(r, L_BOTTOM, least(y, y2))
+    set8(r, L_TOP, most(y, y2))
+    set8(r, L_FLAGS, get2(b, 4))
+    set8(r, L_SPECIAL, get2(b, 6))
+    set8(r, L_TAG, s16(b, 8))
+    q = w[W_SIDE]
+    for i in 0 .. 2 {
+        k = get2(b, 10 + i * 2)
+        set8(r, L_SIDE0 + i * 8, -1)
+        set8(r, L_FRONT + i * 8, -1)
+        if k != 0xffff {
+            if k * ISZ >= len(q) { return 0 }
+            set8(r, L_SIDE0 + i * 8, k * ISZ)
+            set8(r, L_FRONT + i * 8, get8(q, k * ISZ + I_SEC))
+        }
+    }
+    # a line without a front has nothing in front, and is only in the way: take any room for it
+    if get8(r, L_FRONT) < 0 { set8(r, L_FRONT, 0) set8(r, L_SIDE0, 0) }
+    if get8(r, L_SIDE1) < 0 { set8(r, L_FLAGS, get8(r, L_FLAGS) & -1 - LF_TWO) }
+    return 1
+}
+fn segs_in(w, b, v) {
+    k = len(b) / 12
+    if k == 0 { return "The level is damaged: it was not made ready for playing (SEGS)." }
+    g = bytes(k * GSZ)
+    for i in 0 .. k { if not one_seg(w, g[i * GSZ : i * GSZ + GSZ], b[i * 12 : i * 12 + 12], v) { return "The level is damaged: a part of a wall belongs to something that is not there." } }
+    w[W_SEG] = g
+    return 1
+}
+fn one_seg(w, r, b, v) {
+    i = get2(b, 0) * 4
+    j = get2(b, 2) * 4
+    l = get2(b, 6) * LSZ
+    s = get2(b, 8)
+    if i + 4 > len(v) or j + 4 > len(v) or l >= len(w[W_LINE]) or s > 1 { return 0 }
+    a = w[W_LINE]
+    set8(r, G_X1, s16(v, i) * FU)
+    set8(r, G_Y1, s16(v, i + 2) * FU)
+    set8(r, G_X2, s16(v, j) * FU)
+    set8(r, G_Y2, s16(v, j + 2) * FU)
+    set8(r, G_LINE, l)
+    set8(r, G_ALONG, get2(b, 10) * FU)
+    x = get8(a, l + L_SIDE0 + s * 8)
+    if x < 0 { return 0 }
+    set8(r, G_SIDE, x)
+    set8(r, G_FRONT_, get8(a, l + L_FRONT + s * 8))
+    set8(r, G_BACK_, -1)
+    set8(r, G_OTHER, -1)
+    if get8(a, l + L_FLAGS) & LF_TWO { set8(r, G_BACK_, get8(a, l + L_FRONT + (1 - s) * 8)) set8(r, G_OTHER, get8(a, l + L_SIDE0 + (1 - s) * 8)) }
+    return 1
+}
+fn subs_in(w, b) {
+    k = len(b) / 4
+    if k == 0 { return "The level is damaged: it was not made ready for playing (SSECTORS)." }
+    u = bytes(k * USZ)
+    g = w[W_SEG]
+    for i in 0 .. k {
+        n = get2(b, i * 4)
+        f = get2(b, i * 4 + 2) * GSZ
+        if n == 0 or f + n * GSZ > len(g) { return "The level is damaged: a piece of a room has no walls." }
+        set8(u, i * USZ + U_SEC, get8(w[W_SIDE], get8(g, f + G_SIDE) + I_SEC))
+        set8(u, i * USZ + U_FIRST, f)
+        set8(u, i * USZ + U_COUNT, n)
+    }
+    w[W_SUB] = u
+    return 1
+}
+fn nodes_in(w, b) {
+    k = len(b) / 28
+    o = bytes(k * OSZ)
+    for i in 0 .. k {
+        r = i * OSZ
+        for j in 0 .. 4 { set8(o, r + j * 8, s16(b, i * 28 + j * 2) * FU) }
+        for j in 4 .. 12 { set8(o, r + j * 8, s16(b, i * 28 + j * 2) * FU) }
+        for j in 0 .. 2 {
+            c = get2(b, i * 28 + 24 + j * 2)
+            # a child stands before its parent, so nobody can walk in circles
+            if c >> 15 { c = (c & 0x7fff) * USZ if c >= len(w[W_SUB]) { return "The level is damaged: it leads to a room that is not there." } c = c | LEAF }
+            else { if c >= i { return "The level is damaged: the list of its rooms leads in circles." } c = c * OSZ }
+            set8(o, r + O_CHILD + j * 8, c)
+        }
+    }
+    w[W_NODE] = o
+    set8(w[W_N], N_NODES, k * OSZ)
+    return 1
+}
+# The blocks. In W_BLOCK: for each block where its list begins, then the lists: places of lines in W_LINE, and -1 behind the last, 4 bytes each.
+# If the list in the file is damaged or missing, a new one is made
+const NOLINE = 0xffffffff
+fn blocks_in(w, b) {
+    n = w[W_N]
+    o = nil
+    if len(b) >= 10 {
+        set8(n, N_BX, s16(b, 0) * FU)
+        set8(n, N_BY, s16(b, 2) * FU)
+        set8(n, N_BW, get2(b, 4))
+        set8(n, N_BH, get2(b, 6))
+        o = old_blocks(b, len(w[W_LINE]))
+    }
+    if kind(o) != 2 { o = new_blocks(w) }
+    w[W_BLOCK] = o
+    w[W_HEADS] = bytes(get8(n, N_BW) * get8(n, N_BH) * 8)
+}
+fn old_blocks(b, lines) {
+    k = get2(b, 4) * get2(b, 6)
+    if k == 0 or 8 + k * 2 > len(b) { return nil }
+    # first how long all are
+    n = k
+    for i in 0 .. k {
+        at = get2(b, 8 + i * 2) * 2
+        loop {
+            if at + 2 > len(b) { return nil }
+            l = get2(b, at)
+            n += 1
+            if l == 0xffff { break }
+            if l * LSZ >= lines { return nil }
+            at += 2
+        }
+        if n > 4000000 { return nil }
+    }
+    o = bytes(n * 4)
+    n = k * 4
+    for i in 0 .. k {
+        set4(o, i * 4, n)
+        at = get2(b, 8 + i * 2) * 2
+        loop { l = get2(b, at) at += 2 n += 4 if l == 0xffff { set4(o, n - 4, NOLINE) break } set4(o, n - 4, l * LSZ) }
+    }
+    return o
+}
+fn new_blocks(w) {
+    a = w[W_LINE]
+    x0 = 1 << 40
+    y0 = x0
+    x1 = 0 - x0
+    y1 = x1
+    l = 0
+    while l < len(a) { x0 = least(x0, get8(a, l + L_LEFT)) x1 = most(x1, get8(a, l + L_RIGHT)) y0 = least(y0, get8(a, l + L_BOTTOM)) y1 = most(y1, get8(a, l + L_TOP)) l += LSZ }
+    n = w[W_N]
+    set8(n, N_BX, x0 - 8 * FU)
+    set8(n, N_BY, y0 - 8 * FU)
+    set8(n, N_BW, (x1 - x0 + 8 * FU >> 23) + 1)
+    set8(n, N_BH, (y1 - y0 + 8 * FU >> 23) + 1)
+    k = get8(n, N_BW) * get8(n, N_BH)
+    # how many lines are in each block, and then which
+    c = bytes(k * 4 + 4)
+    l = 0
+    while l < len(a) { in_blocks(w, l, c, nil) l += LSZ }
+    t = k * 4
+    for i in 0 .. k { x = get4(c, i * 4) set4(c, i * 4, t) t += x * 4 + 4 }
+    o = bytes(t)
+    paste(o, 0, c[0 : k * 4])
+    l = 0
+    while l < len(a) { in_blocks(w, l, c, o) l += LSZ }
+    for i in 0 .. k { set4(o, get4(c, i * 4), NOLINE) }
+    return o
+}
+# Counts line l in all blocks it crosses, or puts it there
+fn in_blocks(w, l, c, o) {
+    n = w[W_N]
+    a = w[W_LINE]
+    bx_ = get8(n, N_BX)
+    by_ = get8(n, N_BY)
+    b = bytes(32)
+    for y in get8(a, l + L_BOTTOM) - by_ >> 23 .. (get8(a, l + L_TOP) - by_ >> 23) + 1 {
+        for x in get8(a, l + L_LEFT) - bx_ >> 23 .. (get8(a, l + L_RIGHT) - bx_ >> 23) + 1 {
+            set8(b, 0, by_ + (y + 1 << 23))
+            set8(b, 8, by_ + (y << 23))
+            set8(b, 16, bx_ + (x << 23))
+            set8(b, 24, bx_ + (x + 1 << 23))
+            if box_side(b, a, l) >= 0 { continue }
+            i = (y * get8(n, N_BW) + x) * 4
+            if kind(o) == 2 { set4(o, get4(c, i), l) set4(c, i, get4(c, i) + 4) } else { set4(c, i, get4(c, i) + 1) }
+        }
+    }
+}
+# The lines of each sector, and the blocks it reaches into
+fn near_lines(w) {
+    a = w[W_LINE]
+    s = w[W_SEC]
+    k = len(s) / SSZ
+    for t in 0 .. 2 {
+        l = 0
+        while l < len(a) {
+            f = get8(a, l + L_FRONT)
+            b = get8(a, l + L_BACK)
+            near_one(w, f, l, t)
+            if b >= 0 and b != f { near_one(w, b, l, t) }
+            l += LSZ
+        }
+        if t == 0 {
+            n = 0
+            for i in 0 .. k { r = i * SSZ set8(s, r + S_LINES, n) n += get8(s, r + S_COUNT) * 8 set8(s, r + S_COUNT, 0) set8(s, r + S_BTOP, -1 << 40) set8(s, r + S_BBOTTOM, 1 << 40) set8(s, r + S_BLEFT, 1 << 40) set8(s, r + S_BRIGHT, -1 << 40) }
+            w[W_NEAR] = bytes(n)
+        }
+    }
+    n = w[W_N]
+    x = get8(n, N_BX)
+    y = get8(n, N_BY)
+    for i in 0 .. k {
+        r = i * SSZ
+        set8(s, r + S_BTOP, least(get8(n, N_BH) - 1, sar(get8(s, r + S_BTOP) - y + RADIUS, 23)))
+        set8(s, r + S_BBOTTOM, most(0, sar(get8(s, r + S_BBOTTOM) - y - RADIUS, 23)))
+        set8(s, r + S_BRIGHT, least(get8(n, N_BW) - 1, sar(get8(s, r + S_BRIGHT) - x + RADIUS, 23)))
+        set8(s, r + S_BLEFT, most(0, sar(get8(s, r + S_BLEFT) - x - RADIUS, 23)))
+    }
+}
+fn near_one(w, f, l, t) {
+    s = w[W_SEC]
+    a = w[W_LINE]
+    n = get8(s, f + S_COUNT)
+    set8(s, f + S_COUNT, n + 1)
+    if t == 0 { return 0 }
+    set8(w[W_NEAR], get8(s, f + S_LINES) + n * 8, l)
+    set8(s, f + S_BTOP, most(get8(s, f + S_BTOP), get8(a, l + L_TOP)))
+    set8(s, f + S_BBOTTOM, least(get8(s, f + S_BBOTTOM), get8(a, l + L_BOTTOM)))
+    set8(s, f + S_BLEFT, least(get8(s, f + S_BLEFT), get8(a, l + L_LEFT)))
+    set8(s, f + S_BRIGHT, most(get8(s, f + S_BRIGHT), get8(a, l + L_RIGHT)))
+}

@@ -1,0 +1,294 @@
+# What stands and moves in a level, for the engine in this folder. Facts about the game as its players have published them (the Unofficial Doom Specs,
+# the tables of DeHackEd, the Doom Wiki), in a notation of our own. The numbers are those of DeHackEd, because patches name them.
+#
+# states SPRITE FIRST PARTS   what a thing looks like and does, one state after the other from number FIRST on. A part is: letters of pictures, * if they
+#                      shine in the dark, how many ticks (-1: for ever), what is done then, and >N where it goes on if not to the next state. AABB4 are four states
+# thing NUMBER NAME IN_LEVELS | states: at rest, seen, hurt, near attack, far attack, death, bloody death, raised again
+#       | health speed radius height mass pain damage reaction | what it is | sounds: seen, attack, hurt, death, now and then
+states SHTG 1 E0light0>0
+states PUNG 2 A1ready>2 A1lower>3 A1raise>4 B4 C4punch D5 C4 B5refire>2
+states PISG 10 A1ready>10 A1lower>11 A1raise>12 A4 B6pistol C4 B5refire>10
+states PISF 17 A*7light1>1
+states SHTG 18 A1ready>18 A1lower>19 A1raise>20 A3 A7shotgun BC5 D4 CB5 A3 A7refire>18
+states SHTF 30 A*4light1 B*3light2>1
+states SHT2 32 A1ready>32 A1lower>33 A1raise>34 A3 A7supershotgun B7 C7checkreload D7open2 E7 F7load2 G6 H6close2 A5refire>32 B7 A3>33 I*5light1 J*4light2>1
+states CHGG 49 A1ready>49 A1lower>50 A1raise>51 AB4chaingun B0refire>49
+states CHGF 55 A*5light1>1 B*5light2>1
+states MISG 57 A1ready>57 A1lower>58 A1raise>59 B8flash B12rocket B0refire>57
+states MISF 63 A*3light1 B*4 CD*4light2>1
+states SAWG 67 C4ready D4ready>67 C1lower>69 C1raise>70 AB4saw B0refire>67
+states PLSG 74 A1ready>74 A1lower>75 A1raise>76 A3plasma B20refire>74
+states PLSF 79 A*4light1>1 B*4light1>1
+states BFGG 81 A1ready>81 A1lower>82 A1raise>83 A20bfgsound B10flash B10bfg B20refire>81
+states BFGF 88 A*11light1 B*6light2>1
+states BLUD 90 CBA8>0
+states PUFF 93 A*4 BCD4>0
+states BAL1 97 AB*4>97 CDE*6>0
+states BAL2 102 AB*4>102 CDE*6>0
+states PLSS 107 AB*6>107
+states PLSE 109 ABCDE*4>0
+states MISL 114 A*1>114
+states BFS1 115 AB*4>115
+states BFE1 117 AB*8 C*8spray DEF*8>0
+states BFE2 123 ABCD*8>0
+states MISL 127 B*8explode C*6 D*4>0
+states TFOG 130 ABABCDEFGHIJ*6>0
+states IFOG 142 ABABCDE*6>0
+states PLAY 149 A-1 ABCD4>150 E12>149 F*6>154 G4 G4pain>149 H10 I10playerscream J10fall KLM10 N-1 O5 P5xscream Q5fall RSTUV5 W-1
+states POSS 174 AB10look>174 AABBCCDD4chase>176 E10face F8onebullet E8>176 G3 G3pain>176 H5 I5scream J5fall K5 L-1 M5 N5xscream O5fall PQRST5 U-1 KJIH5>176
+states SPOS 207 AB10look>207 AABBCCDD3chase>209 E10face F*10threebullets E10>209 G3 G3pain>209 H5 I5scream J5fall K5 L-1 M5 N5xscream O5fall PQRST5 U-1 LKJIH5>209
+states VILE 241 AB10look>241 AABBCCDDEEFF2vilechase>243 G*0vilestart G*10face H*8viletarget IJKLMN*8face O*8vileattack P*20>243 [\]*10>243 Q5 Q5pain>243 Q7 R7scream S7fall TUVW7 XY5 Z-1
+states FIRE 281 A*2startfire BAB*2fire C*2firecrackle BCBCDCDCDEDED*2fire E*2firecrackle FEFEFGHGHGH*2fire>0
+states PUFF 311 BCBCD4>0
+states FATB 316 AB*2tracer>316
+states FBXP 318 A*8 B*6 C*4>0
+states SKEL 321 AB10look>321 AABBCCDDEEFF2chase>323 G0face G6skelwhoosh H6face I6skelfist>323 J*0face J*10face K10skelmissile K10face>323 L5 L5pain>323 LM7 N7scream O7fall P7 Q-1 QPONML5>323
+states MANF 357 AB*4>357
+states MISL 359 B*8 C*6 D*4>0
+states FATT 362 AB15look>362 AABBCCDDEEFF4chase>364 G20fatraise H*10fatattack1 IG5face H*10fatattack2 IG5face H*10fatattack3 IG5face>364 J3 J3pain>364 K6 L6scream M6fall NOPQRS6 T-1bossdeath RQPONMLK5>364
+states CPOS 406 AB10look>406 AABBCCDD3chase>408 E10face FE*4chainbullet F1chainrefire>417 G3 G3pain>408 H5 I5scream J5fall KLM5 N-1 O5 P5xscream Q5fall RS5 T-1 NMLKJIH5>408
+states TROO 442 AB10look>442 AABBCCDD3chase>444 EF8face G6troopattack>444 H2 H2pain>444 I8 J8scream K6 L6fall M-1 N5 O5xscream P5 Q5fall RST5 U-1 ML8 KJI6>444
+states SARG 475 AB10look>475 AABBCCDD2chase>477 EF8face G8bite>477 H2 H2pain>477 I8 J8scream K4 L4fall M4 N-1 NMLKJI5>477
+states HEAD 502 A10look>502 A3chase>503 BC5face D*5headattack>503 E3 E3pain F6>503 G8 H8scream IJ8 K8fall L-1 LKJIHG8>503
+states BAL7 522 AB*4>522 CDE*6>0
+states BOSS 527 AB10look>527 AABBCCDD3chase>529 EF8face G8bruiserattack>529 H2 H2pain>529 I8 J8scream K8 L8fall MN8 O-1bossdeath ONMLKJI8>529
+states BOS2 556 AB10look>556 AABBCCDD3chase>558 EF8face G8bruiserattack>558 H2 H2pain>558 I8 J8scream K8 L8fall MN8 O-1 ONMLKJI8>558
+states SKUL 585 AB*10look>585 AB*6chase>587 C*10face D*4skullattack CD*4>591 E*3 E*3pain>587 F*6 G*6scream H*6 I*6fall JK6>0
+states SPID 601 AB10look>601 A3metal ABB3chase C3metal CDD3chase E3metal EFF3chase>603 A*20face GH*4threebullets H*1spiderrefire>616 I3 I3pain>603 J20scream K10fall LMNOPQR10 S30 S-1bossdeath
+states BSPI 632 AB10look>632 A20 A3babymetal ABBCC3chase D3babymetal DEEFF3chase>635 A*20face G*4babyattack H*4 H*1spiderrefire>648 I3 I3pain>635 J20scream K7fall LMNO7 P-1bossdeath PONMLKJ5>635
+states APLS 667 AB*5>667
+states APBX 669 ABCDE*5>0
+states CYBR 674 AB10look>674 A3hoof ABBCC3chase D3metal D3chase>676 E6face F12cyberattack E12face F12cyberattack E12face F12cyberattack>676 G10pain>676 H10 I10scream JKL10 M10fall NO10 P30 P-1bossdeath
+states PAIN 701 A10look>701 AABBCC3chase>702 DE5face F*5face F*0painattack>702 G6 G6pain>702 H*8 I*8scream JK*8 L*8paindie M*8>0 MLKJIH8>702
+states SSWV 726 AB10look>726 AABBCCDD3chase>728 EF10face G*4chainbullet F6face G*4chainbullet F1chainrefire>737 H3 H3pain>728 I5 J5scream K5fall L5 M-1 N5 O5xscream P5fall QRSTU5 V-1 MLKJI5>728
+states KEEN 763 A-1 AB6 C6scream DEFGHIJ6 K6keendie L-1 M4 M8pain>763
+states BBRN 778 A-1 B36brainpain>778 A100brainscream AA10 A-1braindie
+states SSWV 784 A10look>784 A181brainawake A150brainspit>786
+states BOSF 787 A*3spawnsound BCD*3spawnfly>787
+states FIRE 791 ABCDEFGH*4fire>0
+states MISL 799 BC*10 D*10brainexplode>0
+states ARM1 802 A6 B*7>802
+states ARM2 804 A6 B*6>804
+states BAR1 806 AB6>806
+states BEXP 808 A*5 B*5scream C*5 D*10explode E*10>0
+states FCAN 813 ABC*4>813
+states BON1 816 ABCDCB6>816
+states BON2 822 ABCDCB6>822
+states BKEY 828 A10 B*10>828
+states RKEY 830 A10 B*10>830
+states YKEY 832 A10 B*10>832
+states BSKU 834 A10 B*10>834
+states RSKU 836 A10 B*10>836
+states YSKU 838 A10 B*10>838
+states STIM 840 A-1
+states MEDI 841 A-1
+states SOUL 842 ABCDCB*6>842
+states PINV 848 ABCD*6>848
+states PSTR 852 A*-1
+states PINS 853 ABCD*6>853
+states MEGA 857 ABCD*6>857
+states SUIT 861 A*-1
+states PMAP 862 ABCDCB*6>862
+states PVIS 868 A*6 B6>868
+states CLIP 870 A-1
+states AMMO 871 A-1
+states ROCK 872 A-1
+states BROK 873 A-1
+states CELL 874 A-1
+states CELP 875 A-1
+states SHEL 876 A-1
+states SBOX 877 A-1
+states BPAK 878 A-1
+states BFUG 879 A-1
+states MGUN 880 A-1
+states CSAW 881 A-1
+states LAUN 882 A-1
+states PLAS 883 A-1
+states SHOT 884 A-1
+states SGN2 885 A-1
+states COLU 886 A*-1
+states SMT2 887 A-1
+states GOR1 888 A10 B15 C8 B6>888
+states PLAY 892 N-1 S-1
+states POL2 894 A-1
+states POL5 895 A-1
+states POL4 896 A-1
+states POL3 897 AB*6>897
+states POL1 899 A-1
+states POL6 900 A6 B8>900
+states GOR2 902 A-1
+states GOR3 903 A-1
+states GOR4 904 A-1
+states GOR5 905 A-1
+states SMIT 906 A-1
+states COL1 907 A-1
+states COL2 908 A-1
+states COL3 909 A-1
+states COL4 910 A-1
+states CAND 911 A*-1
+states CBRA 912 A*-1
+states COL6 913 A-1
+states TRE1 914 A-1
+states TRE2 915 A-1
+states ELEC 916 A-1
+states CEYE 917 ABCB*6>917
+states FSKU 921 ABC*6>921
+states COL5 924 AB14>924
+states TBLU 926 ABCD*4>926
+states TGRN 930 ABCD*4>930
+states TRED 934 ABCD*4>934
+states SMBT 938 ABCD*4>938
+states SMGT 942 ABCD*4>942
+states SMRT 946 ABCD*4>946
+states HDB1 950 A-1
+states HDB2 951 A-1
+states HDB3 952 A-1
+states HDB4 953 A-1
+states HDB5 954 A-1
+states HDB6 955 A-1
+states POB1 956 A-1
+states POB2 957 A-1
+states BRS1 958 A-1
+states TLMP 959 ABCD*4>959
+states TLP2 963 ABCD*4>963
+#
+# solid: nobody walks through. target: shots hit it. ceiling: hangs there. floats: moves up and down. flies: does not fall. nosector: not drawn and not in lists.
+# noblock: nothing meets it. deaf: only wakes when it sees somebody. special: can be picked up. kill, item: are counted. drops: can go over edges. missile: ends where it
+# meets something. fuzzy: like glass. climbs: steps of any height. noblood: puffs instead. green, brown, red: which clothes. nodm: not where players fight each other
+thing 0 player -1 | 149 150 156 0 154 158 165 0 | 100 0 16 56 100 255 0 0 | solid target drops picksup nodm | - - plpain pldeth -
+thing 1 zombieman 3004 | 174 176 187 0 184 189 194 203 | 20 8 20 56 100 200 0 8 | solid target kill | posit1 pistol popain podth1 posact
+thing 2 shotgunner 9 | 207 209 220 0 217 222 227 236 | 30 8 20 56 100 170 0 8 | solid target kill | posit2 - popain podth2 posact
+thing 3 archvile 64 | 241 243 269 0 255 271 0 0 | 700 15 20 56 500 10 0 8 | solid target kill | vilsit - vipain vildth vilact
+thing 4 vilefire -1 | 281 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock flies | - - - - -
+thing 5 revenant 66 | 321 323 343 335 339 345 0 351 | 300 10 20 56 500 100 0 8 | solid target kill | skesit - popain skedth skeact
+thing 6 homing -1 | 316 0 0 0 0 318 0 0 | 1000 10f 11 8 100 0 10 8 | noblock missile drops flies | skeatk - - barexp -
+thing 7 smoke -1 | 311 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock flies | - - - - -
+thing 8 mancubus 67 | 362 364 386 0 376 388 0 398 | 600 8 48 64 1000 80 0 8 | solid target kill | mansit - mnpain mandth posact
+thing 9 fatshot -1 | 357 0 0 0 0 359 0 0 | 1000 20f 6 8 100 0 8 8 | noblock missile drops flies | firsht - - firxpl -
+thing 10 chaingunner 65 | 406 408 420 0 416 422 429 435 | 70 8 20 56 100 170 0 8 | solid target kill | posit2 - popain podth2 posact
+thing 11 imp 3001 | 442 444 455 452 452 457 462 470 | 60 8 20 56 100 200 0 8 | solid target kill | bgsit1 - popain bgdth1 bgact
+thing 12 demon 3002 | 475 477 488 485 0 490 0 496 | 150 10 30 56 400 180 0 8 | solid target kill | sgtsit sgtatk dmpain sgtdth dmact
+thing 13 spectre 58 | 475 477 488 485 0 490 0 496 | 150 10 30 56 400 180 0 8 | solid target fuzzy kill | sgtsit sgtatk dmpain sgtdth dmact
+thing 14 cacodemon 3005 | 502 503 507 0 504 510 0 516 | 400 8 31 56 400 128 0 8 | solid target floats flies kill | cacsit - dmpain cacdth dmact
+thing 15 baron 3003 | 527 529 540 537 537 542 0 549 | 1000 8 24 64 1000 50 0 8 | solid target kill | brssit - dmpain brsdth dmact
+thing 16 baronshot -1 | 522 0 0 0 0 524 0 0 | 1000 15f 6 8 100 0 8 8 | noblock missile drops flies | firsht - - firxpl -
+thing 17 hellknight 69 | 556 558 569 566 566 571 0 578 | 500 8 24 64 1000 50 0 8 | solid target kill | kntsit - dmpain kntdth dmact
+thing 18 lostsoul 3006 | 585 587 593 0 589 595 0 0 | 100 8 16 56 50 256 3 8 | solid target floats flies | - sklatk dmpain firxpl dmact
+thing 19 spidermastermind 7 | 601 603 619 0 615 621 0 0 | 3000 12 128 100 1000 40 0 8 | solid target kill | spisit shotgn dmpain spidth dmact
+thing 20 arachnotron 68 | 632 634 651 0 647 653 0 660 | 500 12 64 64 600 128 0 8 | solid target kill | bspsit - dmpain bspdth bspact
+thing 21 cyberdemon 16 | 674 676 690 0 684 691 0 0 | 4000 16 40 110 1000 20 0 8 | solid target kill | cybsit - dmpain cybdth dmact
+thing 22 painelemental 71 | 701 702 712 0 708 714 0 720 | 400 8 31 56 400 128 0 8 | solid target floats flies kill | pesit - pepain pedth dmact
+thing 23 officer 84 | 726 728 742 0 736 744 749 758 | 50 8 20 56 100 170 0 8 | solid target kill | sssit - popain ssdth posact
+thing 24 keen 72 | 763 0 776 0 0 764 0 0 | 100 0 16 72 10000000 256 0 8 | solid ceiling flies target kill | - - keenpn keendt -
+thing 25 brain 88 | 778 0 779 0 0 780 0 0 | 250 0 16 16 10000000 255 0 8 | solid target | - - bospn bosdth -
+thing 26 braineye 89 | 784 785 0 0 0 0 0 0 | 1000 0 20 32 100 0 0 8 | noblock nosector | - - - - -
+thing 27 braintarget 87 | 0 0 0 0 0 0 0 0 | 1000 0 20 32 100 0 0 8 | noblock nosector | - - - - -
+thing 28 braincube -1 | 787 0 0 0 0 0 0 0 | 1000 10f 6 32 100 0 3 8 | noblock missile drops flies ghost | bospit - - firxpl -
+thing 29 cubefire -1 | 791 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock flies | - - - - -
+thing 30 barrel 2035 | 806 0 0 0 0 808 0 0 | 20 0 10 42 100 0 0 8 | solid target noblood | - - - barexp -
+thing 31 impshot -1 | 97 0 0 0 0 99 0 0 | 1000 10f 6 8 100 0 3 8 | noblock missile drops flies | firsht - - firxpl -
+thing 32 cacoshot -1 | 102 0 0 0 0 104 0 0 | 1000 10f 6 8 100 0 5 8 | noblock missile drops flies | firsht - - firxpl -
+thing 33 rocket -1 | 114 0 0 0 0 127 0 0 | 1000 20f 11 8 100 0 20 8 | noblock missile drops flies | rlaunc - - barexp -
+thing 34 plasmaball -1 | 107 0 0 0 0 109 0 0 | 1000 25f 13 8 100 0 5 8 | noblock missile drops flies | plasma - - firxpl -
+thing 35 bfgball -1 | 115 0 0 0 0 117 0 0 | 1000 25f 13 8 100 0 100 8 | noblock missile drops flies | - - - rxplod -
+thing 36 arachplasma -1 | 667 0 0 0 0 669 0 0 | 1000 25f 13 8 100 0 5 8 | noblock missile drops flies | plasma - - firxpl -
+thing 37 puff -1 | 93 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock flies | - - - - -
+thing 38 blood -1 | 90 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock | - - - - -
+thing 39 fog -1 | 130 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock flies | - - - - -
+thing 40 itemfog -1 | 142 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock flies | - - - - -
+thing 41 teleportman 14 | 0 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock nosector | - - - - -
+thing 42 bfghit -1 | 123 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock flies | - - - - -
+thing 43 greenarmor 2018 | 802 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 44 bluearmor 2019 | 804 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 45 healthbonus 2014 | 816 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 46 armorbonus 2015 | 822 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 47 bluecard 5 | 828 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special nodm | - - - - -
+thing 48 redcard 13 | 830 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special nodm | - - - - -
+thing 49 yellowcard 6 | 832 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special nodm | - - - - -
+thing 50 yellowskull 39 | 838 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special nodm | - - - - -
+thing 51 redskull 38 | 836 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special nodm | - - - - -
+thing 52 blueskull 40 | 834 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special nodm | - - - - -
+thing 53 stimpack 2011 | 840 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 54 medikit 2012 | 841 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 55 soulsphere 2013 | 842 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 56 invulnerability 2022 | 848 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 57 berserk 2023 | 852 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 58 invisibility 2024 | 853 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 59 suit 2025 | 861 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 60 map 2026 | 862 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 61 visor 2045 | 868 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 62 megasphere 83 | 857 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special item | - - - - -
+thing 63 clip 2007 | 870 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 64 bulletbox 2048 | 871 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 65 rocketammo 2010 | 872 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 66 rocketbox 2046 | 873 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 67 cell 2047 | 874 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 68 cellpack 17 | 875 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 69 shells 2008 | 876 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 70 shellbox 2049 | 877 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 71 backpack 8 | 878 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 72 bfg 2006 | 879 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 73 chaingun 2002 | 880 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 74 chainsaw 2005 | 881 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 75 launcher 2003 | 882 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 76 plasmagun 2004 | 883 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 77 shotgun 2001 | 884 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 78 supershotgun 82 | 885 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | special | - - - - -
+thing 79 techlamp 85 | 959 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 80 techlamp2 86 | 963 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 81 column 2028 | 886 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 82 tallgreen 30 | 907 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 83 shortgreen 31 | 908 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 84 tallred 32 | 909 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 85 shortred 33 | 910 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 86 skullcolumn 37 | 913 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 87 heartcolumn 36 | 924 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 88 eye 41 | 917 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 89 skullrock 42 | 921 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 90 torchtree 43 | 914 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 91 bluetorch 44 | 926 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 92 greentorch 45 | 930 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 93 redtorch 46 | 934 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 94 smallblue 55 | 938 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 95 smallgreen 56 | 942 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 96 smallred 57 | 946 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 97 stalagtite 47 | 906 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 98 techpillar 48 | 916 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 99 candle 34 | 911 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 100 candelabra 35 | 912 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 101 twitching 49 | 888 0 0 0 0 0 0 0 | 1000 0 16 68 100 0 0 8 | solid ceiling flies | - - - - -
+thing 102 meat2 50 | 902 0 0 0 0 0 0 0 | 1000 0 16 84 100 0 0 8 | solid ceiling flies | - - - - -
+thing 103 meat3 51 | 903 0 0 0 0 0 0 0 | 1000 0 16 84 100 0 0 8 | solid ceiling flies | - - - - -
+thing 104 meat4 52 | 904 0 0 0 0 0 0 0 | 1000 0 16 68 100 0 0 8 | solid ceiling flies | - - - - -
+thing 105 meat5 53 | 905 0 0 0 0 0 0 0 | 1000 0 16 52 100 0 0 8 | solid ceiling flies | - - - - -
+thing 106 hang2 59 | 902 0 0 0 0 0 0 0 | 1000 0 20 84 100 0 0 8 | ceiling flies | - - - - -
+thing 107 hang4 60 | 904 0 0 0 0 0 0 0 | 1000 0 20 68 100 0 0 8 | ceiling flies | - - - - -
+thing 108 hang3 61 | 903 0 0 0 0 0 0 0 | 1000 0 20 52 100 0 0 8 | ceiling flies | - - - - -
+thing 109 hang5 62 | 905 0 0 0 0 0 0 0 | 1000 0 20 52 100 0 0 8 | ceiling flies | - - - - -
+thing 110 hangtwitching 63 | 888 0 0 0 0 0 0 0 | 1000 0 20 68 100 0 0 8 | ceiling flies | - - - - -
+thing 111 deadcaco 22 | 515 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 112 deadplayer 15 | 164 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 113 deadzombie 18 | 193 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 114 deaddemon 21 | 495 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 115 deadsoul 23 | 600 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 116 deadimp 20 | 461 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 117 deadshotgunner 19 | 226 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 118 gibs 10 | 173 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 119 gibs2 12 | 173 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 120 skullsonstick 28 | 894 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 121 flesh 24 | 895 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | | - - - - -
+thing 122 skullonstick 27 | 896 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 123 skullsandcandles 29 | 897 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 124 impaled 25 | 899 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 125 impaledalive 26 | 900 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 126 bigtree 54 | 915 0 0 0 0 0 0 0 | 1000 0 32 16 100 0 0 8 | solid | - - - - -
+thing 127 burningbarrel 70 | 813 0 0 0 0 0 0 0 | 1000 0 16 16 100 0 0 8 | solid | - - - - -
+thing 128 hung1 73 | 950 0 0 0 0 0 0 0 | 1000 0 16 88 100 0 0 8 | solid ceiling flies | - - - - -
+thing 129 hung2 74 | 951 0 0 0 0 0 0 0 | 1000 0 16 88 100 0 0 8 | solid ceiling flies | - - - - -
+thing 130 hung3 75 | 952 0 0 0 0 0 0 0 | 1000 0 16 64 100 0 0 8 | solid ceiling flies | - - - - -
+thing 131 hung4 76 | 953 0 0 0 0 0 0 0 | 1000 0 16 64 100 0 0 8 | solid ceiling flies | - - - - -
+thing 132 hung5 77 | 954 0 0 0 0 0 0 0 | 1000 0 16 64 100 0 0 8 | solid ceiling flies | - - - - -
+thing 133 hung6 78 | 955 0 0 0 0 0 0 0 | 1000 0 16 64 100 0 0 8 | solid ceiling flies | - - - - -
+thing 134 colongibs 79 | 956 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock | - - - - -
+thing 135 smallpool 80 | 957 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock | - - - - -
+thing 136 brainstem 81 | 958 0 0 0 0 0 0 0 | 1000 0 20 16 100 0 0 8 | noblock | - - - - -

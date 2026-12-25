@@ -1,0 +1,135 @@
+# Numbers for the engine: fractions with 16 bits behind the point (FU is 1), angles as parts of a whole turn of 2^32, and the tables for them.
+# The rules of the game are defined by these roundings: a level and a list of keys give the same game on every computer only if all agree on them.
+const FU = 65536
+const TURN = 0x100000000
+const A45 = 0x20000000
+const A90 = 0x40000000
+const A180 = 0x80000000
+const A270 = 0xc0000000
+const BIGGEST = 0x7fffffff
+
+fn fmul(a, b) { return sar(a * b, 16) }
+# Rounded toward zero. What does not fit becomes the largest there is
+fn fdiv(a, b) {
+    x = a y = b
+    if x < 0 { x = 0 - x }
+    if y < 0 { y = 0 - y }
+    if x >> 14 >= y { if (a < 0) != (b < 0) { return -0x80000000 } return BIGGEST }
+    return a * FU / b
+}
+fn sign32(x) { return signed(x, 32) }
+fn away(x) { if x < 0 { return 0 - x } return x }
+fn least(a, b) { if a < b { return a } return b }
+fn most(a, b) { if a > b { return a } return b }
+fn between(x, a, b) { if x < a { return a } if x > b { return b } return x }
+
+# ---- Tables: list of sines (5 quarters of a turn in 10240 steps, so that cosines are there, too), tangents (half a turn in 4096), angles (of i / 2048)
+const TS_SIN = 0
+const TS_TAN = 1
+const TS_ATAN = 2
+fn dtables() {
+    t = list(3)
+    t[TS_SIN] = sines()
+    t[TS_TAN] = tangents()
+    t[TS_ATAN] = arcs()
+    return t
+}
+# 60 bits behind the point in what follows
+const Q = 1 << 60
+const QUARTER = 0x1921fb54442d1846
+fn qmul(a, b) { return high64(a, b) << 4 | mul64(a, b) >> 60 }
+# The sine of x, 0 to a quarter turn, from its series
+fn qsin(x) {
+    xx = qmul(x, x)
+    s = x
+    t = x
+    for k in 1 .. 13 { t = qmul(t, xx) / (2 * k * (2 * k + 1)) if k & 1 { s -= t } else { s += t } }
+    return s
+}
+# The nearest number with 24 digits of two
+fn round24(x) {
+    n = 0
+    y = x
+    while y >> 24 != 0 { y = y >> 1 n += 1 }
+    if n == 0 { return x }
+    h = 1 << n - 1
+    return x + h >> n << n
+}
+# The middle of step k of 8192 in a turn, as the tables of the game have it: with a slightly large pi, and 24 digits. 58 bits behind the point
+fn step_angle(k) {
+    n = (2 * k + 1) * 3141592657
+    return round24((n / 1000000000 << 45) + ((n % 1000000000 << 33) / 1000000000 << 12))
+}
+fn sines() {
+    o = bytes(10240 * 8)
+    for k in 0 .. 10240 {
+        a = step_angle(k)
+        q = QUARTER >> 2
+        n = a / q
+        r = a - n * q << 2
+        if n & 1 { r = QUARTER - r }
+        v = qsin(r) >> 44
+        if n & 2 { v = 0 - v }
+        set8(o, k * 8, v)
+    }
+    return o
+}
+fn tangents() {
+    o = bytes(4096 * 8)
+    for k in 0 .. 2048 {
+        a = step_angle(k) << 2
+        s = qsin(a)
+        c = qsin(QUARTER - a)
+        v = s / c
+        r = s % c
+        for i in 0 .. 36 { r = r << 1 v = v << 1 if r >= c { r -= c v += 1 } }
+        v = round24(v) >> 20
+        set8(o, (2048 + k) * 8, v)
+        set8(o, (2047 - k) * 8, 0 - v)
+    }
+    return o
+}
+# The angle whose tangent is i / 2048. Each is a little more than the one before: by the angle of 2048 / (2048^2 + i (i + 1))
+fn arcs() {
+    o = bytes(2049 * 8)
+    a = 0
+    for i in 1 .. 2049 {
+        d = 4194304 + (i - 1) * i
+        y = ((1 << 62) / d << 9) + ((1 << 62) % d << 9) / d
+        yy = qmul(y, y)
+        c = qmul(y, yy)
+        a += y - c / 3 + qmul(c, yy) / 5
+        # divided by a whole turn
+        t = a / 6283185314 * 1000000000 + a % 6283185314 * 1000000000 / 6283185314
+        set8(o, i * 8, round24(t) >> 28)
+    }
+    return o
+}
+
+# ---- Angles and distances
+fn dsin(t, a) { return get8(t[TS_SIN], (a >> 19 & 8191) * 8) }
+fn dcos(t, a) { return get8(t[TS_SIN], ((a >> 19 & 8191) + 2048) * 8) }
+# y / x as a place in the table of angles
+fn slope_of(y, x) {
+    if x < 512 { return 2048 }
+    return least((y << 3 & 0xffffffff) / (x >> 8), 2048)
+}
+# The direction of dx, dy
+fn angle_of(t, dx, dy) {
+    if dx == 0 and dy == 0 { return 0 }
+    x = away(dx)
+    y = away(dy)
+    b = t[TS_ATAN]
+    if x > y { a = get8(b, slope_of(y, x) * 8) } else { a = A90 - 1 - get8(b, slope_of(x, y) * 8) }
+    # the same angle in the other quarters. Which side the last digit falls to belongs to the rules, too
+    if x <= y { if (dx >= 0) == (dy < 0) { a += 1 } }
+    if dx >= 0 { if dy >= 0 { return a } return 0 - a & 0xffffffff }
+    if dy >= 0 { if x > y { return A180 - 1 - a } return A180 - a }
+    return A180 + a & 0xffffffff
+}
+# A distance that is never more than 12 % wrong
+fn far(dx, dy) {
+    x = away(dx)
+    y = away(dy)
+    return x + y - (least(x, y) >> 1)
+}

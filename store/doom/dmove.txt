@@ -1,0 +1,803 @@
+# Where things are, and whether they can go somewhere: places, steps, walls, straight ways for shots and glances.
+use dmath, dlevel
+const RADIUS = 0x200000 # no thing in a list of a block is wider than twice this
+const STEP = 0x180000   # 24 units: as high as anybody can climb
+const FASTEST = 0x1e0000
+const WEIGHT = 65536    # what falls gets faster by this in each tick
+const NOONE = 1 << 40
+
+# What the last look at a place found
+const Q_TOP = 0         # the box of the thing there
+const Q_BOTTOM = 8
+const Q_LEFT = 16
+const Q_RIGHT = 24
+const Q_FLOOR = 32      # the highest floor and the lowest ceiling below and above it
+const Q_CEIL = 40
+const Q_DROP = 48       # the lowest floor
+const Q_CEILLINE = 56   # the line that made the ceiling low, or -1
+const Q_FITS = 64       # it would fit if it was higher or lower
+const Q_X = 72
+const Q_Y = 80
+# How much is open between both sides of a line
+const Q_OTOP = 88
+const Q_OBOTTOM = 96
+const Q_OLOW = 104
+# A straight way: x, y, dx, dy
+const Q_WAY = 112
+const Q_WAY2 = 120
+const Q_WAY3 = 128
+const Q_WAY4 = 136
+# Aiming: from how high, how steep at most and at least, whom it hit, how far
+const Q_EYE = 144
+const Q_UP = 152
+const Q_DOWN = 160
+const Q_AIMED = 168
+const Q_RANGE = 176
+const Q_ENDX = 184
+const Q_ENDY = 192
+const Q_FIRST = 200     # where a slide ends, and at which line
+const Q_FIRSTLINE = 208
+const Q_DAMAGE = 216
+const Q_CRUSHED = 224
+const QSZ = 256
+
+# ---- Random numbers: always the same ones in the same order, so that a game can be played again from its keys
+data RANDOM = 00 08 6d dc de f1 95 6b 4b f8 fe 8c 10 42 4a 15 d3 2f 50 f2 9a 1b cd 80 a1 59 4d 24 5f 6e 55 30 d4 8c d3 f9 16 4f c8 32 1c bc 34 8c ca 78 44 91 3e 46 b8 be 5b c5 98 e0 95 68 19 b2 fc b6 ca b6 8d c5 04 51 b5 f2 91 2a 27 e3 9c c6 e1 c1 db 5d 7a af f9 00 af 8f 46 ef 2e f6 a3 35 a3 6d a8 87 02 eb 19 5c 14 91 8a 4d 45 a6 4e b0 ad d4 a6 71 5e a1 29 32 ef 31 6f a4 46 3c 02 25 ab 4b 88 9c 0b 38 2a 92 8a e5 49 92 4d 3d 62 c4 87 6a 3f c5 c3 56 60 cb 71 65 aa f7 b5 71 50 fa 6c 07 ff ed 81 e2 4f 6b 70 a6 67 f1 18 df ef 78 c6 3a 3c 52 80 03 b8 42 8f e0 91 e0 51 ce a3 2d 3f 5a a8 72 3b 21 9f 5f 1c 8b 7b 62 7d c4 0f 46 c2 fd 36 0e 6d e2 47 11 a1 5d ba 57 f4 8a 14 34 7b fb 1a 24 11 2e 34 e7 e8 4c 1f dd 54 25 d8 a5 d4 6a c5 f2 62 2b 27 af fe 91 be 54 76 de bb 88 78 a3 ec f9
+fn rnd(w) { n = w[W_N] i = get8(n, N_RND) + 1 & 255 set8(n, N_RND, i) return RANDOM[i] }
+fn rnd2(w) { a = rnd(w) return a - rnd(w) }
+# For what is only to be seen, and changes nothing
+fn show_rnd(w) { n = w[W_N] i = get8(n, N_RND2) + 1 & 255 set8(n, N_RND2, i) return RANDOM[i] }
+
+# ---- On which side of a line is a point? 0 in front, 1 behind. The numbers are cut off as the game does it, because that decides close calls
+fn line_side(a, l, x, y) {
+    dx = get8(a, l + L_DX)
+    dy = get8(a, l + L_DY)
+    x -= get8(a, l + L_X)
+    y -= get8(a, l + L_Y)
+    if dx == 0 { if x <= 0 { return dy > 0 } return dy < 0 }
+    if dy == 0 { if y <= 0 { return dx < 0 } return dx > 0 }
+    return sar(y * sar(dx, 16), 16) >= sar(sar(dy, 16) * x, 16)
+}
+# The same for a node, or a way, at place r of b
+fn node_side(b, r, x, y) {
+    dx = get8(b, r + 16)
+    dy = get8(b, r + 24)
+    x -= get8(b, r)
+    y -= get8(b, r + 8)
+    if dx == 0 { if x <= 0 { return dy > 0 } return dy < 0 }
+    if dy == 0 { if y <= 0 { return dx < 0 } return dx > 0 }
+    if (dx ^ dy ^ x ^ y) < 0 { return (dy ^ x) < 0 }
+    return sar(y * sar(dx, 16), 16) >= sar(sar(dy, 16) * x, 16)
+}
+fn way_side(b, r, x, y) {
+    dx = get8(b, r + 16)
+    dy = get8(b, r + 24)
+    x -= get8(b, r)
+    y -= get8(b, r + 8)
+    if dx == 0 { if x <= 0 { return dy > 0 } return dy < 0 }
+    if dy == 0 { if y <= 0 { return dx < 0 } return dx > 0 }
+    if (dx ^ dy ^ x ^ y) < 0 { return (dy ^ x) < 0 }
+    return sar(sar(y, 8) * sar(dx, 8), 16) >= sar(sar(dy, 8) * sar(x, 8), 16)
+}
+# On which side is a box? -1: the line goes through it
+fn box_side(b, a, l) {
+    s = get8(a, l + L_SLOPE)
+    if s == 0 {
+        y = get8(a, l + L_Y)
+        p = get8(b, Q_TOP) > y
+        q = get8(b, Q_BOTTOM) > y
+        if get8(a, l + L_DX) < 0 { p = not p q = not q }
+    } else if s == 1 {
+        x = get8(a, l + L_X)
+        p = get8(b, Q_RIGHT) < x
+        q = get8(b, Q_LEFT) < x
+        if get8(a, l + L_DY) < 0 { p = not p q = not q }
+    } else if s == 2 {
+        p = line_side(a, l, get8(b, Q_LEFT), get8(b, Q_TOP))
+        q = line_side(a, l, get8(b, Q_RIGHT), get8(b, Q_BOTTOM))
+    } else {
+        p = line_side(a, l, get8(b, Q_RIGHT), get8(b, Q_TOP))
+        q = line_side(a, l, get8(b, Q_LEFT), get8(b, Q_BOTTOM))
+    }
+    if p == q { return p }
+    return -1
+}
+# The place of the subsector at x, y
+fn sub_at(w, x, y) {
+    b = w[W_NODE]
+    r = get8(w[W_N], N_NODES)
+    if r == 0 { return 0 }
+    r -= OSZ
+    while r < LEAF { r = get8(b, r + O_CHILD + node_side(b, r, x, y) * 8) }
+    return r - LEAF
+}
+fn sector_at(w, x, y) { return get8(w[W_SUB], sub_at(w, x, y) + U_SEC) }
+
+# ---- Things in the lists of their sector and their block. The newest one is the first
+fn put_in(w, t) {
+    m = w[W_M]
+    x = get8(m, t + T_X)
+    y = get8(m, t + T_Y)
+    s = sector_at(w, x, y)
+    set8(m, t + T_SEC, s)
+    f = get8(m, t + T_FLAGS)
+    if f & F_NOSECTOR == 0 {
+        c = w[W_SEC]
+        o = get8(c, s + S_THINGS)
+        set8(m, t + T_SNEXT, o)
+        set8(m, t + T_SPREV, 0)
+        if o != 0 { set8(m, o + T_SPREV, t) }
+        set8(c, s + S_THINGS, t)
+    }
+    set8(m, t + T_BLOCK, -1)
+    if f & F_NOBLOCK { return 0 }
+    b = block_at(w, x, y)
+    if b < 0 { return 0 }
+    h = w[W_HEADS]
+    o = get8(h, b)
+    set8(m, t + T_BLOCK, b)
+    set8(m, t + T_BNEXT, o)
+    set8(m, t + T_BPREV, 0)
+    if o != 0 { set8(m, o + T_BPREV, t) }
+    set8(h, b, t)
+}
+fn block_at(w, x, y) {
+    n = w[W_N]
+    x = sar(x - get8(n, N_BX), 23)
+    y = sar(y - get8(n, N_BY), 23)
+    if x < 0 or y < 0 or x >= get8(n, N_BW) or y >= get8(n, N_BH) { return -1 }
+    return (y * get8(n, N_BW) + x) * 8
+}
+# Its own way on is kept, for whoever is going through the list at this moment
+fn take_out(w, t) {
+    m = w[W_M]
+    if get8(m, t + T_FLAGS) & F_NOSECTOR == 0 {
+        o = get8(m, t + T_SNEXT)
+        p = get8(m, t + T_SPREV)
+        if o != 0 { set8(m, o + T_SPREV, p) }
+        if p != 0 { set8(m, p + T_SNEXT, o) } else if get8(m, t + T_SEC) >= 0 { set8(w[W_SEC], get8(m, t + T_SEC) + S_THINGS, o) }
+    }
+    b = get8(m, t + T_BLOCK)
+    if b < 0 { return 0 }
+    o = get8(m, t + T_BNEXT)
+    p = get8(m, t + T_BPREV)
+    if o != 0 { set8(m, o + T_BPREV, p) }
+    if p != 0 { set8(m, p + T_BNEXT, o) } else { set8(w[W_HEADS], b, o) }
+    set8(m, t + T_BLOCK, -1)
+}
+
+# ---- Could thing t stand at x, y? What it finds there is in W_Q. On the way it hits what it hits, and takes what it can take
+fn look_at(w, t, x, y) {
+    q = w[W_Q]
+    m = w[W_M]
+    n = w[W_N]
+    c = w[W_SEC]
+    r = get8(m, t + T_R)
+    set8(q, Q_X, x)
+    set8(q, Q_Y, y)
+    set8(q, Q_TOP, y + r)
+    set8(q, Q_BOTTOM, y - r)
+    set8(q, Q_RIGHT, x + r)
+    set8(q, Q_LEFT, x - r)
+    s = sector_at(w, x, y)
+    set8(q, Q_CEILLINE, -1)
+    set8(q, Q_FLOOR, get8(c, s + S_FLOOR))
+    set8(q, Q_DROP, get8(c, s + S_FLOOR))
+    set8(q, Q_CEIL, get8(c, s + S_CEIL))
+    set8(n, N_LOOK, get8(n, N_LOOK) + 1)
+    set8(n, N_NTOUCH, 0)
+    if get8(m, t + T_FLAGS) & F_GHOST { return 1 }
+    if not look_things(w, t, q, n) { return 0 }
+    return look_lines(w, t, q, n)
+}
+fn look_things(w, t, q, n) {
+    m = w[W_M]
+    h = w[W_HEADS]
+    x0 = most(0, sar(get8(q, Q_LEFT) - get8(n, N_BX) - RADIUS, 23))
+    x1 = least(get8(n, N_BW) - 1, sar(get8(q, Q_RIGHT) - get8(n, N_BX) + RADIUS, 23))
+    y0 = most(0, sar(get8(q, Q_BOTTOM) - get8(n, N_BY) - RADIUS, 23))
+    y1 = least(get8(n, N_BH) - 1, sar(get8(q, Q_TOP) - get8(n, N_BY) + RADIUS, 23))
+    e = get8(n, N_BW)
+    x = x0
+    while x <= x1 {
+        y = y0
+        while y <= y1 {
+            o = get8(h, (y * e + x) * 8)
+            while o != 0 {
+                if get8(m, o + T_FLAGS) & (F_SOLID | F_SPECIAL | F_TARGET) != 0 { if not meets(w, t, o) { return 0 } }
+                o = get8(m, o + T_BNEXT)
+            }
+            y += 1
+        }
+        x += 1
+    }
+    return 1
+}
+# Thing t comes to where o stands. 0: it can go no further
+fn meets(w, t, o) {
+    m = w[W_M]
+    q = w[W_Q]
+    d = get8(m, o + T_R) + get8(m, t + T_R)
+    if away(get8(m, o + T_X) - get8(q, Q_X)) >= d { return 1 }
+    if away(get8(m, o + T_Y) - get8(q, Q_Y)) >= d { return 1 }
+    if o == t { return 1 }
+    f = get8(m, t + T_FLAGS)
+    g = get8(m, o + T_FLAGS)
+    k = w[W_KIND]
+    u = get8(m, t + T_TYPE) * KSZ
+    if f & F_CHARGES {
+        hurt(w, o, pair(t, t), (rnd(w) % 8 + 1) * get8(k, u + K_DAMAGE))
+        stop_charge(w, t)
+        return 0
+    }
+    if f & F_MISSILE {
+        z = get8(m, t + T_Z)
+        if z > get8(m, o + T_Z) + get8(m, o + T_H) or z + get8(m, t + T_H) < get8(m, o + T_Z) { return 1 }
+        s = whom(w, get8(m, t + T_TARGET))
+        if s != 0 {
+            a = get8(m, s + T_TYPE)
+            b = get8(m, o + T_TYPE)
+            if a == b or a == M_KNIGHT and b == M_BARON or a == M_BARON and b == M_KNIGHT {
+                if o == s { return 1 }
+                # its own kind takes no harm, but it explodes. Players do harm each other
+                if b != M_PLAYER { return 0 }
+            }
+        }
+        if g & F_TARGET == 0 { return g & F_SOLID == 0 }
+        hurt(w, o, pair(t, s), (rnd(w) % 8 + 1) * get8(k, u + K_DAMAGE))
+        return 0
+    }
+    if g & F_SPECIAL { if f & F_PICKS { touched(w, o, t) } }
+    return g & F_SOLID == 0
+}
+fn pair(a, b) { l = list(2) l[0] = a l[1] = b return l }
+fn look_lines(w, t, q, n) {
+    b = w[W_BLOCK]
+    a = w[W_LINE]
+    x0 = most(0, sar(get8(q, Q_LEFT) - get8(n, N_BX), 23))
+    x1 = least(get8(n, N_BW) - 1, sar(get8(q, Q_RIGHT) - get8(n, N_BX), 23))
+    y0 = most(0, sar(get8(q, Q_BOTTOM) - get8(n, N_BY), 23))
+    y1 = least(get8(n, N_BH) - 1, sar(get8(q, Q_TOP) - get8(n, N_BY), 23))
+    e = get8(n, N_BW)
+    look = get8(n, N_LOOK)
+    x = x0
+    while x <= x1 {
+        y = y0
+        while y <= y1 {
+            i = get4(b, (y * e + x) * 4)
+            l = get4(b, i)
+            while l != NOLINE {
+                if get8(a, l + L_SEEN) != look { set8(a, l + L_SEEN, look) if not passes(w, t, a, l) { return 0 } }
+                i += 4
+                l = get4(b, i)
+            }
+            y += 1
+        }
+        x += 1
+    }
+    return 1
+}
+# Line l is near thing t. 0: it cannot go over it
+fn passes(w, t, a, l) {
+    q = w[W_Q]
+    if get8(q, Q_RIGHT) <= get8(a, l + L_LEFT) or get8(q, Q_LEFT) >= get8(a, l + L_RIGHT) { return 1 }
+    if get8(q, Q_TOP) <= get8(a, l + L_BOTTOM) or get8(q, Q_BOTTOM) >= get8(a, l + L_TOP) { return 1 }
+    if box_side(q, a, l) >= 0 { return 1 }
+    if get8(a, l + L_BACK) < 0 { return 0 }
+    m = w[W_M]
+    if get8(m, t + T_FLAGS) & F_MISSILE == 0 {
+        f = get8(a, l + L_FLAGS)
+        if f & LF_BLOCKS { return 0 }
+        if f & LF_NOMONSTERS { if get8(m, t + T_PLAYER) == 0 { return 0 } }
+    }
+    opening(w, a, l)
+    if get8(q, Q_OTOP) < get8(q, Q_CEIL) { set8(q, Q_CEIL, get8(q, Q_OTOP)) set8(q, Q_CEILLINE, l) }
+    if get8(q, Q_OBOTTOM) > get8(q, Q_FLOOR) { set8(q, Q_FLOOR, get8(q, Q_OBOTTOM)) }
+    if get8(q, Q_OLOW) < get8(q, Q_DROP) { set8(q, Q_DROP, get8(q, Q_OLOW)) }
+    if get8(a, l + L_SPECIAL) != 0 {
+        n = w[W_N]
+        k = get8(n, N_NTOUCH)
+        if k < 1024 { set8(w[W_TOUCH], k * 8, l) set8(n, N_NTOUCH, k + 1) }
+    }
+    return 1
+}
+# How much is open between both sides of line l
+fn opening(w, a, l) {
+    c = w[W_SEC]
+    q = w[W_Q]
+    f = get8(a, l + L_FRONT)
+    b = get8(a, l + L_BACK)
+    if b < 0 { set8(q, Q_OTOP, 0) set8(q, Q_OBOTTOM, 0) set8(q, Q_OLOW, 0) return 0 }
+    set8(q, Q_OTOP, least(get8(c, f + S_CEIL), get8(c, b + S_CEIL)))
+    x = get8(c, f + S_FLOOR)
+    y = get8(c, b + S_FLOOR)
+    set8(q, Q_OBOTTOM, most(x, y))
+    set8(q, Q_OLOW, least(x, y))
+}
+
+# Thing t goes to x, y if it can. 1 if it did
+fn go_to(w, t, x, y) {
+    q = w[W_Q]
+    m = w[W_M]
+    set8(q, Q_FITS, 0)
+    if not look_at(w, t, x, y) { return 0 }
+    f = get8(m, t + T_FLAGS)
+    if f & F_GHOST == 0 {
+        lo = get8(q, Q_FLOOR)
+        hi = get8(q, Q_CEIL)
+        h = get8(m, t + T_H)
+        z = get8(m, t + T_Z)
+        if hi - lo < h { return 0 }
+        set8(q, Q_FITS, 1)
+        if f & F_CLIMBS == 0 { if hi - z < h or lo - z > STEP { return 0 } }
+        if f & (F_DROPS | F_FLOATS) == 0 { if lo - get8(q, Q_DROP) > STEP { return 0 } }
+    }
+    ox = get8(m, t + T_X)
+    oy = get8(m, t + T_Y)
+    take_out(w, t)
+    set8(m, t + T_FLOOR, get8(q, Q_FLOOR))
+    set8(m, t + T_CEIL, get8(q, Q_CEIL))
+    set8(m, t + T_X, x)
+    set8(m, t + T_Y, y)
+    put_in(w, t)
+    if f & (F_CLIMBS | F_GHOST) == 0 { crossed(w, t, ox, oy) }
+    return 1
+}
+# The lines it went over, the last one that was found first. Going through one of them can end this: then nothing is left in the list
+fn crossed(w, t, ox, oy) {
+    n = w[W_N]
+    a = w[W_LINE]
+    m = w[W_M]
+    loop {
+        k = get8(n, N_NTOUCH)
+        if k == 0 { return 0 }
+        set8(n, N_NTOUCH, k - 1)
+        l = get8(w[W_TOUCH], (k - 1) * 8)
+        s = line_side(a, l, ox, oy)
+        if s != line_side(a, l, get8(m, t + T_X), get8(m, t + T_Y)) { if get8(a, l + L_SPECIAL) != 0 { walked_over(w, l, s, t) } }
+    }
+}
+# The floor or the ceiling moved. Does it still fit? It goes with the floor
+fn fits_now(w, t) {
+    m = w[W_M]
+    q = w[W_Q]
+    z = get8(m, t + T_Z)
+    on = z == get8(m, t + T_FLOOR)
+    look_at(w, t, get8(m, t + T_X), get8(m, t + T_Y))
+    lo = get8(q, Q_FLOOR)
+    hi = get8(q, Q_CEIL)
+    h = get8(m, t + T_H)
+    set8(m, t + T_FLOOR, lo)
+    set8(m, t + T_CEIL, hi)
+    if on { set8(m, t + T_Z, lo) } else if z + h > hi { set8(m, t + T_Z, hi - h) }
+    return hi - lo >= h
+}
+
+# ---- A straight way, and what lies on it. 24 bytes for each: how far (a part of the way), line or NOONE | thing
+fn way(w, x, y, x2, y2) { return 0 }
+fn collect(w, from, to, things) {
+    q = w[W_Q]
+    n = w[W_N]
+    set8(n, N_LOOK, get8(n, N_LOOK) + 1)
+    set8(n, N_NHITS, 0)
+    ox = get8(n, N_BX)
+    oy = get8(n, N_BY)
+    x = from[0]
+    y = from[1]
+    # not exactly on the edge of a block
+    if x - ox & 0x7fffff == 0 { x += FU }
+    if y - oy & 0x7fffff == 0 { y += FU }
+    set8(q, Q_WAY, x)
+    set8(q, Q_WAY2, y)
+    set8(q, Q_WAY3, to[0] - x)
+    set8(q, Q_WAY4, to[1] - y)
+    s = bytes(80)
+    walk_begin(s, 0, x - ox, to[0] - ox)
+    walk_begin(s, 32, y - oy, to[1] - oy)
+    walk_cross(s, 0, 32, away(to[0] - x), to[1] - y)
+    walk_cross(s, 32, 0, away(to[1] - y), to[0] - x)
+    walk(w, s, things)
+}
+# Through the blocks: at V_AT in each direction, to V_TO, by V_BY. V_PART is how much is left of the first block, V_SLOPE how far the other
+# direction goes in one block of this one, and V_CUT where it is then
+const V_AT = 0
+const V_TO = 8
+const V_BY = 16
+const V_PART = 24
+const V_SLOPE = 64
+fn walk_begin(s, r, a, b) {
+    set8(s, r + V_AT, sar(a, 23))
+    set8(s, r + V_TO, sar(b, 23))
+    f = sar(a, 7) & 0xffff
+    if sar(b, 23) > sar(a, 23) { set8(s, r + V_BY, 1) set8(s, r + V_PART, FU - f) }
+    else if sar(b, 23) < sar(a, 23) { set8(s, r + V_BY, -1) set8(s, r + V_PART, f) }
+    else { set8(s, r + V_PART, FU) }
+}
+fn walk_cross(s, r, o, d, e) {
+    k = 256 * FU
+    if get8(s, r + V_BY) != 0 { k = fdiv(e, d) }
+    set8(s, V_SLOPE + r / 4, k)
+}
+fn walk(w, s, things) {
+    n = w[W_N]
+    q = w[W_Q]
+    x = get8(s, V_AT)
+    y = get8(s, 32 + V_AT)
+    # where the way crosses the edges of the blocks
+    xs = get8(s, V_SLOPE + 8)
+    ys = get8(s, V_SLOPE)
+    yc = sar(get8(q, Q_WAY2) - get8(n, N_BY), 7) + fmul(get8(s, V_PART), ys)
+    xc = sar(get8(q, Q_WAY) - get8(n, N_BX), 7) + fmul(get8(s, 32 + V_PART), xs)
+    for i in 0 .. 64 {
+        if x >= 0 and y >= 0 and x < get8(n, N_BW) and y < get8(n, N_BH) {
+            b = y * get8(n, N_BW) + x
+            hit_lines(w, b)
+            if things { hit_things(w, b) }
+        }
+        if x == get8(s, V_TO) and y == get8(s, 32 + V_TO) { return 0 }
+        if sar(yc, 16) == y { yc += ys x += get8(s, V_BY) }
+        else if sar(xc, 16) == x { xc += xs y += get8(s, 32 + V_BY) }
+    }
+}
+fn hit_lines(w, b) {
+    k = w[W_BLOCK]
+    a = w[W_LINE]
+    q = w[W_Q]
+    look = get8(w[W_N], N_LOOK)
+    long = away(get8(q, Q_WAY3)) > 16 * FU or away(get8(q, Q_WAY4)) > 16 * FU
+    i = get4(k, b * 4)
+    l = get4(k, i)
+    while l != NOLINE {
+        if get8(a, l + L_SEEN) != look {
+            set8(a, l + L_SEEN, look)
+            if long {
+                p = way_side(q, Q_WAY, get8(a, l + L_X), get8(a, l + L_Y))
+                r = way_side(q, Q_WAY, get8(a, l + L_X2), get8(a, l + L_Y2))
+            } else {
+                p = line_side(a, l, get8(q, Q_WAY), get8(q, Q_WAY2))
+                r = line_side(a, l, get8(q, Q_WAY) + get8(q, Q_WAY3), get8(q, Q_WAY2) + get8(q, Q_WAY4))
+            }
+            if p != r { hit(w, cut(q, Q_WAY, a, l), l) }
+        }
+        i += 4
+        l = get4(k, i)
+    }
+}
+# How far on way r of q the line at place l of a is
+fn cut(q, r, a, l) {
+    dx = get8(a, l + 16)
+    dy = get8(a, l + 24)
+    d = fmul(sar(dy, 8), get8(q, r + 16)) - fmul(sar(dx, 8), get8(q, r + 24))
+    if d == 0 { return 0 }
+    return fdiv(fmul(sar(get8(a, l) - get8(q, r), 8), dy) + fmul(sar(get8(q, r + 8) - get8(a, l + 8), 8), dx), d)
+}
+fn hit(w, f, l) {
+    if f < 0 { return 0 }
+    n = w[W_N]
+    k = get8(n, N_NHITS)
+    if k >= 4096 { return 0 }
+    set8(w[W_HITS], k * 24, f)
+    set8(w[W_HITS], k * 24 + 8, l)
+    set8(n, N_NHITS, k + 1)
+}
+# A thing counts as the diagonal of its box that lies across the way
+fn hit_things(w, b) {
+    m = w[W_M]
+    q = w[W_Q]
+    t = get8(w[W_HEADS], b * 8)
+    if t == 0 { return 0 }
+    d = bytes(32)
+    up_ = get8(q, Q_WAY3) ^ get8(q, Q_WAY4)
+    while t != 0 {
+        r = get8(m, t + T_R)
+        x = get8(m, t + T_X)
+        y = get8(m, t + T_Y)
+        e = 2 * r
+        if up_ > 0 { y += r e = 0 - e } else { y -= r }
+        x -= r
+        if way_side(q, Q_WAY, x, y) != way_side(q, Q_WAY, x + 2 * r, y + e) {
+            set8(d, 0, x)
+            set8(d, 8, y)
+            set8(d, 16, 2 * r)
+            set8(d, 24, e)
+            hit(w, cut(q, Q_WAY, d, 0), t | NOONE)
+        }
+        t = get8(m, t + T_BNEXT)
+    }
+}
+# The nearest that was not asked for yet, as its place in W_HITS, or -1. Beyond the end of the way nothing counts
+fn next_hit(w) {
+    h = w[W_HITS]
+    n = get8(w[W_N], N_NHITS) * 24
+    b = -1
+    f = FU + 1
+    i = 0
+    while i < n { if get8(h, i) < f { f = get8(h, i) b = i } i += 24 }
+    if b >= 0 { set8(h, b + 16, f) set8(h, b, BIGGEST) }
+    return b
+}
+fn hit_far(w, i) { return get8(w[W_HITS], i + 16) }
+fn hit_what(w, i) { return get8(w[W_HITS], i + 8) }
+
+# ---- Along a wall
+fn slide(w, t) {
+    m = w[W_M]
+    q = w[W_Q]
+    k = 0
+    loop {
+        k += 1
+        if k == 3 { return along_stairs(w, t) }
+        x = get8(m, t + T_X)
+        y = get8(m, t + T_Y)
+        r = get8(m, t + T_R)
+        mx = get8(m, t + T_MX)
+        my = get8(m, t + T_MY)
+        rx = r
+        ry = r
+        if mx <= 0 { rx = 0 - r }
+        if my <= 0 { ry = 0 - r }
+        set8(q, Q_FIRST, FU + 1)
+        # its three corners that lie in front
+        feel(w, t, x + rx, y + ry)
+        feel(w, t, x - rx, y + ry)
+        feel(w, t, x + rx, y - ry)
+        f = get8(q, Q_FIRST)
+        if f == FU + 1 { return along_stairs(w, t) }
+        l = get8(q, Q_FIRSTLINE)
+        f -= 0x800
+        if f > 0 { if not go_to(w, t, x + fmul(mx, f), y + fmul(my, f)) { return along_stairs(w, t) } }
+        # and the rest of the way along the wall
+        f = least(FU, FU - (f + 0x800))
+        if f <= 0 { return 0 }
+        turn_along(w, t, l, pair(fmul(mx, f), fmul(my, f)))
+        if go_to(w, t, get8(m, t + T_X) + get8(m, t + T_MX), get8(m, t + T_Y) + get8(m, t + T_MY)) { return 0 }
+    }
+}
+fn along_stairs(w, t) {
+    m = w[W_M]
+    x = get8(m, t + T_X)
+    y = get8(m, t + T_Y)
+    if not go_to(w, t, x, y + get8(m, t + T_MY)) { go_to(w, t, x + get8(m, t + T_MX), y) }
+}
+fn feel(w, t, x, y) {
+    m = w[W_M]
+    a = w[W_LINE]
+    q = w[W_Q]
+    collect(w, pair(x, y), pair(x + get8(m, t + T_MX), y + get8(m, t + T_MY)), 0)
+    loop {
+        i = next_hit(w)
+        if i < 0 { return 0 }
+        l = hit_what(w, i)
+        if get8(a, l + L_FLAGS) & LF_TWO == 0 {
+            # nothing is hit from behind
+            if line_side(a, l, get8(m, t + T_X), get8(m, t + T_Y)) { continue }
+        } else {
+            opening(w, a, l)
+            o = get8(q, Q_OTOP)
+            h = get8(m, t + T_H)
+            z = get8(m, t + T_Z)
+            if o - get8(q, Q_OBOTTOM) >= h and o - z >= h and get8(q, Q_OBOTTOM) - z <= STEP { continue }
+        }
+        if hit_far(w, i) < get8(q, Q_FIRST) { set8(q, Q_FIRST, hit_far(w, i)) set8(q, Q_FIRSTLINE, l) }
+        return 0
+    }
+}
+fn turn_along(w, t, l, v) {
+    a = w[W_LINE]
+    m = w[W_M]
+    s = get8(a, l + L_SLOPE)
+    x = v[0]
+    y = v[1]
+    if s == 0 { y = 0 } else if s == 1 { x = 0 } else {
+        u = w[W_T]
+        b = angle_of(u, get8(a, l + L_DX), get8(a, l + L_DY))
+        if line_side(a, l, get8(m, t + T_X), get8(m, t + T_Y)) { b = b + A180 & 0xffffffff }
+        d = angle_of(u, x, y) - b & 0xffffffff
+        if d > A180 { d = d + A180 & 0xffffffff }
+        n = fmul(far(x, y), dcos(u, d))
+        x = fmul(n, dcos(u, b))
+        y = fmul(n, dsin(u, b))
+    }
+    set8(m, t + T_MX, x)
+    set8(m, t + T_MY, y)
+}
+
+# ---- Aiming and shooting
+# Whom does thing t see in this direction, and how steep is the way there? 0 if nobody: Q_AIMED says who
+fn aim(w, t, angle, range) {
+    m = w[W_M]
+    q = w[W_Q]
+    u = w[W_T]
+    x = get8(m, t + T_X)
+    y = get8(m, t + T_Y)
+    set8(q, Q_EYE, get8(m, t + T_Z) + sar(get8(m, t + T_H), 1) + 8 * FU)
+    set8(q, Q_UP, 100 * FU / 160)
+    set8(q, Q_DOWN, -100 * FU / 160)
+    set8(q, Q_AIMED, 0)
+    set8(q, Q_RANGE, range)
+    collect(w, pair(x, y), pair(x + (range >> 16) * dcos(u, angle), y + (range >> 16) * dsin(u, angle)), 1)
+    loop {
+        i = next_hit(w)
+        if i < 0 { return 0 }
+        l = hit_what(w, i)
+        d = fmul(range, hit_far(w, i))
+        if l & NOONE == 0 { if not looks_past(w, l, d) { return 0 } continue }
+        o = l ^ NOONE
+        if o == t or get8(m, o + T_FLAGS) & F_TARGET == 0 { continue }
+        e = get8(q, Q_EYE)
+        hi = fdiv(get8(m, o + T_Z) + get8(m, o + T_H) - e, d)
+        lo = fdiv(get8(m, o + T_Z) - e, d)
+        if hi < get8(q, Q_DOWN) or lo > get8(q, Q_UP) { continue }
+        set8(q, Q_AIMED, o)
+        return (least(hi, get8(q, Q_UP)) + most(lo, get8(q, Q_DOWN))) / 2
+    }
+}
+# What can still be seen above and below line l
+fn looks_past(w, l, d) {
+    a = w[W_LINE]
+    q = w[W_Q]
+    c = w[W_SEC]
+    if get8(a, l + L_FLAGS) & LF_TWO == 0 { return 0 }
+    opening(w, a, l)
+    lo = get8(q, Q_OBOTTOM)
+    hi = get8(q, Q_OTOP)
+    if lo >= hi { return 0 }
+    f = get8(a, l + L_FRONT)
+    b = get8(a, l + L_BACK)
+    e = get8(q, Q_EYE)
+    if get8(c, f + S_FLOOR) != get8(c, b + S_FLOOR) { set8(q, Q_DOWN, most(get8(q, Q_DOWN), fdiv(lo - e, d))) }
+    if get8(c, f + S_CEIL) != get8(c, b + S_CEIL) { set8(q, Q_UP, least(get8(q, Q_UP), fdiv(hi - e, d))) }
+    return get8(q, Q_UP) > get8(q, Q_DOWN)
+}
+# One shot. v: how far it goes, how steep, how much harm it does
+fn shoot(w, t, angle, v) {
+    m = w[W_M]
+    q = w[W_Q]
+    u = w[W_T]
+    range = v[0]
+    x = get8(m, t + T_X)
+    y = get8(m, t + T_Y)
+    z = get8(m, t + T_Z) + sar(get8(m, t + T_H), 1) + 8 * FU
+    collect(w, pair(x, y), pair(x + (range >> 16) * dcos(u, angle), y + (range >> 16) * dsin(u, angle)), 1)
+    loop {
+        i = next_hit(w)
+        if i < 0 { return 0 }
+        l = hit_what(w, i)
+        f = hit_far(w, i)
+        d = fmul(range, f)
+        if l & NOONE == 0 {
+            if get8(w[W_LINE], l + L_SPECIAL) != 0 { was_shot(w, t, l) }
+            if flies_past(w, l, d, pair(z, v[1])) { continue }
+            return hits_wall(w, l, v, pair(z, f - fdiv(4 * FU, range)))
+        }
+        o = l ^ NOONE
+        if o == t or get8(m, o + T_FLAGS) & F_TARGET == 0 { continue }
+        if fdiv(get8(m, o + T_Z) + get8(m, o + T_H) - z, d) < v[1] or fdiv(get8(m, o + T_Z) - z, d) > v[1] { continue }
+        f -= fdiv(10 * FU, range)
+        p = shot_place(w, v, pair(z, f))
+        if get8(m, o + T_FLAGS) & F_NOBLOOD { puff(w, p, range) } else { blood(w, p, v[2]) }
+        if v[2] != 0 { hurt(w, o, pair(t, t), v[2]) }
+        return 0
+    }
+}
+fn shot_place(w, v, e) {
+    q = w[W_Q]
+    p = list(3)
+    p[0] = get8(q, Q_WAY) + fmul(get8(q, Q_WAY3), e[1])
+    p[1] = get8(q, Q_WAY2) + fmul(get8(q, Q_WAY4), e[1])
+    p[2] = e[0] + fmul(v[1], fmul(e[1], v[0]))
+    return p
+}
+fn flies_past(w, l, d, e) {
+    a = w[W_LINE]
+    c = w[W_SEC]
+    q = w[W_Q]
+    if get8(a, l + L_FLAGS) & LF_TWO == 0 { return 0 }
+    opening(w, a, l)
+    f = get8(a, l + L_FRONT)
+    b = get8(a, l + L_BACK)
+    if get8(c, f + S_FLOOR) != get8(c, b + S_FLOOR) { if fdiv(get8(q, Q_OBOTTOM) - e[0], d) > e[1] { return 0 } }
+    if get8(c, f + S_CEIL) != get8(c, b + S_CEIL) { if fdiv(get8(q, Q_OTOP) - e[0], d) < e[1] { return 0 } }
+    return 1
+}
+fn hits_wall(w, l, v, e) {
+    a = w[W_LINE]
+    c = w[W_SEC]
+    p = shot_place(w, v, e)
+    f = get8(a, l + L_FRONT)
+    sky = w[W_D][D_SKY]
+    if get8(c, f + S_CPIC) == sky {
+        # into the sky
+        if p[2] > get8(c, f + S_CEIL) { return 0 }
+        b = get8(a, l + L_BACK)
+        if b >= 0 { if get8(c, b + S_CPIC) == sky { return 0 } }
+    }
+    puff(w, p, v[0])
+}
+
+# ---- Can thing t see thing o?
+fn sees(w, t, o) {
+    m = w[W_M]
+    s = get8(m, t + T_SEC) / SSZ * (get8(w[W_N], N_SECS) / SSZ) + get8(m, o + T_SEC) / SSZ
+    if w[W_REJ][s >> 3] >> (s & 7) & 1 { return 0 }
+    n = w[W_N]
+    set8(n, N_LOOK, get8(n, N_LOOK) + 1)
+    q = w[W_Q]
+    e = get8(m, t + T_Z) + get8(m, t + T_H) - sar(get8(m, t + T_H), 2)
+    set8(q, Q_EYE, e)
+    set8(q, Q_UP, get8(m, o + T_Z) + get8(m, o + T_H) - e)
+    set8(q, Q_DOWN, get8(m, o + T_Z) - e)
+    x = get8(m, t + T_X)
+    y = get8(m, t + T_Y)
+    set8(q, Q_WAY, x)
+    set8(q, Q_WAY2, y)
+    set8(q, Q_WAY3, get8(m, o + T_X) - x)
+    set8(q, Q_WAY4, get8(m, o + T_Y) - y)
+    set8(q, Q_ENDX, get8(m, o + T_X))
+    set8(q, Q_ENDY, get8(m, o + T_Y))
+    r = get8(n, N_NODES)
+    if r == 0 { return glance(w, 0) }
+    return looks_through(w, r - OSZ)
+}
+fn looks_through(w, r) {
+    q = w[W_Q]
+    b = w[W_NODE]
+    while r < LEAF {
+        s = coarse_side(b, r, get8(q, Q_WAY), get8(q, Q_WAY2))
+        if s == 2 { s = 0 }
+        # both ends on the same side: the other side does not matter
+        if s == coarse_side(b, r, get8(q, Q_ENDX), get8(q, Q_ENDY)) { r = get8(b, r + O_CHILD + s * 8) continue }
+        if not looks_through(w, get8(b, r + O_CHILD + s * 8)) { return 0 }
+        r = get8(b, r + O_CHILD + (1 - s) * 8)
+    }
+    return glance(w, r - LEAF)
+}
+# On which side in whole units. 2: exactly on it
+fn coarse_side(b, r, x, y) {
+    dx = get8(b, r + 16)
+    dy = get8(b, r + 24)
+    if dx == 0 { if x == get8(b, r) { return 2 } if x < get8(b, r) { return dy > 0 } return dy < 0 }
+    # for lines along x the game compares the wrong number here, and that is part of it
+    if dy == 0 { if x == get8(b, r + 8) { return 2 } if y <= get8(b, r + 8) { return dx < 0 } return dx > 0 }
+    k = sar(dy, 16) * sar(x - get8(b, r), 16)
+    e = sar(y - get8(b, r + 8), 16) * sar(dx, 16)
+    if e < k { return 0 }
+    if e == k { return 2 }
+    return 1
+}
+fn glance(w, u) {
+    b = w[W_SUB]
+    g = w[W_SEG]
+    a = w[W_LINE]
+    q = w[W_Q]
+    look = get8(w[W_N], N_LOOK)
+    i = get8(b, u + U_FIRST)
+    e = i + get8(b, u + U_COUNT) * GSZ
+    while i < e {
+        l = get8(g, i + G_LINE)
+        i += GSZ
+        if get8(a, l + L_SEEN) == look { continue }
+        set8(a, l + L_SEEN, look)
+        if coarse_side(q, Q_WAY, get8(a, l + L_X), get8(a, l + L_Y)) == coarse_side(q, Q_WAY, get8(a, l + L_X2), get8(a, l + L_Y2)) { continue }
+        if coarse_side(a, l, get8(q, Q_WAY), get8(q, Q_WAY2)) == coarse_side(a, l, get8(q, Q_ENDX), get8(q, Q_ENDY)) { continue }
+        if get8(a, l + L_FLAGS) & LF_TWO == 0 { return 0 }
+        if not seen_past(w, a, l, q) { return 0 }
+    }
+    return 1
+}
+fn seen_past(w, a, l, q) {
+    c = w[W_SEC]
+    f = get8(a, l + L_FRONT)
+    b = get8(a, l + L_BACK)
+    floors = get8(c, f + S_FLOOR) != get8(c, b + S_FLOOR)
+    ceils = get8(c, f + S_CEIL) != get8(c, b + S_CEIL)
+    if not floors and not ceils { return 1 }
+    opening(w, a, l)
+    hi = get8(q, Q_OTOP)
+    lo = get8(q, Q_OBOTTOM)
+    if lo >= hi { return 0 }
+    d = cut(q, Q_WAY, a, l)
+    if floors { set8(q, Q_DOWN, most(get8(q, Q_DOWN), fdiv(lo - get8(q, Q_EYE), d))) }
+    if ceils { set8(q, Q_UP, least(get8(q, Q_UP), fdiv(hi - get8(q, Q_EYE), d))) }
+    return get8(q, Q_UP) > get8(q, Q_DOWN)
+}

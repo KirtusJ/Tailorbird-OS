@@ -1,0 +1,400 @@
+# The files of the game (WAD): their parts by name, and pictures made ready for drawing. All files lie one behind the other in one large piece of
+# memory, and behind them is room for textures that are put together. A place in that memory is all that the drawing needs to know.
+# Nothing in a file is believed: whatever leads outside of it counts as not there.
+use dmath
+const D_SRC = 0         # the memory
+const D_N = 1           # how many parts there are
+const D_DIR = 2         # 24 bytes for each: name, place, size
+const D_HEADS = 3       # to find a name: 4096 places for the last part with such a sum
+const D_NEXT = 4        # and the one before
+const D_GOOD = 5        # 1 this is a picture without mistakes, 2 it is not, 0 nobody looked yet
+const D_FREE = 6        # where the room begins
+const D_USED = 7
+const D_TEX = 8         # textures, 64 bytes each
+const D_NTEX = 9
+const D_FLATS = 10      # the parts with floors, 4 bytes each: the number of the part
+const D_NFLAT = 11
+const D_SPRITES = 12    # for each sprite, 32 pictures from 8 sides each: the number of the part + 1, and 1 << 31 if it is the other way round
+const D_SPNAMES = 13
+const D_LIGHT = 14      # where the 34 tables of light lie, and behind them the same for the other three colours of players
+const D_PAL = 15        # and the colours: 14 times 256
+const D_TEXNOW = 16     # for each texture which one is shown in its place
+const D_FLATNOW = 17
+const D_SKY = 18        # the floor that means sky
+const D_PATCHES = 19    # the parts that textures are made of
+const D_TEXHEADS = 20   # as above, for textures
+const D_MORE = 21       # the size of the memory
+const D_TEXNEXT = 22
+const DLIST = 23
+const LIGHTSIZE = 8704
+
+const X_NAME = 0
+const X_W = 8
+const X_H = 16
+const X_PIECES = 24     # how many pictures it is made of
+const X_AT = 32         # where they stand
+const X_SOLID = 40      # where it lies when it is ready: column after column. 0: not yet
+const X_HOLES = 48      # where its runs of points lie, for one that can be seen through: for each column their place, then 2 bytes first row, 2 how many. 0: not yet
+const X_SWITCH = 56     # the texture of the same switch when it is pressed, or -1
+const XSIZE = 64
+
+fn dwad(src) {
+    d = list(DLIST)
+    for i in 0 .. DLIST { d[i] = 0 }
+    d[D_SRC] = src
+    d[D_MORE] = len(src)
+    d[D_DIR] = ""
+    return d
+}
+# Up to 8 letters as a number: small ones become large, and nothing counts behind a 0
+fn name8(b) {
+    o = bytes(8)
+    for i in 0 .. least(len(b), 8) { c = b[i] if c == 0 { break } if c >= 'a' and c <= 'z' { c -= 32 } o[i] = c }
+    return get8(o, 0)
+}
+fn sum12(n) { return (n ^ n >> 12 ^ n >> 23 ^ n >> 37 ^ n >> 50) & 4095 }
+# One more file: it lies at `at` and has n bytes. 1, or a sentence that says what is wrong
+fn add_file(d, at, n) {
+    s = d[D_SRC]
+    if n < 12 { return "This file is too short to be a game file (WAD)." }
+    if get4(s, at + 1) & 0xffffff != 0x444157 { return "This is not a game file (WAD): it does not begin with IWAD or PWAD." }
+    k = get4(s, at + 4)
+    dir = get4(s, at + 8)
+    if k > 60000 or dir > n or dir + k * 16 > n { return "This game file is damaged: its list of parts lies outside of the file. It may not have been downloaded completely." }
+    old = d[D_N]
+    b = bytes((old + k) * 24)
+    paste(b, 0, d[D_DIR])
+    for i in 0 .. k {
+        e = at + dir + i * 16
+        p = get4(s, e)
+        z = get4(s, e + 4)
+        if p + z > n { p = 0 z = 0 }
+        r = (old + i) * 24
+        set8(b, r, name8(s[e + 8 : e + 16]))
+        set8(b, r + 8, at + p)
+        set8(b, r + 16, z)
+    }
+    d[D_DIR] = b
+    d[D_N] = old + k
+    return 1
+}
+# Part i: its place and size
+fn lump_at(d, i) { return get8(d[D_DIR], i * 24 + 8) }
+fn lump_size(d, i) { return get8(d[D_DIR], i * 24 + 16) }
+fn lump_name(d, i) { return get8(d[D_DIR], i * 24) }
+fn lump(d, i) { a = lump_at(d, i) return d[D_SRC][a : a + lump_size(d, i)] }
+# The last part with this name, or -1
+fn part_called(d, name) { return part8(d, name8(name)) }
+fn part8(d, n) {
+    i = get4(d[D_HEADS], sum12(n) * 4)
+    while i > 0 { if lump_name(d, i - 1) == n { return i - 1 } i = get4(d[D_NEXT], (i - 1) * 4) }
+    return -1
+}
+# After the last file: makes the lists. 1, or what is missing
+fn files_ready(d, names) {
+    h = bytes(4096 * 4)
+    x = bytes(d[D_N] * 4)
+    for i in 0 .. d[D_N] { k = sum12(lump_name(d, i)) * 4 set4(x, i * 4, get4(h, k)) set4(h, k, i + 1) }
+    d[D_HEADS] = h
+    d[D_NEXT] = x
+    d[D_GOOD] = bytes(d[D_N])
+    p = part_called(d, "PLAYPAL")
+    c = part_called(d, "COLORMAP")
+    if p < 0 or c < 0 { return "This file has no colours (PLAYPAL, COLORMAP). It may be an addition to a game: choose the main file of the game first." }
+    if lump_size(d, p) < 768 or lump_size(d, c) < LIGHTSIZE { return "This game file is damaged: its colours are not complete." }
+    d[D_PAL] = lump_at(d, p)
+    r = lights(d, lump_at(d, c))
+    if kind(r) == 2 { return r }
+    floors_(d)
+    sprites_(d, names)
+    return textures_(d)
+}
+fn palettes(d) { return least(14, lump_size(d, part_called(d, "PLAYPAL")) / 768) }
+# The tables of light, once more for each colour that clothes can have: what is green becomes grey, brown or red
+data CLOTHES = 70 60 40 20
+fn lights(d, c) {
+    s = d[D_SRC]
+    at = d[D_FREE]
+    if at + 4 * LIGHTSIZE > d[D_MORE] { return "There is not enough memory for this game." }
+    for k in 0 .. 4 { for i in 0 .. 34 { for j in 0 .. 256 {
+        x = j
+        if x & 0xf0 == 0x70 { x = x & 15 | CLOTHES[k] }
+        s[at + k * LIGHTSIZE + i * 256 + j] = s[c + i * 256 + x]
+    } } }
+    d[D_LIGHT] = at
+    d[D_FREE] = at + 4 * LIGHTSIZE
+    d[D_USED] = d[D_FREE]
+    return 1
+}
+# Is part i a mark like F_START, S_END, FF_START? `c` is F or S. 1 it begins, 2 it ends
+fn mark_(n, c) {
+    if n & 255 != c { return 0 }
+    if n >> 8 & 255 == c { n = n >> 8 }
+    if n >> 8 == 0x54524154535f { return 1 }
+    if n >> 8 == 0x444e455f { return 2 }
+    return 0
+}
+fn floors_(d) {
+    f = bytes((d[D_N] + 1) * 4)
+    n = 0
+    in_ = 0
+    seen = bytes(4096 * 4)
+    for i in 0 .. d[D_N] {
+        k = mark_(lump_name(d, i), 'F')
+        if k { in_ = k == 1 continue }
+        if not in_ or lump_size(d, i) < 4096 { continue }
+        # one of a later file takes the place of the older one, so that the order stays
+        old = -1
+        h = sum12(lump_name(d, i)) * 4
+        if get4(seen, h) != 0 { old = floor_at(d, f, n, lump_name(d, i)) }
+        if old >= 0 { set4(f, old * 4, i) } else { set4(f, n * 4, i) n += 1 set4(seen, h, 1) }
+    }
+    d[D_FLATS] = f
+    d[D_NFLAT] = n
+    d[D_SKY] = floor_at(d, f, n, name8("F_SKY1"))
+    if d[D_SKY] < 0 { d[D_SKY] = 100000 }
+    t = bytes((n + 1) * 4)
+    for i in 0 .. n { set4(t, i * 4, i) }
+    d[D_FLATNOW] = t
+}
+fn floor_at(d, f, n, name) { for i in 0 .. n { if lump_name(d, get4(f, i * 4)) == name { return i } } return -1 }
+fn floor_called(d, name) {
+    # most levels use the same few
+    i = part8(d, name)
+    if i < 0 { if name == name8("F_SKY1") { return d[D_SKY] } return -1 }
+    return floor_at(d, d[D_FLATS], d[D_NFLAT], name)
+}
+# Where floor n lies in the memory, moving ones as they are now
+fn floor_ready(d, n) { return lump_at(d, get4(d[D_FLATS], get4(d[D_FLATNOW], n * 4) * 4)) }
+
+# ---- Sprites. TROOA2A8: picture A of TROO from side 2, and the other way round from side 8
+fn sprites_(d, names) {
+    n = len(names) / 4
+    o = bytes(n * 32 * 8 * 4)
+    in_ = 0
+    for i in 0 .. d[D_N] {
+        a = lump_name(d, i)
+        k = mark_(a, 'S')
+        if k { in_ = k == 1 continue }
+        if not in_ or lump_size(d, i) < 8 { continue }
+        s = 0
+        while s < n { if get4(names, s * 4) == a & 0xffffffff { break } s += 1 }
+        if s == n { continue }
+        one_side(o, s, a >> 32 & 0xffff, i + 1)
+        if a >> 48 != 0 { one_side(o, s, a >> 48, i + 1 | 1 << 31) }
+    }
+    d[D_SPRITES] = o
+}
+fn one_side(o, s, w, v) {
+    f = (w & 255) - 65
+    r = (w >> 8) - 48
+    if f < 0 or f > 31 or r < 0 or r > 8 { return 0 }
+    at = (s * 32 + f) * 32
+    if r > 0 { set4(o, at + (r - 1) * 4, v) return 0 }
+    for i in 0 .. 8 { set4(o, at + i * 4, v) }
+}
+
+# ---- Pictures: 2 bytes width, height, how far the place is from the left and from the top, then for each column where its runs are: first row, how many
+# points, one byte, the points, one byte, and 255 behind the last. Is part i one without mistakes?
+fn is_picture(d, i) {
+    if i < 0 { return 0 }
+    g = d[D_GOOD][i]
+    if g == 0 { g = 2 - whole_picture(lump(d, i)) d[D_GOOD][i] = g }
+    return g == 1
+}
+fn whole_picture(p) {
+    n = len(p)
+    if n < 12 { return 0 }
+    w = get2(p, 0)
+    if w == 0 or w > 4096 or get2(p, 2) == 0 or get2(p, 2) > 4096 or 8 + w * 4 > n { return 0 }
+    for x in 0 .. w {
+        at = get4(p, 8 + x * 4)
+        k = 0
+        loop {
+            if at >= n { return 0 }
+            if p[at] == 255 { break }
+            if at + 4 > n { return 0 }
+            at += p[at + 1] + 4
+            k += 1
+            if k > 300 { return 0 }
+        }
+    }
+    return 1
+}
+
+# ---- Textures: walls that are put together from pictures
+fn textures_(d) {
+    p = part_called(d, "PNAMES")
+    if p < 0 { return "This file has no walls (PNAMES). It may be an addition to a game: choose the main file of the game first." }
+    p = lump(d, p)
+    n = 0
+    if len(p) >= 4 { n = least(get4(p, 0), (len(p) - 4) / 8) }
+    b = bytes(n * 4)
+    for i in 0 .. n { set4(b, i * 4, part8(d, name8(p[4 + i * 8 : 12 + i * 8])) + 1) }
+    d[D_PATCHES] = b
+    k = 0
+    for i in 1 .. 3 { l = part_called(d, texpart(i)) if l >= 0 { if lump_size(d, l) >= 4 { k += least(get4(lump(d, l), 0), lump_size(d, l) / 4) } } }
+    if k == 0 { return "This game file has no list of walls (TEXTURE1)." }
+    t = bytes(k * XSIZE)
+    n = 0
+    for i in 1 .. 3 { l = part_called(d, texpart(i)) if l >= 0 { n = more_textures(d, t, n, l) } }
+    d[D_TEX] = t
+    d[D_NTEX] = n
+    b = bytes(n * 4)
+    for i in 0 .. n { set4(b, i * 4, i) }
+    d[D_TEXNOW] = b
+    # to find them by name. Of two with one name the first counts
+    h = bytes(4096 * 4)
+    x = bytes(n * 4)
+    for i in 0 .. n { j = n - 1 - i a = sum12(get8(t, j * XSIZE)) * 4 set4(x, j * 4, get4(h, a)) set4(h, a, j + 1) }
+    d[D_TEXHEADS] = h
+    d[D_TEXNEXT] = x
+    # SW1 with something behind it is a switch, and SW2 with the same is that switch when it is pressed
+    for i in 0 .. n {
+        a = get8(t, i * XSIZE)
+        set8(t, i * XSIZE + X_SWITCH, -1)
+        if a & 0xffff == 0x5753 and (a >> 16 & 255 == '1' or a >> 16 & 255 == '2') { j = wall_called(d, a ^ 0x030000) if j > 0 { set8(t, i * XSIZE + X_SWITCH, j) } }
+    }
+    return 1
+}
+fn texpart(i) { return join("TEXTURE", decimal(i)) }
+fn more_textures(d, t, n, l) {
+    p = lump(d, l)
+    base = lump_at(d, l)
+    if len(p) < 4 { return n }
+    for i in 0 .. least(get4(p, 0), (len(p) - 4) / 4) {
+        at = get4(p, 4 + i * 4)
+        r = n * XSIZE
+        n += 1
+        set8(t, r + X_W, 1)
+        set8(t, r + X_H, 1)
+        if at + 22 > len(p) { continue }
+        w = get2(p, at + 12)
+        h = get2(p, at + 14)
+        k = get2(p, at + 20)
+        set8(t, r, name8(p[at : at + 8]))
+        if w == 0 or h == 0 or w > 4096 or h > 2048 or at + 22 + k * 10 > len(p) { continue }
+        set8(t, r + X_W, w)
+        set8(t, r + X_H, h)
+        set8(t, r + X_PIECES, k)
+        set8(t, r + X_AT, base + at + 22)
+    }
+    return n
+}
+# The number of a wall. 0: none, which is written as "-", -1: there is none with this name
+fn wall_called(d, name) {
+    if name & 255 == '-' or name == 0 { return 0 }
+    t = d[D_TEX]
+    i = get4(d[D_TEXHEADS], sum12(name) * 4)
+    while i > 0 { if get8(t, (i - 1) * XSIZE) == name { return i - 1 } i = get4(d[D_TEXNEXT], (i - 1) * 4) }
+    return -1
+}
+# Room behind the files for n bytes. Its place, or 0: there is none left
+fn room_in(d, n) {
+    at = d[D_USED]
+    if at + n > d[D_MORE] { return 0 }
+    d[D_USED] = at + n
+    return at
+}
+# Before another level: the textures of the last one are not kept
+fn textures_away(d) {
+    t = d[D_TEX]
+    for i in 0 .. d[D_NTEX] { set8(t, i * XSIZE + X_SOLID, 0) set8(t, i * XSIZE + X_HOLES, 0) }
+    d[D_USED] = d[D_FREE]
+}
+# Puts texture n together, if that was not done yet. Where it lies, or 0
+fn wall_ready(d, n) {
+    r = n * XSIZE
+    t = d[D_TEX]
+    if get8(t, r + X_SOLID) > 0 { return get8(t, r + X_SOLID) }
+    return put_together(d, r, nil)
+}
+# The same for one with holes: where its runs lie
+fn holes_ready(d, n) {
+    r = n * XSIZE
+    t = d[D_TEX]
+    if get8(t, r + X_HOLES) > 0 { return get8(t, r + X_HOLES) }
+    w = get8(t, r + X_W)
+    h = get8(t, r + X_H)
+    m = bytes(w * h)
+    if put_together(d, r, m) == 0 { return 0 }
+    # at most every other point begins a run
+    o = bytes(w * 4 + w * (h / 2 + 2) * 4)
+    n = w * 4
+    for x in 0 .. w {
+        set4(o, x * 4, n)
+        y = x * h
+        e = y + h
+        while y < e {
+            y = least(find(m, 1, y), e)
+            if y >= e { break }
+            k = least(find(m, 0, y), e)
+            set2(o, n, y - x * h)
+            set2(o, n + 2, k - y)
+            n += 4
+            y = k
+        }
+        set2(o, n, 0xffff)
+        n += 4
+    }
+    at = room_in(d, n)
+    if at == 0 { return 0 }
+    paste(d[D_SRC], at, o[0 : n])
+    set8(t, r + X_HOLES, at)
+    return at
+}
+# m: a byte for each point that becomes 1 where there is one, or nil
+fn put_together(d, r, m) {
+    t = d[D_TEX]
+    w = get8(t, r + X_W)
+    h = get8(t, r + X_H)
+    at = get8(t, r + X_SOLID)
+    if at == 0 {
+        at = room_in(d, w * h)
+        if at == 0 { return 0 }
+        s = d[D_SRC]
+        paste(s, at, bytes(w * h))
+        set8(t, r + X_SOLID, at)
+    }
+    for i in 0 .. get8(t, r + X_PIECES) { one_piece(d, r, get8(t, r + X_AT) + i * 10, m) }
+    return at
+}
+fn one_piece(d, r, a, m) {
+    s = d[D_SRC]
+    k = get2(s, a + 4)
+    if k * 4 + 4 > len(d[D_PATCHES]) { return 0 }
+    i = get4(d[D_PATCHES], k * 4) - 1
+    if not is_picture(d, i) { return 0 }
+    t = d[D_TEX]
+    x0 = signed(get2(s, a), 16)
+    q = list(4)
+    q[0] = signed(get2(s, a + 2), 16)
+    q[1] = get8(t, r + X_H)
+    q[3] = lump_at(d, i)
+    w = get8(t, r + X_W)
+    o = list(2)
+    o[0] = get8(t, r + X_SOLID)
+    o[1] = m
+    for x in most(0, 0 - x0) .. least(get2(s, q[3]), w - x0) {
+        q[2] = (x0 + x) * q[1]
+        runs_into(s, q, q[3] + get4(s, q[3] + 8 + x * 4), o)
+    }
+}
+# One column of a picture. q: how far down its first row goes, how high the texture is, where this column begins in it. o: the texture, and m from above
+fn runs_into(s, q, at, o) {
+    top = -1
+    while s[at] != 255 {
+        # in pictures higher than 254 rows a run that does not begin lower than the last one is counted from there
+        if s[at] <= top { top += s[at] } else { top = s[at] }
+        n = s[at + 1]
+        y = q[0] + top
+        a = most(0, 0 - y)
+        b = least(n, q[1] - y)
+        if b > a {
+            paste(s, o[0] + q[2] + y + a, s[at + 3 + a : at + 3 + b])
+            if kind(o[1]) == 2 { ones(o[1], q[2] + y + a, q[2] + y + b) }
+        }
+        at += n + 4
+    }
+}
+fn ones(m, a, b) { while a < b { m[a] = 1 a += 1 } }
