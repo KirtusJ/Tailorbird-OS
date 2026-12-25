@@ -229,7 +229,7 @@ fn carry(s, what_, to, names) {
     x[0] = what_
     x[1] = to
     x[2] = names
-    o = options("carry", SYSTEM | TIMES | LOGS | READS | WRITES | 1 << 8 + FILES, 1 << 30, x)
+    o = options("carry", SYSTEM | TIMES | LOGS | READS | WRITES | 1 << 8 + FILES, 1 << 27, x)
     set4(o, 28, 3)
     p = begin("carry", o)
     if p < 0 { s[S_SAYS] = "There is not enough free memory for this. Close a program and try again." return 0 }
@@ -274,8 +274,8 @@ fn take_names(s, cut) {
     s[S_CUT] = ""
     if cut { s[S_CUT] = copied(n) }
     k = many(s)
-    t = " things are"
-    if k == 1 { t = " thing is" }
+    t = " items are"
+    if k == 1 { t = " item is" }
     s[S_SAYS] = join("+", decimal(k), t, " copied. Open another folder and click Paste.")
 }
 fn deletes(s) {
@@ -421,7 +421,7 @@ fn tools(g, s, x) {
     k = many(s)
     if s[S_ASKS] != 0 { return 0 }
     if s[S_AT] == "/trash" {
-        if k > 0 { if next_button(g, w, "Put back") { carry(s, "back", "", chosen_names(s)) again(g) } if next_button(g, w, "Delete for good ...") { s[S_ASKS] = Q_DELETE again(g) } }
+        if k > 0 { if next_button(g, w, "Put back") { carry(s, "back", "", chosen_names(s)) again(g) } if next_button(g, w, "Delete permanently ...") { s[S_ASKS] = Q_DELETE again(g) } }
         if s[S_COUNT] > 0 { if next_button(g, w, "Empty the trash ...") { s[S_ASKS] = Q_EMPTY again(g) } }
         return 0
     }
@@ -516,9 +516,9 @@ fn row(g, s, i, b) {
     t = size_text(number(column(l, 2)))
     if folder and s[S_AT] != "/trash" { t = "Folder" }
     x = bx(b) + bw(b)
-    text(c, xy(x - 140 - width(c, t), base(c, b)), t, tint(g, T_FAINT))
+    text(c, xy(x - 146 - width(c, t), base(c, b)), t, tint(g, T_FAINT))
     v = number(column(l, 3))
-    if v > 0 { left(c, box(x - 124, by(b), 10, LINE), when_text(v + number(setting("zone", "0")) * 60000), tint(g, T_FAINT)) }
+    if v > 0 { left(c, box(x - 130, by(b), 10, LINE), when_text(v + number(setting("zone", "0")) * 60000), tint(g, T_FAINT)) }
 }
 # Today, 14:05     Yesterday, 9:30     25 Dec 2026
 fn when_text(t) {
@@ -566,7 +566,7 @@ fn foot(g, s, b) {
 }
 fn counted(s) {
     k = many(s)
-    if k == 0 { if s[S_COUNT] == 1 { return "1 thing" } return join(decimal(s[S_COUNT]), " things") }
+    if k == 0 { if s[S_COUNT] == 1 { return "1 item" } return join(decimal(s[S_COUNT]), " items") }
     n = 0
     for i in 0 .. s[S_COUNT] { if s[S_MARKS][i] { n += number(column(line_at(s, i), 2)) } }
     t = join(decimal(k), " chosen")
@@ -604,19 +604,19 @@ fn question(g, s) {
     if q == Q_TEXT { t = "Name of the new text" }
     if q == Q_NAME { t = "New name" }
     k = many(s)
-    if q == Q_DELETE { t = join("Delete ", decimal(k), " things for good?") if k == 1 { t = join("Delete ", column(line_at(s, s[S_LAST]), 0), " for good?") } }
+    if q == Q_DELETE { t = join("Delete ", decimal(k), " items permanently?") if k == 1 { t = join("Delete ", column(line_at(s, s[S_LAST]), 0), " permanently?") } }
     if q == Q_EMPTY { t = "Empty the trash?" }
     face(g, BOLD | 17 << 8)
     text(c, xy(x, y + 38), fitting(c, t, 412), tint(g, T_INK))
     face(g, SANS | 14 << 8)
-    go = key(g, K_ENTER) and q >= Q_DELETE
+    go = 0          # Enter does not answer this one: what cannot be brought back needs a click
     if q >= Q_DELETE {
         t = "It cannot be brought back."
         if k > 1 or q == Q_EMPTY { t = "They cannot be brought back." }
         if starts(s[S_AT], "/disks/") { t = join("What is deleted on a USB stick or another disk does not go into the trash. ", t) }
         if q == Q_EMPTY { t = join("Everything in it will be deleted. ", t) }
         flowing(g, box(x, y + 58, 412, 60), t, tint(g, T_INK) | 21 << 32)
-        if button_(g, box(x + 212, y + 134, 200, 36), "Delete for good", tint(g, T_CORAL) | 0xffffff << 32) { go = 1 }
+        if button_(g, box(x + 212, y + 134, 200, 36), "Delete permanently", tint(g, T_CORAL) | 0xffffff << 32) { go = 1 }
         if button(g, box(x + 106, y + 134, 98, 36), "Cancel") or key(g, K_ESC) { s[S_ASKS] = 0 return again(g) }
         if go { s[S_ASKS] = 0 if q == Q_EMPTY { carry(s, "empty", "", "") } else { carry(s, "delete", "", for_good(s)) } again(g) }
         return 0

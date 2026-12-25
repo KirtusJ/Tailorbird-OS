@@ -1,0 +1,59 @@
+# Test: gives programs/carry.txt one order after the other, and writes down what lies where afterwards. tests/carry.py thinks up the orders and knows what should come out.
+use os, words, files, browse
+fn shown(p, depth) {
+    l = list_of(p)
+    at = 0
+    while at < len(l) {
+        n = copied(name_in(l, at))
+        f = l[at + 2] == A_FOLDER
+        z = get8(l, at + 3)
+        at = after(l, at)
+        q = inside_of(p, n)
+        if f { log(join("T ", q, "|folder\n")) if depth < 12 { shown(q, depth + 1) } continue }
+        d = ask(FILES | SOME << 8, q, 0, 12)
+        e = ask(FILES | SOME << 8, q, larger_(z - 12, 0), 12)
+        if kind(d) != 2 or kind(e) != 2 { d = "?" e = "?" }
+        log(join("T ", q, "|", join(decimal(z), "|", d, e), "\n"))
+    }
+}
+fn works(x, n) {
+    o = options("carry", SYSTEM | TIMES | LOGS | READS | WRITES | 1 << 8 + FILES, 1 << 27, x)
+    set4(o, 28, 3)
+    p = begin("carry", o)
+    loop {
+        m = wait(EVER)
+        if what(m) == -2 { if ended_in(m, p) { break } }
+        if what(m) >= 0 { reply(m, nil) }
+    }
+    r = host(5, 9, p)
+    log(join("S ", decimal(n), "|", decimal(get8(r, 0)), "|", r[32 : len(r)], "\n"))
+}
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    sleep(8 * SECOND)
+    d = read("/settings/carry_try")
+    if kind(d) != 2 { return 0 }
+    at = 0
+    n = 0
+    while at < len(d) {
+        e = find(d, '\n', at)
+        i = find(d, '|', at)
+        k = find(d, '|', i + 1)
+        x = list(3)
+        x[0] = d[at : i]
+        x[1] = d[i + 1 : k]
+        x[2] = copied(d[k + 1 : e])
+        for j in 0 .. len(x[2]) { if x[2][j] == ';' { x[2][j] = 0 } }
+        at = e + 1
+        works(x, n)
+        n += 1
+        shown("/notes", 0)
+        shown("/downloads", 0)
+        shown("/disks/HOLIDAY", 0)
+        t = read("/trash/list")
+        if kind(t) == 2 { log(join("L ", decimal(count_lines(t)), "\n")) }
+        log("E\n")
+    }
+    log("CARRY DONE\n")
+}
+fn count_lines(t) { k = 0 for i in 0 .. len(t) { k += t[i] == '\n' } return k }

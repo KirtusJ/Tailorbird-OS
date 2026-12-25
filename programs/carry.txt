@@ -5,7 +5,7 @@
 # While it works it logs "done|all|name". What it gives back at the end is for people, or empty if all went well.
 # Nothing is ever written over: if the name is taken, the new one gets a number. What is moved to another disk is only deleted here after what lies there is as
 # long as it was here.
-use os, words, files
+use os, words, files, browse
 const C_DONE = 0
 const C_ALL = 1
 const C_TOLD = 2
@@ -37,7 +37,7 @@ fn main(what_, to, names) {
         if what_ == "copy" { ok = copied_to(s, n, to) }
         if what_ == "move" { ok = moved_to(s, n, to) }
         if what_ == "trash" { ok = trashed(s, n) }
-        if what_ == "delete" { ok = kind(ask(FILES | REMOVE << 8, n, 1, nil)) == 1 if not ok { why(s, join(last_of(n), " could not be deleted: the disk cannot be written to.")) } }
+        if what_ == "delete" { ok = kind(ask(FILES | REMOVE << 8, n, 1, nil)) == 1 if not ok { why(s, join(last_of(n), " could not be deleted: the disk cannot be written to.")) } else if starts(n, "/trash/") { l = read(TRASHED) if kind(l) == 2 { write(TRASHED, without(l, last_of(n))) } } }
         if what_ == "back" { ok = out_of_trash(s, n) }
         if not ok { s[C_SKIPPED] = s[C_SKIPPED] + 1 }
     }
@@ -73,7 +73,28 @@ fn free_place(folder, n) {
     }
     return p
 }
+# Free bytes on the disk where this lies, or -1 if nobody knows
+fn free_at(p) {
+    d = disk_of_name(join(p, "/x"))
+    if len(d) == 0 { x = ask(FILES | SPACE << 8, nil, nil, nil) if kind(x) != 2 { return -1 } return get8(x, 8) }
+    v = ask(FILES | VOLUMES << 8, nil, nil, nil)
+    if kind(v) != 2 { return -1 }
+    at = 0
+    while at < len(v) {
+        e = find(v, '\n', at)
+        if v[at : find(v, '|', at)] == d { for i in 0 .. 4 { at = find(v, '|', at) + 1 } return number(v[at : find(v, '|', at)]) }
+        at = e + 1
+    }
+    return -1
+}
+fn fits(s, n, to) {
+    f = free_at(to)
+    z = size_below(n)
+    if f < 0 or z <= f { return 1 }
+    return why(s, join(join("There is not enough room for ", last_of(n), ": it needs "), size_text(z), " and ", join(size_text(f), " are free on that disk. Delete something there first, or choose another disk.")))
+}
 fn copied_to(s, n, to) {
+    if not fits(s, n, to) { return 0 }
     # a folder cannot be copied into itself
     if to == n or starts(to, join(n, "/")) { return why(s, join("The folder ", last_of(n), " cannot be copied into itself.")) }
     p = free_place(to, last_of(n))
@@ -136,6 +157,7 @@ fn moved_to(s, n, to) {
         if kind(ask(FILES | RENAME << 8, n, p, nil)) == 1 { return 1 }
         return why(s, join(last_of(n), " could not be moved: the disk cannot be written to, or the names get too long."))
     }
+    if not fits(s, n, to) { return 0 }
     p = free_place(to, last_of(n))
     if not tree(s, n, p) { ask(FILES | REMOVE << 8, p, 1, nil) return 0 }
     if size_below(p) != size_below(n) { return why(s, join(last_of(n), " was copied, but the copy does not have the same size. So it was not deleted here.")) }
@@ -146,6 +168,7 @@ fn moved_to(s, n, to) {
 # ---- The trash: a folder for each thing, with a number, and a line in the list: number|where it was|milliseconds since 1970|bytes
 fn trashed(s, n) {
     if starts(n, "/disks/") or starts(n, "/trash") { return why(s, "Only files on this computer go into the trash.") }
+    if kind(facts(n)) != 2 { return why(s, join(last_of(n), " is not there any more.")) }
     size = size_below(n)
     ask(FILES | FOLDER << 8, TRASH, nil, nil)
     l = read(TRASHED)
@@ -161,19 +184,25 @@ fn trashed(s, n) {
     write(TRASHED, l)
     return why(s, join(last_of(n), " could not be put into the trash: its name together with its folders is too long, or the disk cannot be written to."))
 }
+# The list without the line of this number
+fn without(l, k) {
+    at = 0
+    o = ""
+    while at < len(l) { e = find(l, '\n', at) if l[at : find(l, '|', at)] != k { o = join(o, l[at : e], "\n") } at = e + 1 }
+    return o
+}
 # n: /trash/NUMBER
 fn out_of_trash(s, n) {
     l = read(TRASHED)
     if kind(l) != 2 { return why(s, "The trash is empty.") }
     k = last_of(n)
     at = 0
-    o = ""
+    o = without(l, k)
     was = ""
     while at < len(l) {
-        e = find(l, '\n', at)
         i = find(l, '|', at)
-        if l[at : i] == k { was = copied(l[i + 1 : find(l, '|', i + 1)]) } else { o = join(o, l[at : e], "\n") }
-        at = e + 1
+        if l[at : i] == k { was = copied(l[i + 1 : find(l, '|', i + 1)]) }
+        at = find(l, '\n', at) + 1
     }
     if len(was) == 0 { return why(s, "This is not in the trash any more.") }
     f = folder_of(was)

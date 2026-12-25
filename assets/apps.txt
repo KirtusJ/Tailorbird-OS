@@ -5,7 +5,7 @@
 tailorbird|Tailorbird|AI assistant. Say what you need, watch it being made, and decide whether to keep it|files manages sees stalls|256
 store|Shop|Get programs. Install more programs, update them, and remove them|files manages shop|128
 gallery|AI models|Add or remove. Download an AI model to this computer, or connect to one on the internet|net manages models|64
-files_|Files|Your documents. Open, copy, rename and delete files, also on USB sticks|files manages|128
+files_|Files|Your documents. Open, copy, rename and delete files, also on USB sticks|files manages start|128
 web|Surfbird|Web browser. Open websites and search the internet|net start|512
 text|Mockingbird|Text editor. Write notes, letters and programs|own runs|256
 macaw|Macaw|Image editor. Paint, and change photos with layers, filters and letters|own models|1024
