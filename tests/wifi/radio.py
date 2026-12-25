@@ -11,7 +11,8 @@ class Guest:
         s.mac = mac; s.talk = say; s.d = Guest.built.get(humboldt)
         if not s.d:
             s.d = Guest.built[humboldt] = tempfile.mkdtemp()
-            for f in os.listdir(HERE + '/../../lib'): os.symlink(os.path.abspath(HERE + '/../../lib/' + f), s.d + '/' + f)
+            lib = os.path.abspath(os.environ.get('LIB', HERE + '/../../lib'))
+            for f in os.listdir(lib): os.symlink(lib + '/' + f, s.d + '/' + f)
             shutil.copy(HERE + '/guest.txt', s.d + '/guest_.txt'); r = subprocess.run([humboldt, 'make', 'guest_.txt', 'guest.hb'], cwd=s.d, capture_output=True, text=True); r.returncode and sys.exit(r.stdout + r.stderr)
             subprocess.run(['gcc', '-O2', '-static', '-o', s.d + '/bridge', HERE + '/bridge.c'], check=True)
         Guest.count += 1; n = Guest.count; f = f'{s.d}/s{n}'; s.l = socket.socket(socket.AF_UNIX); s.l.bind(f); s.l.listen(1)
