@@ -1,19 +1,5 @@
-{"index":1,
- "name":"git",
- "title":"Git",
- "version":"0.1.0",
- "kind":"command",
- "about":"Keep every version of your files, and work on them together with others, for example on GitHub",
- "more":"For people who know commands: type git help in the Terminal. It fetches repositories from the internet (git clone), shows what changed, keeps versions (git commit), joins the work of several people (git pull, git merge) and sends yours (git push). Repositories have the same form as everywhere else, so other computers can go on with them. Written for Tailorbird OS; it shares no code with the well-known git. Not in it: SSH addresses, submodules, Git LFS, rebase, stash, hooks.",
- "rights":"files net",
- "memory":512,
- "program":"git.txt",
- "icon":"git.icon",
- "by":"Tailorbird OS",
- "licence":"Not decided yet for this program. The comparing of texts follows imara-diff (Apache 2.0), see NOTICE.txt",
- "home":"https://github.com/KirtusJ/Tailorbird-OS/tree/main/store/git",
- "files":[
-  {"path":"git.txt"},
-  {"path":"git.icon"},
-  {"path":"NOTICE.txt"}
+{"index":1,"name":"git","title":"Git","version":"0.1.0","kind":"command","about":"Keep every version of your files, and work on them together with others, for example on GitHub","more":"For people who know commands: type git help in the Terminal. It fetches repositories from the internet (git clone), shows what changed, keeps versions (git commit), joins the work of several people (git pull, git merge) and sends yours (git push). Repositories have the same form as everywhere else, so other computers can go on with them. Written for Tailorbird OS; it shares no code with the well-known git. Not in it: SSH addresses, submodules, Git LFS, rebase, stash, hooks.","rights":"files net","memory":512,"program":"git.txt","icon":"git.icon","by":"Tailorbird OS","licence":"Not decided yet for this program. The comparing of texts follows imara-diff (Apache 2.0), see NOTICE.txt","home":"https://github.com/KirtusJ/Tailorbird-OS/tree/main/store/git","files":[
+  {"path":"git.txt","size":386884,"sha256":"273e21383d8922111634fe177b792e926ed73c1b5dbbde704188b12f3f910bea"},
+  {"path":"git.icon","size":949,"sha256":"ace5ab6d9f81b158f29c3fe7a45cbfd9ba58a4e8345c709b5ca025aaad94b1d5"},
+  {"path":"NOTICE.txt","size":1324,"sha256":"98c2071e2f3c265cce1c2d40c6aaf7ba21b70792fc455410211f2d0221ccbf5e"}
 ]}

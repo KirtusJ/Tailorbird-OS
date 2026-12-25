@@ -28,8 +28,31 @@ fn main(names) {
     if kind(write("store/index.json", join("{\"index\":1,\"serial\":", decimal(s), ",\"packages\":", o, "}\n"))) == 0 { return "store/index.json could not be written\n" }
     return join(decimal(n), " packages, list number ", decimal(s), "\n")
 }
-fn stop_(w, t) { put(join(w, ": ", t, "\n")) return 1 / 0 }
+fn stop_(w, t) { stop(w, ": ", t) }
 fn needed(d, w, n) { p = json_at(d, n) if kind(p) != 2 { stop_(w, join(n, " is missing")) } return p }
+# One file of a package: what is said about it, and how large it is
+fn file_(e, w, f) {
+    p = json_text(needed(e, w, "path"))
+    from = json_at(e, "from")
+    if kind(from) == 2 { if len(json_text(from)) == 0 { from = nil } }
+    o = join("\n  {\"path\":", json_quote(p))
+    if kind(from) == 2 {
+        size = json_number(needed(e, w, "size"), -1)
+        sum = json_text(needed(e, w, "sha256"))
+        o = join(o, ",\"from\":", from)
+        if kind(json_at(e, "inside")) == 2 { o = join(o, ",\"inside\":", json_at(e, "inside")) }
+    } else {
+        b = read(join(f, p))
+        if kind(b) != 2 { stop_(w, join("there is no file ", p)) }
+        size = len(b)
+        sum = sum_of(b)
+    }
+    o = join(o, ",\"size\":", decimal(size), ",\"sha256\":\"", join(sum, "\"}"))
+    x = list(2)
+    x[0] = o
+    x[1] = size
+    return x
+}
 fn package_(w) {
     f = join("store/", w, "/")
     d = read(join(f, "package.json"))
@@ -40,24 +63,10 @@ fn package_(w) {
     i = 0
     while kind(json_at(d, join("files.", decimal(i)))) == 2 {
         e = json_at(d, join("files.", decimal(i)))
-        p = json_text(needed(e, w, "path"))
-        from = json_at(e, "from")
-        if kind(from) == 2 { if len(json_text(from)) == 0 { from = nil } }
         if i > 0 { o = join(o, ",") }
-        o = join(o, "\n  {\"path\":", json_quote(p))
-        if kind(from) == 2 {
-            size = json_number(needed(e, w, "size"), -1)
-            sum = json_text(needed(e, w, "sha256"))
-            o = join(o, ",\"from\":", from)
-            if kind(json_at(e, "inside")) == 2 { o = join(o, ",\"inside\":", json_at(e, "inside")) }
-        } else {
-            b = read(join(f, p))
-            if kind(b) != 2 { stop_(w, join("there is no file ", p)) }
-            size = len(b)
-            sum = sum_of(b)
-        }
-        o = join(o, ",\"size\":", decimal(size), ",\"sha256\":\"", join(sum, "\"}"))
-        all += size
+        x = file_(e, w, f)
+        o = join(o, x[0])
+        all += x[1]
         i += 1
     }
     if i == 0 { stop_(w, "it has no files") }
