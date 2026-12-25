@@ -1,0 +1,671 @@
+# The boxes of a page: each element that is to be seen gets one, and what has to be around rows and lines that stand alone is added.
+# https://www.w3.org/TR/css-display-3/. Where they go decides layout.txt.
+use style, letters
+const LY_C = 0          # the styles, css.txt
+const LY_D = 1          # the document
+const LY_T = 2          # the letters
+const LY_BOX = 3        # BZ bytes for each box, see B_
+const LY_BOXN = 4
+const LY_TEXT = 5       # the texts as they are shown
+const LY_TEXTN = 6
+const LY_ITEM = 7       # what stands in lines, one behind the other: 32 bytes, see IT_
+const LY_ITEMN = 8
+const LY_FRAG = 9       # what came of it: pieces in lines, 48 bytes, see FR_
+const LY_FRAGN = 10
+const LY_LINE = 11      # lines: 32 bytes, see LN_
+const LY_LINEN = 12
+const LY_FLOAT = 13     # what lines flow around: 20 bytes: left, right, top, bottom, side
+const LY_FLOATN = 14
+const LY_FLOAT0 = 15    # those from here on count now
+const LY_FX = 16        # where the box that is laid out begins, seen from what these belong to
+const LY_FY = 17
+const LY_CW = 18        # room for the box that is laid out next: width, and height or -1 if nobody knows it yet
+const LY_CH = 19
+const LY_FW = 20        # its size if that is fixed from outside, otherwise -1
+const LY_FH = 21
+const LY_SHRINK = 22    # 1: it is no wider than it needs to be
+const LY_OUT = 23       # boxes that lie where they want (absolute, fixed): u32
+const LY_OUTN = 24
+const LY_WORK = 25      # how much may still be done. Pages can be made so that they would take for ever
+const LY_BLANK = 26     # while texts are read: 0 a blank would show, 1 it would not
+const LY_WIDE = 27      # the window, 1/64 points
+const LY_HIGH = 28
+const LY_COUNTS = 29    # counters: 12 bytes: name, value, how deep
+const LY_COUNTN = 30
+const LY_QUOTES = 31
+const LY_CASE = 32      # the words begin here with a large letter
+const LY_FLOATLOW = 33
+const LY_SIZE = 34
+
+const BZ = 160
+const B_NODE = 0
+const B_STYLE = 4
+const B_KIND = 8        # u8 BK_, u8 how its display word sorts it, u16 BF_
+const B_UP = 12
+const B_FIRST = 16
+const B_LAST = 20
+const B_NEXT = 24
+const B_X = 28          # from the corner of the box above, 1/64 points
+const B_Y = 32
+const B_W = 36          # with border and padding
+const B_H = 40
+const B_MT = 44         # margins
+const B_MR = 48
+const B_MB = 52
+const B_ML = 56
+const B_IT = 60         # border and padding together
+const B_IR = 64
+const B_IB = 68
+const B_IL = 72
+const B_LINE = 76       # its first line, and how many
+const B_LINEN = 80
+const B_ITEM = 84       # the first thing in its lines, and how many
+const B_ITEMN = 88
+const B_BASE = 92       # where the first line of letters stands, from the top; -1 if there is none
+const B_LOW = 96        # and the last
+const B_MIN = 100       # the least width without anything sticking out, and the one it would like, with border and padding. -1 not known
+const B_MAX = 104
+const B_CT = 108        # what its upper and lower margin come to together with those of its children: positive, negative
+const B_CTN = 112
+const B_CB = 116
+const B_CBN = 120
+const B_OR = 124        # how far what is in it reaches: right, bottom, left, top, from its corner
+const B_OB = 128
+const B_OL = 132
+const B_OT = 136
+const B_SX = 140        # how far it was scrolled
+const B_SY = 144
+const B_MORE = 148      # a text: where it begins in LY_TEXT. A table: what it knows. A mark of a list: its number
+const B_LONG = 152      # and how long
+const B_KEY = 156       # with which room it was laid out last
+
+const BK_FLOW = 1       # blocks or lines
+const BK_FLEX = 2
+const BK_GRID = 3
+const BK_TABLE = 4
+const BK_GROUP = 5      # of rows
+const BK_ROW = 6
+const BK_CELL = 7
+const BK_CAPTION = 8
+const BK_COLUMN = 9
+const BK_INLINE = 10    # <span>
+const BK_TEXT = 11
+const BK_BREAK = 12
+const BK_THING = 13     # a picture, a field: something with a size of its own
+const BK_SVG = 14
+
+const BF_INLINE = 1     # it stands in a line
+const BF_FLOAT = 2
+const BF_OUT = 4        # absolute, fixed
+const BF_LINES = 8      # it holds lines, not blocks
+const BF_OWN = 16       # what floats in it stays in it
+const BF_ANON = 32      # nobody wrote it
+const BF_LIST = 64      # it has a mark in front
+const BF_BLOCKS = 128   # while boxes are made: there are blocks in it
+const BF_WORDS = 256    # and something that stands in lines
+const BF_PLACED = 512   # relative and the like: what is absolute in it is placed by it
+const BF_LAID = 1024
+const BF_TALL = 2048    # its height matters for what is in it
+const BF_ITEM = 4096    # an entry of a flex box or a grid
+const BF_CUT = 8192     # what sticks out is cut off
+const BF_TOP = 16384    # painted in an order of its own: z-index, opacity, transform
+const BF_FIXED = 32768
+
+const IT = 32
+const IT_KIND = 0       # 1 text, 2 a box opens, 3 it closes, 4 something with a size, 5 floats, 6 out of the flow, 7 a new line, 8 a block, 9 a place where a line can end
+const IT_BOX = 4
+const IT_STYLE = 8
+const IT_FROM = 12      # in LY_TEXT
+const IT_TO = 16
+const IT_NODE = 20
+const IT_HOW = 24       # 1 no line ends in it, 2 blanks stay, 4 a line can end anywhere, 8 a line can end anywhere if nothing else helps
+
+fn boxes_new(c, t, most) {
+    l = list(LY_SIZE)
+    for i in 0 .. LY_SIZE { l[i] = 0 }
+    l[LY_C] = c
+    l[LY_D] = c[CS_DOC]
+    l[LY_T] = t
+    l[LY_BOX] = mem_of(BZ * most)
+    l[LY_TEXT] = mem_of(most * 64)
+    l[LY_ITEM] = mem_of(IT * most)
+    l[LY_FRAG] = mem_of(48 * most * 2)
+    l[LY_LINE] = mem_of(32 * most)
+    l[LY_FLOAT] = mem_of(20 * 50000)
+    l[LY_OUT] = mem_of(4 * most)
+    l[LY_COUNTS] = mem_of(12 * 4000)
+    return l
+}
+fn bv(l, b, f) { return signed(get4(l[LY_BOX], b * BZ + f), 32) }
+fn bu(l, b, f) { return get4(l[LY_BOX], b * BZ + f) }
+fn bs(l, b, f, v) { set4(l[LY_BOX], b * BZ + f, v & 0xffffffff) }
+fn b_kind(l, b) { return l[LY_BOX][b * BZ + B_KIND] }
+fn b_has(l, b, bit) { return get2(l[LY_BOX], b * BZ + B_KIND + 2) & bit != 0 }
+fn b_set(l, b, bit, on_) { at = b * BZ + B_KIND + 2 v = get2(l[LY_BOX], at) & (0xffff ^ bit) if on_ { v = v | bit } set2(l[LY_BOX], at, v) }
+fn b_style(l, b) { return get4(l[LY_BOX], b * BZ + B_STYLE) }
+# A property of box b, as a word or a value
+fn bw_(l, b, p) { return stw(l[LY_C], b_style(l, b), p) }
+fn bp(l, b, p) { return st(l[LY_C], b_style(l, b), p) }
+
+# ---- Making them
+# All boxes of the page. The first one is that of the root, or 0
+fn boxes_make(l) {
+    l[LY_BOXN] = 1
+    l[LY_TEXTN] = 1
+    l[LY_ITEMN] = 0
+    l[LY_COUNTN] = 0
+    l[LY_QUOTES] = 0
+    d = l[LY_D]
+    d[DC_DIRTY] = d[DC_DIRTY] & (0xffff ^ DD_BOXES)
+    # nodes know their first box
+    b = d[DC_NODES]
+    for i in 1 .. d[DC_NODEN] { set4(b, i * DN + DN_BOX, 0) }
+    # the window itself is the first box
+    r = box_new(l, 1, 1, BK_FLOW)
+    b_set(l, r, BF_OWN | BF_PLACED, 1)
+    h = dom_html(d)
+    if h > 0 { box_node(l, h, r, 0) }
+    box_done(l, r)
+    return r
+}
+fn box_new(l, n, s, kind_) {
+    b = l[LY_BOXN]
+    q = l[LY_BOX]
+    if (b + 2) * BZ > len(q) { l[LY_D][DC_FULL] = 1 return 0 }
+    l[LY_BOXN] = b + 1
+    paste(q, b * BZ, bytes(BZ))
+    set4(q, b * BZ + B_NODE, n)
+    set4(q, b * BZ + B_STYLE, s)
+    q[b * BZ + B_KIND] = kind_
+    set4(q, b * BZ + B_MIN, 0xffffffff)
+    set4(q, b * BZ + B_BASE, 0xffffffff)
+    set4(q, b * BZ + B_LOW, 0xffffffff)
+    set4(q, b * BZ + B_KEY, 0xffffffff)
+    if n > 0 { d = l[LY_D] if dn(d, n, DN_BOX) == 0 { dn_set(d, n, DN_BOX, b) } }
+    return b
+}
+fn box_put(l, p, b) {
+    if b == 0 { return 0 }
+    bs(l, b, B_UP, p)
+    k = bu(l, p, B_LAST)
+    if k > 0 { bs(l, k, B_NEXT, b) } else { bs(l, p, B_FIRST, b) }
+    bs(l, p, B_LAST, b)
+    if b_has(l, b, BF_FLOAT) or b_has(l, b, BF_OUT) { return 0 }
+    if b_has(l, b, BF_INLINE) { b_set(l, p, BF_WORDS, 1) } else { b_set(l, p, BF_BLOCKS, 1) }
+}
+# Style s for a box that nobody wrote: what is inherited, and otherwise nothing
+fn style_plain(c, s, display) {
+    h = mul64(s + 1, 0x1e3779b97f4a7c15) ^ display ^ 1 << 61
+    k = style_known(c, h)
+    if k > 0 { return k }
+    k = c[CS_STYLEN]
+    if k >= MOSTSTYLES { return s }
+    c[CS_STYLEN] = k + 1
+    b = c[CS_STYLES]
+    paste(b, k * SZ, b[SZ : 2 * SZ])
+    paste(b, k * SZ + 8, b[s * SZ + 8 : s * SZ + (LAST_INHERITED + 1) * 8])
+    paste(b, k * SZ + SX, b[s * SZ + SX : s * SZ + SZ])
+    set4(b, k * SZ + SX_BEFORE, 0)
+    set4(b, k * SZ + SX_AFTER, 0)
+    set8(b, k * SZ + AT_DISPLAY * 8, css_word(display))
+    # decorations of the box above are seen here, too
+    style_note(c, h, k)
+    return k
+}
+fn is_thing(d, n, t) {
+    if dom_space(d, n) == 1 { return dom_name(d, n) == AT_SVG }
+    if t == AT_IMG or t == AT_CANVAS or t == AT_VIDEO or t == AT_IFRAME or t == AT_INPUT or t == AT_SELECT or t == AT_TEXTAREA or t == AT_EMBED or t == AT_AUDIO or t == AT_PROGRESS or t == AT_METER { return 1 }
+    return 0
+}
+# The boxes of node n, put into box p
+fn box_node(l, n, p, deep) {
+    d = l[LY_D]
+    k = dom_kind(d, n)
+    if k == 3 { return box_text(l, n, p, dom_data(d, n)) }
+    if k != 1 or deep > 520 { return 0 }
+    s = dn(d, n, DN_STYLE)
+    if s == 0 { return 0 }
+    c = l[LY_C]
+    w = stw(c, s, AT_DISPLAY)
+    if w == AT_NONE { return 0 }
+    t = dom_tag(d, n)
+    if w == AT_CONTENTS and not is_thing(d, n, t) { box_children(l, n, p, deep) return 0 }
+    if t == AT_BR { b = box_new(l, n, s, BK_BREAK) b_set(l, b, BF_INLINE, 1) return box_put(l, p, b) }
+    if t == AT_WBR { return box_text(l, 0, p, "\xe2\x80\x8b") }
+    b = box_for(l, n, s, w | (is_thing(d, n, t) << 32))
+    if b == 0 { return 0 }
+    p = box_around(l, b, p)
+    box_put(l, p, b)
+    box_counts(l, s, deep)
+    m = l[LY_COUNTN]
+    if b_kind(l, b) != BK_THING and b_kind(l, b) != BK_SVG { box_children(l, n, b, deep) }
+    box_done(l, b)
+    # counters that began in here are over
+    while l[LY_COUNTN] > m { if get4(l[LY_COUNTS], l[LY_COUNTN] * 12 - 4) <= deep + 1 { break } l[LY_COUNTN] = l[LY_COUNTN] - 1 }
+}
+fn box_children(l, n, b, deep) {
+    d = l[LY_D]
+    s = dn(d, n, DN_STYLE)
+    if b_has(l, b, BF_LIST) { box_mark(l, b) }
+    x = sx(l[LY_C], s, SX_BEFORE)
+    if x > 0 { box_pseudo(l, n, b, x | deep << 32) }
+    k = dom_first(d, n)
+    # of <details> that are shut only the summary is seen
+    shut = 0
+    if dom_tag(d, n) == AT_DETAILS { shut = not dom_state(d, n, NS_OPEN) }
+    seen_one = 0
+    while k > 0 {
+        if not shut { box_node(l, k, b, deep + 1) } else if dom_tag(d, k) == AT_SUMMARY and not seen_one { seen_one = 1 box_node(l, k, b, deep + 1) }
+        k = dom_next(d, k)
+    }
+    x = sx(l[LY_C], s, SX_AFTER)
+    if x > 0 { box_pseudo(l, n, b, x | deep << 32) }
+}
+# A box that suits the display word w. | 1 << 32: something with a size of its own
+fn box_for(l, n, s, w) {
+    c = l[LY_C]
+    thing = w >> 32
+    w = w & 0xffffffff
+    in = 0
+    k = BK_FLOW
+    if w == AT_INLINE or w == AT_RUBY { in = 1 k = BK_INLINE }
+    else if w == AT_INLINE_BLOCK { in = 1 }
+    else if w == AT_FLEX { k = BK_FLEX } else if w == AT_INLINE_FLEX { k = BK_FLEX in = 1 }
+    else if w == AT_GRID { k = BK_GRID } else if w == AT_INLINE_GRID { k = BK_GRID in = 1 }
+    else if w == AT_TABLE { k = BK_TABLE } else if w == AT_INLINE_TABLE { k = BK_TABLE in = 1 }
+    else if w == AT__WEBKIT_BOX { k = BK_FLEX if st(c, s, AT_LINE_CLAMP) & 255 == VT_NUM { k = BK_FLOW } } else if w == AT__WEBKIT_INLINE_BOX { k = BK_FLEX in = 1 if st(c, s, AT_LINE_CLAMP) & 255 == VT_NUM { k = BK_FLOW } }
+    else if w == AT_TABLE_ROW { k = BK_ROW } else if w == AT_TABLE_CELL { k = BK_CELL } else if w == AT_TABLE_CAPTION { k = BK_CAPTION }
+    else if w == AT_TABLE_ROW_GROUP or w == AT_TABLE_HEADER_GROUP or w == AT_TABLE_FOOTER_GROUP { k = BK_GROUP }
+    else if w == AT_TABLE_COLUMN or w == AT_TABLE_COLUMN_GROUP { k = BK_COLUMN }
+    if thing { k = BK_THING if dom_space(l[LY_D], n) == 1 { k = BK_SVG } }
+    b = box_new(l, n, s, k)
+    if b == 0 { return 0 }
+    l[LY_BOX][b * BZ + B_KIND + 1] = 0
+    f = in
+    if w == AT_LIST_ITEM and not thing { f = f | BF_LIST }
+    x = stw(c, s, AT_POSITION)
+    if x == AT_ABSOLUTE { f = f | BF_OUT | BF_PLACED } else if x == AT_FIXED { f = f | BF_OUT | BF_PLACED | BF_FIXED } else if x != AT_STATIC { f = f | BF_PLACED }
+    if stw(c, s, AT_FLOAT) != AT_NONE and f & BF_OUT == 0 { f = f | BF_FLOAT }
+    o = stw(c, s, AT_OVERFLOW_X)
+    if o != AT_VISIBLE and k != BK_INLINE { f = f | BF_CUT if o != AT_CLIP { f = f | BF_OWN } }
+    if stw(c, s, AT_OVERFLOW_Y) != AT_VISIBLE and k != BK_INLINE { f = f | BF_CUT }
+    if in or f & (BF_FLOAT | BF_OUT) or k != BK_FLOW or w == AT_FLOW_ROOT { f = f | BF_OWN }
+    if x != AT_STATIC and stw(c, s, AT_Z_INDEX) != AT_AUTO or x == AT_FIXED or x == AT_STICKY or st(c, s, AT_OPACITY) != 1 << 24 | VT_NUM { f = f | BF_TOP }
+    set2(l[LY_BOX], b * BZ + B_KIND + 2, f | box_turned(c, s))
+    return b
+}
+fn box_turned(c, s) {
+    none_ = css_word(AT_NONE)
+    if st(c, s, AT_TRANSFORM) != none_ or st(c, s, AT_TRANSLATE) != none_ or st(c, s, AT_SCALE) != none_ or st(c, s, AT_ROTATE) != none_ { return BF_TOP | BF_PLACED }
+    if st(c, s, AT_FILTER) != none_ or st(c, s, AT_ISOLATION) == css_word(AT_ISOLATE) { return BF_TOP }
+    return 0
+}
+# Parts of tables need others around them: the box that b has to be put into
+fn box_around(l, b, p) {
+    k = b_kind(l, b)
+    q = b_kind(l, p)
+    if q == BK_INLINE or q == BK_FLOW or q == BK_CELL or q == BK_CAPTION or q == BK_FLEX or q == BK_GRID { if k < BK_GROUP or k > BK_COLUMN { return p } }
+    c = l[LY_C]
+    if b_has(l, b, BF_OUT) or b_has(l, b, BF_FLOAT) { return p }
+    if k == BK_GROUP or k == BK_CAPTION or k == BK_COLUMN { if q == BK_TABLE { return p } return box_added(l, p, BK_TABLE, AT_TABLE) }
+    if k == BK_ROW {
+        if q == BK_GROUP or q == BK_TABLE { return p }
+        return box_added(l, p, BK_TABLE, AT_TABLE)
+    }
+    if k == BK_CELL {
+        if q == BK_ROW { return p }
+        if q != BK_GROUP and q != BK_TABLE { p = box_added(l, p, BK_TABLE, AT_TABLE) }
+        return box_added(l, p, BK_ROW, AT_TABLE_ROW)
+    }
+    # something else inside of a table: it needs a cell
+    if q == BK_COLUMN { return p }
+    if q != BK_ROW { p = box_added(l, p, BK_ROW, AT_TABLE_ROW) }
+    return box_added(l, p, BK_CELL, AT_TABLE_CELL)
+}
+# A box nobody wrote inside of p. The last one is taken again if it is of this kind
+fn box_added(l, p, k, display) {
+    x = bu(l, p, B_LAST)
+    if x > 0 { if b_has(l, x, BF_ANON) and b_kind(l, x) == k { return x } }
+    b = box_new(l, 0, style_plain(l[LY_C], b_style(l, p), display), k)
+    if b == 0 { return p }
+    b_set(l, b, BF_ANON | BF_OWN, 1)
+    if k == BK_TABLE and b_kind(l, p) == BK_INLINE { b_set(l, b, BF_INLINE, 1) }
+    box_put(l, p, b)
+    return b
+}
+fn box_text(l, n, p, t) {
+    if len(t) == 0 { return 0 }
+    k = b_kind(l, p)
+    if k == BK_COLUMN { return 0 }
+    if k == BK_TABLE or k == BK_GROUP or k == BK_ROW or k == BK_FLEX or k == BK_GRID {
+        # blanks between rows and entries are nothing
+        i = 0
+        while i < len(t) { if t[i] > ' ' { break } i += 1 }
+        if i == len(t) { return 0 }
+        if k == BK_FLEX or k == BK_GRID { p = box_added(l, p, BK_FLOW, AT_BLOCK) b_set(l, p, BF_OWN, 1) } else { if k != BK_ROW { p = box_added(l, p, BK_ROW, AT_TABLE_ROW) } p = box_added(l, p, BK_CELL, AT_TABLE_CELL) }
+    }
+    b = box_new(l, n, b_style(l, p), BK_TEXT)
+    if b == 0 { return 0 }
+    b_set(l, b, BF_INLINE, 1)
+    # texts of the page are read from the document when lines are made
+    if n == 0 { a = l[LY_TEXTN] if a + len(t) < len(l[LY_TEXT]) { paste(l[LY_TEXT], a, t) bs(l, b, B_MORE, a) bs(l, b, B_LONG, len(t)) l[LY_TEXTN] = a + len(t) } }
+    return box_put(l, p, b)
+}
+
+# ---- ::before and ::after, counters and marks
+fn box_pseudo(l, n, p, sd) {
+    s = sd & 0xffffffff
+    c = l[LY_C]
+    v = st(c, s, AT_CONTENT)
+    if v == css_word(AT_NONE) or v == css_word(AT_NORMAL) { return 0 }
+    w = stw(c, s, AT_DISPLAY)
+    if w == AT_NONE { return 0 }
+    b = box_for(l, 0, s, w)
+    if b == 0 { return 0 }
+    p = box_around(l, b, p)
+    box_put(l, p, b)
+    box_counts(l, s, sd >> 32)
+    if v & 255 == VT_LIST { for i in 1 .. css_count(c, v >> 8) + 1 { x = css_at_list(c, v >> 8, i) if x == VT_SLASH { break } box_content(l, n, b, x) } } else { box_content(l, n, b, v) }
+    box_done(l, b)
+}
+data QUOTES = "\xe2\x80\x9c\xe2\x80\x9d\xe2\x80\x98\xe2\x80\x99"
+fn box_content(l, n, b, v) {
+    c = l[LY_C]
+    d = l[LY_D]
+    t = v & 255
+    if t == VT_TEXT { return box_text(l, 0, b, css_text(c, v)) }
+    if t == VT_KEY {
+        a = v >> 8
+        if a == AT_OPEN_QUOTE { q = l[LY_QUOTES] l[LY_QUOTES] = q + 1 i = 6 * (q > 0) return box_text(l, 0, b, QUOTES[i : i + 3]) }
+        if a == AT_CLOSE_QUOTE { q = l[LY_QUOTES] - 1 if q < 0 { q = 0 } l[LY_QUOTES] = q i = 3 + 6 * (q > 0) return box_text(l, 0, b, QUOTES[i : i + 3]) }
+        return 0
+    }
+    if t == VT_URL {
+        # a picture in front of a text: a thing whose address is its own
+        k = box_new(l, 0, style_plain(c, b_style(l, b), AT_INLINE), BK_THING)
+        if k == 0 { return 0 }
+        b_set(l, k, BF_INLINE, 1)
+        bs(l, k, B_MORE, v >> 32)
+        bs(l, k, B_LONG, v >> 8 & 0xffffff)
+        return box_put(l, b, k)
+    }
+    if t != VT_FUNC { return 0 }
+    i = v >> 8
+    f = css_called(c, i)
+    x = css_at_list(c, i, 1)
+    if css_count(c, i) < 1 or x & 255 != VT_KEY { return 0 }
+    if f == AT_ATTR { a = dom_attr(d, n, x >> 8) if kind(a) == 2 { return box_text(l, 0, b, a) } return 0 }
+    if f == AT_COUNTER or f == AT_COUNTERS {
+        how = AT_DECIMAL
+        y = css_at_list(c, i, css_count(c, i))
+        if css_count(c, i) > 2 and y & 255 == VT_KEY { how = y >> 8 }
+        o = ""
+        m = l[LY_COUNTS]
+        for k in 0 .. l[LY_COUNTN] { if get4(m, k * 12) == x >> 8 {
+            z = number_as(signed(get4(m, k * 12 + 4), 32), how)
+            if f == AT_COUNTERS and len(o) > 0 and css_count(c, i) > 2 { o = join(o, css_text(c, css_at_list(c, i, 3)), z) } else { o = z }
+            if len(o) > 1000 { break }
+        } }
+        if len(o) == 0 { o = number_as(0, how) }
+        return box_text(l, 0, b, o)
+    }
+}
+# counter-reset and counter-increment
+fn box_counts(l, s, deep) {
+    c = l[LY_C]
+    for turn in 0 .. 2 {
+        p = AT_COUNTER_RESET
+        if turn { p = AT_COUNTER_INCREMENT }
+        v = st(c, s, p)
+        if v & 255 == VT_LIST { n = css_count(c, v >> 8) i = 1 while i <= n { x = css_at_list(c, v >> 8, i) k = turn if i < n { y = css_at_list(c, v >> 8, i + 1) if y & 255 == VT_NUM { k = sar(v_of(y), 16) i += 1 } } box_count(l, x, k, turn | deep << 1) i += 1 } }
+        else if v & 255 == VT_KEY and v >> 8 != AT_NONE { box_count(l, v, turn, turn | deep << 1) }
+    }
+}
+fn v_of(v) { return sar(v, 8) }
+fn box_count(l, x, k, how) {
+    if x & 255 != VT_KEY { return 0 }
+    m = l[LY_COUNTS]
+    n = l[LY_COUNTN]
+    a = x >> 8
+    i = n - 1
+    while i >= 0 { if get4(m, i * 12) == a { break } i -= 1 }
+    if how & 1 and i >= 0 { v = signed(get4(m, i * 12 + 4), 32) + k if v < 1 << 30 and v > -(1 << 30) { set4(m, i * 12 + 4, v & 0xffffffff) } return 0 }
+    # one with this name that began beside this element is begun anew
+    if i >= 0 { if get4(m, i * 12 + 8) == how >> 1 { set4(m, i * 12 + 4, k & 0xffffffff) return 0 } }
+    if n >= 3999 { return 0 }
+    set4(m, n * 12, a)
+    set4(m, n * 12 + 4, k & 0xffffffff)
+    set4(m, n * 12 + 8, how >> 1)
+    l[LY_COUNTN] = n + 1
+}
+data ROMANS = "m\0cm\0d\0cd\0c\0xc\0l\0xl\0x\0ix\0v\0iv\0i\0"
+data ROMAN_WORTH = "\xe8\x03\x84\x03\xf4\x01\x90\x01\x64\0\x5a\0\x32\0\x28\0\x0a\0\x09\0\x05\0\x04\0\x01\0"
+# A number as lists write it
+fn number_as(v, how) {
+    if how == AT_DECIMAL_LEADING_ZERO and v >= 0 and v < 10 { return join("0", decimal(v)) }
+    if how == AT_NONE { return "" }
+    if how == AT_DISC { return "\xe2\x80\xa2" }
+    if how == AT_CIRCLE { return "\xe2\x97\xa6" }
+    if how == AT_SQUARE { return "\xe2\x96\xaa" }
+    if (how == AT_LOWER_ALPHA or how == AT_UPPER_ALPHA) and v > 0 and v < 1000000 {
+        o = bytes(8)
+        i = 8
+        while v > 0 { i -= 1 v -= 1 o[i] = 'a' - 32 * (how == AT_UPPER_ALPHA) + v % 26 v = v / 26 }
+        return o[i : 8]
+    }
+    if (how == AT_LOWER_ROMAN or how == AT_UPPER_ROMAN) and v > 0 and v < 4000 {
+        o = bytes(20)
+        n = 0
+        at = 0
+        for k in 0 .. 13 {
+            e = find(ROMANS, 0, at)
+            while v >= get2(ROMAN_WORTH, k * 2) { v -= get2(ROMAN_WORTH, k * 2) paste(o, n, ROMANS[at : e]) n += e - at }
+            at = e + 1
+        }
+        if how == AT_UPPER_ROMAN { for i in 0 .. n { o[i] = o[i] - 32 } }
+        return o[0 : n]
+    }
+    if how == AT_LOWER_GREEK and v > 0 and v < 25 { v += 0x3b0 if v > 0x3c1 { v += 1 } o = bytes(2) o[0] = 0xc0 | v >> 6 o[1] = 0x80 | v & 63 return o }
+    return decimal(v)
+}
+# The mark of an entry in a list. Its number is counted among its brothers
+fn box_mark(l, b) {
+    d = l[LY_D]
+    c = l[LY_C]
+    n = bu(l, b, B_NODE)
+    s = b_style(l, b)
+    v = st(c, s, AT_LIST_STYLE_TYPE)
+    if v == css_word(AT_NONE) and st(c, s, AT_LIST_STYLE_IMAGE) == css_word(AT_NONE) { return b_set(l, b, BF_LIST, 0) }
+    i = 1
+    how = v >> 8
+    if v & 255 == VT_KEY and how != AT_DISC and how != AT_CIRCLE and how != AT_SQUARE and how != AT_DISCLOSURE_OPEN and how != AT_DISCLOSURE_CLOSED { i = list_number(d, n) }
+    bs(l, b, B_MORE, i)
+    # a mark inside is a text like others
+    if st(c, s, AT_LIST_STYLE_POSITION) == css_word(AT_INSIDE) { t = mark_text(l, b) b_set(l, b, BF_LIST, 0) return box_text(l, 0, b, join(t, "\xc2\xa0")) }
+}
+fn list_number(d, n) {
+    p = dom_up(d, n)
+    v = dom_attr(d, n, AT_VALUE)
+    if kind(v) == 2 { return number(v) }
+    i = 0
+    k = n
+    while k > 0 {
+        if dom_tag(d, k) == AT_LI { i += 1 v = dom_attr(d, k, AT_VALUE) if kind(v) == 2 and k != n { return number(v) + i - 1 } }
+        k = dom_prev(d, k)
+    }
+    v = dom_attr(d, p, AT_START)
+    if dom_has_attr(d, p, AT_REVERSED) {
+        m = 0
+        k = dom_first(d, p)
+        while k > 0 { m += dom_tag(d, k) == AT_LI k = dom_next(d, k) }
+        if kind(v) == 2 { m = number(v) }
+        return m - i + 1
+    }
+    if kind(v) == 2 { return number(v) + i - 1 }
+    return i
+}
+fn mark_text(l, b) {
+    v = bp(l, b, AT_LIST_STYLE_TYPE)
+    if v & 255 == VT_TEXT { return css_text(l[LY_C], v) }
+    how = v >> 8
+    if how == AT_DISCLOSURE_OPEN { return "\xe2\x96\xbe" }
+    if how == AT_DISCLOSURE_CLOSED { return "\xe2\x96\xb8" }
+    t = number_as(bv(l, b, B_MORE), how)
+    if how == AT_DISC or how == AT_CIRCLE or how == AT_SQUARE { return t }
+    return join(t, ".")
+}
+
+# ---- When all children are there
+fn box_done(l, b) {
+    k = b_kind(l, b)
+    # a height that is said matters for what is in it, and for whoever holds it
+    if k == BK_FLOW or k == BK_CELL or k == BK_CAPTION {
+        if b_has(l, b, BF_BLOCKS) { if b_has(l, b, BF_WORDS) { box_wrap(l, b) } } else if b_has(l, b, BF_WORDS) or bu(l, b, B_FIRST) > 0 { b_set(l, b, BF_LINES, 1) items_make(l, b) }
+    }
+    if k == BK_FLEX or k == BK_GRID { x = bu(l, b, B_FIRST) while x > 0 { b_set(l, x, BF_ITEM | BF_OWN, 1) b_set(l, x, BF_INLINE, 0) x = bu(l, x, B_NEXT) } }
+}
+# Blocks and lines side by side: lines get a box of their own
+fn box_wrap(l, b) {
+    x = bu(l, b, B_FIRST)
+    bs(l, b, B_FIRST, 0)
+    bs(l, b, B_LAST, 0)
+    a = 0
+    while x > 0 {
+        next_ = bu(l, x, B_NEXT)
+        bs(l, x, B_NEXT, 0)
+        if b_has(l, x, BF_INLINE) or a > 0 and (b_has(l, x, BF_FLOAT) or b_has(l, x, BF_OUT)) {
+            # blanks alone between blocks are nothing
+            if a == 0 and box_is_blank(l, x) { x = next_ continue }
+            if a == 0 { a = box_new(l, 0, style_plain(l[LY_C], b_style(l, b), AT_BLOCK), BK_FLOW) if a == 0 { return 0 } b_set(l, a, BF_ANON, 1) box_put(l, b, a) }
+            box_put(l, a, x)
+        } else {
+            if a > 0 { box_done(l, a) a = 0 }
+            box_put(l, b, x)
+        }
+        x = next_
+    }
+    if a > 0 { box_done(l, a) }
+}
+fn box_words(l, x) {
+    n = bu(l, x, B_NODE)
+    if n > 0 { return dom_data(l[LY_D], n) }
+    a = bu(l, x, B_MORE)
+    return l[LY_TEXT][a : a + bu(l, x, B_LONG)]
+}
+fn box_is_blank(l, x) {
+    if b_kind(l, x) != BK_TEXT { return 0 }
+    t = box_words(l, x)
+    w = bw_(l, x, AT_WHITE_SPACE)
+    if w == AT_PRE or w == AT_PRE_WRAP or w == AT_BREAK_SPACES { return 0 }
+    for i in 0 .. len(t) { if t[i] > ' ' { return 0 } if w == AT_PRE_LINE and t[i] == 10 { return 0 } }
+    return 1
+}
+
+# ---- What stands in lines, one after the other
+fn items_make(l, b) {
+    bs(l, b, B_ITEM, l[LY_ITEMN])
+    l[LY_BLANK] = 1
+    l[LY_CASE] = 1
+    items_in(l, b, 0)
+    bs(l, b, B_ITEMN, l[LY_ITEMN] - bu(l, b, B_ITEM))
+}
+fn item_add(l, k, b, s) {
+    n = l[LY_ITEMN]
+    o = l[LY_ITEM]
+    if n * IT + IT > len(o) { l[LY_D][DC_FULL] = 1 return 0 }
+    l[LY_ITEMN] = n + 1
+    set4(o, n * IT + IT_KIND, k)
+    set4(o, n * IT + IT_BOX, b)
+    set4(o, n * IT + IT_STYLE, s)
+    set4(o, n * IT + IT_NODE, bu(l, b, B_NODE))
+    w = stw(l[LY_C], s, AT_WHITE_SPACE)
+    how = 0
+    if w == AT_NOWRAP or w == AT_PRE or stw(l[LY_C], s, AT_TEXT_WRAP) == AT_NOWRAP { how = 1 }
+    if w == AT_PRE or w == AT_PRE_WRAP or w == AT_BREAK_SPACES { how = how | 2 }
+    x = stw(l[LY_C], s, AT_WORD_BREAK)
+    if x == AT_BREAK_ALL { how = how | 4 }
+    if x == AT_BREAK_WORD or stw(l[LY_C], s, AT_OVERFLOW_WRAP) != AT_NORMAL { how = how | 8 }
+    set4(o, n * IT + IT_HOW, how)
+    return n * IT + 1
+}
+fn items_in(l, b, deep) {
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        k = b_kind(l, x)
+        s = b_style(l, x)
+        if b_has(l, x, BF_FLOAT) { item_add(l, 5, x, s) } else if b_has(l, x, BF_OUT) { item_add(l, 6, x, s) }
+        else if k == BK_TEXT { items_text(l, x, s) }
+        else if k == BK_BREAK { item_add(l, 7, x, s) l[LY_BLANK] = 1 }
+        else if k == BK_INLINE { item_add(l, 2, x, s) if deep < 600 { items_in(l, x, deep + 1) } item_add(l, 3, x, s) }
+        else if b_has(l, x, BF_INLINE) { item_add(l, 4, x, s) l[LY_BLANK] = 0 l[LY_CASE] = 1 }
+        else { item_add(l, 8, x, s) l[LY_BLANK] = 1 }
+        x = bu(l, x, B_NEXT)
+    }
+}
+# A text as it is shown: blanks together, large or small letters. Line ends that count become items
+fn items_text(l, x, s) {
+    c = l[LY_C]
+    w = stw(c, s, AT_WHITE_SPACE)
+    t = box_words(l, x)
+    keep_blanks = w == AT_PRE or w == AT_PRE_WRAP or w == AT_BREAK_SPACES
+    keep_lines = keep_blanks or w == AT_PRE_LINE
+    q = list(5)
+    q[0] = l[LY_TEXTN]
+    q[1] = stw(c, s, AT_TEXT_TRANSFORM)
+    q[2] = sar(st(c, s, AT_TAB_SIZE), 24)
+    if q[2] < 0 or q[2] > 100 { q[2] = 8 }
+    if l[LY_TEXTN] + len(t) * 2 + 1000 > len(l[LY_TEXT]) { l[LY_D][DC_FULL] = 1 return 0 }
+    i = 0
+    while i < len(t) {
+        e = len(t)
+        if keep_lines { e = find(t, 10, i) }
+        items_words(l, t[i : e], q, keep_blanks)
+        if l[LY_TEXTN] > q[0] { o = item_add(l, 1, x, s) if o > 0 { set4(l[LY_ITEM], o - 1 + IT_FROM, q[0]) set4(l[LY_ITEM], o - 1 + IT_TO, l[LY_TEXTN]) } }
+        q[0] = l[LY_TEXTN]
+        if e < len(t) { item_add(l, 7, x, s) l[LY_BLANK] = 1 l[LY_CASE] = 1 }
+        i = e + 1
+    }
+}
+fn items_words(l, t, q, keep_blanks) {
+    o = l[LY_TEXT]
+    n = l[LY_TEXTN]
+    blank_ = l[LY_BLANK]
+    turn = q[1] != AT_NONE
+    for i in 0 .. len(t) {
+        c = t[i]
+        if c <= ' ' {
+            if keep_blanks {
+                if c == 9 { k = q[2] - (n - q[0]) % larger_(q[2], 1) while k > 0 and n + 8 < len(o) { o[n] = ' ' n += 1 k -= 1 } } else if c != 13 { o[n] = ' ' n += 1 }
+                blank_ = 0
+            } else if not blank_ { o[n] = ' ' n += 1 blank_ = 1 }
+            l[LY_CASE] = 1
+            continue
+        }
+        blank_ = 0
+        o[n] = c
+        n += 1
+        if turn and c & 0xc0 != 0xc0 { turned_case(l, o, n, q[1]) }
+    }
+    l[LY_BLANK] = blank_
+    l[LY_TEXTN] = n
+}
+# The sign that ends at n gets the case it has to have. Latin, Greek and Cyrillic, where both have the same length
+fn turned_case(l, o, n, how) {
+    c = o[n - 1]
+    first = l[LY_CASE]
+    if c < 0x80 {
+        if c != '"' and c != '(' and c != 39 and c != '[' { l[LY_CASE] = 0 }
+        if how == AT_LOWERCASE { if c >= 'A' and c <= 'Z' { o[n - 1] = c + 32 } } else if (how == AT_UPPERCASE or how == AT_CAPITALIZE and first) and c >= 'a' and c <= 'z' { o[n - 1] = c - 32 }
+        return 0
+    }
+    if o[n - 2] & 0xe0 != 0xc0 { l[LY_CASE] = 0 return 0 }
+    v = (o[n - 2] & 31) << 6 | c & 63
+    l[LY_CASE] = 0
+    if how == AT_LOWERCASE {
+        if v >= 0xc0 and v <= 0xde and v != 0xd7 or v >= 0x391 and v <= 0x3a9 or v >= 0x410 and v <= 0x42f { v += 32 } else if v >= 0x400 and v <= 0x40f { v += 80 } else if v >= 0x100 and v < 0x178 and v != 0x130 and v != 0x138 and v & 1 == (v >= 0x139 and v < 0x149) { v += 1 }
+    } else if how == AT_UPPERCASE or first {
+        if v >= 0xe0 and v <= 0xfe and v != 0xf7 or v >= 0x3b1 and v <= 0x3c9 and v != 0x3c2 or v >= 0x430 and v <= 0x44f { v -= 32 } else if v >= 0x450 and v <= 0x45f { v -= 80 } else if v >= 0x100 and v < 0x178 and v != 0x131 and v != 0x138 and v & 1 != (v >= 0x139 and v < 0x149) { v -= 1 }
+    }
+    o[n - 2] = 0xc0 | v >> 6
+    o[n - 1] = 0x80 | v & 63
+}
