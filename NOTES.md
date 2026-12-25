@@ -1,6 +1,6 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 05:05 UTC, with 0.9.1. Delete what is no longer true.
+Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 05:20 UTC, with 0.9.2. Delete what is no longer true.
 
 ## What works, in the emulator
 
@@ -25,7 +25,7 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | Drivers for disks | a disk that answers too late, and one with bad places: NVMe, AHCI, virtio, USB stick (`tests/slow_disk.py`, `tests/bad_sector.py`) |
 | Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
 | Whom the system believes on the network | by Claude 2, and run again by Claude 1: 7,803 questions of Wycheproof, 9,799 chains of x509-limbo (19 wrongly taken, explained), 56 servers that break one rule each, 3,207 keys nobody would make who means well. `run.py tls` and `damaged` |
-| The same bytes from two builds | commit `1bbcefd`, built by two sessions in two workshops from Humboldt `32e42db` and Canary `023aed6`: kernel `07ebe845…`, image `f6c417ad…`, the same in both. Not from inside the system yet |
+| The same bytes from two builds | every release: here and on GitHub's machines, from Humboldt `32e42db` and Canary `40454ed`. Nothing is published if they differ. Not from inside the system yet |
 | Libraries that calculate | against OpenSSL, zlib and Pillow (`tests/library/compare.py`) |
 
 Drawing, on this machine: a veil over 1280 × 800 1.3 ms (was 5.8), a button with round corners 0.75 µs (was 6.6).
@@ -84,7 +84,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - Taylor's pictures are made by `assets/make/taylor.py` (4 minutes) and read by `lib/sprite.txt`. Her emblem is made by `design/render.py`.
 - Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
 
-- To make a release: change the version (`grep -rn "0\.9\.1" programs lib tests RELEASE README.md`), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing is published.
+- To make a release: change the version (`grep -rn "0\.9\.2" programs lib tests RELEASE README.md`), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing is published.
 - Who has really ended is asked with `lives` and `is_gone` in `lib/os.txt`, never by the number of a process alone.
 - Only small and finished texts go into `guide/`: they are in the image.
 

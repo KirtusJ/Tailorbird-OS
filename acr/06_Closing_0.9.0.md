@@ -2,7 +2,7 @@
 
 Written on 25 December 2026 for the image `tailorbird.iso` with the checksum `cb534310…fd`, made from commit `eb7ad3e`. It closes this round of the review and not the work.
 
-**0.9.1**, later the same day, adds a network over USB and changes nothing else in the system but three programs (`usb`, `card`, `net`) and the guide. The conversations, the downloads and the release were run again on it, the other tests were not.
+**0.9.1**, later the same day, adds a network over USB and changes nothing else in the system but three programs (`usb`, `card`, `net`) and the guide. The conversations, the downloads and the release were run again on it, the other tests were not. **0.9.2** changes the welcome text.
 
 | | |
 |---|---|

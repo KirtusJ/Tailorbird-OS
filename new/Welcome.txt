@@ -1,18 +1,20 @@
-Welcome to Humboldt OS
-======================
+Welcome to Tailorbird OS
+========================
 
-Everything you see is made of small programs in one language, Humboldt. Each
-runs in memory of its own, and before it runs the first time after a start, a
-receiver has looked at its machine code and found that it stays there.
+Tailorbird is where to begin. Say in your own words what you need, watch how it
+is made, and decide yourself whether it goes into your system.
 
-Some places to begin:
+Some other places:
 
-  Guide       how things work, and all keys
+  Guide       how things work, all keys, and what is missing
+  Models      bring a model onto this computer, or name one elsewhere
+  Macaw       paint and edit pictures
   Terminal    type help
-  Text        write a program, and press Run
 
-The programs in /programs are examples. The sources of the whole system are in
-/system. You can read them, copy them, and change the copies.
+The programs in /programs are examples in Humboldt, the language of everything
+above the kernel. The sources of the whole system are in /system. You can read
+them, copy them, and change the copies.
 
-Files last if the disk has a part for them. The command space in the terminal
-says whether that is so.
+If the bar says that files are not kept, they are gone when you switch off.
+
+This is a release for trying out. Do not keep the only copy of anything here.

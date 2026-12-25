@@ -1,4 +1,4 @@
-v0.9.1
+v0.9.2
 **A release for trying out, not for the only copy of anything.** Everything below ran in emulated computers. It was never started on a real one, and nobody outside has reviewed it.
 
 | | |
@@ -29,4 +29,4 @@ Nothing is written to the disks of the computer unless you do it yourself.
 - No sound, no sleep, no state of the battery, no encryption of files, no password.
 - The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
 
-**New since 0.9.0**, earlier the same day: the network over USB.
+**New since 0.9.0**, earlier the same day: the network over USB (0.9.1), and a welcome text that is about this system (0.9.2).
