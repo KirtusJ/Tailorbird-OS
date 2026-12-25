@@ -439,7 +439,7 @@ fn front(d, LAST_, o) {
     letters(t, 56, "UEFI")
     k = 128
     if o[0] > 0 { entry(t, k, "TAILORBIRD MODEL", MINE << 32 | MINE + o[0] - 1) letters(t, k + 56, "Model") k = 256 }
-    entry(t, k, "HUMBOLDT OS DATA", MINE + o[0] << 32 | MINE + o[0] + LARGE - 1)
+    entry(t, k, "TAILORBIRD FILES", MINE + o[0] << 32 | MINE + o[0] + LARGE - 1)
     letters(t, k + 56, "Tailorbird")
     paste(d, 2 * SECTOR, t)
     paste(d, SECTOR, header(1, LAST_ | 2 << 32, LAST_, crc(t)))

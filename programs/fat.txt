@@ -25,6 +25,8 @@ const V_LOW = 14        # sectors of the table that changed
 const V_HIGH = 15
 const V_FREE = 16       # free clusters
 const V_INFO = 17       # sector that also says how many (32), or 0
+const V_SIGN = 18       # 16 bytes that no other partition has, or fewer
+const S_FROM = 13       # an order: which disk was this system started from? Its name, or nil if that is not known, or if two of them look the same
 
 # What was found in a folder
 const E_DIR = 0         # first cluster of the folder, 0: the root
@@ -48,7 +50,9 @@ fn turn(s) {
     w = what(m)
     if w < 0 { return 0 }
     n = arg(m, 0)
-    if get8(m, 56) & SERVES == 0 or kind(n) != 2 { return reply(m, nil) }
+    if get8(m, 56) & SERVES == 0 { return reply(m, nil) }
+    if w == S_FROM { return reply(m, started_from(s)) }
+    if kind(n) != 2 { return reply(m, nil) }
     if len(n) > 0 { n = n[1 : len(n)] }
     if len(n) == 0 {
         if w == LIST { return reply(m, volumes(s)) }
@@ -93,10 +97,26 @@ fn order(s, v, m, n) {
 }
 
 # ---- Sectors. w: the first of them on this disk | how many << 40. The bytes start at `from` in the buffer.
-fn sectors(v, how, w, from) { return kind(ask(DISK | how << 8, v[V_DISK] | w >> 40 << 8, v[V_FIRST] + (w & 0xffffffffff), from)) == 1 }
+fn sectors(v, how, w, from) { return kind(ask(DISK | how << 8, v[V_DISK] | w >> 40 << 16, v[V_FIRST] + (w & 0xffffffffff), from)) == 1 }
 fn safe(v) { return kind(ask(DISK | FLUSH << 8, v[V_DISK], nil, nil)) == 1 }
 
 # ---- Which disks there are
+fn started_from(s) {
+    first = host(5, 20, 15)
+    if first == 0 { return nil }
+    look(s)
+    name = nil
+    for i in 0 .. 8 {
+        v = s[D_VOLS][i]
+        if kind(v) != 3 { continue }
+        g = v[V_SIGN]
+        if v[V_FIRST] != first or get8(g, 0) != host(5, 20, 13) or get8(g, 8) != host(5, 20, 14) { continue }
+        # two sticks with the same image cannot be told apart, so neither is taken
+        if kind(name) == 2 { return nil }
+        name = v[V_NAME]
+    }
+    return name
+}
 fn volume(s, n) { for i in 0 .. 8 { v = s[D_VOLS][i] if kind(v) == 3 { if v[V_NAME] == n { return v } } } return nil }
 fn volumes(s) {
     look(s)
@@ -114,28 +134,29 @@ fn look(s) {
 }
 fn parts(s, d) {
     b = s[D_BUF]
-    if kind(ask(DISK | READ << 8, d | 34 << 8, 0, 0)) != 1 { return 0 }
+    if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { return 0 }
     h = bytes(34 * 512)
     paste(h, 0, b[0 : 34 * 512])
     if get2(h, 510) != 0xaa55 { return 0 }
     # all of it, without parts?
-    if mount(s, d, 0) { return 0 }
+    if kind(mount(s, d, 0)) == 3 { return 0 }
     if h[512 : 520] == "EFI PART" {
         size = get4(h, 512 + 84)
         if size < 128 or size > 4096 { return 0 }
-        for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / size) { a = get8(h, 1024 + i * size + 32) if a > 0 { mount(s, d, a) } }
+        for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / size) { a = get8(h, 1024 + i * size + 32) if a > 0 { v = mount(s, d, a) if kind(v) == 3 { paste(v[V_SIGN], 0, h[1040 + i * size : 1056 + i * size]) } } }
         return 0
     }
-    for i in 0 .. 4 { if h[446 + i * 16 + 4] != 0 { mount(s, d, get4(h, 446 + i * 16 + 8)) } }
+    for i in 0 .. 4 { if h[446 + i * 16 + 4] != 0 { v = mount(s, d, get4(h, 446 + i * 16 + 8)) if kind(v) == 3 { paste(v[V_SIGN], 0, h[440 : 444]) } } }
 }
 # Is there one from sector `first` on?
 fn mount(s, d, first) {
     b = s[D_BUF]
-    if kind(ask(DISK | READ << 8, d | 1 << 8, first, 0)) != 1 { return 0 }
-    if get2(b, 510) != 0xaa55 or get2(b, 11) != 512 or b[16] < 1 or b[16] > 2 { return 0 }
+    if kind(ask(DISK | READ << 8, d | 1 << 16, first, 0)) != 1 { return nil }
+    if get2(b, 510) != 0xaa55 or get2(b, 11) != 512 or b[16] < 1 or b[16] > 2 { return nil }
     each = b[13]
-    if each == 0 or each & each - 1 != 0 or get2(b, 14) == 0 { return 0 }
-    v = list(18)
+    if each == 0 or each & each - 1 != 0 or get2(b, 14) == 0 { return nil }
+    v = list(19)
+    v[V_SIGN] = bytes(16)
     v[V_INFO] = 0
     v[V_DISK] = d
     v[V_FIRST] = first
@@ -151,18 +172,18 @@ fn mount(s, d, first) {
     v[V_ROOT] = root
     v[V_DATA] = root + v[V_ROOTS]
     n = (all - v[V_DATA]) / each
-    if n < 1 or v[V_LONG] == 0 { return 0 }
+    if n < 1 or v[V_LONG] == 0 { return nil }
     v[V_BITS] = 32
     if n < 65525 { v[V_BITS] = 16 }
     if n < 4085 { v[V_BITS] = 12 }
-    if v[V_BITS] == 32 { v[V_ROOT] = get4(b, 44) v[V_INFO] = get2(b, 48) if v[V_ROOTS] != 0 { return 0 } }
+    if v[V_BITS] == 32 { v[V_ROOT] = get4(b, 44) v[V_INFO] = get2(b, 48) if v[V_ROOTS] != 0 { return nil } }
     v[V_MOST] = smaller_(n + 2, v[V_LONG] * 4096 / v[V_BITS])
     v[V_NEXT] = 2
     v[V_LOW] = -1
     v[V_HIGH] = -1
     named_(s, v)
-    for i in 0 .. 8 { if kind(s[D_VOLS][i]) == 0 { s[D_VOLS][i] = v return 1 } }
-    return 0
+    for i in 0 .. 8 { if kind(s[D_VOLS][i]) == 0 { s[D_VOLS][i] = v return v } }
+    return nil
 }
 # Its own name if it has one and nobody else has it, or disk 1, disk 2 ...
 fn named_(s, v) {

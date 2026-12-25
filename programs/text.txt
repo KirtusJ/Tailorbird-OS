@@ -102,7 +102,7 @@ fn save(g, s, other_) {
         paste(s[S_NAME], 0, n)
     }
     e = s[S_E]
-    if write(n, all_text(e)) != 1 { s[S_SAYS] = "It could not be saved." again(g) return 0 }
+    if not is_saved(n, all_text(e)) { s[S_SAYS] = "It could not be saved." again(g) return 0 }
     e[E_CHANGED] = 0
     s[S_SAYS] = "Saved."
     titled(g, s)

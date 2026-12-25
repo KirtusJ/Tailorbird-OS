@@ -76,5 +76,5 @@ fn save(s) {
     n = ask(DESK | CHOOSE << 8, 1, "/pictures/Drawing.png", nil)
     if kind(n) != 2 { return 0 }
     s[S_SAYS] = "It could not be saved."
-    if write(n, png_of(s[S_P][C_BUF], WIDE, HIGH)) == 1 { s[S_SAYS] = "Saved." }
+    if is_saved(n, png_of(s[S_P][C_BUF], WIDE, HIGH)) { s[S_SAYS] = "Saved." }
 }

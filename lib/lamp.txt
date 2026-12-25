@@ -90,7 +90,7 @@ fn read_into(g, o, at) {
         skip = a & 511
         k = least(n - i, (1 << 20) - skip)
         c = (skip + k + 511) >> 9
-        if kind(ask(DISK | READ << 8, g[G_SRC][1] | c << 8, g[G_SRC][2] + s, 0)) != 1 { return nil }
+        if kind(ask(DISK | READ << 8, g[G_SRC][1] | c << 16, g[G_SRC][2] + s, 0)) != 1 { return nil }
         paste(o, i, b[skip : skip + k])
         i += k
         g[G_READ] = g[G_READ] + k

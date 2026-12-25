@@ -230,7 +230,7 @@ fn source(g, where) {
     if kind(b) != 2 { return "the disk does not answer" }
     g[G_BUF] = b
     for d in 0 .. n {
-        if kind(ask(DISK | READ << 8, d | 34 << 8, 0, 0)) != 1 { continue }
+        if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { continue }
         if b[512 : 520] != "EFI PART" or get4(b, 596) != 128 or get8(b, 584) != 2 { continue }
         for i in 0 .. 128 { if b[1024 + i * 128 : 1040 + i * 128] == "TAILORBIRD MODEL" { x[1] = d x[2] = get8(b, 1056 + i * 128) return 1 } }
     }

@@ -348,7 +348,7 @@ fn put_line(s, w, n) {
     k = 0
     for i in 2 .. n { if k + len(w[i]) + 2 > len(o) { break } if i > 2 { o[k] = ' ' k += 1 } paste(o, k, w[i]) k += len(w[i]) }
     o[k] = '\n'
-    if write(full(s, w[1]), o[0 : k + 1]) != 1 { wrong(s, "this could not be written: ", w[1]) }
+    if not is_saved(full(s, w[1]), o[0 : k + 1]) { wrong(s, "this could not be written: ", w[1]) }
 }
 fn cat(s, d) {
     for i in 0 .. smaller(len(d), 4000) { if d[i] < 9 or d[i] == 127 { return dump(s, d) } }
@@ -424,6 +424,8 @@ fn space(s) {
     if kind(x) != 2 { return 0 }
     line(s, join3(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0))))
     if x[16] == 0 { line(s, "\x04Files are only in memory. They are gone when the machine is switched off.") }
+    if x[16] == 2 { line(s, "\x04The disk refused something. Files can only be read.") }
+    if x[16] == 3 { line(s, "\x04The disk with the files was taken out.") }
 }
 fn memory(s) { line(s, join3(size_text(host(5, 20, 5) << 12), " free of ", size_text(host(5, 20, 6) << 12))) }
 fn ps(s) {
@@ -483,7 +485,7 @@ fn copy_all(s, a, b) {
     }
     return n
 }
-fn copy_one(x, y) { d = read(x) if kind(d) != 2 { return 0 } return kind(write(y, d)) == 1 }
+fn copy_one(x, y) { d = read(x) if kind(d) != 2 { return 0 } return is_saved(y, d) }
 # The system in folder f, or the one that runs, becomes a new file for the next start.
 fn build(s, f) {
     if kind(f) != 2 { f = "/system" } else { f = full(s, f) }
@@ -496,13 +498,12 @@ fn boot(s, f) {
     if kind(d) != 2 { return wrong(s, "this cannot be read: ", f) }
     if len(d) < 1000 { return wrong(s, "this is no system: ", f) }
     if d[0 : 2] != "MZ" { return wrong(s, "this is no system: ", f) }
-    l = list_of("/disks")
-    at = 0
-    n = 0
-    o = ""
-    while at < len(l) { x = join3("/disks/", name_in(l, at), "/EFI/BOOT/BOOTX64.EFI") if kind(ask(FILES | FACTS << 8, x, nil, nil)) == 2 { n += 1 o = x } at = after(l, at) }
-    if n != 1 { return wrong(s, "there has to be one disk with a system, and there are ", decimal(n)) }
-    if not copy_one(o, join3(o[0 : len(o) - 11], "BEFORE.EFI", "")) or kind(write(o, d)) != 1 { return wrong(s, "it could not be written: ", o) }
+    # only the disk that this system came from. Any other one with a loader is somebody else's, for instance the one inside the computer
+    o = ask(FILES | STARTED_FROM << 8, nil, nil, nil)
+    if kind(o) != 2 { return wrong(s, "it is not certain which disk this system was started from, so nothing is written", "") }
+    o = join(o, "/EFI/BOOT/BOOTX64.EFI")
+    if kind(ask(FILES | FACTS << 8, o, nil, nil)) != 2 { return wrong(s, "there is no system here: ", o) }
+    if not copy_one(o, join3(o[0 : len(o) - 11], "BEFORE.EFI", "")) or not is_saved(o, d) { return wrong(s, "it could not be written: ", o) }
     line(s, "The next start uses it. The one before is BEFORE.EFI beside it.")
 }
 fn mv(s, a, b) { if kind(ask(FILES | RENAME << 8, a, into(s, a, b), nil)) == 0 { wrong(s, "this could not be moved: ", a) } }

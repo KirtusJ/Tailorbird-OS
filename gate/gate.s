@@ -148,6 +148,40 @@ _start:
     test  rax, rax
     jnz   1f
     mov   qword ptr [rip + INFO + 8 * 12], 1
+1:  # Which partition was this read from? Its 16 bytes that no other one has, and its first sector. Only there may a new system be written, and it is
+    # never offered to be erased. (In a path of UEFI: kind 4, 1 is a partition)
+    mov   rcx, [rip + IMAGE]
+    lea   rdx, [rip + LOADEDID]
+    lea   r8, [rsp + 40]
+    call  [r14 + 152]                   # HandleProtocol
+    test  rax, rax
+    jnz   1f
+    mov   rcx, [rsp + 40]
+    mov   rcx, [rcx + 24]               # the device it came from
+    lea   rdx, [rip + PATHID]
+    lea   r8, [rsp + 40]
+    call  [r14 + 152]
+    test  rax, rax
+    jnz   1f
+    mov   rdx, [rsp + 40]
+2:  mov   eax, [rdx]
+    mov   ecx, eax
+    shr   ecx, 16                       # how long this step is
+    cmp   ecx, 4
+    jb    1f
+    and   eax, 0xffff
+    cmp   eax, 0xff7f
+    je    1f
+    cmp   eax, 0x0104
+    jne   3f
+    mov   rax, [rdx + 24]
+    mov   [rip + INFO + 8 * 13], rax
+    mov   rax, [rdx + 32]
+    mov   [rip + INFO + 8 * 14], rax
+    mov   rax, [rdx + 8]
+    mov   [rip + INFO + 8 * 15], rax
+3:  add   rdx, rcx
+    jmp   2b
 1:  # The tables of ACPI
     mov   rcx, [r15 + 104]
     mov   rdx, [r15 + 112]
@@ -1713,6 +1747,14 @@ RNGID:
     .long 0x3152bca5
     .word 0xeade, 0x433d
     .byte 0x86, 0x2e, 0xc0, 0x1c, 0xdc, 0x29, 0x1f, 0x44
+LOADEDID:
+    .long 0x5b1b31a1
+    .word 0x9562, 0x11d2
+    .byte 0x8e, 0x3f, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b
+PATHID:
+    .long 0x09576e91
+    .word 0x6d3f, 0x11d2
+    .byte 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b
 ACPIID:
     .long 0x8868e871
     .word 0xe4f1, 0x11d3

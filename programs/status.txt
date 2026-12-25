@@ -7,8 +7,9 @@ fn main() {
     loop {
         a = ask(NET | STATE << 8, nil, nil, nil)
         if kind(a) != 2 { a = "" }
-        # are files kept, or do they lie in memory only? That does not change
-        if n < 20 { f = ask(FILES | SPACE << 8, nil, nil, nil) if kind(f) == 2 { lasts = f[16] n = 20 } else { n += 1 } }
+        # are files kept, or do they lie in memory only, or was their stick pulled out?
+        if n == 0 { f = ask(FILES | SPACE << 8, nil, nil, nil) if kind(f) == 2 { lasts = f[16] } }
+        n = (n + 1) % 3
         ask(DESK | STANDS << 8, a, lasts, nil)
         sleep(SECOND / 2)
     }

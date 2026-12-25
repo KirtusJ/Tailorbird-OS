@@ -1,8 +1,8 @@
 # What the USB driver can be asked for by the disk driver: ask(USB | USB_RUN << 8, ...)
 const USB = 7
-const USB_COUNT = 1     # how many disks there have been
+const USB_COUNT = 1     # how many disks there have been. They are 0 to that, and nobody gets the number of one that is gone
 const USB_ABOUT = 2     # of disk a: 8 bytes sectors of 512 bytes, 8 how much larger its own are, name. nil if it is gone
-const USB_RUN = 3       # a: disk | how << 8 | sectors << 16, how: 0 read, 1 write, 2 make safe. b: first. c: physical address
+const USB_RUN = 3       # a: disk | how << 16 | sectors << 24, how: 0 read, 1 write, 2 make safe. b: first. c: physical address
 # A network over USB, asked for by `card`
 const USB_NET = 4       # its address, 6 bytes, or nil if there is none. a: who is to be told when something comes
 const USB_SEND = 5      # a: a packet

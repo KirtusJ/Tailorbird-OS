@@ -540,6 +540,8 @@ fn look_space(r) {
     r[0] = r[0] + 1
     if kind(a) != 2 { return found(r, "the files do not answer") }
     if a[16] == 0 { return found(r, "files are only in memory and will be gone") }
+    if a[16] == 2 { return found(r, "the disk refused something, so files can only be read") }
+    if a[16] == 3 { return found(r, "the disk with the files was taken out") }
     if get8(a, 8) < get8(a, 0) / 10 { found(r, join("the disk is almost full, ", size_text(get8(a, 8)), " are free")) }
 }
 fn look_wall(r) {

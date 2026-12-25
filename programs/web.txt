@@ -458,7 +458,7 @@ fn save_it(s, g) {
     again(g)
     if kind(n) != 2 { return 0 }
     s[S_SAYS] = "Saved"
-    if write(n, s[S_HTML][s[S_BODY] : s[S_LONG]]) != 1 { s[S_SAYS] = "It could not be saved" }
+    if not is_saved(n, s[S_HTML][s[S_BODY] : s[S_LONG]]) { s[S_SAYS] = "It could not be saved" }
     return 1
 }
 fn seek_line(s, g, r) {

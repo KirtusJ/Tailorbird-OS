@@ -12,10 +12,15 @@ const D_NEXT = 7
 const D_SHIFT = 8       # a sector of the device has 512 << this bytes
 const D_MOST = 9        # sectors in one go
 const D_PORT = 10
+const D_ID = 11         # the number the others know it by
+const MOST_DISKS = 16
+const S_GIVEN = 10      # the next number
+const S_DISKS = 12
 const LIMIT = 10000000000    # nanoseconds
 
 fn main() {
     s = list(13)
+    s[S_DISKS] = list(MOST_DISKS)
     # for each program that asks its number, a buffer, and where that is
     s[8] = list(PLACES)
     s[9] = bytes(PLACES * 16)
@@ -58,29 +63,40 @@ fn from_usb(s) {
     }
 }
 fn keep_disk(s, d) {
-    if s[10] == 8 { return 0 }
+    i = 0
+    while i < MOST_DISKS { if kind(s[S_DISKS][i]) == 0 { break } i += 1 }
+    if i == MOST_DISKS or s[S_GIVEN] > 65000 { return 0 }
     log("disk ") log(decimal(s[10])) log(": ") log(d[D_NAME]) log(", ") log(decimal(d[D_SECTORS] >> 11)) log(" MiB\n")
-    s[s[10]] = d
-    s[10] = s[10] + 1
+    d[D_ID] = s[S_GIVEN]
+    s[S_DISKS][i] = d
+    s[S_GIVEN] = s[S_GIVEN] + 1
+}
+fn disk_of(s, i) { for k in 0 .. MOST_DISKS { d = s[S_DISKS][k] if kind(d) == 3 { if d[D_ID] == i { return d } } } return nil }
+# What was pulled out makes room
+fn still_there(s, d) {
+    if d[D_KIND] != 4 { return 1 }
+    if kind(ask(USB | USB_ABOUT << 8, d[D_PORT], nil, nil)) == 2 { return 1 }
+    for k in 0 .. MOST_DISKS { e = s[S_DISKS][k] if kind(e) == 3 { if e[D_ID] == d[D_ID] { s[S_DISKS][k] = nil } } }
+    return 0
 }
 fn turn(s) {
     m = wait(-1)
     w = what(m)
     if w < 0 { return 0 }
-    if w == DISKS { from_usb(s) return reply(m, s[10]) }
+    if w == DISKS { for k in 0 .. MOST_DISKS { d = s[S_DISKS][k] if kind(d) == 3 { still_there(s, d) } } from_usb(s) return reply(m, s[S_GIVEN]) }
     if w == BUFFER { return buffer(s, m) }
     a = int(m, 0)
-    i = a & 255
-    if i >= s[10] { return reply(m, nil) }
-    d = s[i]
+    d = disk_of(s, a & 0xffff)
+    if kind(d) != 3 { return reply(m, nil) }
     q = buffer_of(s, m)
     if w == ABOUT {
+        if not still_there(s, d) { return reply(m, nil) }
         o = bytes(8 + len(d[D_NAME]))
         set8(o, 0, d[D_SECTORS])
         paste(o, 8, d[D_NAME])
         return reply(m, o)
     }
-    n = a >> 8
+    n = a >> 16
     at = int(m, 1)
     b = int(m, 2)
     if w == FLUSH { return reply(m, done(run(d, 2, 0, 0))) }
@@ -132,7 +148,7 @@ fn again(d) {
 fn run_(d, how, at, w) {
     if d[D_KIND] == 1 { return virtio_run(d, how, at, w) }
     if d[D_KIND] == 2 { return ahci_run(d, how, at, w) }
-    if d[D_KIND] == 4 { return kind(ask(USB | USB_RUN << 8, d[D_PORT] | how << 8 | (w & 0xffffffff) << 16, at, w >> 32)) == 1 }
+    if d[D_KIND] == 4 { return kind(ask(USB | USB_RUN << 8, d[D_PORT] | how << 16 | (w & 0xffffffff) << 24, at, w >> 32)) == 1 }
     return nvme_run(d, how, at, w)
 }
 # Waits a little: first awake, then asleep.

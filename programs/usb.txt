@@ -17,8 +17,7 @@ const U_DONE = 10       # how the last order ended: code | slot << 8, or -1
 const U_DEVS = 11       # what is in each slot
 const U_CHANGED = 12    # something was plugged in or out
 const U_ROOT = 13       # the slot at each port, 0: none
-const U_STORES = 14     # disks: slots
-const U_STOREN = 15
+
 const U_KEY = 16        # the key that is held down, or 0
 const U_AGAIN = 17      # when it counts once more
 const U_NET = 18        # a network over USB: an adapter or a phone. Its record, or nil
@@ -27,6 +26,15 @@ const U_MAC = 20
 const U_QUEUE = 21      # packets that came, each with 2 bytes of length in front
 const U_QUEUED = 22     # bytes in it
 const U_NETWHO = 23     # who is told that something came: a token, or 0
+const U_ALL = 24        # what all controllers of this machine share
+const U_ME = 25         # and which of them this is
+
+# A disk gets a number when it comes, and nobody else ever gets that number again: whoever still asks for a disk that was pulled out hears no,
+# and never reaches the one that was plugged in after it
+const H_CONTROLS = 0    # up to 4 controllers
+const H_STORES = 1      # MOST_STORES times: number + 1 | controller << 16 | slot << 24, or 0
+const H_NEXT = 2        # the next number
+const MOST_STORES = 16
 
 const V_SLOT = 0
 const V_WHERE = 1       # speed | port of the controller << 8 | way through the hubs << 16 | port of the last hub << 40
@@ -48,6 +56,7 @@ const V_TOP = 16        # the highest ring in use, by the number of the controll
 const V_TT = 17         # for slow things behind a fast hub: its slot | port << 8
 const V_BULK = 18       # of a disk: the ring that comes from it. The next one goes there
 const V_DATA = 19       # and where its data is
+const V_USED = 20       # it was read or written already, so another card in it is another disk
 
 const RING = 48
 const R_WHO = 0         # number of the ring for the controller
@@ -64,39 +73,52 @@ data KEYS = 00 00 00 00 1e 30 2e 20 12 21 22 23 17 24 25 26 32 31 18 19 10 13 1f
 data SHIFTS = 1d 2a 38 db 9d 36 b8 dc
 
 fn main() {
-    u = list(24)
+    h = list(3)
+    h[H_CONTROLS] = list(4)
+    h[H_STORES] = bytes(MOST_STORES * 8)
+    h[H_NEXT] = 0
+    # each controller of its own: a laptop has one for its sockets and often another one for Thunderbolt
+    p = pci_next(0)
+    n = 0
+    while p >= 0 and n < 4 {
+        if pci_class(p) == 0x0c0330 { u = control_of(h, p, n) if kind(u) == 3 { h[H_CONTROLS][n] = u n += 1 } }
+        p = pci_after(p)
+    }
+    # what is there already gets some time
+    end = now() + SECOND / 2
+    while n > 0 and now() < end { for i in 0 .. n { ports(h[H_CONTROLS][i]) } sleep(20000000) for i in 0 .. n { events(h[H_CONTROLS][i]) } }
+    for i in 0 .. n { hubs(h[H_CONTROLS][i]) }
+    serve(USB)
+    if n == 0 { loop { m = wait(-1) if what(m) >= 0 { reply(m, nil) } } }
+    loop { turn(h, n) }
+}
+fn control_of(h, p, n) {
+    u = list(26)
+    u[U_ALL] = h
+    u[U_ME] = n
     u[U_NET] = nil
     u[U_MAC] = nil
     u[U_QUEUE] = bytes(65536)
     u[U_QUEUED] = 0
     u[U_NETWHO] = 0
     u[U_NETHOW] = 0
-    u[U_STOREN] = 0
     u[U_KEY] = 0
     u[U_CHANGED] = 0
-    p = pci_next(0)
-    while p >= 0 { if pci_class(p) == 0x0c0330 { break } p = pci_after(p) }
-    ok = 0
-    if p >= 0 { ok = start_(u, p) }
-    if ok {
-        # what is there already gets some time
-        end = now() + SECOND / 2
-        while now() < end { ports(u) sleep(20000000) events(u) }
-        hubs(u)
-    }
-    serve(USB)
-    if not ok { loop { m = wait(-1) if what(m) >= 0 { reply(m, nil) } } }
-    loop { turn(u) }
+    if not start_(u, p) { return nil }
+    return u
 }
-fn turn(u) {
+fn turn(h, n) {
     until = -1
-    if u[U_KEY] != 0 { until = u[U_AGAIN] }
+    for i in 0 .. n { u = h[H_CONTROLS][i] if u[U_KEY] != 0 and (until < 0 or u[U_AGAIN] < until) { until = u[U_AGAIN] } }
     m = wait(until)
     w = what_or(m)
-    if w == -3 { again_(u) }
-    if w == -1 or w == -3 { events(u) }
-    if w >= 0 { answer(u, m, w) }
-    if u[U_CHANGED] { u[U_CHANGED] = 0 ports(u) hubs(u) events(u) }
+    if w >= 0 { answer(h, n, m, w) }
+    for i in 0 .. n {
+        u = h[H_CONTROLS][i]
+        if w == -3 { again_(u) }
+        if w < 0 { events(u) }
+        if u[U_CHANGED] { u[U_CHANGED] = 0 ports(u) hubs(u) events(u) }
+    }
 }
 fn what_or(m) { if kind(m) == 0 { return -3 } return what(m) }
 fn again_(u) {
@@ -134,7 +156,7 @@ fn start_(u, p) {
     u[U_EV] = 1 << 8
     u[U_DEVS] = list(33)
     u[U_ROOT] = bytes(256)
-    u[U_STORES] = bytes(8)
+
     set(u, o + 0x38, least_(get(u, 4) & 255, 32))
     set8(r, o + 0x30, u[U_B])
     spare_pages(u)
@@ -352,6 +374,7 @@ fn gone(u, i) {
     log("usb: ") log(v[V_NAME]) log(" is gone\n")
     if kind(v[V_LAST]) == 2 { u[U_KEY] = 0 }
     if kind(u[U_NET]) == 3 { if u[U_NET][V_SLOT] == i { u[U_NET] = nil u[U_MAC] = nil u[U_QUEUED] = 0 } }
+    no_store(u, i)
     u[U_DEVS][i] = nil
     ring_order(u, 0, 10 << 10 | i << 24)
     set8(u[U_M], i * 8, 0)
@@ -361,7 +384,8 @@ fn thing(u, w, parent) {
     c = ring_order(u, 0, 9 << 10)
     i = c >> 8
     if c & 255 != 1 or i > 32 { return 0 }
-    v = list(20)
+    v = list(21)
+    v[V_USED] = 0
     v[V_SLOT] = i
     v[V_WHERE] = w
     v[V_PARENT] = parent
@@ -941,7 +965,6 @@ fn scsi(u, v, c, w) {
 }
 fn order(what_, n) { c = bytes(10) c[0] = what_ c[4] = n return c }
 fn store(u, v, k) {
-    if u[U_STOREN] == 8 { return 0 }
     v[V_BULK] = k
     v[V_DATA] = v[V_B] + PAGE + 2048
     if not scsi(u, v, order(0x12, 36), 36 | 1 << 32) { return 0 }
@@ -950,6 +973,10 @@ fn store(u, v, k) {
     n = 0
     while not scsi(u, v, order(0, 0), 0) { scsi(u, v, order(3, 18), 18 | 1 << 32) n += 1 if n > 20 { return 0 } sleep(100000000) }
     if not scsi(u, v, order(0x25, 0), 8 | 1 << 32) { return 0 }
+    return store_as(u, v)
+}
+# Its size stands in the answer. It gets the next number
+fn store_as(u, v) {
     d = said(v, 8)
     n = d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]
     size = d[4] << 24 | d[5] << 16 | d[6] << 8 | d[7]
@@ -958,21 +985,51 @@ fn store(u, v, k) {
     if 512 << s != size { return 0 }
     v[V_SHIFT] = s
     v[V_SECTORS] = n + 1 << s
-    u[U_STORES][u[U_STOREN]] = v[V_SLOT]
-    u[U_STOREN] = u[U_STOREN] + 1
+    h = u[U_ALL]
+    t = h[H_STORES]
+    i = 0
+    while i < MOST_STORES { if get8(t, i * 8) == 0 { break } i += 1 }
+    if i == MOST_STORES or h[H_NEXT] > 65000 { return 0 }
+    h[H_NEXT] = h[H_NEXT] + 1
+    set8(t, i * 8, h[H_NEXT] | u[U_ME] << 16 | v[V_SLOT] << 24)
     return 2
 }
-fn answer(u, m, w) {
-    if get8(m, 56) & DEVICES == 0 { return reply(m, nil) }
+# The disk in slot i is no longer there. Its number is never given again
+fn no_store(u, i) {
+    t = u[U_ALL][H_STORES]
+    for k in 0 .. MOST_STORES { w = get8(t, k * 8) if w != 0 and w >> 16 == (u[U_ME] | i << 8) { set8(t, k * 8, 0) } }
+}
+# The controller and the slot of disk a, or -1: it is gone
+fn store_of(h, a) {
+    t = h[H_STORES]
+    for k in 0 .. MOST_STORES { w = get8(t, k * 8) if w & 0xffff == a + 1 { return w >> 16 } }
+    return -1
+}
+fn answer(h, n, m, w) {
+    if get8(m, 56) & DEVICES == 0 or n == 0 { return reply(m, nil) }
+    if w >= USB_NET {
+        # the first one with a network has it
+        u = h[H_CONTROLS][0]
+        for i in 0 .. n { if kind(h[H_CONTROLS][i][U_NET]) == 3 { u = h[H_CONTROLS][i] break } }
+        return net_answer(u, m, w)
+    }
+    if w == USB_COUNT { return reply(m, h[H_NEXT]) }
+    i = store_of(h, int(m, 0) & 0xffff)
+    if i < 0 { return reply(m, nil) }
+    return store_answer(h[H_CONTROLS][i & 255], m, w | i << 8)
+}
+fn net_answer(u, m, w) {
     if w == USB_NET { u[U_NETWHO] = int(m, 0) if u[U_QUEUED] > 0 and u[U_NETWHO] != 0 { host(5, 25, u[U_NETWHO], 2) } return reply(m, u[U_MAC]) }
     if w == USB_SEND { d = arg(m, 0) if kind(d) != 2 { return reply(m, nil) } return reply(m, net_send(u, d)) }
     if w == USB_TAKE { events(u) n = u[U_QUEUED] u[U_QUEUED] = 0 return reply(m, u[U_QUEUE][0 : n]) }
-    if w == USB_COUNT { return reply(m, u[U_STOREN]) }
-    a = int(m, 0)
-    i = a & 255
-    if i >= u[U_STOREN] { return reply(m, nil) }
-    v = u[U_DEVS][u[U_STORES][i]]
+    return reply(m, nil)
+}
+# w: what is asked | controller << 8 | slot << 16
+fn store_answer(u, m, w) {
+    v = u[U_DEVS][w >> 16]
     if kind(v) != 3 { return reply(m, nil) }
+    a = int(m, 0)
+    w = w & 255
     if v[V_SECTORS] == 0 { return reply(m, nil) }
     if w == USB_ABOUT {
         o = bytes(16 + len(v[V_NAME]))
@@ -982,8 +1039,8 @@ fn answer(u, m, w) {
         return reply(m, o)
     }
     if w != USB_RUN { return reply(m, nil) }
-    how = a >> 8 & 255
-    n = a >> 16
+    how = a >> 16 & 255
+    n = a >> 24
     s = v[V_SHIFT]
     at = int(m, 1)
     if how == 2 { if made_safe(u, v) { return reply(m, 1) } return reply(m, nil) }
@@ -1008,7 +1065,25 @@ fn moved_(u, v, at, n) {
     k = n >> v[V_SHIFT]
     c[7] = k >> 8 & 255
     c[8] = k & 255
-    # once more if it says no: it does that after it was plugged in
-    if scsi(u, v, c, n * 512 | in << 32) { return 1 }
-    return scsi(u, v, c, n * 512 | in << 32)
+    if scsi(u, v, c, n * 512 | in << 32) { v[V_USED] = 1 return 1 }
+    # Why not? In a reader somebody may have changed the card, and then this is another disk, which nobody may take for the one that was there
+    at = v[V_DATA]
+    v[V_DATA] = v[V_B] + PAGE + 2048
+    if scsi(u, v, order(3, 18), 18 | 1 << 32) {
+        s = said(v, 14)
+        if v[V_USED] and (s[2] & 15 == 6 and s[12] == 0x28 or s[2] & 15 == 2 and s[12] == 0x3a) { another_card(u, v) return 0 }
+    }
+    v[V_DATA] = at
+    # once more otherwise: some say no the first time after they were plugged in
+    if scsi(u, v, c, n * 512 | in << 32) { v[V_USED] = 1 return 1 }
+    return 0
+}
+fn another_card(u, v) {
+    log("usb: another card in ") log(v[V_NAME]) log("\n")
+    no_store(u, v[V_SLOT])
+    v[V_USED] = 0
+    v[V_DATA] = v[V_B] + PAGE + 2048
+    n = 0
+    while not scsi(u, v, order(0, 0), 0) { scsi(u, v, order(3, 18), 18 | 1 << 32) n += 1 if n > 20 { return 0 } sleep(50000000) }
+    if scsi(u, v, order(0x25, 0), 8 | 1 << 32) { store_as(u, v) }
 }

@@ -45,6 +45,9 @@ const S_BATCH = 31      # bytes of contents in this batch
 const S_FRESH = 32      # first blocks of the files that this batch wrote, and how many
 const S_FRN = 33
 const S_BIG = 34        # a file that comes in pieces: [who, name, item, bytes so far, checksum], or nil
+const S_ID = 35         # 16 bytes that no other shelf has
+const S_AWAY = 36       # the disk was pulled out, and it is waited for: what was known of it when it was last looked for, or 0
+const S_LOOKED = 37     # when that was
 const GATHERED = 1048576
 const WAITING = 64
 const FREEDS = 4096
@@ -68,11 +71,17 @@ const I_CRC = 24
 const I_RUNS = 28       # how many pieces it has
 const I_RUN = 32        # RUNS of them: first block, blocks
 
-data MARK = "HUMSHELF"
-data OURS = "HUMBOLDT OS DATA"
+data MARK = "TBSHELF1"
+data OURS = "TAILORBIRD FILES"
+# what both were called up to version 0.9.2. A disk from then gets the new ones at the next start
+data MARK_BEFORE = 48 55 4d 53 48 45 4c 46
+data OURS_BEFORE = 48 55 4d 42 4f 4c 44 54 20 4f 53 20 44 41 54 41
 
 fn main() {
-    s = list(35)
+    s = list(38)
+    s[S_ID] = bytes(16)
+    s[S_AWAY] = 0
+    s[S_LOOKED] = 0
     for i in S_GAT .. S_FRN + 1 { s[i] = 0 }
     s[S_FRESH] = bytes(WAITING * 4)
     s[S_GATHER] = bytes(GATHERED)
@@ -121,7 +130,7 @@ fn blocks(s, how, at, from) {
         if how == READ { paste(s[S_BUFFER], from, m[at * BLOCK : (at + n) * BLOCK]) } else { paste(m, at * BLOCK, s[S_BUFFER][from : from + n * BLOCK]) }
         return 1
     }
-    return kind(ask(DISK | how << 8, s[S_DISK] | n * 8 << 8, s[S_FIRST] + at * 8, from)) == 1
+    return kind(ask(DISK | how << 8, s[S_DISK] | n * 8 << 16, s[S_FIRST] + at * 8, from)) == 1
 }
 fn safe(s) {
     if s[S_DISK] < 0 { return 1 }
@@ -132,7 +141,7 @@ fn look(s) {
     n = ask(DISK | DISKS << 8, nil, nil, nil)
     if kind(n) == 0 { n = 0 }
     if n > 0 { s[S_BUFFER] = ask(DISK | BUFFER << 8, nil, nil, nil) }
-    for d in 0 .. n { if part_of(s, d) { if grown(s, d) { part_of(s, d) } if open_shelf(s) { return 0 } } }
+    for d in 0 .. n { if part_of(s, d) { if grown(s, d) { part_of(s, d) } if open_shelf(s) { return 0 } emptied(s) } }
     log("No disk has a part for files. They stay in memory only.\n")
     s[S_DISK] = -1
     s[S_BLOCKS] = 16384
@@ -142,7 +151,7 @@ fn look(s) {
 }
 fn part_of(s, d) {
     b = s[S_BUFFER]
-    if kind(ask(DISK | READ << 8, d | 34 << 8, 0, 0)) != 1 { return 0 }
+    if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { return 0 }
     if b[512 : 520] != "EFI PART" { return 0 }
     n = get4(b, 512 + 80)
     size = get4(b, 512 + 84)
@@ -150,7 +159,7 @@ fn part_of(s, d) {
     if get8(b, 512 + 72) != 2 { return 0 }
     for i in 0 .. smaller_(n, 32 * 512 / size) {
         e = 1024 + i * size
-        if b[e : e + 16] == OURS {
+        if b[e : e + 16] == OURS or b[e : e + 16] == OURS_BEFORE {
             s[S_DISK] = d
             s[S_FIRST] = get8(b, e + 32)
             s[S_BLOCKS] = (get8(b, e + 40) - get8(b, e + 32) + 1) / 8
@@ -160,43 +169,101 @@ fn part_of(s, d) {
     return 0
 }
 fn smaller_(a, b) { if a < b { return a } return b }
-# The image is smaller than the stick it was written to. If our part is the last one on the disk and nothing was ever written into it, it gets the
-# rest. The second list, at the end, is written first, then the first one: whatever happens in between, one of them is whole, and there is nothing
-# in our part yet that could be lost. 1 if it has grown
+# The image is smaller than the stick it was written to, and somebody can make the disk of an emulator larger at any time. If our part is the last
+# one on the disk, it gets the rest, also when there are files in it already: they stay where they are, because the place for the table does not
+# depend on the size (see S_ROOM). The second list, at the end, is written first, then the first one: whatever happens in between, one of them is
+# whole. 1 if something has changed
 fn grown(s, d) {
     b = s[S_BUFFER]
     a = ask(DISK | ABOUT << 8, d, nil, nil)
     if kind(a) != 2 { return 0 }
     end = get8(a, 0)
-    # a disk that is not ours to change: our part has something in it
+    # a disk that is not ours to change: our part has something unknown in it
     if not blocks(s, READ, 2 << 40, 0) { return 0 }
-    for i in 0 .. 1024 { if get8(b, i * 8) != 0 { return 0 } }
-    if kind(ask(DISK | READ << 8, d | 34 << 8, 0, 0)) != 1 { return 0 }
+    if not marked(b, 0) and not marked(b, BLOCK) { for i in 0 .. 1024 { if get8(b, i * 8) != 0 { return 0 } } }
+    if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { return 0 }
     t = copied_(b[0 : 34 * 512])
     if get4(t, 512 + 84) != 128 or get4(t, 512 + 80) != 128 or get8(t, 512 + 24) != 1 { return 0 }
     if crc(s, t[1024 : 1024 + 16384]) != get4(t, 512 + 88) { return 0 }
     mine = -1
     last = 0
-    for i in 0 .. 128 { e = 1024 + i * 128 if get8(t, e + 32) != 0 { last = larger_(last, get8(t, e + 40)) } if t[e : e + 16] == OURS { mine = e } }
+    for i in 0 .. 128 { e = 1024 + i * 128 if get8(t, e + 32) != 0 { last = larger_(last, get8(t, e + 40)) } if t[e : e + 16] == OURS or t[e : e + 16] == OURS_BEFORE { mine = e } }
     if mine < 0 { return 0 }
+    older = t[mine : mine + 16] == OURS_BEFORE
+    paste(t, mine, OURS)
     # 8 MiB more, or it is not worth it. The end lies on a whole MiB, and 34 sectors stay free for the list
     new = (end - 34) / 2048 * 2048 - 1
-    if get8(t, mine + 40) != last or new < last + 16384 { return 0 }
     # block numbers have 32 bits, and one bit of memory for each
     new = smaller_(new, get8(t, mine + 32) + (1 << 34) - 1)
+    if get8(t, mine + 40) != last or new < last + 16384 { if not older { return 0 } new = get8(t, mine + 40) }
     set8(t, mine + 40, new)
     set4(t, 458, smaller_(end - 1, 0xffffffff))
     c = crc(s, t[1024 : 1024 + 16384])
     paste(b, 0, t[1024 : 1024 + 16384])
     paste(b, 16384, list_head(s, t, two_(end - 1, 1), two_(end - 33, c)))
-    if kind(ask(DISK | WRITE << 8, d | 33 << 8, end - 33, 0)) != 1 { return 0 }
+    if kind(ask(DISK | WRITE << 8, d | 33 << 16, end - 33, 0)) != 1 { return 0 }
     ask(DISK | FLUSH << 8, d, nil, nil)
     paste(t, 512, list_head(s, t, two_(1, end - 1), two_(2, c)))
     paste(b, 0, t)
-    if kind(ask(DISK | WRITE << 8, d | 34 << 8, 0, 0)) != 1 { return 0 }
+    if kind(ask(DISK | WRITE << 8, d | 34 << 16, 0, 0)) != 1 { return 0 }
     ask(DISK | FLUSH << 8, d, nil, nil)
-    log("The part for files has the rest of the disk now.\n")
+    log(join("The part for files has ", decimal(new - get8(t, mine + 32) + 1 >> 11), " MiB now.\n"))
     return 1
+}
+fn marked(b, at) { return b[at : at + 8] == MARK or b[at : at + 8] == MARK_BEFORE }
+# Nothing is known of any shelf
+fn emptied(s) {
+    s[S_COUNT] = 0
+    s[S_NAMED] = 0
+    s[S_HASH] = bytes(HASHES * 4)
+    for i in S_GAT .. S_FRN + 1 { if kind(s[i]) == 1 { s[i] = 0 } }
+    s[S_GEN] = 0
+    s[S_SEQ] = 1
+    s[S_LOG] = 0
+    s[S_NEXT] = 0
+    s[S_BIG] = nil
+}
+
+# ---- The stick with the files was pulled out. Everything that is asked for is refused then, and nothing else is written to. When a disk comes on
+# which the very same shelf lies, untouched since then, it is opened as at a start
+fn away(s) {
+    if s[S_DISK] < 0 or s[S_AWAY] != 0 { return s[S_AWAY] != 0 }
+    if kind(ask(DISK | ABOUT << 8, s[S_DISK], nil, nil)) == 2 { return 0 }
+    log("The disk with the files is gone.\n")
+    s[S_BAD] = 1
+    s[S_AWAY] = s[S_DISK] + 1
+    return 1
+}
+fn back(s) {
+    n = ask(DISK | DISKS << 8, nil, nil, nil)
+    if kind(n) != 1 { return 0 }
+    old = s[S_DISK]
+    first = s[S_FIRST]
+    all = s[S_BLOCKS]
+    while s[S_AWAY] < n {
+        d = s[S_AWAY]
+        s[S_AWAY] = d + 1
+        if part_of(s, d) {
+            if blocks(s, READ, 2 << 40, 0) { if s[S_BLOCKS] == all and same_shelf(s) {
+                log("The disk with the files is back.\n")
+                emptied(s)
+                s[S_AWAY] = 0
+                if open_shelf(s) { return 1 }
+                s[S_BAD] = 1
+                s[S_AWAY] = d + 1
+            } }
+        }
+    }
+    s[S_DISK] = old
+    s[S_FIRST] = first
+    s[S_BLOCKS] = all
+    return 0
+}
+# Is the newer head on this disk the one that was written last?
+fn same_shelf(s) {
+    b = s[S_BUFFER]
+    at = (s[S_GEN] & 1) * BLOCK
+    return marked(b, at) and get8(b, at + 16) == s[S_GEN] and b[at + 80 : at + 96] == s[S_ID] and get8(b, (at ^ BLOCK) + 16) < s[S_GEN]
 }
 fn copied_(b) { o = bytes(len(b)) paste(o, 0, b) return o }
 fn two_(a, b) { l = list(2) l[0] = a l[1] = b return l }
@@ -218,13 +285,12 @@ fn list_head(s, t, w, l) {
 fn open_shelf(s) {
     b = s[S_BUFFER]
     s[S_MAP] = sheet((s[S_BLOCKS] + 63) / 64 * 8 + 8)
-    s[S_ROOM] = smaller_(s[S_BLOCKS] / 16, MOSTROOM)
     if not blocks(s, READ, 2 << 40, 0) { return 0 }
     best = -1
     gen = 0
     for i in 0 .. 2 {
         h = b[i * BLOCK : i * BLOCK + 512]
-        if h[0 : 8] == MARK { if get4(h, 8) == crc(s, h[16 : 512]) { if get8(h, 16) > gen { gen = get8(h, 16) best = i } } }
+        if marked(h, 0) { if get4(h, 8) == crc(s, h[16 : 512]) { if get8(h, 16) > gen { gen = get8(h, 16) best = i } } }
     }
     if best < 0 {
         for i in 0 .. 1024 { if get8(b, i * 8) != 0 { log("The part for files is not empty and not ours. It stays as it is.\n") return 0 } }
@@ -238,6 +304,11 @@ fn open_shelf(s) {
     s[S_SEQ] = get8(h, 40)
     s[S_SAFE] = s[S_SEQ] - 1
     s[S_CHAIN] = get4(h, 8)
+    # how large the places for the table are was settled when the shelf was made
+    s[S_ROOM] = get4(h, 72)
+    if s[S_ROOM] == 0 { s[S_ROOM] = smaller_(get8(h, 24) / 16, MOSTROOM) }
+    if s[S_ROOM] < 1 or TABLES + 2 * s[S_ROOM] >= s[S_BLOCKS] { log("The table of files is damaged.\n") return 0 }
+    s[S_ID] = copied_(h[80 : 96])
     if get4(h, 32) != VERSION { log("The part for files is of another version.\n") return 0 }
     if not table_in(s, h) { log("The table of files is damaged.\n") return 0 }
     # without the log the newest changes are missing, and the next one would be written over them
@@ -383,12 +454,14 @@ fn map_all(s) {
     t = s[S_ITEMS]
     for i in 0 .. s[S_COUNT] { if get2(t, i * ITEM + I_KIND) != 0 { runs(s, i, 1) } }
 }
+fn some_id() { r = random(16) if kind(r) != 2 { r = bytes(16) set8(r, 0, now()) set8(r, 8, host(5, 20, 7)) } return r }
 # A shelf with nothing but a few folders and texts
 fn fresh(s) {
     s[S_MAP] = sheet((s[S_BLOCKS] + 63) / 64 * 8 + 8)
     s[S_ROOM] = smaller_(s[S_BLOCKS] / 16, MOSTROOM)
     s[S_GEN] = 0
     s[S_SEQ] = 1
+    s[S_ID] = some_id()
     map_all(s)
     folder(s, "/notes")
     folder(s, "/programs")
@@ -569,6 +642,9 @@ fn table_out(s) {
     set8(b, 40, s[S_SEQ])
     set8(b, 56, n)
     set4(b, 64, crc(s, o))
+    set4(b, 72, s[S_ROOM])
+    if s[S_ID] == bytes(16) { s[S_ID] = some_id() b = s[S_BUFFER] }
+    paste(b, 80, s[S_ID])
     set4(b, 8, crc(s, b[16 : 512]))
     s[S_CHAIN] = get4(b, 8)
     if not blocks(s, WRITE, s[S_GEN] + 1 & 1 | 1 << 40, 0) { s[S_BAD] = 1 return 0 }
@@ -974,12 +1050,20 @@ fn one_order(s, m) {
     if w < 0 { return 0 }
     a = arg(m, 0)
     if w == 8 {
+        # whoever wants to know this is told whether the disk is still there. It is looked for once in a second, when somebody asks
+        if s[S_DISK] >= 0 and now() - s[S_LOOKED] > SECOND { s[S_LOOKED] = now() if away(s) { back(s) } }
         o = bytes(17)
         set8(o, 0, s[S_BLOCKS] * BLOCK)
         set8(o, 8, s[S_FREE] * BLOCK)
-        o[16] = s[S_DISK] >= 0
+        o[16] = 1
+        if s[S_BAD] { o[16] = 2 }
+        if s[S_AWAY] != 0 { o[16] = 3 }
+        if s[S_DISK] < 0 { o[16] = 0 }
         return reply(m, o)
     }
+    # an order for a disk that is gone finds out, and perhaps it is back
+    if s[S_BAD] and s[S_DISK] >= 0 and now() - s[S_LOOKED] > SECOND / 4 { s[S_LOOKED] = now() if away(s) { back(s) } }
+    if w == STARTED_FROM { if stall_of(m) != 0 { return reply(m, nil) } b = ask(STICKS | STARTED_FROM << 8, nil, nil, nil) if kind(b) == 2 { b = join("/disks/", b) } return reply(m, b) }
     if w == PIECE_OF or w == COMPLETE { if stall_of(m) != 0 { return reply(m, nil) } if w == PIECE_OF { return reply(m, piece_came(s, m, a)) } r = nil if completed(s, m) { r = 1 } return reply(m, r) }
     n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER or w == COMING)
     if kind(n) == 0 { return reply(m, nil) }
