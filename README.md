@@ -79,7 +79,7 @@ Tailorbird can be used in lines of text as well: `tailorbird a shopping list wit
 
 ## With a model on this computer
 
-The window **Models** has four that were chosen for this system, and each was compared with llama.cpp, word for word: [Qwen3.5](https://huggingface.co/Qwen) with 9, 4, 2 and 0.8 billion numbers. They are brought from Hugging Face in pieces, go on where they stopped, and are kept only if their checksum is the one in [the list](assets/gallery.txt). What calculates them is [in Canary and Humboldt](lamp) as everything else here, on all cores, and needs AVX2. Nothing you write leaves the computer.
+The window **Models** has four that were chosen for this system, and each was compared with llama.cpp for sixteen words (three gave the same each time, the 9B fourteen times): [Qwen3.5](https://huggingface.co/Qwen) with 9, 4, 2 and 0.8 billion numbers. They are brought from Hugging Face in pieces, go on where they stopped, and are kept only if their checksum is the one in [the list](assets/gallery.txt). What calculates them is [in Canary and Humboldt](lamp) as everything else here, on all cores, and needs AVX2. Nothing you write leaves the computer.
 
 They answer, summarize and write. For building programs a larger model over the network is needed. **A small model is often wrong, and says it well.** On a machine with four rented cores the 9B read a question in about 80 seconds and wrote about two words a second.
 
@@ -100,6 +100,7 @@ The journal of the kernel is on a page of its own. A click, or `journal /notes/j
 - [Notes](NOTES.md): what works, what is missing, what is known to be wrong
 - [Design](DESIGN.md), and [the kernel](kernel/README.md)
 - [The review](acr/README.md): what is claimed, and what would count against it. It was written before the code
+- [Where the review stands with 0.9.0](acr/06_Closing_0.9.0.md), claim by claim
 - [Tests](tests/README.md)
 - [Artwork](design/README.md)
 - [Notices](NOTICES.md): what comes from others

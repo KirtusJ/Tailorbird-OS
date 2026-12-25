@@ -24,6 +24,11 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 61 questions, among them damaged ones, wrong tokens and names of files elsewhere |
 | `net_state.py IMAGE [CARD]`, image from `console.sh` | is there a network? This file plays one and takes it apart: cable, addresses, router, names, what is behind them. Each time the system has to say so, soon, and with the right reason |
 | `release.py FILE.iso` | a release as people use it: written to a stick, unpacked onto one, in a drive for CDs, and started each way. sgdisk, fsck.vfat, xorriso and pycdlib say whether it is sound |
+| `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
+| `gallery.py HUMBOLDT KERNEL` | a server that this file plays gives models: whole ones, one that breaks off three times, a wrong one, one that is too large, none. What lies on the disk afterwards is compared |
+| `again.sh HUMBOLDT KERNEL` | 1,200 connections by programs that end at once. Does everybody get an answer? |
+| `with_model.sh HUMBOLDT KERNEL MODEL OUT [console]`, then `lamp_talk.py OUT [MEMORY] [CORES] [SECONDS]` | a release with a model inside, and a conversation with it. Needs KVM, or much patience |
+| `lamp_rows.py`, `lamp_parts.py`, `lamp_model.py CANARY MODEL.gguf` | what calculates the model on this computer, beside llama.cpp and beside a calculation without rounding. `lamp_parts` has nine planted faults |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
 | `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 36 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
 | `greedy.sh HUMBOLDT KERNEL` | sixteen kinds of greedy programs, four of each at once, and the longest time others have to wait |

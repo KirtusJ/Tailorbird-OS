@@ -51,3 +51,4 @@ There is no real computer in this workshop, only an emulator, and no person exce
 3. [Findings](03_Findings.md): what was found wrong, by whom, and what became of it
 4. [Taylor's voice](04_Voice.md): a small review of its own
 5. [Compared with what professionals use](05_Quality.md): what is there, and what is missing
+6. [Where the review stands with 0.9.0](06_Closing_0.9.0.md): each claim with its finding, and what is left
