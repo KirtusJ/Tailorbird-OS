@@ -26,6 +26,8 @@ jobs:
         run: |
           pip install --break-system-packages -q pillow numpy cryptography
           C="$PWD/canary.made"; H="$PWD/hall.humboldt"; bad=0
+          # above it is the commit, and for the tests it is the command
+          export HUMBOLDT="$(realpath ../humboldt/humboldt)"
           t() { n="$1"; shift; if "$@" > out.txt 2>&1; then echo "good  $n: $(tail -1 out.txt)"; else echo "::error title=$n::$(tail -3 out.txt | tr '\n' ' ')"; bad=1; fi; }
           t versions python3 tests/same_version.py
           t contrast python3 tests/contrast.py

@@ -29,7 +29,7 @@ Repairs only, no new function. Most of the faults were found by somebody outside
 - **Damaged pictures** and packed pages do not stop the program that reads them (BP-01 to BP-03).
 - **Publishing** waits for all tests, and a failed conversation stops it (CI-01, CI-02).
 
-Tried, all in emulators: 83 hostile attempts, 44 conversations from an NVMe disk and from a USB stick, disks that come and go, two Tailorbirds in one computer, four other disks beside it, damaged sticks, late and broken disks of four kinds, the release on a stick, a disk and a CD, 25 emulated machines, the kernel against its model with 41 planted faults, and 180 MB brought from a server that points elsewhere. **One thing was seen and not explained:** of nine rounds with 600 random clicks and keys, one stopped to react, on a build shortly before this one and on a busy test machine. It did not come back in seven rounds with this build.
+Tried, all in emulators: 83 hostile attempts, 44 conversations from an NVMe disk and from a USB stick, disks that come and go, two Tailorbirds in one computer, four other disks beside it, damaged sticks, late and broken disks of four kinds, the release on a stick, a disk and a CD, 26 emulated machines, the kernel against its model with 40 planted faults, and 180 MB brought from a server that points elsewhere. **One thing was seen and not explained:** of nine rounds with 600 random clicks and keys, one stopped to react, on a build shortly before this one and on a busy test machine. It did not come back in seven rounds with this build.
 
 ## 0.9.3, 25 December 2026: files are safer
 

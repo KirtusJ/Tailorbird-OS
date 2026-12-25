@@ -13,7 +13,7 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | | How it was tried |
 |---|---|
 | Kernel: 208 functions in Canary, each accepted and each always ends | `kernel/make.sh` |
-| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 41 planted faults, all noticed (each with up to seven beginnings) |
+| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 40 planted faults, all noticed (each with up to seven beginnings) |
 | The hall: functions in Canary for all programs | 1,400 results, 22 wrong calls (`tests/hall.sh`) |
 | The engine of Tailorbird | all reachable states, 60,000 answers, 20,000 pairs of texts, each against a second reading |
 | Tailorbird in lines | 44 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, tools of others over MCP, the journal, hostile wishes. All of them from a virtio, an NVMe and an AHCI disk and from a USB stick. **No model over the network was asked by us, and no conversation went over TLS.** Others report one (R3 in the findings) |
