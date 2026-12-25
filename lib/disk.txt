@@ -6,3 +6,4 @@ const BUFFER = 3        # the sheet for data
 const READ = 4          # a: disk | sectors << 16, b: the first of them, c: where in the buffer. 1 if it worked
 const WRITE = 5
 const FLUSH = 6         # disk a: what was written is safe after this
+const PLUGGED = 7       # disk a: 1 if it hangs on USB and can be taken out, 0 if it is built in

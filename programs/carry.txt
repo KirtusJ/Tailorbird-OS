@@ -1,0 +1,188 @@
+# Copies, moves and deletes files for the window Files, as a program of its own, so that the window goes on meanwhile and can stop it.
+#   what    copy, move, trash, delete, back (out of the trash), empty (the trash)
+#   to      the folder they go to
+#   names   the files and folders, each with a 0 behind it
+# While it works it logs "done|all|name". What it gives back at the end is for people, or empty if all went well.
+# Nothing is ever written over: if the name is taken, the new one gets a number. What is moved to another disk is only deleted here after what lies there is as
+# long as it was here.
+use os, words, files
+const C_DONE = 0
+const C_ALL = 1
+const C_TOLD = 2
+const C_WHY = 3         # the first thing that went wrong
+const C_SKIPPED = 4     # so many did not work
+const PIECE = 1048576
+data TRASH = "/trash"
+data TRASHED = "/trash/list"
+fn main(what_, to, names) {
+    s = list(5)
+    s[C_DONE] = 0
+    s[C_ALL] = 0
+    s[C_TOLD] = 0
+    s[C_WHY] = ""
+    s[C_SKIPPED] = 0
+    if what_ == "empty" {
+        ask(FILES | REMOVE << 8, TRASHED, nil, nil)
+        if kind(ask(FILES | FACTS << 8, TRASH, nil, nil)) == 2 and kind(ask(FILES | REMOVE << 8, TRASH, 1, nil)) != 1 { return "The trash could not be emptied: the disk cannot be written to." }
+        return ""
+    }
+    if what_ == "copy" or what_ == "move" { at = 0 while at < len(names) { e = find(names, 0, at) s[C_ALL] = s[C_ALL] + size_below(names[at : e]) at = e + 1 } }
+    at = 0
+    while at < len(names) {
+        e = find(names, 0, at)
+        n = names[at : e]
+        at = e + 1
+        told(s, last_of(n), 1)
+        ok = 0
+        if what_ == "copy" { ok = copied_to(s, n, to) }
+        if what_ == "move" { ok = moved_to(s, n, to) }
+        if what_ == "trash" { ok = trashed(s, n) }
+        if what_ == "delete" { ok = kind(ask(FILES | REMOVE << 8, n, 1, nil)) == 1 if not ok { why(s, join(last_of(n), " could not be deleted: the disk cannot be written to.")) } }
+        if what_ == "back" { ok = out_of_trash(s, n) }
+        if not ok { s[C_SKIPPED] = s[C_SKIPPED] + 1 }
+    }
+    return s[C_WHY]
+}
+fn why(s, t) { if len(s[C_WHY]) == 0 { s[C_WHY] = copied(t) } return 0 }
+fn told(s, n, always) {
+    if not always and now() - s[C_TOLD] < SECOND / 5 { return 0 }
+    s[C_TOLD] = now()
+    log(join(decimal(s[C_DONE]), "|", decimal(s[C_ALL]), "|", n))
+}
+fn facts(n) { return ask(FILES | FACTS << 8, n, nil, nil) }
+fn size_below(n) {
+    x = facts(n)
+    if kind(x) != 2 { return 0 }
+    if x[0] != A_FOLDER { return get8(x, 1) }
+    l = list_of(n)
+    at = 0
+    k = 0
+    while at < len(l) { if l[at + 2] == A_FOLDER { k += size_below(inside_of(n, name_in(l, at))) } else { k += get8(l, at + 3) } at = after(l, at) }
+    return k
+}
+# A name in this folder that is free: "letter 2.txt"
+fn free_place(folder, n) {
+    p = inside_of(folder, n)
+    k = 1
+    while kind(facts(p)) == 2 {
+        k += 1
+        i = len(n)
+        while i > 0 { i -= 1 if n[i] == '.' { break } }
+        if i == 0 { i = len(n) }
+        p = inside_of(folder, join(n[0 : i], " ", decimal(k), n[i : len(n)]))
+    }
+    return p
+}
+fn copied_to(s, n, to) {
+    # a folder cannot be copied into itself
+    if to == n or starts(to, join(n, "/")) { return why(s, join("The folder ", last_of(n), " cannot be copied into itself.")) }
+    p = free_place(to, last_of(n))
+    if tree(s, n, p) { return 1 }
+    # half a copy is no copy
+    ask(FILES | REMOVE << 8, p, 1, nil)
+    return 0
+}
+fn tree(s, a, b) {
+    x = facts(a)
+    if kind(x) != 2 { return why(s, join(last_of(a), " is not there any more.")) }
+    if x[0] != A_FOLDER { return one_file(s, two(a, b), get8(x, 1)) }
+    if kind(ask(FILES | FOLDER << 8, b, nil, nil)) != 1 { return full_(s, last_of(a)) }
+    l = list_of(a)
+    at = 0
+    while at < len(l) {
+        n = copied(name_in(l, at))
+        at = after(l, at)
+        if not tree(s, inside_of(a, n), inside_of(b, n)) { return 0 }
+    }
+    return 1
+}
+fn full_(s, n) { return why(s, join(n, " could not be saved there: the disk is full, cannot be written to, or does not take a name like this.")) }
+fn one_file(s, w, size) {
+    n = last_of(w[0])
+    if size > 32 * PIECE { r = in_pieces(s, w, size) if r != 2 { return r } }
+    d = read(w[0])
+    if kind(d) != 2 { return why(s, join(n, " could not be read.")) }
+    if not is_saved(w[1], d) { return full_(s, n) }
+    s[C_DONE] = s[C_DONE] + size
+    told(s, n, 0)
+    return 1
+}
+# Large ones go in pieces. 2: whoever has the disk does not take pieces, or somebody else is just bringing a large file
+fn in_pieces(s, w, size) {
+    if kind(ask(FILES | COMING << 8, w[1], size, nil)) != 1 { return 2 }
+    at = 0
+    while at < size {
+        b = ask(FILES | SOME << 8, w[0], at, smaller_(PIECE, size - at))
+        if kind(b) != 2 { return why(s, join(last_of(w[0]), " could not be read to its end.")) }
+        if len(b) == 0 { return why(s, join(last_of(w[0]), " could not be read to its end.")) }
+        if kind(ask(FILES | PIECE_OF << 8, b, nil, nil)) != 1 { return full_(s, last_of(w[0])) }
+        at += len(b)
+        s[C_DONE] = s[C_DONE] + len(b)
+        told(s, last_of(w[0]), 0)
+    }
+    if kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) != 1 { return full_(s, last_of(w[0])) }
+    return 1
+}
+# Which disk a name lies on: /disks/NAME, or the own one
+fn disk_of_name(n) {
+    if not starts(n, "/disks/") { return "" }
+    return n[7 : find(n, '/', 7)]
+}
+fn moved_to(s, n, to) {
+    if folder_of(n) == to { return 1 }
+    if to == n or starts(to, join(n, "/")) { return why(s, join("The folder ", last_of(n), " cannot be moved into itself.")) }
+    if disk_of_name(n) == disk_of_name(join(to, "/x")) {
+        p = free_place(to, last_of(n))
+        if kind(ask(FILES | RENAME << 8, n, p, nil)) == 1 { return 1 }
+        return why(s, join(last_of(n), " could not be moved: the disk cannot be written to, or the names get too long."))
+    }
+    p = free_place(to, last_of(n))
+    if not tree(s, n, p) { ask(FILES | REMOVE << 8, p, 1, nil) return 0 }
+    if size_below(p) != size_below(n) { return why(s, join(last_of(n), " was copied, but the copy does not have the same size. So it was not deleted here.")) }
+    if kind(ask(FILES | REMOVE << 8, n, 1, nil)) != 1 { return why(s, join(last_of(n), " was copied, but could not be deleted here.")) }
+    return 1
+}
+
+# ---- The trash: a folder for each thing, with a number, and a line in the list: number|where it was|milliseconds since 1970|bytes
+fn trashed(s, n) {
+    if starts(n, "/disks/") or starts(n, "/trash") { return why(s, "Only files on this computer go into the trash.") }
+    size = size_below(n)
+    ask(FILES | FOLDER << 8, TRASH, nil, nil)
+    l = read(TRASHED)
+    if kind(l) != 2 { l = "" }
+    k = 1
+    while kind(facts(join(TRASH, "/", decimal(k)))) == 2 { k += 1 }
+    f = join(TRASH, "/", decimal(k))
+    if kind(ask(FILES | FOLDER << 8, f, nil, nil)) != 1 { return why(s, "The trash cannot be used: the disk cannot be written to.") }
+    # first the line, then the thing: a line without a thing is no loss
+    if not is_saved(TRASHED, join(l, join(decimal(k), "|", n, "|"), decimal(host(0)), "|", decimal(size), "\n")) { ask(FILES | REMOVE << 8, f, 1, nil) return why(s, "The trash cannot be used: the disk cannot be written to.") }
+    if kind(ask(FILES | RENAME << 8, n, join(f, "/", last_of(n)), nil)) == 1 { return 1 }
+    ask(FILES | REMOVE << 8, f, 1, nil)
+    write(TRASHED, l)
+    return why(s, join(last_of(n), " could not be put into the trash: its name together with its folders is too long, or the disk cannot be written to."))
+}
+# n: /trash/NUMBER
+fn out_of_trash(s, n) {
+    l = read(TRASHED)
+    if kind(l) != 2 { return why(s, "The trash is empty.") }
+    k = last_of(n)
+    at = 0
+    o = ""
+    was = ""
+    while at < len(l) {
+        e = find(l, '\n', at)
+        i = find(l, '|', at)
+        if l[at : i] == k { was = copied(l[i + 1 : find(l, '|', i + 1)]) } else { o = join(o, l[at : e], "\n") }
+        at = e + 1
+    }
+    if len(was) == 0 { return why(s, "This is not in the trash any more.") }
+    f = folder_of(was)
+    # its folder may be gone as well
+    i = 1
+    while i < len(f) { e = find(f, '/', i) ask(FILES | FOLDER << 8, f[0 : e], nil, nil) i = e + 1 }
+    p = free_place(f, last_of(was))
+    if kind(ask(FILES | RENAME << 8, join(n, "/", last_of(was)), p, nil)) != 1 { return why(s, join(last_of(was), " could not be put back: the disk cannot be written to.")) }
+    ask(FILES | REMOVE << 8, n, 1, nil)
+    write(TRASHED, o)
+    return 1
+}

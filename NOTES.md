@@ -88,6 +88,8 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
 
 - To make a release: change the version (`grep -rn "0\.9\.2" programs lib tests RELEASE README.md`), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing can be published. Then ask Kirtus to press the button.
+- **Both images always have the same version** (Kirtus Justus, 25 December 2026). The front of the repository never offers a new default beside an old one with the model: `tests/same_version.py` looks at it. So a release is made on a branch `release/N`, both images are published from its one commit with the button, and only then does it go to `main` with the README that names both.
+- **Humboldt is the name of the program and of the language**, wherever something is named: programs, files, icons, texts. Alex is only the bird on its emblem, and stands in no window (Kirtus Justus, the same day).
 - Who has really ended is asked with `lives` and `is_gone` in `lib/os.txt`, never by the number of a process alone.
 - Only small and finished texts go into `guide/`: they are in the image.
 
