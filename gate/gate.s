@@ -133,6 +133,21 @@ _start:
     jnz   1f
     mov   r12, [rsp + 40]
     call  picture
+    # How large is the screen in centimetres? It says so itself (EDID, bytes 21 and 22), and that decides how large letters are. 0: not known
+    lea   rcx, [rip + EDIDID]
+    xor   edx, edx
+    lea   r8, [rsp + 40]
+    call  [r14 + 320]
+    test  rax, rax
+    jnz   1f
+    mov   rcx, [rsp + 40]
+    cmp   dword ptr [rcx], 128
+    jb    1f
+    mov   rcx, [rcx + 8]
+    test  rcx, rcx
+    jz    1f
+    movzx eax, word ptr [rcx + 21]
+    mov   [rip + INFO + 8 * 8], rax
 1:  # 32 bytes that nobody can guess, if the machine has them to give
     lea   rcx, [rip + RNGID]
     xor   edx, edx
@@ -1747,6 +1762,10 @@ RNGID:
     .long 0x3152bca5
     .word 0xeade, 0x433d
     .byte 0x86, 0x2e, 0xc0, 0x1c, 0xdc, 0x29, 0x1f, 0x44
+EDIDID:                                 # what the screen says about itself
+    .long 0xbd8c1056
+    .word 0x9f36, 0x44ec
+    .byte 0x92, 0xa8, 0xa6, 0x33, 0x7f, 0x81, 0x79, 0x86
 LOADEDID:
     .long 0x5b1b31a1
     .word 0x9562, 0x11d2

@@ -263,7 +263,7 @@ fn arrived(s, x) {
     }
     keep(s, front, d)
     p = s[S_PAGE]
-    for i in 0 .. 200 { if kind(p[P_READY][i]) == 3 { drop(p[P_READY][i][C_BUF]) } p[P_READY][i] = nil s[S_LINES][i] = nil }
+    for i in 0 .. 200 { if kind(p[P_READY][i]) == 3 { stale(p[P_READY][i], 1) } p[P_READY][i] = nil s[S_LINES][i] = nil }
     s[S_AT] = 0
     s[S_LAID] = 0
     s[S_PICI] = 0
