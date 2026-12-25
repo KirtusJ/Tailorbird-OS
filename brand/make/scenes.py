@@ -48,7 +48,7 @@ def mockingbird():
     for a in (200, 250, 300, 340, 20, 160): d, v = leaf((1400, 560), (1400 + 92 * math.cos(math.radians(a)), 564 + 78 * math.sin(math.radians(a))), 78, 0); s.put(d, 'petal', r=16, lift=7)
     s.put(circle(1400, 556, 22, 18), 'heart', r=12, lift=5)
     words(s, BODONI, 'Mockingbird', 84, 430, 128, '#f8f6ef', shade=True)
-    words(s, SANS, 'Write notes, letters and programs.', 90, 494, 31, '#dbe9ec'); words(s, SANS, 'The text editor of Tailorbird OS.', 90, 538, 25, '#a9c3cb')
+    words(s, SANS, 'Write notes, letters and programs.', 90, 512, 31, '#dbe9ec'); words(s, SANS, 'The text editor of Tailorbird OS.', 90, 555, 25, '#a9c3cb')
     save(s, '../mockingbird/banner.svg')
     s = Svg('Mockingbird', (0, 0, 480, 300), 'The picture for the window about Mockingbird. Written by make/scenes.py', dict(P, sky=('#1b3c58', '#0b1c2d', (60, 0, 330, 380)), glow=('#f3cf8c55', '#f3cf8c00', (330, 110, 200)), cream=('#fffaf0', '#e4d6b6', (20, 20, 200, 200)), brass=('#ffe39a', '#c08c2c', (20, 20, 200, 200)), ice=('#e6fafa', '#8fc6cd', (20, 20, 200, 200))))
     s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'sky'); s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'glow')
