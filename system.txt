@@ -15,6 +15,10 @@ program web programs/web.txt
 program weigh programs/weigh.txt
 program models programs/models.txt
 program lamp programs/lamp.txt
+program shop programs/shop.txt
+program shopper programs/shopper.txt
+program shopline programs/shopline.txt
+program store programs/store.txt
 program getter programs/getter.txt
 program gallery programs/gallery.txt
 program partners programs/partners.txt
@@ -47,6 +51,8 @@ file pages/2.txt guide/2.txt
 file pages/3.txt guide/3.txt
 file apps.txt assets/apps.txt
 file zones.txt assets/zones.txt
+file store/index.json store/index.json
+file shop.icon assets/icons/shop.icon
 file mcp.json assets/mcp.json
 file calculator.icon assets/icons/calculator.icon
 file chat.icon assets/icons/chat.icon

@@ -3,7 +3,7 @@
 #   /packages/list              what is installed: a line for each, name|version|title|kind|about|rights|memory|opens|icon. This one file decides
 #   /packages/NAME/VERSION/     its files, package.json, and `program`, `code`, `sum`: what was compiled here
 #   /packages/NAME/files/       what it keeps itself. It stays when a new version comes
-use os, words, files, json, crypto
+use os, words, files, sha
 const SHOP = 0
 const SHOP_INDEX = 1    # the list of what there is
 const SHOP_DO = 2       # "add NAME", "remove NAME", "erase NAME" (with what it kept), "back NAME", "look" for a new list. 1, or why not
@@ -18,6 +18,7 @@ fn shop_field(l, n) {
     if at > len(l) { return "" }
     return l[at : find(l, '|', at)]
 }
+fn shop_has(words, w) { return where_is(join(" ", words, " "), join(" ", w, " "), 0, 0) >= 0 }
 # Its line in the list, or nil
 fn shop_line(d, name) {
     at = 0
@@ -51,12 +52,14 @@ fn shop_start(l, x) {
     if r < 0 { return "It asks for something that no package gets." }
     if shop_field(l, 3) == "app" { r = r | 1 << 8 + SCREEN | 1 << 8 + DESK }
     o = options(shop_field(l, 0), r, number(shop_field(l, 6)) << 20, x)
-    if find(shop_field(l, 5), 'f', 0) == len(shop_field(l, 5)) {
+    if not shop_has(shop_field(l, 5), "files") {
         # nothing but its own folder
         own = join("/packages/", shop_field(l, 0), "/files")
         paste(o, 64, own)
         paste(o, 128, own)
     }
+    # a command: what it logs comes to whoever started it, at once
+    if shop_field(l, 3) != "app" { set4(o, 28, 3) }
     a = two(sheet(len(p)), sheet(len(c)))
     paste(a[0], 0, p)
     paste(a[1], 0, c)

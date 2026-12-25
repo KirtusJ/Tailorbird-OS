@@ -1,5 +1,5 @@
 # Fetches what an address on the web names.
-use os, net, words, url, tls, inflate
+use os, net, words, url, tls, inflate, version
 const H_STATUS = 0      # 200 and the like, or 0
 const H_TYPE = 1        # what kind of thing it is, or why it did not work
 const H_URL = 2         # where it was in the end
@@ -42,7 +42,7 @@ fn one_fetch(o, u, way, form) {
     }
     host_ = u[1]
     if u[2] != 80 and u[2] != 443 { host_ = join3(host_, ":", decimal(u[2])) }
-    q = join4(join4(way, " ", u[3], " HTTP/1.1\r\nHost: "), host_, "\r\nUser-Agent: Mozilla/5.0 (TailorbirdOS 0.9.3)\r\nAccept: text/html,image/png,image/jpeg,text/plain,*/*;q=0.5\r\nAccept-Language: en\r\nAccept-Encoding: gzip\r\nConnection: close\r\n", "")
+    q = join(join4(way, " ", u[3], " HTTP/1.1\r\nHost: "), host_, "\r\nUser-Agent: Mozilla/5.0 (TailorbirdOS ", OS_VERSION, ")\r\nAccept: text/html,image/png,image/jpeg,text/plain,*/*;q=0.5\r\nAccept-Language: en\r\nAccept-Encoding: gzip\r\nConnection: close\r\n", "")
     if len(form) > 0 or way == "POST" { q = join4(q, "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: ", decimal(len(form)), "\r\n") }
     if kind(o[H_JAR]) == 2 { k = cookies_for(o[H_JAR], u[1], u[0]) if len(k) > 0 { q = join4(q, "Cookie: ", k, "\r\n") } }
     q = join3(q, "\r\n", form)

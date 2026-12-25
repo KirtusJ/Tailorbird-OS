@@ -1,6 +1,6 @@
 # The desk: the picture behind all windows, the bar above them, the list of programs, and messages. It is also server 4, which
 # starts programs for others and keeps settings.
-use os, gui, icon, sprite, wallpaper, desk, browse, files, words, stall, online, mark, zone, version
+use os, gui, icon, sprite, wallpaper, desk, browse, files, words, stall, online, mark, zone, version, shop
 const D_BACK = 0        # windows
 const D_BAR = 1
 const D_MENU = 2        # nil while it is closed
@@ -216,6 +216,7 @@ fn rights_of(words) {
     if has(words, "programs") { r = r | 1 << 6 | 1 << 8 + MAKER }
     if has(words, "models") { r = r | 1 << 8 + MODELS }
     if has(words, "manages") { r = r | MANAGES }
+    if has(words, "shop") { r = r | 1 << 8 + SHOP }
     if has(words, "mcp") { r = r | 1 << 8 + 13 }
     if has(words, "stalls") { r = r | SERVES | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + 14 }
     return r

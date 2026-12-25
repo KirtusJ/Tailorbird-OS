@@ -1,5 +1,5 @@
 # The terminal: commands, and programs from their text.
-use os, gui, desk, files, words, make, net, url, talk, online
+use os, gui, desk, files, words, make, net, url, talk, online, shop
 const S_G = 0
 const S_OUT = 1         # what was written. A byte below 8 says which colour follows.
 const S_LONG = 2
@@ -306,7 +306,7 @@ fn words_of(t) {
     }
     return w
 }
-data HELP = "\x03ls\x01 [folder]           what is in it         \x03cd\x01 folder       go there\n\x03cat\x01 file              show it               \x03edit\x01 file       change it\n\x03cp\x01 from to           copy a file           \x03mv\x01 from to      give it another name or place\n\x03rm\x01 name              remove it             \x03mkdir\x01 folder    make one\n\x03find\x01 text [folder]   files that have it    \x03write\x01 file text \x02one line into a file\n\x03run\x01 file [input...]  run a program         \x03make\x01 file       only turn text into a program\n\x03ps\x01                   what runs             \x03stop\x01 number     end it\n\x03open\x01 program [file]  start one with windows\n\x03get\x01 address [file]     fetch from the web    \x03ping\x01 name       is it there?\n\x03net\x01                  our address           \x03off  restart\x01\n\x03build\x01 [folder]        make the system anew   \x03boot\x01 file       start with it from now on\n\x03date  space  memory  log  clear  version\x01\n\x03tailorbird\x01 wish        say what you need  \x02also: models, model NAME, stop, change FILE: ...\n\nA program gets nothing but its inputs. Behind its name you can allow more:\n  --read FOLDER  --write FOLDER  --allow time random files windows net system programs\n  --steps N  --memory N  --output FILE\nAn input is a file, or =TEXT. Tab finishes names, Ctrl+C ends a program.\n"
+data HELP = "\x03ls\x01 [folder]           what is in it         \x03cd\x01 folder       go there\n\x03cat\x01 file              show it               \x03edit\x01 file       change it\n\x03cp\x01 from to           copy a file           \x03mv\x01 from to      give it another name or place\n\x03rm\x01 name              remove it             \x03mkdir\x01 folder    make one\n\x03find\x01 text [folder]   files that have it    \x03write\x01 file text \x02one line into a file\n\x03run\x01 file [input...]  run a program         \x03make\x01 file       only turn text into a program\n\x03ps\x01                   what runs             \x03stop\x01 number     end it\n\x03open\x01 program [file]  start one with windows\n\x03get\x01 address [file]     fetch from the web    \x03ping\x01 name       is it there?\n\x03net\x01                  our address           \x03off  restart\x01\n\x03build\x01 [folder]        make the system anew   \x03boot\x01 file       start with it from now on\n\x03date  space  memory  log  clear  version\x01\n\x03shop\x01                   install more programs    \x02also: shop list, install NAME, remove NAME\n\x03tailorbird\x01 wish        say what you need  \x02also: models, model NAME, stop, change FILE: ...\n\nA program gets nothing but its inputs. Behind its name you can allow more:\n  --read FOLDER  --write FOLDER  --allow time random files windows net system programs\n  --steps N  --memory N  --output FILE\nAn input is a file, or =TEXT. Tab finishes names, Ctrl+C ends a program.\n"
 fn obey(s, c, w, n) {
     a = w[1]
     if c == "help" { return say(s, HELP) }
@@ -324,7 +324,7 @@ fn obey(s, c, w, n) {
     if c == "off" or c == "restart" { ask(DESK | LEAVE << 8, (c == "off") * 2, nil, nil) return 0 }
     if n < 2 {
         if c == "run" or c == "cat" or c == "rm" or c == "mkdir" or c == "cp" or c == "mv" or c == "edit" or c == "find" or c == "stop" or c == "open" or c == "make" or c == "write" or c == "get" or c == "ping" or c == "boot" { return wrong(s, "this needs a name: ", c) }
-        return wrong(s, "there is no command ", c)
+        return package(s, c, w)
     }
     if c == "run" or c == "make" { return run(s, w) }
     if c == "cat" { d = read(full(s, a)) if kind(d) == 0 { return wrong(s, "this cannot be read: ", a) } return cat(s, d) }
@@ -341,7 +341,30 @@ fn obey(s, c, w, n) {
     if c == "cp" { return cp(s, full(s, a), full(s, w[2])) }
     if c == "mv" { return mv(s, full(s, a), full(s, w[2])) }
     if c == "write" { return put_line(s, w, n) }
-    return wrong(s, "there is no command ", c)
+    return package(s, c, w)
+}
+
+# ---- Programs from the shop. What `shop` can do itself is in shopline.txt
+# A command that was installed. It gets its words, each with a 0 behind it, and the folder we are in. What it logs is seen at once
+fn package(s, c, w) {
+    t = ""
+    for i in 1 .. count_words(w) { t = join(t, w[i], "\0") }
+    if c == "shop" {
+        if len(t) == 0 { return ask(DESK | LAUNCH << 8, "store", nil, nil) }
+        o = options(c, MANAGES | LOGS | TIMES | SYSTEM | READS | 1 << 8 + FILES | 1 << 8, 1 << 25, one(t))
+        set4(o, 28, 3)
+        p = begin("shopline", o)
+    } else {
+        l = shop_line(shop_installed(), c)
+        if kind(l) != 2 { return wrong(s, "there is no command ", c) }
+        if shop_field(l, 3) != "command" { return ask(DESK | LAUNCH << 8, join("+", c), nil, nil) }
+        p = shop_start(l, two(t, here(s)))
+        if kind(p) == 2 { return wrong(s, p, "") }
+    }
+    s[S_WHAT] = kept_words(w)
+    s[S_PROGRAM] = nil
+    s[S_CHILD] = p
+    s[S_STAGE] = 5
 }
 fn put_line(s, w, n) {
     o = bytes(2000)
@@ -638,6 +661,12 @@ fn ended(s) {
         return start_it(s, out)
     }
     if s[S_STAGE] == 4 { if why != 0 { wrong(s, reason_text(why), "") } else { got(s, out) } return clean(s) }
+    if s[S_STAGE] == 5 {
+        s[S_PROGRAM] = nil
+        if len(out) > 0 { say(s, "\x01") cat(s, out) }
+        if why != 0 { wrong(s, join(s[S_WHAT][0], " stopped: "), reason_text(why)) }
+        return clean(s)
+    }
     finish(s, why, r)
     clean(s)
 }

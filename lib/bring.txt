@@ -51,7 +51,7 @@ fn bring_go(d) {
 fn bring_ask(d, c, u) {
     at = u[1]
     if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
-    q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/", VERSION, "\r\nAccept: */*\r\nConnection: close\r\n")
+    q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/", OS_VERSION, "\r\nAccept: */*\r\nConnection: close\r\n")
     if d[B_GOT] > 0 { q = join(q, "Range: bytes=", decimal(d[B_GOT]), "-\r\n") }
     q = join(q, "\r\n")
     if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
