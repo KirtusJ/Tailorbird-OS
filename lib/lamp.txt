@@ -1,0 +1,424 @@
+# A model that runs on this computer: the family Qwen3.5 in the format GGUF, with numbers of 4 to 8 bits (Q4_K_M). 24 or 32 layers, and in three of
+# four a linear attention with a memory of fixed size, in the fourth an ordinary one. What is calculated stands in lamp/, here is in which order.
+#
+# Several workers do it together. Each holds its share of all rows, and all go through the same steps. What the others need is written to a board that
+# all see, and then everybody waits until all are there (meet: the program that uses this brings it, and also big, which gives n bytes of memory). A worker with number i of n has the rows from R*i/n to R*(i+1)/n of each part.
+use os, words, disk, files
+const G_SRC = 0         # where the model is: "disk", number of the disk, first sector; or a file
+const G_HEAD = 1        # the beginning of the file: what it says about itself
+const G_DATA = 2        # where the numbers begin
+const G_TENSORS = 3     # where the list of parts begins, and how many there are
+const G_PARTS = 4
+const G_E = 5           # how wide it is
+const G_L = 6           # layers
+const G_NH = 7          # heads of the ordinary attention, and of k and v there
+const G_KV = 8
+const G_H = 9           # heads of the linear one, and of k and q there
+const G_G = 10
+const G_FF = 11
+const G_WORDS = 12      # where the list of pieces begins, and how many there are
+const G_VOC = 13
+const G_I = 14          # which worker this is, and of how many
+const G_N = 15
+const G_BOARD = 16
+const G_W = 17          # for each layer a list of what this worker holds
+const G_EMB = 18        # its share of the pieces as numbers, and of the way back
+const G_OUT = 19
+const G_NORM = 20
+const G_ROOM = 21       # words it can remember
+const G_X = 22          # what flows, what it was before, blocks of it, blocks of something longer
+const G_R = 23
+const G_Q = 24
+const G_QL = 25
+const G_CS = 26
+const G_HEADP = 27
+const G_LOOKP = 28
+const G_SIZE = 29       # bytes of the file, as far as it is known
+const G_BUF = 30
+const G_READ = 31       # bytes read so far
+const G_U = 32
+const G_GA = 33
+const G_POOL = 34       # one block for everything it holds, and how much of that is used. nil while only its size is found out
+const G_USED = 35
+const LAMP_FACTS = 36
+# of a layer
+const Y_NORM = 0
+const Y_POST = 1
+const Y_GATE = 2
+const Y_UP = 3
+const Y_DOWN = 4
+const Y_A = 5           # qkv, or q
+const Y_Z = 6           # gate, or k
+const Y_O = 7
+const Y_BETA = 8        # or v
+const Y_ALPHA = 9       # or what stands before q is used, and before k
+const Y_DT = 10
+const Y_AA = 11
+const Y_CONV = 12
+const Y_SN = 13
+const Y_LAST = 14       # what it remembers: the last three, or k
+const Y_MEM = 15        # and the squares, or v
+const Y_LINEAR = 16
+# the board: number of the piece, its place, whether an answer is wanted (8 bytes each), then fractions
+const B_X = 4096
+const B_A = 65536
+const B_O = 131072
+const B_Y = 196608
+const B_F = 262144
+const B_L = 524288
+const BOARD = 1605632
+
+# ---- Reading. n bytes from byte `at` on
+fn model_read(g, at, n) {
+    if kind(g[G_SRC][0]) == 3 { p = g[G_SRC][0][at >> 27] a = at & (1 << 27) - 1 if a + n <= len(p) { return p[a : a + n] } }
+    u = g[G_USED]
+    g[G_USED] = u + (n + 63 & -64)
+    if kind(g[G_POOL]) != 2 { return "" }
+    o = g[G_POOL][u : u + n]
+    return read_into(g, o, at)
+}
+fn read_into(g, o, at) {
+    n = len(o)
+    if kind(g[G_SRC][0]) == 2 { return model_file(g, o, at) }
+    # in tests: the model in memory, in pieces of 128 MiB
+    if kind(g[G_SRC][0]) == 3 { i = 0 while i < n { p = g[G_SRC][0][at + i >> 27] a = at + i & (1 << 27) - 1 k = least(n - i, len(p) - a) paste(o, i, p[a : a + k]) i += k } return o }
+    b = g[G_BUF]
+    i = 0
+    while i < n {
+        a = at + i
+        s = a >> 9
+        skip = a & 511
+        k = least(n - i, (1 << 20) - skip)
+        c = (skip + k + 511) >> 9
+        if kind(ask(DISK | READ << 8, g[G_SRC][1] | c << 8, g[G_SRC][2] + s, 0)) != 1 { return nil }
+        paste(o, i, b[skip : skip + k])
+        i += k
+        g[G_READ] = g[G_READ] + k
+    }
+    return o
+}
+fn model_file(g, o, at) {
+    i = 0
+    while i < len(o) {
+        k = least(len(o) - i, 1 << 20)
+        d = ask(FILES | SOME << 8, g[G_SRC][0], at + i, k)
+        if kind(d) != 2 { return nil }
+        if len(d) == 0 { return nil }
+        paste(o, i, d)
+        i += len(d)
+        g[G_READ] = g[G_READ] + len(d)
+    }
+    return o
+}
+fn least(a, b) { if a < b { return a } return b }
+
+# ---- What the file says about itself. 1 if it is a model this program knows, or text: why not
+fn model_begin(g, head) {
+    if len(head) < 64 { return "the file is too short" }
+    if head[0 : 4] != "GGUF" or get4(head, 4) != 3 { return "this is no model in the format GGUF 3" }
+    g[G_HEAD] = head
+    g[G_PARTS] = get8(head, 8)
+    g[G_SIZE] = 0
+    g[G_READ] = 0
+    k = get8(head, 16)
+    at = 24
+    for i in G_E .. G_WORDS { g[i] = 0 }
+    g[G_WORDS] = 0
+    for i in 0 .. k {
+        n = get8(head, at)
+        name = head[at + 8 : at + 8 + n]
+        at += 8 + n
+        t = get4(head, at)
+        at += 4
+        model_fact(g, name, at)
+        at = behind_value(head, at, t)
+        if at < 0 { return "the model is larger at its beginning than expected" }
+    }
+    g[G_TENSORS] = at
+    for i in 0 .. g[G_PARTS] { n = get8(head, at) at += 8 + n at += 4 + get4(head, at) * 8 + 12 if at + 200 > len(head) { return "the model is larger at its beginning than expected" } }
+    g[G_DATA] = (at + 31) / 32 * 32
+    if g[G_E] == 0 or g[G_L] == 0 or g[G_WORDS] == 0 or g[G_H] == 0 or g[G_G] != 16 { return "only models of the family Qwen3.5 run here" }
+    if g[G_E] & 255 != 0 or g[G_FF] & 255 != 0 or g[G_E] > 4096 or g[G_FF] > 16384 or g[G_H] > 32 or g[G_NH] > 16 { return "this model of the family is too large" }
+    return 1
+}
+fn model_fact(g, name, at) {
+    h = g[G_HEAD]
+    if len(name) > 7 { if name[0 : 7] == "qwen35." {
+        n = name[7 : len(name)]
+        v = get4(h, at)
+        if n == "embedding_length" { g[G_E] = v }
+        if n == "block_count" { g[G_L] = v }
+        if n == "attention.head_count" { g[G_NH] = v }
+        if n == "attention.head_count_kv" { g[G_KV] = v }
+        if n == "ssm.time_step_rank" { g[G_H] = v }
+        if n == "ssm.group_count" { g[G_G] = v }
+        if n == "feed_forward_length" { g[G_FF] = v }
+    } }
+    if name == "tokenizer.ggml.tokens" { g[G_WORDS] = at + 12 g[G_VOC] = get8(h, at + 4) }
+}
+data SIZES = 01 01 02 02 04 04 04 01 00 00 08 08 08
+fn behind_value(h, at, t) {
+    if t == 8 { if at + 8 > len(h) { return -1 } return at + 8 + get8(h, at) }
+    if t != 9 { return at + SIZES[t] }
+    k = get4(h, at)
+    n = get8(h, at + 4)
+    at += 12
+    if k != 8 { return at + n * SIZES[k] }
+    for i in 0 .. n { if at + 8 > len(h) { return -1 } at += 8 + get8(h, at) }
+    return at
+}
+# Part `name`: numbers in a row, rows, format, place in the file. nil if there is none
+fn model_part(g, name) {
+    h = g[G_HEAD]
+    at = g[G_TENSORS]
+    for i in 0 .. g[G_PARTS] {
+        n = get8(h, at)
+        e = at + 8 + n
+        d = get4(h, e)
+        if n == len(name) { if h[at + 8 : e] == name {
+            o = list(4)
+            o[0] = get8(h, e + 4)
+            o[1] = 1
+            if d > 1 { o[1] = get8(h, e + 12) }
+            o[2] = get4(h, e + 4 + d * 8)
+            o[3] = get8(h, e + 8 + d * 8) + g[G_DATA]
+            return o
+        } }
+        at = e + 4 + d * 8 + 12
+    }
+    return nil
+}
+fn row_bytes(p) {
+    k = p[0] / 256
+    if p[2] == 0 { return p[0] * 4 }
+    if p[2] == 12 { return k * 144 }
+    if p[2] == 13 { return k * 176 }
+    if p[2] == 14 { return k * 210 }
+    if p[2] == 8 { return k * 272 }
+    return 0
+}
+# Rows a to b of a part. nil if it is not there, or in another format
+fn rows_of(g, name, a, b) {
+    p = model_part(g, name)
+    if kind(p) != 3 { return nil }
+    r = row_bytes(p)
+    if r == 0 or b > p[1] { return nil }
+    return model_read(g, p[3] + a * r, (b - a) * r)
+}
+fn share(g, name) { p = model_part(g, name) if kind(p) != 3 { return nil } return rows_of(g, name, p[1] * g[G_I] / g[G_N], p[1] * (g[G_I] + 1) / g[G_N]) }
+fn all_of(g, name) { p = model_part(g, name) if kind(p) != 3 { return nil } return rows_of(g, name, 0, p[1]) }
+fn lamp_f(n) { return bytes(n * 4) }
+
+# ---- What worker i of n holds. 1, or text: why not
+fn model_hold(g) {
+    g[G_POOL] = nil
+    g[G_USED] = 0
+    r = hold_all(g)
+    if kind(r) == 2 { return r }
+    g[G_POOL] = bytes(g[G_USED])
+    g[G_USED] = 0
+    r = hold_all(g)
+    if kind(r) == 2 { return r }
+    for l in 0 .. g[G_L] { memory_of(g, g[G_W][l]) }
+    e = g[G_E]
+    g[G_X] = lamp_f(e)
+    g[G_R] = lamp_f(e)
+    g[G_Q] = bytes(e / 256 * 292)
+    g[G_QL] = bytes(16384 / 256 * 292)
+    g[G_CS] = lamp_f(64)
+    g[G_HEADP] = lamp_f(386)
+    g[G_LOOKP] = lamp_f(512 + g[G_ROOM])
+    g[G_U] = lamp_f(16384)
+    g[G_GA] = lamp_f(4096)
+    return 1
+}
+fn memory_of(g, y) {
+    if y[Y_LINEAR] { y[Y_LAST] = big(4 * 128 * (g[G_G] * 2 + g[G_H]) / g[G_N] * 3) y[Y_MEM] = big(g[G_H] / g[G_N] * 65536) return 0 }
+    y[Y_LAST] = big(count_kv(g) * 1024 * g[G_ROOM])
+    y[Y_MEM] = big(count_kv(g) * 1024 * g[G_ROOM])
+}
+fn hold_all(g) {
+    i = g[G_I]
+    n = g[G_N]
+    if g[G_NH] % n != 0 or g[G_H] % n != 0 { return "this model cannot be shared by so many" }
+    g[G_EMB] = share(g, "token_embd.weight")
+    g[G_OUT] = share(g, "output.weight")
+    # the smaller ones use the same numbers for both ways
+    if kind(g[G_OUT]) != 2 { g[G_OUT] = g[G_EMB] }
+    g[G_NORM] = all_of(g, "output_norm.weight")
+    if kind(g[G_EMB]) != 2 or kind(g[G_NORM]) != 2 { return "a part of the model is missing" }
+    g[G_W] = list(g[G_L])
+    for l in 0 .. g[G_L] {
+        b = join("blk.", decimal(l), ".")
+        y = list(17)
+        y[Y_NORM] = all_of(g, join(b, "attn_norm.weight"))
+        y[Y_POST] = all_of(g, join(b, "post_attention_norm.weight"))
+        y[Y_GATE] = share(g, join(b, "ffn_gate.weight"))
+        y[Y_UP] = share(g, join(b, "ffn_up.weight"))
+        y[Y_DOWN] = share(g, join(b, "ffn_down.weight"))
+        y[Y_LINEAR] = (l + 1) % 4 != 0
+        if y[Y_LINEAR] { hold_linear(g, y, b) } else { hold_look(g, y, b) }
+        for k in 0 .. 9 { if kind(y[k]) != 2 { return join("a part of the model is missing or in another format, layer ", decimal(l)) } }
+        g[G_W][l] = y
+    }
+    return 1
+}
+fn hold_linear(g, y, b) {
+    y[Y_A] = share(g, join(b, "attn_qkv.weight"))
+    y[Y_Z] = share(g, join(b, "attn_gate.weight"))
+    y[Y_O] = share(g, join(b, "ssm_out.weight"))
+    y[Y_BETA] = all_of(g, join(b, "ssm_beta.weight"))
+    y[Y_ALPHA] = all_of(g, join(b, "ssm_alpha.weight"))
+    y[Y_DT] = all_of(g, join(b, "ssm_dt.bias"))
+    y[Y_AA] = all_of(g, join(b, "ssm_a"))
+    y[Y_CONV] = share(g, join(b, "ssm_conv1d.weight"))
+    y[Y_SN] = all_of(g, join(b, "ssm_norm.weight"))
+}
+# Which heads of k and v this worker needs: first, and how many
+fn first_kv(g) { return g[G_NH] / g[G_N] * g[G_I] * g[G_KV] / g[G_NH] }
+fn count_kv(g) { return (g[G_NH] / g[G_N] * (g[G_I] + 1) - 1) * g[G_KV] / g[G_NH] - first_kv(g) + 1 }
+fn hold_look(g, y, b) {
+    a = first_kv(g)
+    n = count_kv(g)
+    y[Y_A] = share(g, join(b, "attn_q.weight"))
+    y[Y_Z] = rows_of(g, join(b, "attn_k.weight"), a * 256, (a + n) * 256)
+    y[Y_BETA] = rows_of(g, join(b, "attn_v.weight"), a * 256, (a + n) * 256)
+    y[Y_O] = share(g, join(b, "attn_output.weight"))
+    y[Y_ALPHA] = all_of(g, join(b, "attn_q_norm.weight"))
+    y[Y_DT] = all_of(g, join(b, "attn_k_norm.weight"))
+}
+# Everything it remembers of what was said is gone
+fn model_forget(g) {
+    for l in 0 .. g[G_L] { y = g[G_W][l] if y[Y_LINEAR] { zeros(y[Y_LAST]) zeros(y[Y_MEM]) } }
+}
+fn zeros(b) { z = bytes(65536) i = 0 while i < len(b) { k = least(65536, len(b) - i) paste(b, i, z[0 : k]) i += k } }
+
+# ---- One piece. The board says which, at which place, and whether the numbers for the next one are wanted
+fn board(g, at, n) { return g[G_BOARD][at : at + n * 4] }
+# The share of n fractions that this worker writes
+fn mine(g, at, n) { return board(g, at + n / g[G_N] * g[G_I] * 4, n / g[G_N]) }
+fn model_step(g) {
+    b = g[G_BOARD]
+    word = get8(b, 0)
+    e = g[G_E]
+    x = g[G_X]
+    # shares of the list of pieces are not all equal
+    v = model_first(g, g[G_I])
+    if word >= v and word < model_first(g, g[G_I] + 1) { r = len(g[G_EMB]) / (model_first(g, g[G_I] + 1) - v) host(5, "lamp_plain", g[G_EMB][(word - v) * r : (word - v + 1) * r], board(g, B_X, e)) }
+    meet(g)
+    paste(x, 0, board(g, B_X, e))
+    host(5, "lamp_angles", g[G_CS], get8(b, 8))
+    for l in 0 .. g[G_L] {
+        y = g[G_W][l]
+        paste(g[G_R], 0, x)
+        host(5, "lamp_norm", x, y[Y_NORM])
+        host(5, "lamp_blocks", x, g[G_Q])
+        if y[Y_LINEAR] { linear(g, y) } else { look_back(g, y, get8(b, 8)) }
+        meet(g)
+        paste(x, 0, board(g, B_Y, e))
+        host(5, "lamp_add", x, g[G_R])
+        paste(g[G_R], 0, x)
+        host(5, "lamp_norm", x, y[Y_POST])
+        host(5, "lamp_blocks", x, g[G_Q])
+        thinking(g, y)
+        meet(g)
+        paste(x, 0, board(g, B_Y, e))
+        host(5, "lamp_add", x, g[G_R])
+    }
+    if get8(b, 16) {
+        host(5, "lamp_norm", x, g[G_NORM])
+        host(5, "lamp_blocks", x, g[G_Q])
+        v = model_first(g, g[G_I])
+        host(5, "lamp_rows", g[G_OUT], g[G_Q], board(g, B_L + v * 4, model_first(g, g[G_I] + 1) - v))
+        meet(g)
+    }
+}
+fn model_first(g, i) { return g[G_VOC] * i / g[G_N] }
+fn thinking(g, y) {
+    f = g[G_FF]
+    a = mine(g, B_F, f)
+    u = g[G_U][0 : len(a)]
+    host(5, "lamp_rows", y[Y_GATE], g[G_Q], a)
+    host(5, "lamp_rows", y[Y_UP], g[G_Q], u)
+    host(5, "lamp_silu", a)
+    host(5, "lamp_times", a, u)
+    meet(g)
+    q = g[G_QL][0 : f / 256 * 292]
+    host(5, "lamp_blocks", board(g, B_F, f), q)
+    host(5, "lamp_rows", y[Y_DOWN], q, mine(g, B_Y, g[G_E]))
+}
+fn linear(g, y) {
+    n = g[G_H]
+    c = 128 * (g[G_G] * 2 + n)
+    a = mine(g, B_A, c)
+    host(5, "lamp_rows", y[Y_A], g[G_Q], a)
+    host(5, "lamp_short", y[Y_LAST], y[Y_CONV], a)
+    host(5, "lamp_silu", a)
+    z = g[G_U][0 : 512 * n / g[G_N]]
+    host(5, "lamp_rows", y[Y_Z], g[G_Q], z)
+    host(5, "lamp_silu", z)
+    be = lamp_f(n)
+    al = lamp_f(n)
+    host(5, "lamp_rows", y[Y_BETA], g[G_Q], be)
+    host(5, "lamp_sigmoid", be)
+    host(5, "lamp_rows", y[Y_ALPHA], g[G_Q], al)
+    host(5, "lamp_stays", al, y[Y_DT], y[Y_AA])
+    meet(g)
+    for i in 0 .. n / g[G_N] { linear_head(g, y, i, two_(be, al)) }
+    o = mine(g, B_O, 128 * n)
+    host(5, "lamp_norm", o, y[Y_SN])
+    host(5, "lamp_times", o, z)
+    meet(g)
+    q = g[G_QL][0 : n / 2 * 292]
+    host(5, "lamp_blocks", board(g, B_O, 128 * n), q)
+    host(5, "lamp_rows", y[Y_O], q, mine(g, B_Y, g[G_E]))
+}
+fn two_(a, b) { l = list(2) l[0] = a l[1] = b return l }
+fn linear_head(g, y, i, w) {
+    p = g[G_HEADP]
+    h = g[G_H] / g[G_N] * g[G_I] + i
+    j = h % g[G_G]
+    paste(p, 0, board(g, B_A + (g[G_G] + j) * 512, 128))
+    paste(p, 512, board(g, B_A + j * 512, 128))
+    host(5, "lamp_unit", p[0 : 1024])
+    paste(p, 1024, board(g, B_A + (g[G_G] * 2 + h) * 512, 128))
+    set4(p, 1536, get4(w[1], h * 4))
+    set4(p, 1540, get4(w[0], h * 4))
+    host(5, "lamp_head", y[Y_MEM][i * 65536 : i * 65536 + 65536], p)
+    paste(g[G_BOARD], B_O + h * 512, p[1024 : 1536])
+}
+fn look_back(g, y, at) {
+    n = g[G_NH] / g[G_N]
+    kn = count_kv(g)
+    u = g[G_U]
+    q = u[0 : n * 2048]
+    host(5, "lamp_rows", y[Y_A], g[G_Q], q)
+    k = u[32768 : 32768 + kn * 1024]
+    v = u[49152 : 49152 + kn * 1024]
+    host(5, "lamp_rows", y[Y_Z], g[G_Q], k)
+    host(5, "lamp_rows", y[Y_BETA], g[G_Q], v)
+    host(5, "lamp_norm", k, y[Y_DT])
+    host(5, "lamp_turn", k, g[G_CS])
+    room = g[G_ROOM] * 1024
+    for i in 0 .. kn { paste(y[Y_LAST], i * room + at * 1024, k[i * 1024 : i * 1024 + 1024]) paste(y[Y_MEM], i * room + at * 1024, v[i * 1024 : i * 1024 + 1024]) }
+    o = mine(g, B_O, 256 * g[G_NH])
+    for i in 0 .. n { look_head(g, y, i, two_(q, o)) paste(g[G_GA], i * 1024, q[i * 2048 + 1024 : i * 2048 + 2048]) }
+    a = g[G_GA][0 : n * 1024]
+    host(5, "lamp_sigmoid", a)
+    host(5, "lamp_times", o, a)
+    meet(g)
+    q = g[G_QL][0 : g[G_NH] * 292]
+    host(5, "lamp_blocks", board(g, B_O, 256 * g[G_NH]), q)
+    host(5, "lamp_rows", y[Y_O], q, mine(g, B_Y, g[G_E]))
+}
+fn look_head(g, y, i, w) {
+    t = get8(g[G_BOARD], 8) + 1
+    p = g[G_LOOKP][0 : (512 + t) * 4]
+    paste(p, 0, w[0][i * 2048 : i * 2048 + 1024])
+    host(5, "lamp_norm", p[0 : 1024], y[Y_ALPHA])
+    host(5, "lamp_turn", p[0 : 1024], g[G_CS])
+    e = (g[G_NH] / g[G_N] * g[G_I] + i) * g[G_KV] / g[G_NH] - first_kv(g)
+    r = e * g[G_ROOM] * 1024
+    host(5, "lamp_look", p, y[Y_LAST][r : r + t * 1024], y[Y_MEM][r : r + t * 1024])
+    paste(w[1], i * 1024, p[1024 : 2048])
+}

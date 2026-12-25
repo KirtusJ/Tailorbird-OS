@@ -170,3 +170,689 @@ fn lamp_blocks(v: read f32[n], n, x: write u8[m], m) -> u64 gives result <= 1
     return 0
   link yes
     return 1
+
+# a += b, a *= b, element by element
+fn lamp_add(a: write f32[n], n, b: read f32[m], m) -> u64 gives result <= 1
+    if m < n -> no
+    i = 0
+  link next
+    if i >= n -> done
+    x: f32 = a[i]
+    y: f32 = b[i]
+    x = x + y
+    a[i] = x
+    i += 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+fn lamp_times(a: write f32[n], n, b: read f32[m], m) -> u64 gives result <= 1
+    if m < n -> no
+    i = 0
+  link next
+    if i >= n -> done
+    x: f32 = a[i]
+    y: f32 = b[i]
+    x = x * y
+    a[i] = x
+    i += 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+
+# The sum of the squares of n fractions
+fn squares(a: read f32[n], n) -> f64
+    s: f64 = 0.0
+    i = 0
+  link next
+    if i >= n -> done
+    x: f32 = a[i]
+    y: f64 = x
+    y = y * y
+    s = s + y
+    i += 1
+    -> next
+  link done
+    return s
+fn scaled(a: write f32[n], g: read f32[n], n, c: f64)
+    i = 0
+  link next
+    if i >= n -> done
+    x: f32 = a[i]
+    y: f64 = x
+    y = y * c
+    x = g[i]
+    z: f64 = x
+    y = y * z
+    x = y
+    a[i] = x
+    i += 1
+    -> next
+  link done
+    return
+# Each m fractions of a are brought to one length, and then multiplied with g: the root of the mean of the squares becomes 1
+fn lamp_norm(a: write f32[n], n, g: read f32[m], m) -> u64 gives result <= 1
+    if m == 0 -> no
+  link next
+    if n == 0 -> done
+    if m > n -> no
+    s: f64 = squares(a, m)
+    k: f64 = m
+    s = s / k
+    s = s + 0.000001
+    s = sqrt s
+    s = 1.0 / s
+    scaled(a, g, m, s)
+    j = 4 * m
+    a = a + j
+    n -= m
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+fn shrunk(a: write f32[n], n, c: f64)
+    i = 0
+  link next
+    if i >= n -> done
+    x: f32 = a[i]
+    y: f64 = x
+    y = y * c
+    x = y
+    a[i] = x
+    i += 1
+    -> next
+  link done
+    return
+# Each 128 fractions of a are brought to the length 1
+fn lamp_unit(a: write f32[n], n) -> u64 gives result <= 1
+  link next
+    if n == 0 -> done
+    if n < 128 -> no
+    s: f64 = squares(a, 128)
+    s = s + 0.000001
+    s = sqrt s
+    s = 1.0 / s
+    shrunk(a, 128, s)
+    a = a + 512
+    n -= 128
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+
+# x / (1 + e^-x) for each, and 1 / (1 + e^-x)
+fn lamp_silu(a: write f32[n], n) -> u64 gives result <= 1
+    i = 0
+  link next
+    if i >= n -> done
+    x: f32 = a[i]
+    y: f64 = x
+    y = 0.0 - y
+    e: f64 = ex(y)
+    e = e + 1.0
+    x = a[i]
+    y: f64 = x
+    y = y / e
+    x = y
+    a[i] = x
+    i += 1
+    -> next
+  link done
+    return 1
+fn lamp_sigmoid(a: write f32[n], n) -> u64 gives result <= 1
+    i = 0
+  link next
+    if i >= n -> done
+    x: f32 = a[i]
+    y: f64 = x
+    y = 0.0 - y
+    e: f64 = ex(y)
+    e = e + 1.0
+    y = 1.0 / e
+    x = y
+    a[i] = x
+    i += 1
+    -> next
+  link done
+    return 1
+
+# The last three of each channel, s, and the one that comes, a, go through the kernel k: four fractions for each channel, the oldest first. a gets the
+# result, and s keeps the last three
+fn lamp_short(s: write f32[n], n, k: read f32[m], m, a: write f32[c], c) -> u64 gives result <= 1
+    if n < 3000000 -> small
+  link no
+    return 0
+  link small
+    j = 3 * c
+    if j > n -> no
+    j = 4 * c
+    if j > m -> no
+    i = 0
+  link next
+    if i >= c -> done
+    j = 3 * i
+    p = 4 * i
+    x: f32 = s[j]
+    y: f32 = k[p]
+    z: f32 = x * y
+    x = s[j + 1]
+    s[j] = x
+    y = k[p + 1]
+    y = y * x
+    z = z + y
+    x = s[j + 2]
+    s[j + 1] = x
+    y = k[p + 2]
+    y = y * x
+    z = z + y
+    x = a[i]
+    s[j + 2] = x
+    y = k[p + 3]
+    y = y * x
+    z = z + y
+    a[i] = z
+    i += 1
+    -> next
+  link done
+    return 1
+
+# One head of the linear attention: m is what it remembers, 128 x 128 fractions. p: k and q, 128 each, then 128 of v, then how much stays of the old,
+# and beta. v is replaced by the answer
+fn lamp_head(m: write f32[n], n, p: write f32[c], c) -> u64 gives result <= 1
+    if n != 16384 -> no
+    if c != 386 -> no
+    i = 0
+  link next
+    if i >= 128 -> done
+    j = i << 9
+    r: f32[] = m + j
+    g: f32 = p[384]
+    b: f32 = p[385]
+    j = i + 256
+    v: f32 = p[j]
+    o: f32 = recall(r, p, g, v, b)
+    o = o * 0.08838834764831845
+    j = i + 256
+    p[j] = o
+    i += 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+
+# For lamp_look: how well each of the words left fits to the question p, as shares of 1, into p from 512 on
+fn scores(p: write f32[n], n, k: read f32[a], a) -> u64 gives result <= 1
+    room: local f64[2]
+    if n < 512 -> no
+    i = 0
+    z: f64 = -1000000.0
+    room[0] = z
+  link next
+    t = a >> 8
+    if i >= t -> ready
+    j = i << 10
+    q: f32[] = k + j
+    x: f32 = dots(p, q, 32)
+    x = x * 0.0625
+    j = i + 512
+    if j >= n -> no
+    p[j] = x
+    y: f64 = x
+    z = room[0]
+    if y <= z -> less
+    room[0] = y
+  link less
+    i += 1
+    -> next
+  link ready
+    z = 0.0
+    room[1] = z
+    i = 0
+  link more
+    t = a >> 8
+    if i >= t -> sum
+    j = i + 512
+    if j >= n -> no
+    x = p[j]
+    y: f64 = x
+    z = room[0]
+    y = y - z
+    e: f64 = ex(y)
+    z = room[1]
+    z = z + e
+    room[1] = z
+    x: f32 = e
+    j = i + 512
+    if j >= n -> no
+    p[j] = x
+    i += 1
+    -> more
+  link sum
+    z = room[1]
+    z = 1.0 / z
+    i = 0
+  link last
+    t = a >> 8
+    if i >= t -> done
+    j = i + 512
+    if j >= n -> no
+    x = p[j]
+    y: f64 = x
+    y = y * z
+    x = y
+    p[j] = x
+    i += 1
+    -> last
+  link done
+    return 1
+  link no
+    return 0
+# And the sum of what they say, v, by these shares, into p from 256 on
+fn gathered(p: write f32[n], n, v: read f32[a], a) -> u64 gives result <= 1
+    if n < 512 -> no
+    i = 256
+    z: f32 = 0.0
+  link clear
+    p[i] = z
+    i += 1
+    if i < 512 -> clear
+    i = 0
+  link next
+    t = a >> 8
+    if i >= t -> done
+    j = i + 512
+    if j >= n -> no
+    c: f32 = p[j]
+    j = i << 10
+    q: f32[] = v + j
+    o: f32[] = p + 1024
+    adds(o, q, 32, c)
+    i += 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+
+# One head of the ordinary attention: k and v are what t words left, 256 fractions each. p: the question, 256, then room for the answer, 256, then
+# room for t numbers
+fn lamp_look(p: write f32[n], n, k: read f32[a], a, v: read f32[b], b) -> u64 gives result <= 1
+    if a != b -> no
+    t = a >> 8
+    j = t << 8
+    if j != a -> no
+    if t == 0 -> no
+    j = t + 512
+    if j > n -> no
+    r = scores(p, n, k, a)
+    if r == 0 -> no
+    r = gathered(p, n, v, a)
+    return r
+  link no
+    return 0
+# The first 64 of each 256 fractions are turned: pairs of i and i + 32, by the angle whose cosine is c[i] and whose sine is c[i + 32]
+fn turned(a: write f32[256], c: read f32[64])
+    i = 0
+  link next
+    x: f32 = a[i]
+    y: f32 = a[i + 32]
+    p: f32 = c[i]
+    q: f32 = c[i + 32]
+    u: f32 = x * p
+    v: f32 = y * q
+    u = u - v
+    a[i] = u
+    u = x * q
+    v = y * p
+    u = u + v
+    a[i + 32] = u
+    i += 1
+    if i < 32 -> next
+    return
+fn lamp_turn(a: write f32[n], n, c: read f32[m], m) -> u64 gives result <= 1
+    if m != 64 -> no
+    i = 0
+  link head
+    e = i + 256
+    if e > n -> done
+    j = 4 * i
+    q: f32[] = a + j
+    turned(q, c)
+    i += 256
+    -> head
+  link done
+    if i == n -> yes
+  link no
+    return 0
+  link yes
+    return 1
+# sin and cos of x, which lies between 0 and 100000: x is brought near to 0 by quarters of a circle
+fn sine(x: f64, quarter) -> f64
+    t: f64 = x * 0.6366197723675814
+    t = t + 0.5
+    n: i64 = whole t
+    k: f64 = n
+    h: f64 = k * 1.5707963267341256
+    r: f64 = x - h
+    h = k * 0.00000000006077101
+    r = r - h
+    m: u64 = n
+    m += quarter
+    z: f64 = r * r
+    j = m & 1
+    if j == 1 -> cosine
+    s: f64 = z * -0.0000000250521084
+    s = s + 0.00000275573192240
+    s = s * z
+    s = s - 0.00019841269841269
+    s = s * z
+    s = s + 0.00833333333333333
+    s = s * z
+    s = s - 0.166666666666667
+    s = s * z
+    s = s + 1.0
+    s = s * r
+    -> sign
+  link cosine
+    s = z * -0.00000027557319224
+    s = s + 0.00002480158730158
+    s = s * z
+    s = s - 0.00138888888888889
+    s = s * z
+    s = s + 0.0416666666666667
+    s = s * z
+    s = s - 0.5
+    s = s * z
+    s = s + 1.0
+  link sign
+    j = m & 2
+    if j == 0 -> done
+    s = 0.0 - s
+  link done
+    return s
+# The 64 numbers for lamp_turn at place `at`: the angles are at / 10000000^(i / 32)
+fn lamp_angles(c: write f32[n], n, at) -> u64 gives result <= 1
+    room: local f64[2]
+    if n != 64 -> no
+    if at > 100000 -> no
+    w: f64 = at
+    room[0] = w
+    i = 0
+  link next
+    w = room[0]
+    s: f64 = sine(w, 1)
+    x: f32 = s
+    c[i] = x
+    w = room[0]
+    s = sine(w, 0)
+    x = s
+    c[i + 32] = x
+    w = room[0]
+    w = w * 0.6042963902381329
+    room[0] = w
+    i += 1
+    if i < 32 -> next
+    return 1
+  link no
+    return 0
+# ln(1 + e^x). The logarithm of a number m * 2^k is found with t = (m - 1) / (m + 1): 2(t + t^3/3 + t^5/5 ...)
+fn softplus(x: f64) -> f64
+    if x < 34.0 -> small
+    return x
+  link small
+    u: f64 = ex(x)
+    u = u + 1.0
+    b = bits u
+    n = b >> 52
+    b = b << 12
+    b = b >> 12
+    o = 1023
+    o = o << 52
+    b |= o
+    m: f64 = bits b
+    n -= 1023
+    if m < 1.4142135623730951 -> near
+    m = m * 0.5
+    n += 1
+  link near
+    k: f64 = n
+    k = k * 0.6931471805599453
+    t: f64 = m - 1.0
+    h: f64 = m + 1.0
+    t = t / h
+    z: f64 = t * t
+    s: f64 = z * 0.0588235294117647
+    s = s + 0.0666666666666667
+    s = s * z
+    s = s + 0.0769230769230769
+    s = s * z
+    s = s + 0.0909090909090909
+    s = s * z
+    s = s + 0.1111111111111111
+    s = s * z
+    s = s + 0.1428571428571428
+    s = s * z
+    s = s + 0.2000000000000000
+    s = s * z
+    s = s + 0.3333333333333333
+    s = s * z
+    s = s + 1.0
+    s = s * t
+    s = s + s
+    s = s + k
+    return s
+# ln(1 + e^x) with dt, times a, and e to the power of that: how much of the old stays, for each head
+fn lamp_stays(x: write f32[n], n, dt: read f32[m], m, a: read f32[c], c) -> u64 gives result <= 1
+    if m != n -> no
+    if c != n -> no
+    i = 0
+  link next
+    if i >= n -> done
+    p: f32 = x[i]
+    q: f32 = dt[i]
+    y: f64 = p
+    z: f64 = q
+    y = y + z
+    r: f64 = softplus(y)
+    p = a[i]
+    z: f64 = p
+    r = r * z
+    r = ex(r)
+    p = r
+    x[i] = p
+    i += 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+# 16 bits as a fraction
+fn small(h) -> f32
+    h &= 0xffff
+    m = h & 0x7fff
+    m = m << 13
+    s = h >> 15
+    s = s << 31
+    w: u32 = m
+    x: f32 = bits w
+    w = 0x77800000
+    y: f32 = bits w
+    x = x * y
+    if s == 0 -> plus
+    x = 0.0 - x
+  link plus
+    return x
+# One row of the model as fractions: 256 of them from 144 bytes (4 bits each) or 210 (6 bits)
+fn plain4(w: read u8[144], y: write f32[256])
+    i = 0
+  link next
+    j = i >> 5
+    # s and m of the eighth in which i lies
+    if j >= 4 -> above
+    s = w[j + 4]
+    s &= 63
+    m = w[j + 8]
+    m &= 63
+    -> both
+  link above
+    k = j & 3
+    s = w[k + 12]
+    m = s >> 4
+    s &= 15
+    h = w[k + 4]
+    h = h >> 6
+    h = h << 4
+    s |= h
+    h = w[k + 8]
+    h = h >> 6
+    h = h << 4
+    m |= h
+  link both
+    # 32 with the lower halves of 32 bytes, then 32 with the upper ones
+    k = i >> 6
+    k = k << 5
+    h = i & 31
+    k |= h
+    if k >= 128 -> done
+    q = w[k + 16]
+    h = i & 32
+    if h == 0 -> low
+    q = q >> 4
+  link low
+    q &= 15
+    h = w[1]
+    h = h << 8
+    k = w[0]
+    h |= k
+    q = q * s
+    d: f32 = small(h)
+    z: f64 = q
+    x: f32 = z
+    x = x * d
+    y[i] = x
+    h = w[3]
+    h = h << 8
+    k = w[2]
+    h |= k
+    d = small(h)
+    z = m
+    x = z
+    x = x * d
+    d = y[i]
+    d = d - x
+    y[i] = d
+    i += 1
+    if i < 256 -> next
+  link done
+    return
+fn plain6(w: read u8[210], y: write f32[256])
+    i = 0
+  link next
+    # in each half of 128: 64 bytes with the lower bits, 32 with the upper ones
+    g = i >> 7
+    n = i & 127
+    k = n & 63
+    h = g << 6
+    k += h
+    if k >= 128 -> done
+    q = w[k]
+    if n < 64 -> low
+    q = q >> 4
+  link low
+    q &= 15
+    k = n & 31
+    h = g << 5
+    k += h
+    if k >= 64 -> done
+    h = w[k + 128]
+    k = n >> 5
+    k = k << 1
+    h = h >> k
+    h &= 3
+    h = h << 4
+    q |= h
+    k = i >> 4
+    if k >= 16 -> done
+    s = w[k + 192]
+    s = s ^ 128
+    p: i64 = s
+    p -= 128
+    r: i64 = q
+    r -= 32
+    p = p * r
+    h = w[209]
+    h = h << 8
+    k = w[208]
+    h |= k
+    d: f32 = small(h)
+    z: f64 = p
+    x: f32 = z
+    x = x * d
+    y[i] = x
+    i += 1
+    if i < 256 -> next
+  link done
+    return
+fn lamp_plain(w: read u8[a], a, y: write f32[n], n) -> u64 gives result <= 1
+    i = 0
+    p = 0
+    o = 256
+    k = n / o
+    if k == 0 -> no
+    s = a / k
+    if s == 210 -> six
+    if s != 144 -> no
+  link four
+    e = i + 256
+    if e > n -> yes
+    r = p + 144
+    if r > a -> no
+    b: u8[] = w + p
+    j = 4 * i
+    c: f32[] = y + j
+    plain4(b, c)
+    i += 256
+    p += 144
+    -> four
+  link six
+    e = i + 256
+    if e > n -> yes
+    r = p + 210
+    if r > a -> no
+    b = w + p
+    j = 4 * i
+    c = y + j
+    plain6(b, c)
+    i += 256
+    p += 210
+    -> six
+  link yes
+    return 1
+  link no
+    return 0
+# The place of the largest of them, and it is made the smallest, so that the next question finds the second one
+fn lamp_best(l: write f32[n], n) -> u64
+    if n == 0 -> none
+    b = 0
+    x: f32 = l[0]
+    i = 0
+  link next
+    y: f32 = l[i]
+    if y <= x -> less
+    x = y
+    b = i
+  link less
+    i += 1
+    if i < n -> next
+    if b >= n -> none
+    z: f32 = -1000000000.0
+    l[b] = z
+    return b
+  link none
+    return 0

@@ -1,0 +1,30 @@
+# The engine by itself, without the system: one worker, a model from a file, words from the second input. For tests/lamp_same.py
+use os, words, lamp, token
+fn meet(g) { }
+fn big(n) { return bytes(n) }
+# folder: with the model in pieces of 128 MiB, called aa, ab, ac ...
+fn main(folder, text, count, pieces) {
+    l = list(number(pieces))
+    for i in 0 .. len(l) { n = copied("/aa") n[1] = 'a' + i / 26 n[2] = 'a' + i % 26 l[i] = host(3, join(folder, n), 134217728) }
+    model = l[0]
+    g = list(LAMP_FACTS)
+    r = model_begin(g, model)
+    if kind(r) == 2 { log(r) return 1 }
+    t = token_list(model, g[G_WORDS], g[G_VOC])
+    o = bytes(400000)
+    n = tokens(t, text, o, 0)
+    log("tokens") for i in 0 .. n { log(" ") log(decimal(get4(o, i * 4))) } log("\n")
+    if count == "0" { return 0 }
+    g[G_SRC] = list(3) g[G_SRC][0] = l
+    g[G_I] = 0 g[G_N] = 1 g[G_ROOM] = 600 g[G_BOARD] = bytes(BOARD)
+    r = model_hold(g)
+    if kind(r) == 2 { log(r) return 1 }
+    log("answer")
+    k = get4(o, 0)
+    for i in 0 .. n + number(count) {
+        set8(g[G_BOARD], 0, k) set8(g[G_BOARD], 8, i) set8(g[G_BOARD], 16, i + 1 >= n)
+        model_step(g)
+        if i + 1 < n { k = get4(o, i * 4 + 4) } else { k = host(5, "lamp_best", board(g, B_L, g[G_VOC])) log(" ") log(decimal(k)) }
+    }
+    log("\n")
+}

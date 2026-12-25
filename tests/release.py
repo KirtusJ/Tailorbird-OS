@@ -42,7 +42,7 @@ def sticks():
     f = D + '/stick'; subprocess.run(['cp', '--sparse=always', iso, f], check=True); size = os.path.getsize(iso); os.truncate(f, size + (4 << 30))
     l = begin('written to a larger stick', disk(f, 'usb', keep=True), True); say('has the rest of the disk' in l and 'A new shelf' in l, 'the part for files grows'); c, o = run('sgdisk', '-v', f); say('No problems found' in o, 'sgdisk: the list on the stick afterwards')
     n = 2 if part(2)[0] else 1; a, b = part(n, f); say(b - a > 4 << 20, f'it has {(b - a) >> 11} MiB now'); r = found(f, b'it is still here', a * 512); say(r, 'the file is on the stick')
-    with open(f, 'rb') as o, open(iso, 'rb') as p: o.seek(1 << 20); p.seek(1 << 20); say(o.read(64 << 20) == p.read(64 << 20), 'nothing else on the stick was changed')
+    with open(f, 'rb') as o, open(iso, 'rb') as p: o.seek(1 << 20); p.seek(1 << 20); say(o.read((part(0)[1] - 2047) * 512) == p.read((part(0)[1] - 2047) * 512), 'nothing else on the stick was changed')
 def exact(): begin('written to a disk of the same size', disk(iso, 'nvme'))
 def drive(): l = begin('in a drive for CDs', f'-drive file={iso},media=cdrom,readonly=on,if=none,id=c0 -device ahci,id=a0 -device ide-cd,bus=a0.0,drive=c0,bootindex=0'); say('stay in memory only' in l, 'it says that files stay in memory')
 def unpacked():

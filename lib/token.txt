@@ -1,0 +1,127 @@
+# Text to the pieces a model of the Qwen family reads, and back. The list of pieces comes from the model file (GGUF). Text is cut into words first,
+# as the model was taught (the pattern of GPT-2 as Qwen changed it), then in each word the two neighbours are joined whose piece stands first in the
+# list, until none can be. Letters beyond ASCII all count as letters, which cuts some rare signs otherwise than the original does.
+const T_HEAD = 0        # the beginning of the model file
+const T_AT = 1          # u32 for each piece: where its bytes begin in T_TEXT. One more for the end
+const T_TEXT = 2
+const T_HASH = 3        # u32: number of a piece + 1
+const T_COUNT = 4
+const HASHSIZE = 1048576
+# at: where the pieces begin in the file (behind their number), n: how many
+fn token_list(head, at, n) {
+    t = list(5)
+    t[T_HEAD] = head
+    t[T_COUNT] = n
+    t[T_AT] = bytes(n * 4 + 4)
+    t[T_HASH] = bytes(HASHSIZE * 4)
+    # the file writes each byte as a letter that can be seen: those that cannot are the letters from 256 on
+    back = bytes(1024)
+    k = 0
+    for b in 0 .. 256 { if b > 32 and b < 127 or b > 160 and b < 173 or b > 173 { back[b] = b } else { back[256 + k] = b k += 1 } }
+    size = 0
+    p = at
+    for i in 0 .. n { l = get8(head, p) size += l p += 8 + l }
+    t[T_TEXT] = bytes(size + 1)
+    pieces_in(t, at, back)
+    return t
+}
+fn pieces_in(t, p, back) {
+    head = t[T_HEAD]
+    o = t[T_TEXT]
+    w = 0
+    for i in 0 .. t[T_COUNT] {
+        l = get8(head, p)
+        p += 8
+        set4(t[T_AT], i * 4, w)
+        e = p + l
+        from = w
+        while p < e {
+            c = head[p]
+            if c < 128 { o[w] = back[c] if c < 33 { o[w] = c } p += 1 } else { o[w] = back[((c & 31) << 6 | head[p + 1] & 63) & 1023] p += 2 if c > 223 { p += 1 + (c > 239) } }
+            w += 1
+        }
+        token_in(t, o[from : w], i)
+    }
+    set4(t[T_AT], t[T_COUNT] * 4, w)
+}
+fn token_hash(b) { h = 2166136261 for i in 0 .. len(b) { h = (h ^ b[i]) * 16777619 & 0xffffffff } return (h ^ h >> 13) & HASHSIZE - 1 }
+fn token_in(t, b, i) {
+    h = token_hash(b)
+    x = t[T_HASH]
+    while get4(x, h * 4) != 0 { h = h + 1 & HASHSIZE - 1 }
+    set4(x, h * 4, i + 1)
+}
+# The number of the piece with these bytes, or -1
+fn token_of(t, b) {
+    h = token_hash(b)
+    x = t[T_HASH]
+    loop {
+        i = get4(x, h * 4)
+        if i == 0 { return -1 }
+        if token_text(t, i - 1) == b { return i - 1 }
+        h = h + 1 & HASHSIZE - 1
+    }
+}
+fn token_text(t, i) { a = t[T_AT] return t[T_TEXT][get4(a, i * 4) : get4(a, i * 4 + 4)] }
+# 1 a letter, 2 a number, 3 a space, 4 the end of a line, 0 something else
+fn sort_of(c) {
+    if c >= 128 or c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' { return 1 }
+    if c >= '0' and c <= '9' { return 2 }
+    if c == 10 or c == 13 { return 4 }
+    if c == 32 or c > 8 and c < 13 { return 3 }
+    return 0
+}
+fn run_of(b, i, k) { while i < len(b) { if sort_of(b[i]) != k { break } i += 1 } return i }
+# Where the word that begins at i ends
+fn word_end(b, i) {
+    n = len(b)
+    c = b[i]
+    k = sort_of(c)
+    if c == '\'' and i + 1 < n {
+        x = b[i + 1] | 32
+        if x == 's' or x == 't' or x == 'm' or x == 'd' { return i + 2 }
+        if i + 2 < n { y = b[i + 2] | 32 if x == 'r' and y == 'e' or x == 'v' and y == 'e' or x == 'l' and y == 'l' { return i + 3 } }
+    }
+    if k == 1 { return run_of(b, i, 1) }
+    if k == 2 { return i + 1 }
+    if k != 4 and i + 1 < n { if sort_of(b[i + 1]) == 1 { return run_of(b, i + 1, 1) } }
+    j = i
+    if c == ' ' and i + 1 < n { j = i + 1 }
+    if sort_of(b[j]) == 0 { return run_of(b, run_of(b, j, 0), 4) }
+    # spaces: up to the last end of a line among them, or all but the one that belongs to the next word
+    e = i
+    last = -1
+    while e < n { k = sort_of(b[e]) if k < 3 { break } if k == 4 { last = e } e += 1 }
+    if last >= 0 { return last + 1 }
+    if e < n and e - i > 1 { return e - 1 }
+    return e
+}
+# Puts the pieces of b into o (u32 each) from piece n on, and returns how many there are then
+fn tokens(t, b, o, n) {
+    i = 0
+    while i < len(b) and n * 4 + 4 <= len(o) {
+        e = word_end(b, i)
+        if e - i > 400 { e = i + 400 }
+        n = word_tokens(t, b[i : e], o, n)
+        i = e
+    }
+    return n
+}
+fn word_tokens(t, b, o, n) {
+    k = token_of(t, b)
+    if k >= 0 { if n * 4 + 4 <= len(o) { set4(o, n * 4, k) n += 1 } return n }
+    # where each part begins, and the end
+    p = bytes(len(b) * 4 + 4)
+    m = len(b)
+    for i in 0 .. m + 1 { set4(p, i * 4, i) }
+    loop {
+        best = 1 << 31
+        at = -1
+        for i in 0 .. m - 1 { k = token_of(t, b[get4(p, i * 4) : get4(p, i * 4 + 8)]) if k >= 0 and k < best { best = k at = i } }
+        if at < 0 { break }
+        paste(p, at * 4 + 4, copied(p[at * 4 + 8 : m * 4 + 4]))
+        m -= 1
+    }
+    for i in 0 .. m { if n * 4 + 4 <= len(o) { k = token_of(t, b[get4(p, i * 4) : get4(p, i * 4 + 4)]) if k >= 0 { set4(o, n * 4, k) n += 1 } } }
+    return n
+}
