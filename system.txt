@@ -44,6 +44,7 @@ own x64 4
 own page.txt 8
 file pages/1.txt guide/1.txt
 file pages/2.txt guide/2.txt
+file pages/3.txt guide/3.txt
 file apps.txt assets/apps.txt
 file mcp.json assets/mcp.json
 file calculator.icon assets/icons/calculator.icon

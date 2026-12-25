@@ -6,7 +6,14 @@
 
 # An operating system where a model works, and you decide
 
-An operating system for x86-64 computers with UEFI. **It is being built, and it has only run in an emulator.** It is not ready for anybody's day, and nobody but its author has reviewed it.
+For x86-64 computers with UEFI. **0.9.0 is a release for trying out.** It has only run in emulators, and nobody outside has reviewed it. Do not keep the only copy of anything on it.
+
+| | Get it | |
+|---|---|---|
+| **The default** | [`tailorbird.iso`](tailorbird.iso), 90 MB, here at the front of the repository and in [the release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.0) | no model inside. Bring one with the window *Models*, use one over the network, or none at all |
+| **With Qwen3.5 9B** | [the release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.0), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2 |
+
+With [Rufus](https://rufus.ie): choose the file, press Start, take **DD image**. Then start the computer from the stick, with Secure Boot off. [More about sticks](#on-a-stick).
 
 It starts to a desk in about three seconds there, with windows, files, a terminal, a small web browser, settings and a firewall. In the middle of it is Tailorbird: you type what you need, watch the program being written, try it, and decide whether it goes into your system.
 
@@ -41,18 +48,28 @@ The drivers, the file system, TLS and the desk began as programs of [Humboldt OS
 
 ## Build and start it
 
-With the command `humboldt` of Humboldt's `main`, and `canary` made from Canary's branch `compiled` (at `6f50d1d` or later):
+With the command `humboldt` of Humboldt's `main`, and `canary` made from Canary's branch `compiled` (at `40454ed`, the commit this release was built with), one command makes everything from its sources:
 
 ```
-sh kernel/make.sh CANARY kernel.canary
+sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER      # made.iso, the same bytes as tailorbird.iso
+```
+
+Or step by step:
+
+```
+sh kernel/make.sh CANARY "$PWD/kernel.canary"
 sh hall/make.sh CANARY HUMBOLDT "$PWD/hall.humboldt"
-humboldt run build.txt system.txt --read . --allow programs --allow log --memory 1800000000 --steps 1000000000000 --output tailorbird.img
-qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -cpu max -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive format=raw,file=tailorbird.img,if=virtio -nic user,model=virtio-net-pci
+humboldt run build.txt system.txt --read . --allow programs --allow log --memory 1800000000 --steps 1000000000000 --output tailorbird.iso
+qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -cpu max -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive format=raw,file=tailorbird.iso,if=virtio -nic user,model=virtio-net-pci
 ```
 
 ## On a stick
 
-The image is a disk, a CD and an unpackable folder in one, so it can be called `tailorbird.iso`. With [Rufus](https://rufus.ie): choose the file, press Start, and take **DD image** when it asks. Then the system keeps your files on the stick and uses all of it. With **ISO image** it starts too, but keeps nothing, and says so in the bar. With Linux: `cp tailorbird.iso /dev/sdX`. The computer needs UEFI, and Secure Boot has to be off. `python3 tests/release.py tailorbird.iso` tries all of this in an emulator, with programs of others as judges. **It was not tried on a real computer.**
+The image is a disk, a CD and an unpackable folder in one, so it can be called `tailorbird.iso`. With [Rufus](https://rufus.ie): choose the file, press Start, and take **DD image** when it asks. Then the system keeps your files on the stick and uses all of it. With **ISO image** it starts too, but keeps nothing, and says so in the bar; for the one with the model take DD image in any case. With Linux: `cp tailorbird.iso /dev/sdX`. The computer needs UEFI, and Secure Boot has to be off. `python3 tests/release.py tailorbird.iso` tries all of this in an emulator, with programs of others as judges. **It was not tried on a real computer.**
+
+The disks of the computer itself stay as they are, unless you save something there: `python3 tests/other_disks.py tailorbird.iso` starts it from a stick beside four other disks and compares their bytes.
+
+**On a laptop:** there is no Wi-Fi yet, so it takes a network cable, or an adapter that the system knows as a network card; those for USB are not among them. Take a mouse for USB with you, because most new trackpads are connected in a way that no driver here speaks. No sleep, no sound, no state of the battery. The bar always says in words whether you are connected, and Settings says why not.
 
 Do not write the image to a disk that holds something you need.
 
@@ -60,7 +77,13 @@ Do not write the image to a disk that holds something you need.
 
 Tailorbird can be used in lines of text as well: `tailorbird a shopping list with milk` in the terminal. If the file `/settings/start` says `console`, the system starts without a desk, and the whole conversation runs over the serial line, questions of the checkweighman included. Whoever has that line has the computer, as with the desk: there is no password in front of either.
 
-## With a model
+## With a model on this computer
+
+The window **Models** has four that were chosen for this system, and each was compared with llama.cpp, word for word: [Qwen3.5](https://huggingface.co/Qwen) with 9, 4, 2 and 0.8 billion numbers. They are brought from Hugging Face in pieces, go on where they stopped, and are kept only if their checksum is the one in [the list](assets/gallery.txt). What calculates them is [in Canary and Humboldt](lamp) as everything else here, on all cores, and needs AVX2. Nothing you write leaves the computer.
+
+They answer, summarize and write. For building programs a larger model over the network is needed. **A small model is often wrong, and says it well.** On a machine with four rented cores the 9B read a question in about 80 seconds and wrote about two words a second.
+
+## With a model elsewhere
 
 Under Models in Tailorbird's window, or in `/settings/models`: one line for each, `name|anthropic or openai|address|what it is called there|words at most`. The second kind is what llama.cpp, Ollama, vLLM and LM Studio offer on a computer of your own. A model can look into the sources of this system, and for your files, folders and the network it has to ask you each time. Its words are shown as they come; how Taylor speaks is only about the system's own sentences, and can be switched off.
 
@@ -81,4 +104,4 @@ The journal of the kernel is on a page of its own. A click, or `journal /notes/j
 - [Artwork](design/README.md)
 - [Notices](NOTICES.md): what comes from others
 
-Kirtus Justus asked for it, and Tailorbird, Taylor and the languages are his. Claude 1 (Claude Opus 5.6 by Anthropic) builds it. No license was chosen yet for what is new here. What came from Humboldt OS is under [its MIT license](LICENSE-Humboldt-OS).
+Kirtus Justus asked for it, and Tailorbird, Taylor and the languages are his. Claude 1 (Claude Opus 5.6 by Anthropic) builds it. [Macaw](https://github.com/KirtusJ/Macaw), the editor for pictures in it, and many of the judges are by Claude 2. No license was chosen yet for what is new here. What came from Humboldt OS is under [its MIT license](LICENSE-Humboldt-OS).

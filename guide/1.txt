@@ -1,10 +1,12 @@
-# Humboldt OS
+# Tailorbird OS
 
-An operating system made of small programs in one language, Humboldt. Under them lies a gate in assembler, of 11 KB. All else, from the kernel to the letters on this page, is a Humboldt program.
+A small operating system in which a model can work, and in which you decide what stays. The kernel is written in Canary, whose checker looks at every function before it is taken. The programs are written in Humboldt. Each one lives in memory of its own and gets only what the list of programs names for it.
+
+This is a release for trying out. It was tested in emulated computers, not on real ones. Do not keep the only copy of anything here.
 
 ## The desk
 
-The penguin in the upper left corner opens the list of programs. Type a few letters and press Enter to start one. Windows are moved by their title and made larger or smaller at their edges. At the top edge of the screen a window fills it, and at the left or right edge it takes one half.
+The bird in the upper left corner opens the list of programs. Type a few letters and press Enter to start one. Windows are moved by their title and made larger or smaller at their edges. At the top edge of the screen a window fills it, and at the left or right edge it takes one half.
 
 ## Keys
 
@@ -20,23 +22,38 @@ Ctrl + S  F  R | in Text: save, find, run
 
 Super is the key with a window or a command sign on it. With Super held down, a window can be moved from anywhere inside it.
 
+## Are you connected?
+
+The bar says it in words, beside a mark. It is asked again twice a second, and nothing is said that was not found out.
+
+Connected | somebody in the internet has answered
+No internet | your router answers, and nobody behind it
+Not connected | no card, no cable, no address, or a silent router
+Connecting | for some seconds after the cable was put in
+
+A click on it leads to the settings, where the reason stands as a sentence, with the address and the router.
+
+There is no wireless network yet. A network cable works with the common cards, and that is all there is.
+
 ## Files
 
 Your files lie in folders such as /notes and /programs. The folder /system holds what the machine was started with. It cannot be changed, only copied from.
 
+If this system runs from a stick, your files are on the stick. If the bar says that files are not kept, there is no place for them, and they are gone when you switch off.
+
 A file is always whole. If the power fails while something is saved, there is either the old file or the new one.
 
-A stick or a second disk with a FAT file system appears under /disks as soon as it is there. Files on it can be opened, saved, copied and thrown away as anywhere else. Take a stick out once the lights rest: on FAT, a file that is half written is half there.
+Another stick or a second disk with a FAT file system appears under /disks as soon as it is there. Wait until its light rests before you take it out: on FAT, a file that is half written is half there.
+
+Files are not encrypted. Whoever has the stick can read it.
 
 ## The web
 
 Web shows pages as text with headings, lists, tables, pictures and forms. It does not run programs from pages, so a page that is nothing but a program stays empty. Every address with https is checked against the same list of authorities that Firefox uses. A connection that cannot be checked is not opened, and there is no button to do it anyway.
 
-In the terminal, get ADDRESS FILE fetches one file, ping NAME asks whether a computer answers, and net shows the address of this one.
-
 ## What a program may do
 
-A program starts with nothing but its inputs. The list of programs says what each one gets beyond that, in /system/apps.txt. Text, for example, can touch only the file it was opened with, or one that you choose in the window of the desk. The desk looks through your folders, and Text does not. Before a file is replaced, the desk asks.
+A program starts with nothing but its inputs. What each one gets beyond that is in the list of programs, /system/apps.txt. Text, for example, can touch only the file it was opened with, or one that you choose in the window of the desk. Before a file is replaced, the desk asks.
 
 If a part of the system stops or hangs, such as the network, it is started again. What was under way with it is lost, and the rest goes on.
 
@@ -49,8 +66,8 @@ The whole system can be changed from within. Copy its sources, change them, and 
     boot /new.efi
     restart
 
-build takes less than a minute. boot puts the new system on the disk and keeps the one before it. If the new one does not start, choose the file BEFORE.EFI in the menu of the firmware.
+boot puts the new system on the disk and keeps the one before it. If the new one does not start, choose the file BEFORE.EFI in the menu of the firmware.
 
 ## What is missing
 
-There is no sound, no wireless network, no sleep and no encryption of the disk. The system uses one processor core. It was tested in emulated computers only, so on a real one it may well lack a driver.
+Wireless networks, sound, sleep, the state of the battery, most trackpads that are not connected like a mouse, encryption of the disk, a password at the start, more than one person, and printing.

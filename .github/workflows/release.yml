@@ -105,7 +105,7 @@ jobs:
       - name: The release with a model, as people use it
         run: |
           sh tests/with_model.sh ../humboldt/humboldt kernel.canary model.gguf /tmp/tailorbird-qwen9b.iso && rm model.gguf
-          timeout 1500 python3 tests/release.py /tmp/tailorbird-qwen9b.iso 4096 forms exact drive > out.txt 2>&1; r=$?; cat out.txt
+          timeout 1500 python3 tests/release.py /tmp/tailorbird-qwen9b.iso 4096 forms exact sticks drive > out.txt 2>&1; r=$?; cat out.txt
           echo "::notice title=tailorbird-qwen9b.iso::$(tail -22 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
       - name: Into the release
         if: hashFiles('RELEASE') != ''

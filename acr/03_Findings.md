@@ -53,6 +53,15 @@ Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github
 | F41 | A line for people in the list of servers was shown as a server, and Tailorbird was told of it. Each new server would have added one more | C1, by looking at the window | yes, tools of others | Lines with # are none |
 | F42 | In the window that asks, long lines of a change and long values for a tool were cut off at the edge. A person could have said yes to something they did not see | C1, by looking | by eye | They go on in the next line |
 | F43 | A key could be read on the screen while it was typed | C1, by looking | by eye | Dots |
+| F44 | The disk server had four places for the memory it shares. A fifth program that asked took away the place of the file system | C1, by reading, when the model on this computer needed more of them | by reading | 16 places, and only a program that has ended loses its own |
+| F45 | A message "this process ended" was matched by number. Numbers are given again, so it could hit a new process that had nothing to do with it: a download was reported as stopped while it ran | C1, `tests/gallery.py` | that test | Who really ended is looked up by its whole token (`lives` in `lib/os.txt`), in all servers. It may explain the one connection named below that failed; that was not shown |
+| F46 | A connection whose program had ended stayed until the other side closed it. 64 of them, and the computer could make no new one | C1, `tests/again.sh`: 1,136 of 1,200 failed | the same test, 0 of 1,200 now | The oldest without an owner gives way, and each has 60 seconds at most |
+| F47 | The part that brings models compared an answer in words with a number, and stopped instead of saying "not enough room" | C1, `tests/gallery.py` | that test | Repaired there and in the model server |
+| F48 | The guide in the system described the older one, and its second page was empty | C1, by looking, before the release | by eye | Written anew: the system, Tailorbird, and writing programs |
+| F49 | The builder put a kernel into the image without looking whether its checksum fits. With one byte changed it went in | the third session, [issue 7](https://github.com/KirtusJ/Tailorbird-OS/issues/7) | a changed byte, seen here as well | The sum is computed. The checker itself runs when the module is made, not in the builder |
+| F50 | A kernel function that may never end was built in without a word. One of those would stop the machine | the same | a planted loop: refused now | `kernel/make.sh` and `hall/make.sh` refuse it |
+| F51 | The gate waited for the interrupt controller without a limit, and `layout.txt` did not say that two of its doors need not come back | the same, by reading | by reading. The start without x2APIC runs | A limit, and the sentence |
+| F52 | A small model names what a thing is ("list") and not its kind of file ("text"). The answer was thrown away and asked for again, a minute and a half for nothing | C1, the first conversation with Qwen 9B in the system | `talk.py`, "a kind called ..." | 13 such words count as text, two as a table |
 
 **Not confirmed:** in the file with what Taylor should remember (R3) a sentence is scrambled, as if the mark for typing had jumped. A sentence of 270 letters, typed here with the pointer over the field, arrived as it was. A click in the middle of typing does what is seen there, and is no fault.
 
@@ -77,6 +86,8 @@ A test that has never failed says little. What was planted, and whether it was n
 | `tests/greedy.sh` | the system as it was: F13, F15, F16 | yes |
 
 What `tests/shelf` cannot find: anything between the files and the real disk, that is the drivers. It plays the disk itself. F34 and F37 lay exactly there, until `tests/slow_disk.py` and `tests/bad_sector.py` came.
+
+The first conversation of `tests/lamp_talk.py` with Qwen 9B ran to its time limit although the answer had long been there: the test did not know what the end looks like. It does now.
 
 A judge can be wrong as well: `tests/talk.py` read the log file of the emulator, in which a letter stands twice when the line was full for a moment. It looked like a damaged journal. Four readings of the same file, damaged in other places each time, and the line itself without damage, showed whose fault it was. It reads the line now.
 

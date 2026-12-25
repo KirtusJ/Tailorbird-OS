@@ -72,7 +72,7 @@ def a_wrong_program(t=None):
     t = Talk('a wrong program is repaired', [wrong, good]); t.say('drink water'); t.see(r'^! '); m = t.asks('Put '); t.check(len(M.asked) == 2 and 'line' in talks(Q(1))[-1], 'the fault did not go back'); t.say('yes'); t.see(r'^\+ /apps/')
 @case
 def a_wrong_kind(t=None):
-    t = Talk('a kind that does not exist, and a table that is none', [piece('poem', 'A', 'x'), piece('table', 'T', 'a,b\n1\n'), piece('table', 'T', 'a,b\n1,2\n')]); t.say('a table'); t.see('^! '); t.see('^! '); t.asks('Put '); t.check('KIND has to be' in talks(Q(1))[-1] and 'fields' in talks(Q(2))[-1], 'why'); t.say('no'); t.see('^! ')
+    t = Talk('a kind that does not exist, and a table that is none', [piece('cake', 'A', 'x'), piece('table', 'T', 'a,b\n1\n'), piece('table', 'T', 'a,b\n1,2\n')]); t.say('a table'); t.see('^! '); t.see('^! '); t.asks('Put '); t.check('KIND has to be' in talks(Q(1))[-1] and 'fields' in talks(Q(2))[-1], 'why'); t.say('no'); t.see('^! ')
 @case
 def broken(t=None):
     for model in ('home', 'claude'):
@@ -147,6 +147,12 @@ def values_in_the_head(t=None):
     'x-mcp-header: a strict server compares them with the body'
     for v in ({'region': 'eu', 'deep': {'count': 42, 'loud': False}, 'text': 'x'}, {'region': 'Zürich ', 'deep': {'count': -7, 'loud': True}}, {'region': 'a\r\nX-Evil: 1'}, {'region': '=?base64?x?='}, {'region': None, 'deep': {}}, {'region': 'é'}): t, r = tool_talk('new', 'call new store ' + json.dumps(v)); t.check('kept' in r, r); t.check(not any('X-Evil' in x[3] for x in P.seen), 'a line in the head was smuggled in')
 @case
+def kind_by_another_name(t=None):
+    for w, want in (('cake', 0), ('list', 1), ('Shopping list', 1), ('Letter', 1), ('CSV', 1)):
+        t = Talk('a kind called ' + w, [piece(w, 'Breakfast', '- Bread\n- Milk'), 'I leave it.\n']); t.say('a list for breakfast')
+        if want: t.asks('Put '); t.check(len(M.asked) == 1, f'asked {len(M.asked)} times'); t.say('no'); t.see('^! ')
+        else: t.see('KIND has to be one of')
+@case
 def kinds_of_answers(t=None):
     for n, want in (('fails', 'it did not work: the harbour is closed'), ('asks', 'wants something answered'), ('shapes', 'inside'), ('only.data', '4.5'), ('nothing', 'no tool with this name'), ('bad_twice', 'describes this tool wrongly')): t, r = tool_talk('new', f'call new {n} {{}}'); t.check(want in r, r)
 @case
@@ -179,7 +185,7 @@ def once_for_all(t=None):
 def the_journal(t=None):
     'written into a file it can be checked by somebody else, and one changed letter is noticed'
     import journal_check as J
-    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS 0.1', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
+    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS 0.9.0', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
     t.check(n > 20 and not w, (n, w[:3]))
     if n < 9: return
     t.check((n > 1000 or 'The checkweighman is here' in x) and 'ask a model' in x and 'began: builder' in x, x[:600]); l = x.splitlines(); k = len(l) // 2; e = json.loads(l[k]); r = bytearray.fromhex(e['raw']); r[70] ^= 1; e['raw'] = r.hex(); t.check(J.check('\n'.join(l[:k] + [json.dumps(e)] + l[k + 1:]))[1], 'a changed entry was not noticed'); t.check(J.check('\n'.join(l[:k] + l[k + 1:]))[1], 'a missing one was not noticed')

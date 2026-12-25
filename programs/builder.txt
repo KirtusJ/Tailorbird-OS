@@ -354,6 +354,23 @@ fn first_talk(s) {
     s[S_TALK] = join(put_in(copied(w), "\x1e", " "), "\x1e")
     if kind(s[S_BEFORE]) == 2 { tell(B_SAY, join("goes_to_too\t", s[S_MODEL])) } else { tell(B_SAY, join("goes_to\t", s[S_MODEL])) }
 }
+# Small models write what the thing is, "list" or "letter", and not what kind of file. Both can only be one kind, so nobody has to ask again
+data SORTS = "list\0letter\0note\0notes\0document\0plan\0recipe\0poem\0story\0summary\0mail\0email\0file\0"
+fn meant(t) {
+    at = 0
+    while at < len(t) and not begins_at(t, at, "KIND:") { at = find(t, '\n', at) + 1 }
+    if at >= len(t) { return 99 }
+    e = find(t, '\n', at)
+    w = lower_(trim(copied(t[at + 5 : e])))
+    # "shopping list" is a list
+    while find(w, ' ', 0) < len(w) { w = w[find(w, ' ', 0) + 1 : len(w)] }
+    if len(w) == 0 { return 99 }
+    if w == "spreadsheet" or w == "csv" { return 5 }
+    at = 0
+    while at < len(SORTS) { e = find(SORTS, 0, at) if SORTS[at : e] == w { return 3 } at = e + 1 }
+    return 99
+}
+fn begins_at(t, at, w) { if len(t) - at < len(w) { return 0 } return t[at : at + len(w)] == w }
 # One question to the model. The lines of the piece are told as they come
 fn asked(s) {
     step_(s, "The model writes")
@@ -367,6 +384,7 @@ fn asked(s) {
     k = get8(o, 16)
     if has & 1 {
         if k == 0 { k = 1 }
+        if k == 99 { k = meant(all) }
         if k < 9 { s[S_KIND] = copied(kind_named(k)) }
         s[S_TEXT] = copied(range_of(all, get8(o, 40)))
         if get8(o, 8) == 1 { s[S_WHY] = "the answer ended in the middle of the piece" }

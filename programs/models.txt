@@ -308,7 +308,7 @@ fn work(line, talk, words, key) {
     else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return over("there is no answer from its address", 0, 0) } }
     at = u[1]
     if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
-    q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.1\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
+    q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9.0\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
     if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
     if not ok { return over("the connection broke", 0, 0) }
     return hear_all(c, how == "anthropic")

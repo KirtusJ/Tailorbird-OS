@@ -55,7 +55,7 @@ fn one_go(d) {
         else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return "there is no answer from its address" } }
         at = u[1]
         if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
-        q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9\r\nAccept: */*\r\nConnection: close\r\nRange: bytes=", decimal(d[D_GOT]), "-\r\n\r\n")
+        q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9.0\r\nAccept: */*\r\nConnection: close\r\nRange: bytes=", decimal(d[D_GOT]), "-\r\n\r\n")
         if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
         if not ok { return "the connection broke" }
         r = taken(d, c)

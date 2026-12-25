@@ -14,4 +14,6 @@ while time.time() - a < most:
     if re.search(r'(?m)^(?:You asked|! ).*|\+ /notes', t) and 'later' not in t: time.sleep(2); break
     time.sleep(1)
     if time.time() - a > step: step += 20; v.line('lamp')
+    # nothing more is written, and it has written before: the answer is over
+    if lit and re.search(r'lamp: writing', t) and re.search(r'lamp: resting\s*(> )?$', t): break
 l = v.log(); print('lit after', lit); print([x for x in l.splitlines() if 'stopped' in x or 'lamp:' in x or 'mistake' in x]); v.end()

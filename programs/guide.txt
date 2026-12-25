@@ -4,8 +4,8 @@ const S_PAGE = 0
 const S_AT = 1
 const S_TEXT = 2
 const S_LONG = 3        # height of all of it
-data NAMES = "The system\0Write a program\0The language\0What the system offers\0What windows offer\0"
-data FROM = "pages/1.txt\0guide/2.txt\0page.txt\0lib/os.txt\0lib/gui.txt\0"
+data NAMES = "The system\0Tailorbird\0Write a program\0The language\0What the system offers\0What windows offer\0"
+data FROM = "pages/1.txt\0pages/2.txt\0pages/3.txt\0page.txt\0lib/os.txt\0lib/gui.txt\0"
 fn main() {
     g = ui("Guide", 820, 560, 0)
     s = list(4)
@@ -28,7 +28,7 @@ fn picture(g, s) {
     fill(c, box(0, 0, 190, g[G_HIGH]), tint(g, T_SHADE))
     fill(c, box(190, 0, 1, g[G_HIGH]), tint(g, T_LINE))
     face(g, SANS | 15 << 8)
-    for i in 0 .. 5 {
+    for i in 0 .. 6 {
         r = box(8, 12 + i * 36, 174, 32)
         if i == s[S_PAGE] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
         left(c, box(20, 12 + i * 36, 10, 32), nth(NAMES, i), tint(g, T_INK))

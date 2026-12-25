@@ -1,46 +1,49 @@
-# Write a program
+# Tailorbird
 
-Open Text, write this, and save it as /programs/first.txt:
+Say what you need, in your own words. Taylor builds it, writes it, looks for it, or answers. You watch each step, and nothing goes into your system before you have said yes.
 
-    fn main() {
-        put("Hello\n")
-        return 0
-    }
+a shopping list with milk and bread | a small program, from a kit, without any model
+a timer for 25 minutes | the same
+write a letter that asks for a bench | a text, with a model
+review /notes/plan.txt | what is weak in it, with a model
+open files and put it on the left | done at once, on your desk
+stop | ends the work
 
-Press Run. The compiler turns the text into a program, the translator turns that into machine code, and the receiver checks the machine code before it runs. If you wrote something wrong, the terminal shows the line.
+## What happens with a wish
 
-## With a window
+A program is built in a stall. That is a room without your files and without the network, and its windows have a yellow mark. There the program is tried, by you and by the system. Then the checkweighman asks. He is a program without a model, and he reads the finished program himself. What he found out and what the builder says about it stand apart. If you say yes, the program is in your list, and it stays in its stall.
 
-/programs/hello.txt has a window and a button. A program with a window draws all of it again after each event, and asks each button in the same moment whether it was clicked. The library gui has what it needs. Its text is /system/lib/gui.txt.
+A model that wants to read a file of yours, or to reach an address, has to ask each time. If you change a file with a model, you see every line that changes before it does. What was there before can be had back under Made.
 
-    use gui
-    fn main() {
-        g = ui("Counting", 300, 120, 0)
-        s = list(1)
-        s[0] = 0
-        while step(g, EVER) { picture(g, s) }
-    }
-    fn picture(g, s) {
-        clear(g)
-        if button(g, box(20, 20, 120, 34), "One more") { s[0] = s[0] + 1 again(g) }
-        text(g[G_C], xy(170, 42), decimal(s[0]), tint(g, T_INK))
-        show(g)
-    }
+## Models on this computer
 
-Start it with
+The window Models has a few that were chosen and tried for this system. Nothing you write leaves the computer, and no network is needed after the model has been brought.
 
-    run counting.txt --allow windows
+Qwen3.5 9B | the best of them, needs 8 GB of memory
+Qwen3.5 4B | half the size, twice as fast
+Qwen3.5 2B | for older computers, often wrong about facts
+Qwen3.5 0.8B | to try it out
 
-## What you allow
+A model is brought in pieces. If the connection ends, it goes on where it was. At the end its checksum is compared with the one that came with this system, and if it is another one, nothing is kept.
 
-    run prog.txt notes.txt =hello      two inputs: a file and a text
-    --read /notes                      it can read files there
-    --write /notes                     and write them
-    --allow time random                the clock, random numbers
-    --allow windows files net          windows, all files, the network
-    --steps 1000000                    it stops after so many steps
-    --output result.txt                what it writes goes to a file
+The processor has to know AVX2, which most have since 2015. The first answer needs the longest, because the model has to be read from the disk.
 
-## The language on one page
+## Models elsewhere
 
-The next part is the page that comes with the language.
+The same window puts a model from Anthropic or OpenAI into your list. You need a key of your own, and what you write goes there. A model on another computer at home, with llama.cpp, Ollama, vLLM or LM Studio, works too.
+
+## Do not believe a model
+
+A model writes what sounds right. The small ones are wrong often, the large ones less often and more convincingly. Taylor marks what was checked and by whom. What nobody checked is only a proposal.
+
+## Tools of others
+
+Servers for the Model Context Protocol are named on the page Models in Tailorbird. Each use has to be allowed by you, and you see the tool, its values and the address.
+
+## The journal
+
+The page Journal shows what was asked, built, allowed and refused. Each entry carries the checksum of the one before, so that a changed one is noticed. It can be written into a file.
+
+## Without windows
+
+In the terminal, tailorbird and then a wish does the same in lines of text.
