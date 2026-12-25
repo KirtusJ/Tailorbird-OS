@@ -21,7 +21,7 @@ for i in range(N):
     elif a<.8: log.append(f'wheel'); v.do('mouse_move 0 0 %d'%R.choice([-3,3]))
     else: k=R.choice(keys); log.append(k); v.key(k)
     if v.p.poll() is not None: print('it is off after',i,log[-5:]); seen=99; break
-    s=[l for l in v.log().split('\n') if ' stopped: ' in l and ' stopped: 43' not in l or 'fault' in l]
+    s=[l for l in v.log().split('\n') if ' stopped: ' in l and ' stopped: 43' not in l and ' stopped: 44' not in l or 'fault' in l]      # 43: somebody ended it, 44: its stall was halted
     if len(s)>seen: print(i,s[seen:],'after',log[-6:],flush=True); seen=len(s)
     if i%40==39 and not alive(): print('dead after',i,log[-60:]); v.picture().save(OUT+'dead.png'); seen=99; break
 print('seed',seed,N,'actions,',seen,'stops')

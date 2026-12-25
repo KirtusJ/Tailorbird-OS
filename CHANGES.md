@@ -4,7 +4,7 @@ Newest first. "Tried" means in emulated computers, by ourselves. Nothing here ra
 
 | Version | Commit | `tailorbird.iso`, SHA-256 | Where it can be had |
 |---|---|---|---|
-| 0.9.4 | tag `v0.9.4`, when it is published | `SUM_094` | on the branch `review/0.9.4-repairs`. Not released yet |
+| 0.9.4 | tag `v0.9.4`, when it is published | `0dbb2642c07d6a380ace1daed218ed84c89cf10a6803f76a948ac730ff58e357` | on the branch `review/0.9.4-repairs`. Not released yet |
 | 0.9.3 | `e7ecf2f`, tag `v0.9.3` | `4b18cde894035f5c74ff1d65a37842d6815ec8cef579a2e80f54f0539eb6c287` | on `main`, and as a [release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.3), also with Qwen 9B |
 | 0.9.2 | `3f549ce` | `e2657217813a2d77c4c285a264bbace5219c6524f37d0677cdd05113dbef69e7` | in the history only |
 | 0.9.1 | `4e07ac7` | `c2051bf55c8c9c5da5178ce80f032e9ad222b94e1b408d9dcbfa627f0a669df7` | in the history only |
@@ -29,7 +29,7 @@ Repairs only, no new function. Most of the faults were found by somebody outside
 - **Damaged pictures** and packed pages do not stop the program that reads them (BP-01 to BP-03).
 - **Publishing** waits for all tests, and a failed conversation stops it (CI-01, CI-02).
 
-TRIED_094
+Tried, all in emulators: 83 hostile attempts, 44 conversations from an NVMe disk and from a USB stick, disks that come and go, two Tailorbirds in one computer, four other disks beside it, damaged sticks, late and broken disks of four kinds, the release on a stick, a disk and a CD, 25 emulated machines, the kernel against its model with 41 planted faults, and 180 MB brought from a server that points elsewhere. **One thing was seen and not explained:** of nine rounds with 600 random clicks and keys, one stopped to react, on a build shortly before this one and on a busy test machine. It did not come back in seven rounds with this build.
 
 ## 0.9.3, 25 December 2026: files are safer
 

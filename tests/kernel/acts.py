@@ -190,7 +190,12 @@ class Life(Test):
     def do_commit(self, q, others):
         r, m = self.r, self.m; l = [a for a in self.waiting(q) if any(g['stall'] == a.stall for g in m.grants.values())] or [a for a in self.waiting(q) if a.stall] or self.waiting(q)
         if not l: return self.do_wait(q, others)
-        a = r.choice(l); alive = [g for g in m.grants.values() if g['stall'] == a.stall and not self.dead_grant(g)]; live = alive if alive and r.random() < .75 else [g for g in self.old[-200:] if g['stall'] == a.stall]; sums = [bytes(32), b'\1' * 32, b'\2' * 32]
+        # what the stall was allowed before it was halted, asked for by whoever is in it now
+        past = [(a, g) for a in self.waiting(q) if a.stall for g in m.grants.values() if g['stall'] == a.stall and g['uses'] and g['term'] != m.stalls[a.stall].term]
+        if past and r.random() < .5: a, g = r.choice(past); return self.ask(q, 5, 29, m.token(a.n), (self.put(q, struct.pack('<4Q32s64s', g['act'], 0, 0, 0, g['sum'], g['thing']))[0], 2))
+        # and somebody whose stall was closed meanwhile
+        shut = [a for a in self.waiting(q) if a.stall and (m.stalls[a.stall].open != 1 or m.stalls[a.stall].term != a.term)]
+        a = r.choice(shut) if shut and r.random() < .3 else r.choice(l); alive = [g for g in m.grants.values() if g['stall'] == a.stall and not self.dead_grant(g)]; live = alive if alive and r.random() < .75 else [g for g in self.old[-200:] if g['stall'] == a.stall]; sums = [bytes(32), b'\1' * 32, b'\2' * 32]
         if live and r.random() < .85: g = r.choice(live); act, n, sum_, thing = g['act'], min(g['most'], r.randrange(2000)), g['sum'], g['thing']
         else: act, n, sum_, thing = r.choice(OPEN_ACTS), r.randrange(2000), r.choice(sums), r.choice(self.THINGS)
         if r.random() < .3: thing = (thing + r.choice([b'/new', b'x', b'/']))[:64]

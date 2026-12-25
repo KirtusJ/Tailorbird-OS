@@ -26,8 +26,8 @@ A constructive Adversarial Claim Review, as [the first](../README.md): repairs a
 | C7 | Unsaved work in Text and Drawing survives closing, "Switch off" and "Start again" | work lost without a question | Shown: `leaving.py`. Macaw asks by itself, and was not tried |
 | C8 | There is always a way to switch it off | a computer that stays on | Shown: the second time it does it |
 | C9 | A program in a stall reaches nothing outside of it | one way out | 83 tries without success, and the kernel's test bench. **This claim failed once before with the same words**, because nobody had thought of the way. It holds for the ways that were tried |
-| C10 | Two builds in different folders give the same bytes | other bytes | BUILT_094 |
-| C11 | What passed on 0.9.3 passes on 0.9.4 | one test that does not | ALL_094 |
+| C10 | Two builds in different folders give the same bytes | other bytes | Shown: `0dbb2642…`, twice. The kernel in it is `048fe9b6…` |
+| C11 | What passed on 0.9.3 passes on 0.9.4 | one test that does not | Shown, but for what the test machine lacked: one line of `release.py` (pycdlib), one server of `run.py tls` (tlslite-ng, missing for 0.9.3 as well), and Capstone for `outside/rights.py`, where objdump took its place. **Open:** one round of `desk` out of nine stopped to react, on an earlier build and a busy machine, and did not come back since |
 
 [The findings](findings.md) have the rest, one line each.
 

@@ -60,7 +60,7 @@ for name, file, old, new in FAULTS:
     if not os.path.exists(d + '/k.canary'): refused += 1; print('refused by the checker:', name, '--', r.stdout.strip().splitlines()[0][:150])
     else:
         # chance decides what is tried, so one beginning is not enough
-        for seed in ('7', '8', '83', '90', '93', '72', '3'):
+        for seed in ('7', '8', '21', '83', '93', '5', '90', '72', '3'):
             r = subprocess.run([sys.executable, HERE + '/model.py', CANARY, N, seed, '--module', d + '/k.canary'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); l = (r.stdout.strip().splitlines() or [f'signal {-r.returncode}'])[-1]
             if r.returncode: break
         if r.returncode: noticed += 1; print('noticed:', name, '--', l[:150])
