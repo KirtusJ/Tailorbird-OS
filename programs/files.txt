@@ -48,6 +48,7 @@ const S_BIG = 34        # a file that comes in pieces: [who, name, item, bytes s
 const S_ID = 35         # 16 bytes that no other shelf has
 const S_AWAY = 36       # the disk was pulled out, and it is waited for: what was known of it when it was last looked for, or 0
 const S_LOOKED = 37     # when that was
+const S_TWO = 38        # two disks look like the one the system came from
 const GATHERED = 1048576
 const WAITING = 64
 const FREEDS = 4096
@@ -78,7 +79,8 @@ data MARK_BEFORE = 48 55 4d 53 48 45 4c 46
 data OURS_BEFORE = 48 55 4d 42 4f 4c 44 54 20 4f 53 20 44 41 54 41
 
 fn main() {
-    s = list(38)
+    s = list(39)
+    s[S_TWO] = 0
     s[S_ID] = bytes(16)
     s[S_AWAY] = 0
     s[S_LOOKED] = 0
@@ -144,11 +146,13 @@ fn look(s) {
     # Only the list of partitions of the disk that this system came from is changed. All images have the same numbers for their partitions, so with two
     # Tailorbirds in one computer nobody knows which one that is, and then both stay as they are
     k = 0
-    for d in 0 .. n { if part_of(s, d) { k += from_here(s) } }
-    # and when it is known, no other one is used for files either
+    for d in 0 .. n { if part_of(s, d) { k += from_here(s, d) } }
+    # and when it is known, no other one is used for files either. With two that look like it, none is: files could go to the wrong one
+    s[S_TWO] = k > 1
+    if k > 1 { log("Two disks hold this system, and nobody can tell which one it came from. Neither is changed.\n") n = 0 }
     for d in 0 .. n {
         if not part_of(s, d) { continue }
-        if k > 0 and not from_here(s) { continue }
+        if k > 0 and not from_here(s, d) { continue }
         if k == 1 { if grown(s, d) { part_of(s, d) } }
         if open_shelf(s) { return 0 }
         emptied(s)
@@ -180,9 +184,10 @@ fn part_of(s, d) {
     return 0
 }
 # Is the partition that the gate was read from on the disk whose list part_of has just read?
-fn from_here(s) {
+fn from_here(s, d) {
     # 0: the machine did not say. Places of the list that nobody uses are full of 0 as well
     if host(5, 20, 15) == 0 { return 0 }
+    if not same_plug(d) { return 0 }
     b = s[S_BUFFER]
     size = get4(b, 512 + 84)
     for i in 0 .. smaller_(get4(b, 512 + 80), 32 * 512 / size) {
@@ -1105,7 +1110,7 @@ fn one_order(s, m) {
         o[16] = 1
         if s[S_BAD] { o[16] = 2 }
         if s[S_AWAY] != 0 { o[16] = 3 }
-        if s[S_DISK] < 0 { o[16] = 0 }
+        if s[S_DISK] < 0 { o[16] = s[S_TWO] * 4 }
         return reply(m, o)
     }
     # an order for a disk that is gone finds out, and perhaps it is back

@@ -89,6 +89,7 @@ fn turn(s) {
     d = disk_of(s, a & 0xffff)
     if kind(d) != 3 { return reply(m, nil) }
     q = buffer_of(s, m)
+    if w == PLUG { return reply(m, d[D_KIND]) }
     if w == ABOUT {
         if not still_there(s, d) { return reply(m, nil) }
         o = bytes(8 + len(d[D_NAME]))

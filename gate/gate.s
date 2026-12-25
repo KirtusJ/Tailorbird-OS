@@ -173,7 +173,14 @@ _start:
     and   eax, 0xffff
     cmp   eax, 0xff7f
     je    1f
-    cmp   eax, 0x0104
+    mov   r8d, eax                      # kind 3 says how it is connected: 5 USB, 18 SATA, 23 NVMe. The last one counts
+    and   r8d, 0xff
+    cmp   r8d, 3
+    jne   4f
+    shr   eax, 8
+    mov   [rip + INFO + 8 * 9], rax
+    jmp   3f
+4:  cmp   eax, 0x0104
     jne   3f
     cmp   byte ptr [rdx + 41], 2        # the 16 bytes are the name of a partition only on a disk with a table of that kind (GPT)
     jne   3f

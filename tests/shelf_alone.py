@@ -18,7 +18,7 @@ replace('look', '''fn look(s) {
 }
 ''')
 replace('main', r'''fn main(what) {
-    s = list(38)
+    s = list(39)
     s[S_ID] = bytes(16)
     s[S_AWAY] = 0
     s[S_LOOKED] = 0

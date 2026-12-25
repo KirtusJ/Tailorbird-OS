@@ -121,7 +121,7 @@ fn started_from(s) {
     return name
 }
 # Is this the partition the gate was read from, or one that looks the same?
-fn started_here(v) { g = v[V_SIGN] return host(5, 20, 15) != 0 and v[V_FIRST] == host(5, 20, 15) and get8(g, 0) == host(5, 20, 13) and get8(g, 8) == host(5, 20, 14) }
+fn started_here(v) { g = v[V_SIGN] if not same_plug(v[V_DISK]) { return 0 } return host(5, 20, 15) != 0 and v[V_FIRST] == host(5, 20, 15) and get8(g, 0) == host(5, 20, 13) and get8(g, 8) == host(5, 20, 14) }
 fn volume(s, n) { for i in 0 .. 8 { v = s[D_VOLS][i] if kind(v) == 3 { if v[V_NAME] == n { return v } } } return nil }
 fn volumes(s) {
     look(s)

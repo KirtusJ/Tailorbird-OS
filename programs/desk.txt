@@ -32,7 +32,7 @@ const D_STATUS = 26     # who tells us how the network stands (programs/status.t
 const D_HEARD = 27
 const D_STARTED = 28
 const D_NET = 29        # what it said: lib/online.txt
-const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone
+const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone, 4: two disks hold this system
 
 const D_LEAVES = 31     # 0, or: 1 start again, 3 switch off, as soon as no window is left. 4 more: a person was told what is still open
 const D_UNTIL = 32      # when a person is told, and after that: when it is forgotten
@@ -560,6 +560,7 @@ fn paint_lost(s, g, right) {
     why = "No place on a disk was found. Files are gone when this is switched off."
     if s[D_LASTS] == 2 { t = "Files are read only" why = "The disk refused what was written to it. Files can still be read. Copy what matters to another disk." }
     if s[D_LASTS] == 3 { t = "The disk is gone" why = "The stick with your files was taken out. Put it back in and it goes on. Until then nothing can be opened or saved." }
+    if s[D_LASTS] == 4 { why = "Two disks hold Tailorbird, and it cannot tell which one it came from. Switch off, take one out, and start again." }
     w = width(c, t) + 34
     b = box(right - w, 3, w, 26)
     if hot(g, b) { pill(c, b, mix(tint(g, T_NIGHT), tint(g, T_SNOW), 50), 7) }
@@ -702,7 +703,7 @@ fn paint_menu(s) {
     if s[D_ROLL] > larger(0, (n + 4) / 5 - 4) { s[D_ROLL] = larger(0, (n + 4) / 5 - 4) again(g) }
     fill(c, box(20, 502, 552, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
-    left(c, box(24, 508, 300, 40), "Tailorbird OS 0.9.3", tint(g, T_FAINT))
+    left(c, box(24, 508, 300, 40), "Tailorbird OS 0.9.4", tint(g, T_FAINT))
     if link(g, box(372, 512, 96, 32), "Start again") { off = 1 }
     if link(g, box(476, 512, 96, 32), "Switch off") { off = 3 }
     show(g)

@@ -15,11 +15,15 @@ fn new_canvas(w, h) {
     return canvas(bytes(w * h * 4), w, w, h)
 }
 fn png(d, back) {
+    if len(d) < 33 { return nil }
+    if d[12 : 16] != "IHDR" { return nil }
     w = get4b(d, 16)
     h = get4b(d, 20)
-    if d[28] != 0 { return nil }
-    c = new_canvas(w, h)
-    if kind(c) == 0 { return nil }
+    if d[28] != 0 or w < 1 or h < 1 or w > 32000 or h > 32000 or w * h > 60000000 { return nil }
+    # only the depths and kinds that the rules for PNG know
+    if d[24] > 16 or d[25] > 6 { return nil }
+    if 1 << d[24] & 0x10116 == 0 or 1 << d[25] & 0x5d == 0 { return nil }
+    if d[25] == 3 and d[24] > 8 or d[25] != 0 and d[25] != 3 and d[24] < 8 { return nil }
     q = list(4)
     q[2] = back
     q[3] = d[25] | d[24] << 8
@@ -28,6 +32,10 @@ fn png(d, back) {
     b = d[24]
     if d[25] == 2 { b = b * 3 } if d[25] == 4 { b = b * 2 } if d[25] == 6 { b = b * 4 }
     row = (w * b + 7) / 8
+    # no byte of packed data becomes more than 1032: a small file that says it is huge does not get the memory
+    if (row + 1) * h > len(all) * 1032 { return nil }
+    c = new_canvas(w, h)
+    if kind(c) == 0 { return nil }
     u = inflate(all[2 : len(all)], (row + 1) * h)
     if kind(u) == 0 { return nil }
     if len(u) < (row + 1) * h { return nil }
@@ -52,7 +60,7 @@ fn png_parts(d, q) {
         t = d[at + 4 : at + 8]
         p = d[at + 8 : at + 8 + l]
         if t == "IDAT" { paste(all, n, p) n += l }
-        if t == "PLTE" { q[0] = p }
+        if t == "PLTE" and l >= 3 { q[0] = p }
         if t == "tRNS" { q[1] = p }
         if t == "IEND" { break }
         at += 12 + l

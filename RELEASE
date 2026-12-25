@@ -1,4 +1,4 @@
-v0.9.3
+v0.9.4
 **A release for trying out, not for the only copy of anything.** Everything below ran in emulated computers. It was never started on a real one, and nobody outside has reviewed it.
 
 | | |
@@ -29,18 +29,21 @@ Nothing is written to the disks of the computer unless you do it yourself, with 
 - No sound, no sleep, no state of the battery, no encryption of files, no password.
 - The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
 
-**New since 0.9.0:** the network over USB (0.9.1), and a welcome text that is about this system (0.9.2).
+**Do not use an older one beside a disk that you need.** 0.9.0 can write to a swapped stick and to the loader of another system. 0.9.0 to 0.9.3 change a disk that holds another Tailorbird.
 
-**0.9.3 repairs what can cost files. Whoever uses an older one with USB sticks or a computer with disks of its own should take this one:**
+**0.9.4 closes ways out of the rooms where models and new programs work.** Somebody outside the project read all of the code and reported about 90 faults. The worst: in 0.9.3 a program in such a room could have written outside of its own memory. We could show this in our test bench. We know of nobody who used it. [Each finding, and what became of it](https://github.com/KirtusJ/Tailorbird-OS/blob/main/acr/0.9.4/findings.md).
 
-- A USB stick that is swapped for another one no longer gets what was meant for the first, and `boot` only writes to the disk the system was started from.
-- The part for files grows with the disk, also when it is already in use. An image that was made larger after its first start stayed at 50 MB.
-- When the disk with the files is taken out, the bar says so, and it goes on when the same one comes back. No program loses an unsaved text because it could not be saved.
-- Fourteen faults that another session found in a review of the whole system: files on sticks, keys that reached the wrong window, JSON, the journal, lengths of messages.
+- **A yes counts for what stood in the question.** In 0.9.3 a yes to the names in a folder also let the files be read, and "all" to a question about the network opened all files.
+- **The firewall** can no longer be passed with a point at the end of a name.
+- **Models can be downloaded.** Before, every download stopped at about 130 MB.
+- **Another disk or stick with a Tailorbird on it** is left as it is.
+- **Sticks and cards:** a card that is changed quickly gets nothing that was meant for another one. A damaged stick no longer stops the part for sticks. The start partitions of other systems can be read and not written.
+- **Unsaved work:** Drawing asks before it closes. "Switch off" and "Start again" ask every window first.
 
-**Known faults in 0.9.3**, each made to happen in an emulator by another Claude session ([issue 10](https://github.com/KirtusJ/Tailorbird-OS/issues/10)). For the first three a repair is written and waits for its review:
+**Known gaps in 0.9.4:**
 
-- **Models cannot be downloaded.** Every download stops at about 130 MB, and the smallest model has 533 MB. A model over the network works.
-- **Another disk or stick that holds an older Tailorbird is changed at the start.** Its list of partitions is written anew and new files are saved there. 0.9.2 on that disk then finds no files; they are still there. If your own stick was pulled out, `boot` can write to it as well. Take such disks out first.
-- **A memory card that is changed quickly in a card reader** can get what was meant for the one before it. Leave card readers empty.
-- "Switch off" does not ask about unsaved work, and Drawing closes without asking. Save first.
+- A disk with sectors of 4,096 bytes, or a USB disk above 2 TiB, is not used.
+- All images carry the same number for their partition. With two Tailorbirds connected, `boot` refuses.
+- A yes to send bytes to an address holds for each message, up to 64 MiB for the whole work.
+- Whoever sits in your own network can still pretend to be your router.
+- Certificates that were taken back are not noticed.
