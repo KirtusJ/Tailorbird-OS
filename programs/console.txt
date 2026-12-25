@@ -77,7 +77,7 @@ fn order(t, w) {
     if c == "gallery" { return say_line(t, gallery_says()) }
     if c == "get" { r = ask(MODELS | M_GET << 8, copied(x), nil, nil) if kind(r) == 1 { say_text(t, "console_get", "") } else if kind(r) == 2 { say_line(t, join("! ", r)) } else { no_good(t, "console_get_refused") } return 0 }
     if w == "lamp" { return say_line(t, lamp_says()) }
-    if w == "version" { return say_text(t, "console_version", VERSION) }
+    if w == "version" { return say_text(t, "console_version", OS_VERSION) }
     if w == "off" or w == "restart" { sleep(SECOND / 5) return host(5, 22, (w == "off") * 2) }
     talk_hears(t, w)
 }

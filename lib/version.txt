@@ -1,2 +1,2 @@
 # Which version this is. RELEASE says it for whoever builds it, and build.txt looks whether both say the same
-data VERSION = "0.10.0"
+data OS_VERSION = "0.10.0"

@@ -7,7 +7,7 @@
 # Spoken is the Model Context Protocol, revision 2026-07-28, over HTTP, and 2025-11-25 with servers that know no newer one. Not spoken: the
 # transport of 2024, tasks, resources and prompts, and questions that a server wants to have answered in the middle of a call.
 use os, words, url, json, http, stream, files, version
-data SPOKEN = "2026-07-28"
+data VERSION = "2026-07-28"
 data OLDER = "2025-11-25"
 const P_URL = 0
 const P_KEY = 1
@@ -107,7 +107,7 @@ fn one_question(s, method, more, name) {
     if kind(more) == 0 { b = join4("{\"jsonrpc\":\"2.0\",\"method\":\"", method, "\"}", "") } else {
         if not s[P_OLD] {
             if len(more) > 0 { more = join3(more, ",", "") }
-            more = join4(more, "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"", SPOKEN, "\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"Tailorbird OS\",\"version\":\"0.1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}")
+            more = join4(more, "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"", VERSION, "\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"Tailorbird OS\",\"version\":\"0.1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}")
         }
         b = join4(b, "\",\"params\":{", more, "}}")
     }
@@ -117,14 +117,14 @@ fn head_for(s, method, b, name) {
     u = s[P_URL]
     at = u[1]
     if u[2] != 80 and u[2] != 443 { at = join4(at, ":", decimal(u[2]), "") }
-    h = join4(join4("POST ", u[3], " HTTP/1.1\r\nHost: ", at), "\r\nUser-Agent: TailorbirdOS/", join3(VERSION, "\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: ", decimal(len(b))), "\r\n")
+    h = join4(join4("POST ", u[3], " HTTP/1.1\r\nHost: ", at), "\r\nUser-Agent: TailorbirdOS/", join3(OS_VERSION, "\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: ", decimal(len(b))), "\r\n")
     if len(s[P_KEY]) > 0 { h = join4(h, "Authorization: Bearer ", s[P_KEY], "\r\n") }
     if s[P_OLD] {
         if method != "initialize" { h = join4(h, "MCP-Protocol-Version: ", OLDER, "\r\n") }
         if len(s[P_SESSION]) > 0 { h = join4(h, "Mcp-Session-Id: ", s[P_SESSION], "\r\n") }
         return h
     }
-    h = join4(join4(h, "MCP-Protocol-Version: ", SPOKEN, "\r\n"), "Mcp-Method: ", method, "\r\n")
+    h = join4(join4(h, "MCP-Protocol-Version: ", VERSION, "\r\n"), "Mcp-Method: ", method, "\r\n")
     if len(name) > 0 { h = join4(h, "Mcp-Name: ", in_head(name), "\r\n") }
     return join3(h, s[P_MORE], "")
 }
