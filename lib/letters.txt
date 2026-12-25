@@ -1,0 +1,412 @@
+# Letters for pages: how wide a text is, with kerning and ligatures, and how each letter looks. Pages use many sizes of many fonts, and fonts of their
+# own, so they do not take those that all programs share (31 of them) but draw into a store of their own. The outlines are read by lib/font.txt.
+#
+#   t = letters_new()       letters_add(t, a font file)     the number of a font, or -1 if it cannot be read
+# A face is a font | 64 if it has to be made bolder | 128 if it has to lean.
+use font
+const FT_FILE = 0       # its bytes
+const FT_FIND = 1       # u16 for each sign below 0x10000: its letter
+const FT_WIDE = 2       # u16 for each letter: how far it moves on
+const FT_PAIRS = 3      # what was found about two letters: 8 bytes: both + 1, how much nearer (16 bits), the one letter they become (16 bits)
+const FT_UNITS = 4
+const FT_UP = 5         # how far letters reach up and down, and the room between lines
+const FT_DOWN = 6
+const FT_GAP = 7
+const FT_X = 8          # height of small letters
+const FT_KERN = 9       # places of the tables for pairs: a list
+const FT_JOIN = 10      # and for ligatures
+const FT_DRAW = 11      # what lib/font.txt needs
+const FT_LAST = 12      # the letter before
+const FT_NAME = 13      # for fonts of a page: the number of its name
+const FT_FROM = 14      # the weights it is for
+const FT_TO = 15
+const FT_LEANS = 16
+const FT_FAR = 17       # where its table for signs from 0x10000 on is, or 0
+const FT_SIZE = 18
+
+const LS_FONTS = 0
+const LS_N = 1
+const LS_KEYS = 2       # finds a drawn letter: 16 bytes: which, where
+const LS_USED = 3
+const LS_STORE = 4      # the drawn letters: as lib/font.txt says it
+const LS_FULL = 5
+const LS_ROOM = 24000000
+fn letters_new() {
+    t = list(6)
+    t[LS_FONTS] = list(64)
+    t[LS_N] = 0
+    t[LS_KEYS] = mem_of(16 << 16)
+    t[LS_USED] = 0
+    t[LS_STORE] = mem_of(LS_ROOM)
+    t[LS_FULL] = 16
+    return t
+}
+fn font_at(t, face) { return t[LS_FONTS][face & 63] }
+fn letters_add(t, file) {
+    n = t[LS_N]
+    if n == 64 or len(file) < 200 { return -1 }
+    v = get4b(file, 0)
+    if v != 0x10000 and v != 0x74727565 { return -1 }
+    f = letters_read(file)
+    if kind(f) != 3 { return -1 }
+    t[LS_FONTS][n] = f
+    t[LS_N] = n + 1
+    return n
+}
+# Is there a table with this name, and is all of it there? Its place, or 0
+fn part_in(b, name, least) { o = font_part(b, name) if o == 0 or o + least > len(b) { return 0 } return o }
+fn letters_read(b) {
+    head = part_in(b, "head", 54)
+    hhea = part_in(b, "hhea", 36)
+    maxp = part_in(b, "maxp", 6)
+    hmtx = part_in(b, "hmtx", 4)
+    cmap = part_in(b, "cmap", 4)
+    if head == 0 or hhea == 0 or maxp == 0 or hmtx == 0 or cmap == 0 or part_in(b, "glyf", 1) == 0 or part_in(b, "loca", 2) == 0 { return nil }
+    f = list(FT_SIZE)
+    for i in 0 .. FT_SIZE { f[i] = 0 }
+    f[FT_FILE] = b
+    f[FT_UNITS] = get2b(b, head + 18)
+    if f[FT_UNITS] < 16 { return nil }
+    f[FT_UP] = short(b, hhea + 4)
+    f[FT_DOWN] = 0 - short(b, hhea + 6)
+    f[FT_GAP] = short(b, hhea + 8)
+    os2 = part_in(b, "OS/2", 78)
+    f[FT_X] = f[FT_UNITS] / 2
+    if os2 > 0 {
+        # "use the typographic ones", says the font
+        if get2b(b, os2 + 62) & 128 { f[FT_UP] = short(b, os2 + 68) f[FT_DOWN] = 0 - short(b, os2 + 70) f[FT_GAP] = short(b, os2 + 72) }
+        if get2b(b, os2) > 1 and os2 + 88 < len(b) { if get2b(b, os2 + 86) > 0 { f[FT_X] = get2b(b, os2 + 86) } }
+    }
+    n = get2b(b, maxp + 4)
+    m = get2b(b, hhea + 34)
+    if m == 0 or hmtx + m * 4 > len(b) { return nil }
+    w = mem_of(n * 2 + 2)
+    for i in 0 .. n { k = i if k >= m { k = m - 1 } set2(w, i * 2, get2b(b, hmtx + k * 4)) }
+    f[FT_WIDE] = w
+    f[FT_FIND] = mem_of(131072)
+    f[FT_PAIRS] = mem_of(8 << 15)
+    letters_find(f, b, cmap, n)
+    f[FT_KERN] = letters_rules(b, "GPOS", "kern")
+    f[FT_JOIN] = letters_rules(b, "GSUB", "liga")
+    return f
+}
+# Which letter each sign has
+fn letters_find(f, b, cmap, n) {
+    best = 0
+    for i in 0 .. get2b(b, cmap + 2) {
+        if cmap + 12 + i * 8 > len(b) { break }
+        o = cmap + get4b(b, cmap + 8 + i * 8)
+        if o + 16 > len(b) { continue }
+        k = get2b(b, o)
+        if k == 12 { f[FT_FAR] = o }
+        if k == 4 { best = o }
+        # signs of a font for symbols lie from 0xf000 on
+        if k == 4 and get2b(b, cmap + 4 + i * 8) == 3 and get2b(b, cmap + 6 + i * 8) == 1 { break }
+    }
+    m = f[FT_FIND]
+    if best == 0 {
+        if f[FT_FAR] == 0 { return 0 }
+        o = f[FT_FAR]
+        for i in 0 .. get4b(b, o + 12) {
+            if o + 28 + i * 12 > len(b) { break }
+            a = get4b(b, o + 16 + i * 12)
+            e = get4b(b, o + 20 + i * 12)
+            g = get4b(b, o + 24 + i * 12)
+            while a <= e and a < 65536 { if g < n { set2(m, a * 2, g) } a += 1 g += 1 }
+        }
+        return 1
+    }
+    q = list(6)
+    q[0] = b q[1] = best q[2] = get2b(b, best + 6) q[3] = n
+    i = 0
+    while i < q[2] and best + 16 + q[2] * 4 <= len(b) { letters_run(q, m, i) i += 2 }
+}
+fn letters_run(q, m, i) {
+    b = q[0]
+    o = q[1]
+    x = q[2]
+    e = get2b(b, o + 14 + i)
+    a = get2b(b, o + 16 + x + i)
+    delta = get2b(b, o + 16 + x * 2 + i)
+    at = o + 16 + x * 3 + i
+    r = get2b(b, at)
+    first = a
+    while a <= e and a < 65535 {
+        if r == 0 { g = a + delta & 0xffff } else {
+            g = 0
+            k = at + r + (a - first) * 2
+            if k + 2 <= len(b) { g = get2b(b, k) if g > 0 { g = g + delta & 0xffff } }
+        }
+        if g < q[3] { set2(m, a * 2, g) }
+        a += 1
+    }
+}
+# The tables of rule `tag` in part `name`: a list of their places, or 0
+fn letters_rules(b, name, tag) {
+    o = part_in(b, name, 10)
+    if o == 0 { return 0 }
+    fs = o + get2b(b, o + 6)
+    ls = o + get2b(b, o + 8)
+    if fs + 2 > len(b) or ls + 2 > len(b) { return 0 }
+    # the last one is how many there are
+    l = list(41)
+    l[40] = 0
+    for i in 0 .. get2b(b, fs) {
+        if fs + 8 + i * 6 > len(b) { break }
+        if b[fs + 2 + i * 6 : fs + 6 + i * 6] != tag { continue }
+        p = fs + get2b(b, fs + 6 + i * 6)
+        if p + 4 > len(b) { break }
+        for k in 0 .. get2b(b, p + 2) { if p + 6 + k * 2 <= len(b) { letters_tables(b, ls, get2b(b, p + 4 + k * 2), l) } }
+        break
+    }
+    n = l[40]
+    if n == 0 { return 0 }
+    r = list(n)
+    for i in 0 .. n { r[i] = l[i] }
+    return r
+}
+fn letters_tables(b, ls, i, l) {
+    if ls + 4 + i * 2 > len(b) { return 0 }
+    o = ls + get2b(b, ls + 2 + i * 2)
+    if o + 6 > len(b) { return 0 }
+    how = get2b(b, o)
+    for k in 0 .. get2b(b, o + 4) {
+        if l[40] == 40 or o + 8 + k * 2 > len(b) { return 0 }
+        s = o + get2b(b, o + 6 + k * 2)
+        if s + 10 > len(b) { continue }
+        # a table can stand far away
+        if how == 9 or how == 7 { s = s + get4b(b, s + 4) if s + 10 > len(b) { continue } }
+        l[l[40]] = s
+        l[40] = l[40] + 1
+    }
+}
+# The place of letter g in a list of letters, or -1
+fn letters_in(b, o, g) {
+    if o + 4 > len(b) { return -1 }
+    n = get2b(b, o + 2)
+    lo = 0
+    hi = n
+    if get2b(b, o) == 1 {
+        if o + 4 + n * 2 > len(b) { return -1 }
+        while lo < hi { m = (lo + hi) / 2 x = get2b(b, o + 4 + m * 2) if x == g { return m } if x < g { lo = m + 1 } else { hi = m } }
+        return -1
+    }
+    if o + 4 + n * 6 > len(b) { return -1 }
+    while lo < hi { m = (lo + hi) / 2 p = o + 4 + m * 6 if g < get2b(b, p) { hi = m } else if g > get2b(b, p + 2) { lo = m + 1 } else { return get2b(b, p + 4) + g - get2b(b, p) } }
+    return -1
+}
+fn letters_class(b, o, g) {
+    if o + 6 > len(b) { return 0 }
+    if get2b(b, o) == 1 { i = g - get2b(b, o + 2) if i < 0 or i >= get2b(b, o + 4) or o + 8 + i * 2 > len(b) { return 0 } return get2b(b, o + 6 + i * 2) }
+    lo = 0
+    hi = get2b(b, o + 2)
+    if o + 4 + hi * 6 > len(b) { return 0 }
+    while lo < hi { m = (lo + hi) / 2 p = o + 4 + m * 6 if g < get2b(b, p) { hi = m } else if g > get2b(b, p + 2) { lo = m + 1 } else { return get2b(b, p + 4) } }
+    return 0
+}
+fn bits_in(v) { n = 0 while v > 0 { n += v & 1 v = v >> 1 } return n }
+# How much letter y is moved nearer to x (16 bits with a sign), | the letter they become << 16
+fn letters_pair(f, x, y) {
+    q = f[FT_PAIRS]
+    i = (x * 31 + y * 7 & 0x7fff) * 8
+    if get4(q, i) == (x << 16 | y) + 1 { return get4(q, i + 4) }
+    v = 0
+    b = f[FT_FILE]
+    l = f[FT_JOIN]
+    if kind(l) == 3 { for k in 0 .. len(l) { v = letters_joined(b, l[k], x, y) << 16 if v > 0 { break } } }
+    l = f[FT_KERN]
+    if kind(l) == 3 { for k in 0 .. len(l) { m = letters_near(b, l[k], x, y) if m != 65536 { v = v | m & 0xffff break } } }
+    set4(q, i, (x << 16 | y) + 1)
+    set4(q, i + 4, v)
+    return v
+}
+fn letters_near(b, o, x, y) {
+    i = letters_in(b, o + get2b(b, o + 2), x)
+    if i < 0 { return 65536 }
+    one_ = get2b(b, o + 4)
+    n = bits_in(one_) + bits_in(get2b(b, o + 6))
+    if one_ & 4 == 0 { return 65536 }
+    # what stands before the width in each value
+    skip = bits_in(one_ & 3)
+    if get2b(b, o) == 1 {
+        if i >= get2b(b, o + 8) or o + 12 + i * 2 > len(b) { return 65536 }
+        p = o + get2b(b, o + 10 + i * 2)
+        if p + 2 > len(b) { return 65536 }
+        lo = 0
+        hi = get2b(b, p)
+        z = 2 + n * 2
+        if p + 2 + hi * z > len(b) { return 65536 }
+        while lo < hi { m = (lo + hi) / 2 g = get2b(b, p + 2 + m * z) if g == y { return short(b, p + 4 + m * z + skip * 2) } if g < y { lo = m + 1 } else { hi = m } }
+        return 65536
+    }
+    if o + 16 > len(b) { return 65536 }
+    c = letters_class(b, o + get2b(b, o + 8), x)
+    d = letters_class(b, o + get2b(b, o + 10), y)
+    if c >= get2b(b, o + 12) or d >= get2b(b, o + 14) { return 65536 }
+    p = o + 16 + (c * get2b(b, o + 14) + d) * n * 2 + skip * 2
+    if p + 2 > len(b) { return 65536 }
+    return short(b, p)
+}
+# Two letters that become one
+fn letters_joined(b, o, x, y) {
+    i = letters_in(b, o + get2b(b, o + 2), x)
+    if i < 0 or i >= get2b(b, o + 4) or o + 8 + i * 2 > len(b) { return 0 }
+    p = o + get2b(b, o + 6 + i * 2)
+    if p + 2 > len(b) { return 0 }
+    for k in 0 .. get2b(b, p) {
+        if p + 4 + k * 2 > len(b) { return 0 }
+        q = p + get2b(b, p + 2 + k * 2)
+        if q + 6 > len(b) { return 0 }
+        if get2b(b, q + 2) == 2 and get2b(b, q + 4) == y { return get2b(b, q) }
+    }
+    return 0
+}
+# The letter of sign c
+fn letter_of(f, c) {
+    if c < 65536 {
+        g = get2(f[FT_FIND], c * 2)
+        if g == 0 and c < 256 { g = get2(f[FT_FIND], (c + 0xf000) * 2) }
+        return g
+    }
+    o = f[FT_FAR]
+    b = f[FT_FILE]
+    if o == 0 { return 0 }
+    lo = 0
+    hi = get4b(b, o + 12)
+    if o + 16 + hi * 12 > len(b) { return 0 }
+    while lo < hi { m = (lo + hi) / 2 p = o + 16 + m * 12 if c < get4b(b, p) { hi = m } else if c > get4b(b, p + 4) { lo = m + 1 } else { return get4b(b, p + 8) + c - get4b(b, p) } }
+    return 0
+}
+# Signs that are not to be seen: soft hyphens, joiners, marks for direction
+fn is_unseen(c) { return c == 0xad or c >= 0x200b and c <= 0x200f or c >= 0x202a and c <= 0x202e or c >= 0x2060 and c <= 0x2064 or c == 0xfeff or c >= 0xfe00 and c <= 0xfe0f }
+# The sign at i of b: its number | how many bytes << 32
+fn sign_at(b, i) {
+    c = b[i]
+    if c < 0x80 { return c | 1 << 32 }
+    n = len(b)
+    if c >= 0xf0 { if i + 3 < n { return (c & 7) << 18 | (b[i + 1] & 63) << 12 | (b[i + 2] & 63) << 6 | b[i + 3] & 63 | 4 << 32 } return 0xfffd | 1 << 32 }
+    if c >= 0xe0 { if i + 2 < n { return (c & 15) << 12 | (b[i + 1] & 63) << 6 | b[i + 2] & 63 | 3 << 32 } return 0xfffd | 1 << 32 }
+    if i + 1 < n { return (c & 31) << 6 | b[i + 1] & 63 | 2 << 32 }
+    return 0xfffd | 1 << 32
+}
+# How wide b is, in units of the font. f[FT_LAST] is the last letter, for what comes behind it; 0 begins anew. joins: with ligatures
+fn letters_wide(f, b, joins) {
+    n = 0
+    last = f[FT_LAST]
+    w = f[FT_WIDE]
+    m = f[FT_FIND]
+    q = f[FT_PAIRS]
+    i = 0
+    while i < len(b) {
+        c = b[i]
+        if c < 0x80 { g = get2(m, c * 2) i += 1 if g == 0 { g = letter_of(f, c) } } else { v = sign_at(b, i) i += v >> 32 c = v & 0xffffffff if is_unseen(c) { continue } g = letter_of(f, c) }
+        if last > 0 {
+            k = (last * 31 + g * 7 & 0x7fff) * 8
+            if get4(q, k) == (last << 16 | g) + 1 { v = get4(q, k + 4) } else { v = letters_pair(f, last, g) }
+            if v > 0 {
+                if v >> 16 > 0 and joins { n += get2(w, (v >> 16) * 2) - get2(w, last * 2) last = v >> 16 continue }
+                n += signed(v, 16)
+            }
+        }
+        n += get2(w, g * 2)
+        last = g
+    }
+    f[FT_LAST] = last
+    return n
+}
+# Units of a font as 1/64 points, for letters of size (1/64). Upwards, as the other browser does it
+fn units_64(f, n, size) { u = f[FT_UNITS] if n < 0 { return 0 - (0 - n) * size / u } return (n * size + u - 1) / u }
+# ascent and descent in whole points, as 1/64
+fn letters_up(f, size) { return (f[FT_UP] * size * 2 + 64 * f[FT_UNITS]) / (128 * f[FT_UNITS]) * 64 }
+fn letters_down(f, size) { return (f[FT_DOWN] * size * 2 + 64 * f[FT_UNITS]) / (128 * f[FT_UNITS]) * 64 }
+
+# ---- Drawing
+# Letter g of a face in a size (1/64 points of the screen), moved by v quarters of a point: where it lies in the store, or 0 if there is nothing to see
+fn letter_drawn(t, face, size, gv) {
+    key = face | size << 8 | gv << 28 | 1 << 60
+    k = t[LS_KEYS]
+    i = (mul64(key, 0x1e3779b97f4a7c15) >> 40 & 0xffff) * 16
+    loop {
+        x = get8(k, i)
+        if x == key { return get8(k, i + 8) }
+        if x == 0 { break }
+        i = i + 16 & 0xfffff
+    }
+    # when there is no room, all is thrown away and drawn anew
+    if t[LS_USED] > 45000 or t[LS_FULL] + 80000 > LS_ROOM { paste(k, 0, bytes(16 << 16)) t[LS_USED] = 0 t[LS_FULL] = 16 return letter_drawn(t, face, size, gv) }
+    at = t[LS_FULL]
+    n = letter_new(t[LS_FONTS][face & 63], t[LS_STORE][at : LS_ROOM], size | face >> 6 << 32, gv)
+    if n == 0 { at = 0 }
+    t[LS_FULL] = at + (n + 7 & -8) + (n == 0) * t[LS_FULL]
+    set8(k, i, key)
+    set8(k, i + 8, at)
+    t[LS_USED] = t[LS_USED] + 1
+    return at
+}
+fn letter_new(f, s, w, gv) {
+    size = w & 0xffffffff
+    p = f[FT_DRAW]
+    if kind(p) != 3 {
+        b = f[FT_FILE]
+        p = list(15)
+        p[F_FILE] = b
+        p[F_GLYF] = font_part(b, "glyf")
+        p[F_LOCA] = font_part(b, "loca")
+        p[F_LONG] = get2b(b, font_part(b, "head") + 50)
+        p[F_POINTS] = mem_of(16 * 1200)
+        p[F_COVER] = mem_of(260000)
+        f[FT_DRAW] = p
+    }
+    u = f[FT_UNITS]
+    p[F_X] = (size << 18) / u
+    p[F_Y] = p[F_X]
+    # small letters end where a point ends: that makes them sharp. Not for large ones, where it cannot be seen
+    if size < 40 * 64 { x = f[FT_X] h = (x * p[F_X] >> 16) + 128 >> 8 if h > 0 { p[F_Y] = (h << 24) / x } }
+    p[F_N] = 0
+    g = gv >> 2
+    if not letter_whole(p, g) { return 0 }
+    outline(p, g, 1 << 16, 0)
+    if p[F_N] < 3 { return 0 }
+    if w >> 33 { q = p[F_POINTS] for i in 0 .. p[F_N] { set4(q, i * 16, signed_at(q, i * 16) + signed_at(q, i * 16 + 4) / 5 & 0xffffffff) } }
+    set2(s, 0, 0)
+    set2(s, 2, 256) set2(s, 4, 256) set2(s, 6, 0) set2(s, 8, 0)
+    n = draw_letter(p, s, gv & 3)
+    if n == 0 { return 0 }
+    if w >> 32 & 1 { return 10 + letter_bold(s, size) }
+    return 10 + n
+}
+# Does the font hold what it says about this letter? Fonts of pages can say anything
+fn letter_whole(p, g) {
+    b = p[F_FILE]
+    k = p[F_LOCA] + g * 2 * (1 + p[F_LONG])
+    if k + 8 > len(b) { return 0 }
+    if p[F_LONG] { a = get4b(b, k) e = get4b(b, k + 4) } else { a = get2b(b, k) * 2 e = get2b(b, k + 2) * 2 }
+    if e <= a { return 0 }
+    return p[F_GLYF] + e <= len(b)
+}
+# A bolder one: every row is drawn a second time, a little to the right
+fn letter_bold(s, size) {
+    w = get2(s, 6)
+    h = get2(s, 8)
+    # how much wider, in 1/256 points
+    m = size * 4 / 26
+    k = (m >> 8) + 1
+    a = m & 255
+    n = w + k
+    y = h
+    while y > 0 {
+        y -= 1
+        r = join(s[10 + y * w : 10 + y * w + w])
+        o = 10 + y * n
+        for x in 0 .. n {
+            v = 0
+            i = x - k + 1
+            if i < 0 { i = 0 }
+            while i <= x and i < w { if r[i] > v { v = r[i] } i += 1 }
+            if x >= k { z = r[x - k] * a >> 8 if z > v { v = z } }
+            s[o + x] = v
+        }
+    }
+    set2(s, 6, n)
+    return n * h
+}
