@@ -98,10 +98,14 @@ fn pci_memory(d, i, n) {
     b = a & 0xfffffff0
     if a & 6 == 4 { b = b | pci(d, at + 4) << 32 }
     if b == 0 { return nil }
-    pci_set(d, 4, pci(d, 4) | 6)
+    # While it is asked how much it is, the place in it is no place, so it hears nothing at all then. (The upper half says what has happened, and
+    # what is written there is forgotten)
+    how = pci(d, 4) & 0xffff
+    pci_set(d, 4, how & 0xfffc)
     pci_set(d, at, 0xffffffff)
     size = (pci(d, at) & 0xfffffff0 ^ 0xffffffff) + 1
     pci_set(d, at, a)
+    pci_set(d, 4, how | 6)
     return mapped(b, least_(size, n), 3)
 }
 fn least_(a, b) { if a < b { return a } return b }

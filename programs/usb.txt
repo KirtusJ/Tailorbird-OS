@@ -56,6 +56,7 @@ const V_TOP = 16        # the highest ring in use, by the number of the controll
 const V_TT = 17         # for slow things behind a fast hub: its slot | port << 8
 const V_BULK = 18       # of a disk: the ring that comes from it. The next one goes there
 const V_DATA = 19       # and where its data is
+const V_WHOLE = 21      # of the last order: all of its data went over the line, and the disk said that it took it
 const V_USED = 20       # it was read or written already, so another card in it is another disk
 
 const RING = 48
@@ -383,9 +384,10 @@ fn gone(u, i) {
 fn thing(u, w, parent) {
     c = ring_order(u, 0, 9 << 10)
     i = c >> 8
-    if c & 255 != 1 or i > 32 { return 0 }
-    v = list(21)
+    if c & 255 != 1 or i > 32 or i < 1 { return 0 }
+    v = list(22)
     v[V_USED] = 0
+    v[V_WHOLE] = 0
     v[V_SLOT] = i
     v[V_WHERE] = w
     v[V_PARENT] = parent
@@ -516,6 +518,7 @@ fn part_(u, v, f, used) {
         v[V_LAST] = bytes(8)
         k = 1
     } else {
+        if len(f) < 18 { return 0 }
         n = get2(f, 9 + 7)
         if f[10] != 0x21 or n > 2048 { return 0 }
         if not control(u, v, 0x81 | 6 << 8 | 0x2200 << 16 | i << 32 | n << 48) { return 0 }
@@ -532,6 +535,7 @@ fn part_(u, v, f, used) {
 }
 # The first end of part f that is like w: 0x80 comes from it, 2 in large pieces, 3 now and then
 fn end_of(f, w) {
+    if len(f) == 0 { return nil }
     at = f[0]
     while at + 7 <= len(f) {
         if f[at] < 2 or f[at + 1] == 4 { return nil }
@@ -547,6 +551,8 @@ fn opened(u, v, a, kind_) {
     r = v[V_RINGS]
     who = (a[2] & 15) * 2 + (a[2] >> 7)
     size = get2(a, 4) & 0x7ff
+    # the first two are for questions, and nothing goes in pieces of nothing
+    if who < 2 or size == 0 { return 0 }
     burst = 0
     if v[V_WHERE] & 255 > 3 and len(a) >= 13 { if a[8] == 0x30 { burst = a[9] } }
     set8(r, k * RING + R_WHO, who)
@@ -695,9 +701,10 @@ fn meaning(d) {
 fn fields(h, g, l, at_) {
     id = get8(g, 32) & 255
     at = get2(at_, id * 2)
-    n = get8(g, 40)
-    bits = get8(g, 24)
-    set2(at_, id * 2, at + n * bits)
+    # no report has more than 64 KiB
+    n = least_(get8(g, 40), 65535)
+    bits = least_(get8(g, 24), 65535)
+    set2(at_, id * 2, at + n * bits & 0xffff)
     if get8(g, 56) & 1 { return 0 }
     for k in 0 .. least_(n, 64) {
         w = 0
@@ -730,6 +737,7 @@ fn part_of(h, j, b) {
     if f & 4 { v = sar(v << 64 - n, 64 - n) }
     return v
 }
+fn on_screen(x, most) { if x < 0 or most < 1 { return 0 } return least_(32767, x * 32767 / most) }
 fn pointer(h, b) {
     if kind(h) == 0 or len(b) == 0 { return 0 }
     if get8(h, 192) > 0 { if b[0] != get8(h, 192) { return 0 } b = b[1 : len(b)] }
@@ -739,8 +747,8 @@ fn pointer(h, b) {
     n = part_of(h, 3, b) & 1 | (part_of(h, 4, b) & 1) << 1 | (part_of(h, 5, b) & 1) << 2
     z = 0x8000 - z & 0xffff
     if get8(h, 24) & 2 { return ask(SCREEN | 13 << 8, 2, x + 0x8000 & 0xffff | (y + 0x8000 & 0xffff) << 16 | z << 32 | n << 48, nil) }
-    x = least_(32767, x * 32767 / (get8(h, 16) | 1))
-    y = least_(32767, y * 32767 / (get8(h, 48) | 1))
+    x = on_screen(x, get8(h, 16))
+    y = on_screen(y, get8(h, 48))
     ask(SCREEN | 13 << 8, 3, x | y << 16 | z << 32 | n << 48, nil)
 }
 
@@ -959,10 +967,18 @@ fn scsi(u, v, c, w) {
     m[at + 14] = 6 + (c[0] > 0x1f) * 4
     paste(m, at + 15, c)
     if not bulk(u, v, v[V_BULK] + 1, v[V_B] + at | 31 << 40) { return 0 }
-    if n > 0 { bulk(u, v, v[V_BULK] + 1 - in, v[V_DATA] | n << 40) }
-    if not bulk(u, v, v[V_BULK], v[V_B] + at + 64 | 13 << 40) { if not bulk(u, v, v[V_BULK], v[V_B] + at + 64 | 13 << 40) { return 0 } }
-    return m[at + 64 : at + 68] == "USBS" and get4(m, at + 68) == v[V_TAG] and m[at + 76] == 0
+    v[V_WHOLE] = 0
+    k = v[V_BULK] + 1 - in
+    if n > 0 { v[V_WHOLE] = bulk(u, v, k, v[V_DATA] | n << 40) and came_whole(v, k) }
+    k = v[V_BULK]
+    if not bulk(u, v, k, v[V_B] + at + 64 | 13 << 40) { if not bulk(u, v, k, v[V_B] + at + 64 | 13 << 40) { return 0 } }
+    if not came_whole(v, k) or m[at + 64 : at + 68] != "USBS" or get4(m, at + 68) != v[V_TAG] { return 0 }
+    # what a disk did not take it says here. (What it did not send was seen on the line, and some count wrongly)
+    if not in and get4(m, at + 72) != 0 { v[V_WHOLE] = 0 }
+    return m[at + 76] == 0
 }
+# Did what was asked for last on ring k come in its full length? 1: it ended well, and nothing is left. 13: it was shorter
+fn came_whole(v, k) { return get8(v[V_RINGS], k * RING + R_DONE) == 1 }
 fn order(what_, n) { c = bytes(10) c[0] = what_ c[4] = n return c }
 fn store(u, v, k) {
     v[V_BULK] = k
@@ -979,6 +995,8 @@ fn store(u, v, k) {
 fn store_as(u, v) {
     d = said(v, 8)
     n = d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]
+    # More than fits into this answer. Its end could not be found, and something at a wrong place would be taken for it
+    if n == 0xffffffff { log("usb: this disk is larger than this system can use: ") log(v[V_NAME]) log("\n") return 0 }
     size = d[4] << 24 | d[5] << 16 | d[6] << 8 | d[7]
     s = 0
     while 512 << s < size and s < 4 { s += 1 }
@@ -1043,8 +1061,9 @@ fn store_answer(u, m, w) {
     n = a >> 24
     s = v[V_SHIFT]
     at = int(m, 1)
+    if a < 0 { return reply(m, nil) }
     if how == 2 { if made_safe(u, v) { return reply(m, 1) } return reply(m, nil) }
-    if n < 1 or n > 1024 or at < 0 or at + n > v[V_SECTORS] or (at | n) & (1 << s) - 1 != 0 { return reply(m, nil) }
+    if n < 1 or n > 1024 or at < 0 or at > v[V_SECTORS] - n or (at | n) & (1 << s) - 1 != 0 { return reply(m, nil) }
     v[V_DATA] = int(m, 2)
     if moved_(u, v, at >> s | (how == 1) << 40, n) { return reply(m, 1) }
     return reply(m, nil)
@@ -1054,6 +1073,8 @@ fn made_safe(u, v) {
     if scsi(u, v, order(0x35, 0), 0) { return 1 }
     v[V_DATA] = v[V_B] + PAGE + 2048
     if not scsi(u, v, order(3, 18), 18 | 1 << 32) { return 0 }
+    # This reason is said only once, so whoever hears it has to do what it means
+    if v[V_USED] and changed_card(said(v, 14)) { another_card(u, v) return 0 }
     return said(v, 3)[2] & 15 == 5
 }
 # at: first sector of its own size | 1 << 40 to write
@@ -1069,7 +1090,7 @@ fn moved_(u, v, at, n) {
     # some say no the first time after they were plugged in, and some have two things to say one after the other, so each no is asked for its reason
     for tries in 0 .. 3 {
         v[V_DATA] = d
-        if scsi(u, v, c, n * 512 | in << 32) { v[V_USED] = 1 return 1 }
+        if scsi(u, v, c, n * 512 | in << 32) { v[V_USED] = 1 if v[V_WHOLE] { return 1 } continue }
         # In a reader somebody may have changed the card, and then this is another disk, which nobody may take for the one that was there
         v[V_DATA] = v[V_B] + PAGE + 2048
         if scsi(u, v, order(3, 18), 18 | 1 << 32) { if v[V_USED] and changed_card(said(v, 14)) { another_card(u, v) return 0 } }

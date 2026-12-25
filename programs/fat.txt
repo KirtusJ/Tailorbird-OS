@@ -26,6 +26,8 @@ const V_HIGH = 15
 const V_FREE = 16       # free clusters
 const V_INFO = 17       # sector that also says how many (32), or 0
 const V_SIGN = 18       # 16 bytes that no other partition has, or fewer
+const V_GUARD = 19      # the part from which another system starts. It is only read
+data BEGINNINGS = 28 73 2a c1 1f f8 d2 11 ba 4b 00 a0 c9 3e c9 3b
 const S_FROM = 13       # an order: which disk was this system started from? Its name, or nil if that is not known, or if two of them look the same
 
 # What was found in a folder
@@ -74,6 +76,8 @@ fn order(s, v, m, n) {
         if w == FACTS { return facts_of("", A_FOLDER) }
         return nil
     }
+    # Whoever wants to change how another system starts does that there. Here one wrong move would do it by accident
+    if v[V_GUARD] and (w == 2 or w == FOLDER or w == REMOVE or w == RENAME) { return nil }
     if w == 2 { return store(s, v, n, arg(m, 1)) }
     if w == FOLDER { return new_folder(s, v, n) }
     e = find_it(s, v, n)
@@ -91,7 +95,7 @@ fn order(s, v, m, n) {
         if a < 0 or b < 0 or a > get4(d, 28) { return nil }
         return load(s, v, d, a | smaller_(b, get4(d, 28) - a) << 32)
     }
-    if w == REMOVE { return remove(s, v, e, int(m, 1)) }
+    if w == REMOVE { return remove(s, v, e, int(m, 1) != 0) }
     if w == RENAME { return rename(s, v, e, arg(m, 1)) }
     return nil
 }
@@ -109,14 +113,15 @@ fn started_from(s) {
     for i in 0 .. 8 {
         v = s[D_VOLS][i]
         if kind(v) != 3 { continue }
-        g = v[V_SIGN]
-        if v[V_FIRST] != first or get8(g, 0) != host(5, 20, 13) or get8(g, 8) != host(5, 20, 14) { continue }
+        if not started_here(v) { continue }
         # two sticks with the same image cannot be told apart, so neither is taken
         if kind(name) == 2 { return nil }
         name = v[V_NAME]
     }
     return name
 }
+# Is this the partition the gate was read from, or one that looks the same?
+fn started_here(v) { g = v[V_SIGN] return host(5, 20, 15) != 0 and v[V_FIRST] == host(5, 20, 15) and get8(g, 0) == host(5, 20, 13) and get8(g, 8) == host(5, 20, 14) }
 fn volume(s, n) { for i in 0 .. 8 { v = s[D_VOLS][i] if kind(v) == 3 { if v[V_NAME] == n { return v } } } return nil }
 fn volumes(s) {
     look(s)
@@ -143,7 +148,7 @@ fn parts(s, d) {
     if h[512 : 520] == "EFI PART" {
         size = get4(h, 512 + 84)
         if size < 128 or size > 4096 { return 0 }
-        for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / size) { a = get8(h, 1024 + i * size + 32) if a > 0 { v = mount(s, d, a) if kind(v) == 3 { paste(v[V_SIGN], 0, h[1040 + i * size : 1056 + i * size]) } } }
+        for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / size) { a = get8(h, 1024 + i * size + 32) if a > 0 { v = mount(s, d, a) if kind(v) == 3 { paste(v[V_SIGN], 0, h[1040 + i * size : 1056 + i * size]) v[V_GUARD] = h[1024 + i * size : 1040 + i * size] == BEGINNINGS and not started_here(v) } } }
         return 0
     }
     for i in 0 .. 4 { if h[446 + i * 16 + 4] != 0 { v = mount(s, d, get4(h, 446 + i * 16 + 8)) if kind(v) == 3 { paste(v[V_SIGN], 0, h[440 : 444]) } } }
@@ -155,7 +160,8 @@ fn mount(s, d, first) {
     if get2(b, 510) != 0xaa55 or get2(b, 11) != 512 or b[16] < 1 or b[16] > 2 { return nil }
     each = b[13]
     if each == 0 or each & each - 1 != 0 or get2(b, 14) == 0 { return nil }
-    v = list(19)
+    v = list(20)
+    v[V_GUARD] = 0
     v[V_SIGN] = bytes(16)
     v[V_INFO] = 0
     v[V_DISK] = d
@@ -176,7 +182,7 @@ fn mount(s, d, first) {
     v[V_BITS] = 32
     if n < 65525 { v[V_BITS] = 16 }
     if n < 4085 { v[V_BITS] = 12 }
-    if v[V_BITS] == 32 { v[V_ROOT] = get4(b, 44) v[V_INFO] = get2(b, 48) if v[V_ROOTS] != 0 { return nil } }
+    if v[V_BITS] == 32 { v[V_ROOT] = get4(b, 44) v[V_INFO] = get2(b, 48) if v[V_ROOTS] != 0 or v[V_ROOT] < 2 { return nil } }
     v[V_MOST] = smaller_(n + 2, v[V_LONG] * 4096 / v[V_BITS])
     v[V_NEXT] = 2
     v[V_LOW] = -1
@@ -304,8 +310,10 @@ fn run_of(v, c, n) {
 fn load(s, v, d, w) {
     from = w & 0xffffffff
     n = w >> 32
-    o = bytes(n)
     size = v[V_EACH] * 512
+    # nothing can be longer than all there is, whatever its entry says
+    if n > v[V_MOST] * size or n > 1 << 29 { return nil }
+    o = bytes(n)
     c = start_of(d)
     # clusters before it
     while from >= size and c < v[V_MOST] { c = next_of(v, c) from -= size }
@@ -360,7 +368,8 @@ fn all_of(s, v, c) {
     if c == 0 { c = v[V_ROOT] }
     n = 0
     k = c
-    while k > 1 and k < v[V_MOST] and n < 8192 { k = next_of(v, k) n += 1 }
+    # a folder has at most 65536 entries. One that is longer, or goes round in a circle, cannot be read
+    while k > 1 and k < v[V_MOST] { k = next_of(v, k) n += 1 if n * v[V_EACH] > 4096 { return nil } }
     d = bytes(32)
     set2(d, 26, c & 0xffff)
     set2(d, 20, c >> 16)
@@ -403,6 +412,8 @@ fn long_from(o, at) {
     while i >= 0 {
         if o[i + 11] != 15 or o[i + 13] != c or o[i] == 0xe5 or o[i] & 31 != n + 1 { return at }
         n += 1
+        # 20 pieces are 260 letters, and no name has more
+        if n > 20 { return at }
         if o[i] & 64 { return i }
         i -= 32
     }
@@ -420,6 +431,8 @@ fn name_of(o, at) {
         for k in 0 .. 13 {
             c = get2(o, i + PLACES[k])
             if c == 0 or c == 0xffff { return b[0 : n] }
+            # nothing that is no letter of a name: a / would lead somewhere else
+            if c < 32 or c == '/' or c == 127 { c = '_' }
             t = letter_(c)
             paste(b, n, t)
             n += len(t)
@@ -652,7 +665,10 @@ fn added(s, v, e, b) {
     }
     at -= (need_ - 1) * 32
     paste(o, at, b)
-    return folder_out(s, v, e, at | at + len(b) << 32)
+    b = at + len(b)
+    # Behind the last entry stands a 0, and whatever lies behind that means nothing. If it was written over, there has to be a new one
+    if end and b < len(o) { if o[b] != 0 { paste(o, b, bytes(32)) b += 32 } }
+    return folder_out(s, v, e, at | b << 32)
 }
 fn new_folder(s, v, n) {
     e = find_it(s, v, n)
@@ -686,7 +702,9 @@ fn crossed_out(s, v, e) {
 fn remove(s, v, e, all) {
     d = copied(e[E_ALL][e[E_AT] : e[E_AT] + 32])
     c = start_of(d)
-    if d[11] & 16 {
+    # A folder in itself, or a folder that says it is the root, would take everything with it
+    if all > 100 { return nil }
+    if d[11] & 16 and c > 1 {
         o = all_of(s, v, c)
         if kind(o) != 2 { return nil }
         if entry_(o, 0) >= 0 {
@@ -698,7 +716,7 @@ fn remove(s, v, e, all) {
                 k = list(4)
                 k[E_DIR] = c k[E_ALL] = o k[E_AT] = x & 0xffffffff k[E_FROM] = long_from(o, k[E_AT])
                 at = x >> 32
-                if kind(remove(s, v, k, 1)) == 0 { return nil }
+                if kind(remove(s, v, k, all + 1)) == 0 { return nil }
             }
         }
     }
@@ -715,6 +733,8 @@ fn rename(s, v, e, b) {
     p = b
     b = b[i + 1 : len(b)]
     d = copied(e[E_ALL][e[E_AT] : e[E_AT] + 32])
+    # (a folder that begins nowhere cannot be told where it lies)
+    if d[11] & 16 and (start_of(d) < 2 or start_of(d) >= v[V_MOST]) { return nil }
     t = find_it(s, v, b)
     if kind(t) == 0 { return nil }
     if t[E_AT] >= 0 {

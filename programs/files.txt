@@ -145,9 +145,11 @@ fn look(s) {
     # Tailorbirds in one computer nobody knows which one that is, and then both stay as they are
     k = 0
     for d in 0 .. n { if part_of(s, d) { k += from_here(s) } }
+    # and when it is known, no other one is used for files either
     for d in 0 .. n {
         if not part_of(s, d) { continue }
-        if k == 1 { if from_here(s) { if grown(s, d) { part_of(s, d) } } }
+        if k > 0 and not from_here(s) { continue }
+        if k == 1 { if grown(s, d) { part_of(s, d) } }
         if open_shelf(s) { return 0 }
         emptied(s)
     }
@@ -179,6 +181,8 @@ fn part_of(s, d) {
 }
 # Is the partition that the gate was read from on the disk whose list part_of has just read?
 fn from_here(s) {
+    # 0: the machine did not say. Places of the list that nobody uses are full of 0 as well
+    if host(5, 20, 15) == 0 { return 0 }
     b = s[S_BUFFER]
     size = get4(b, 512 + 84)
     for i in 0 .. smaller_(get4(b, 512 + 80), 32 * 512 / size) {
@@ -203,6 +207,12 @@ fn grown(s, d) {
     if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { return 0 }
     t = copied_(b[0 : 34 * 512])
     if get4(t, 512 + 84) != 128 or get4(t, 512 + 80) != 128 or get8(t, 512 + 24) != 1 { return 0 }
+    # the head has to be whole too: nothing that is damaged gets a right checksum from us
+    h = copied_(t[512 : 1024])
+    k = get4(h, 12)
+    if k < 92 or k > 512 { return 0 }
+    set4(h, 16, 0)
+    if crc(s, h[0 : k]) != get4(t, 512 + 16) { return 0 }
     if crc(s, t[1024 : 1024 + 16384]) != get4(t, 512 + 88) { return 0 }
     mine = -1
     last = 0
@@ -221,7 +231,8 @@ fn grown(s, d) {
     paste(b, 0, t[1024 : 1024 + 16384])
     paste(b, 16384, list_head(s, t, two_(end - 1, 1), two_(end - 33, c)))
     if kind(ask(DISK | WRITE << 8, d | 33 << 16, end - 33, 0)) != 1 { return 0 }
-    ask(DISK | FLUSH << 8, d, nil, nil)
+    # the first one is only touched when the second one is surely there
+    if kind(ask(DISK | FLUSH << 8, d, nil, nil)) != 1 { return 0 }
     paste(t, 512, list_head(s, t, two_(1, end - 1), two_(2, c)))
     paste(b, 0, t)
     if kind(ask(DISK | WRITE << 8, d | 34 << 16, 0, 0)) != 1 { return 0 }
@@ -265,6 +276,8 @@ fn back(s) {
         if part_of(s, d) {
             if blocks(s, READ, 2 << 40, 0) { if s[S_BLOCKS] == all and same_shelf(s) {
                 log("The disk with the files is back.\n")
+                # whoever still waits for what was not written before hears no
+                settle(s)
                 emptied(s)
                 s[S_AWAY] = 0
                 if open_shelf(s) { return 1 }
@@ -282,6 +295,8 @@ fn back(s) {
 fn same_shelf(s) {
     b = s[S_BUFFER]
     at = (s[S_GEN] & 1) * BLOCK
+    # a shelf from before 0.9.3 may have no number of its own yet. Then nobody knows
+    if s[S_ID] == bytes(16) or get4(b, at + 8) != crc(s, b[at + 16 : at + 512]) { return 0 }
     return marked(b, at) and get8(b, at + 16) == s[S_GEN] and b[at + 80 : at + 96] == s[S_ID] and get8(b, (at ^ BLOCK) + 16) < s[S_GEN]
 }
 fn copied_(b) { o = bytes(len(b)) paste(o, 0, b) return o }
@@ -650,6 +665,8 @@ fn table_out(s) {
         n += ITEM + (len(l) + 7 & -8)
     }
     o = o[0 : n]
+    # Everything that makes the table longer has looked whether it fits. If one of them forgot something, nothing is written over
+    if n > s[S_ROOM] * BLOCK { s[S_BAD] = 1 log("The table of files is too long. Files can only be read from now on.\n") return 0 }
     if not out(s, o, TABLES + (s[S_GEN] + 1 & 1) * s[S_ROOM]) or not gathered_out(s) or not safe(s) { s[S_BAD] = 1 return 0 }
     b = s[S_BUFFER]
     paste(b, 0, bytes(BLOCK))
@@ -776,6 +793,7 @@ fn free_later(s, i) {
     return 1
 }
 # Is there room for one more item, or a longer name, also in the table? This may move the items.
+fn names_fit(s, k) { return s[S_NAMED] + k + 512 <= NAMES_ and s[S_COUNT] * (ITEM + 8) + s[S_NAMED] + k + 1024 < s[S_ROOM] * BLOCK }
 fn fits_(s) {
     for i in 0 .. 2 {
         if s[S_COUNT] < ITEMS - 1 and s[S_NAMED] + 512 < NAMES_ and s[S_COUNT] * (ITEM + 8) + s[S_NAMED] + 1024 < s[S_ROOM] * BLOCK { return 1 }
@@ -832,7 +850,7 @@ fn store(s, n, d) {
 # after a power cut they are simply free again
 fn coming(s, m, n, size) {
     if kind(s[S_BIG]) == 3 { if s[S_BIG][0] != get8(m, 0) and lives(s[S_BIG][0]) { return nil } given_up(s) }
-    if size < 1 or s[S_BAD] { return nil }
+    if size < 1 or size / BLOCK > s[S_BLOCKS] or s[S_BAD] { return nil }
     if not parents(s, n) or not fits_(s) { return nil }
     old = find_item(s, n)
     if old >= 0 { if get2(s[S_ITEMS], old * ITEM + I_KIND) == A_FOLDER { return nil } }
@@ -877,6 +895,8 @@ fn piece_came(s, m, d) {
         while at >= get4(b[2], I_RUN + k * 8 + 4) { at -= get4(b[2], I_RUN + k * 8 + 4) k += 1 }
         n = smaller_(smaller_(len(d) - i, 1 << 20), (get4(b[2], I_RUN + k * 8 + 4) - at) * BLOCK)
         paste(s[S_BUFFER], 0, d[i : i + n])
+        # behind its end nothing of what was in the buffer before
+        if n & BLOCK - 1 != 0 { paste(s[S_BUFFER], n, bytes(BLOCK - (n & BLOCK - 1))) }
         if not blocks(s, WRITE, get4(b[2], I_RUN + k * 8) + at | (n + BLOCK - 1) / BLOCK << 40, 0) { s[S_BAD] = 1 return nil }
         i += n
     }
@@ -894,11 +914,16 @@ fn completed(s, m) {
     set4(e, I_CRC, b[4] ^ 0xffffffff)
     set8(e, I_TIME, host(0))
     if not settled(s, b[1]) { return 0 }
+    # while it came, its folder may have gone, or a folder may have taken its name
+    if not parents(s, b[1]) or not fits_(s) { return 0 }
+    old = find_item(s, b[1])
+    if old >= 0 { if get2(s[S_ITEMS], old * ITEM + I_KIND) == A_FOLDER { return 0 } }
     if not record(s, 1, e, one(b[1])) { return 0 }
     old = find_item(s, b[1])
+    # from here on its blocks belong to the file, whatever else happens
+    s[S_BIG] = nil
     if old >= 0 { if not free_later(s, old) { return 0 } }
     put_item(s, e, b[1])
-    s[S_BIG] = nil
     return make_safe(s)
 }
 fn taken_back(s, e, k) { for i in 0 .. k { unuse(s, get4(e, I_RUN + i * 8), get4(e, I_RUN + i * 8 + 4)) } }
@@ -1028,16 +1053,19 @@ fn from_stall(s, m, w, n) {
     # An eighth of the disk and a quarter of the places for names stay free for everybody else, also after this
     if w == 2 { d = arg(m, 1) if kind(d) != 2 { return 0 } if s[S_FREE] - len(d) / BLOCK - 1 < s[S_BLOCKS] / 8 { return 0 } }
     # (places of files that are gone come back when the table is written, at the latest after 256 changes)
-    if w != REMOVE and (s[S_COUNT] > ITEMS * 3 / 4 or s[S_NAMED] > NAMES_ * 3 / 4) { if find_item(s, n) < 0 { return 0 } }
+    if w != REMOVE and (s[S_COUNT] > ITEMS * 3 / 4 or s[S_NAMED] > NAMES_ * 3 / 4 or s[S_COUNT] * (ITEM + 8) + s[S_NAMED] > s[S_ROOM] * BLOCK * 3 / 4) { if find_item(s, n) < 0 { return 0 } }
     a = (get8(m, 48) & 0xffffffff) + 64
     if m[a] != 0 { return 1 }
     d = arg(m, 1)
     if w == RENAME {
+        # by its whole name, as it stands in the grant
+        d = whole(s, m, d, 1)
         # what it is called afterwards is what is allowed, and what it was called before stands in the checksum
         if kind(d) != 2 { return 0 }
         return commit(m, A_RENAME, sha256(n), d) > 0
     }
-    if w == REMOVE { return commit(m, A_REMOVE, "", n) > 0 }
+    # a folder with everything in it is more than one thing
+    if w == REMOVE { return int(m, 1) == 0 and commit(m, A_REMOVE, "", n) > 0 }
     if w == FOLDER { return commit(m, A_MAKE, "", n) > 0 }
     if kind(d) != 2 { return 0 }
     return commit(m, A_WRITE | len(d) << 8, sha256(d), n) > 0
@@ -1207,7 +1235,8 @@ fn renamed(s, n, b) {
     # A folder: everything in it has a new name at the same moment. The names have to fit, all of them
     k = 0
     for i in 0 .. s[S_COUNT] { if get2(s[S_ITEMS], i * ITEM + I_KIND) != 0 { l = item_name(s, i) if is_below(l, n) { m = len(l) - len(n) + len(b) if m > 255 { return 0 } k += m } } }
-    if s[S_NAMED] + k + 512 > NAMES_ { if not table_out(s) { return 0 } if s[S_NAMED] + k + 512 > NAMES_ { return 0 } }
+    # the table has to have room for the new names as well, or it would be written over what lies behind it
+    if not names_fit(s, k) { if not table_out(s) { return 0 } if not names_fit(s, k) { return 0 } }
     if not record(s, 4, bytes(ITEM), two(n, b)) { return 0 }
     # a full log may have written the table and with that moved the names, but there is as much room as before
     return moved_below(s, n, b)
