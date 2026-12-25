@@ -23,23 +23,23 @@ fn main(wish) {
 data KITS = "timer|timer countdown pomodoro egg minutes stopwatch\0converter|convert converter units inches fahrenheit celsius metres miles pounds\0picker|pick picker random dice choose decide chance draw lots lottery coin\0counter|count counter tally score points habit\0notes|note notes journal diary notebook write pages\0list|list todo to-do checklist shopping groceries tasks packing chores bucket\0"
 fn with_kit(s) {
     w = s[S_WISH]
-    if has_word(w, "picture drawing draw paint sketch") { t = after_word(w, " of ", ".") if t != "..." { s[S_TITLE] = title_for(t, "Picture") } return piece_(s, "picture", a_picture(w), "I can draw a sun, moon, stars, house, tree, mountain, boat, heart, flower and bird without a model, and nothing else. Name some of these, or choose a model.") }
+    if has_word(w, "picture drawing draw paint sketch") { t = after_word(w, " of ", ".") if t != "..." { s[S_TITLE] = title_for(t, "Picture") } return piece_(s, "picture", a_picture(w), "Without an AI model I can draw only these: sun, moon, stars, house, tree, mountain, boat, heart, flower and bird. Name some of them, or choose an AI model below the text field.") }
     if has_word(w, "calendar") { k = month_in(w, date(host(0))) s[S_TITLE] = join(name_of_month(k & 255), " ", decimal(k >> 8)) return piece_(s, "page", a_calendar(k >> 8, k & 255), "") }
     if has_word(w, "table spreadsheet csv") {
         c = put_in(things(w, ""), "\\n", "\n")
-        return piece_(s, "table", a_table(c, 12), "Which columns should it have? For example: a table with name, phone and birthday.")
+        return piece_(s, "table", a_table(c, 12), "I need to know which columns the table should have. For example, say: a table with name, phone and birthday.")
     }
     if has_word(w, "letter") { return piece_(s, "text", a_letter(after_word(w, " to ", " about "), after_word(w, " about ", "."), date(host(0))), "") }
     k = kit_for(s[S_WISH])
     if kind(k) != 2 {
-        s[S_WHY] = "Without a model I know these: lists, timers, counters, notes, pickers and converters, and also tables, calendars, letters and simple pictures. Your wish sounds like none of them. Name one of these, or choose a model."
+        s[S_WHY] = "I have no template for that. Without an AI model I can make lists, timers, counters, notes, programs that pick something at random, converters for units, tables, calendars, letters and simple pictures. Name one of these, or choose an AI model below the text field."
         return 0
     }
     t = host(5, 12, join("kits/", k, ".txt"), 0)
     if kind(t) != 2 { t = read(join("/system/kits/", k, ".txt")) }
-    if kind(t) != 2 { s[S_WHY] = "the kit is not in this system" return 0 }
+    if kind(t) != 2 { s[S_WHY] = "The template for this is missing in the system." return 0 }
     s[S_TITLE] = title_for(s[S_WISH], k)
-    s[S_ABOUT] = join("Made from the kit \"", k, "\" for the wish: ", s[S_WISH])
+    s[S_ABOUT] = join("Made from the template \"", k, "\". You asked for: ", s[S_WISH])
     s[S_NOTE] = k
     t = filled(s, copied(t), k)
     s[S_TEXT] = t
@@ -60,7 +60,7 @@ fn piece_(s, k, t, why) {
     if len(t) < 3 { s[S_WHY] = why return 0 }
     s[S_KIND] = k
     if kind(s[S_TITLE]) != 2 { s[S_TITLE] = title_for(s[S_WISH], k) }
-    s[S_ABOUT] = join("Made without a model for the wish: ", s[S_WISH])
+    s[S_ABOUT] = join("Made from a template, without an AI model. You asked for: ", s[S_WISH])
     s[S_TEXT] = t
     return 1
 }

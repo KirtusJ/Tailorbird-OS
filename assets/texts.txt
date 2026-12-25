@@ -58,7 +58,7 @@ check_type_may|Type yes to allow it, or no.
 check_type_folder|Type yes to allow only this, no to refuse, or all to allow everything in {a} for this request.
 check_type_use|Type yes to allow it once, no to refuse, or all to allow this tool for this request.
 check_installed|"{a}" is installed. You find it in the list of programs.
-check_crashed|"{a}" closed because of a mistake in it: {b}.
+check_crashed|"{a}" has a mistake in it and was closed. Ask Taylor to repair it.
 #
 # What went wrong there: what happened, why, and what to do
 check_said_no|You decided against it.
@@ -67,8 +67,8 @@ check_no_area|All test areas are in use. Close a program that Taylor made (its w
 check_no_start|The program could not be started, probably because there is not enough memory. Close some programs and try again.
 check_no_folder|There is no place for the work: the disk with your files is full, or cannot be written to. Delete files you no longer need, and try again.
 check_not_there|"{a}" cannot be changed, because it is not there any more, or is not something that Taylor made.
-check_app_missing|"{a}" cannot be opened: a part of it is missing. Uninstall it and make it again.
-check_app_changed|"{a}" was not opened: its file is not the one you installed.
+check_app_missing|"{a}" cannot be opened: a part is missing. Uninstall it and make it again.
+check_app_changed|"{a}" was not opened: its file was changed. Uninstall it and make it again.
 check_one_question|The Safety check was still waiting for your answer to another question. Answer that one first, and then ask again.
 check_unreadable|The finished work could not be read from the disk. Try again.
 check_too_long|It is too long. At most 400,000 letters can be installed or saved this way.
@@ -97,3 +97,60 @@ kind_table|A table
 kind_page|A web page
 kind_review|A review
 kind_answer|An answer
+#
+# ---- The work itself (programs/builder.txt). The steps stand in a narrow column, one below the other
+step_read|Reading your request
+step_model|The AI model is writing
+step_compile|Turning the text into a program
+step_try|Trying the program in a closed test area
+step_look|Checking that nothing is missing in it
+step_write|Making it from a template
+step_second|The AI model reads the result once more
+step_tool|The AI model wants to {a}
+step_ask|Waiting for your answer in the window "Safety check"
+work_words|The AI model has written as much as it may write for one request, and was not finished. What was wrong last: {a}
+work_tries|After {a} tries it still does not work. What was wrong last: {b}
+work_tools|The AI model looked things up again and again, and did not come to a result. Ask in other words, or choose another AI model.
+work_no_check|The Safety check does not answer. Restart the computer and try again.
+work_no_change|Without an AI model I can only make new things from templates. To change something that is there already, choose an AI model below the text field.
+work_template_died|The templates could not be used because of a mistake in the system. Try again, or choose an AI model below the text field.
+work_no_model|The part of the system that talks to AI models does not answer. Try again in a moment.
+work_no_about|The AI model did not say what it is.
+#
+# ---- AI models (programs/models.txt, programs/getter.txt). {a} is mostly the computer that was asked
+model_part_stopped|The part of the system that talks to the AI model stopped because of an error. Ask again.
+model_list_not_saved|The list of AI models could not be saved: the disk is full, or cannot be written to.
+model_no_question|There was nothing to ask the AI model.
+model_too_long|The request is too long for an AI model. Give Taylor a shorter text.
+model_too_many|Too many requests to AI models are running at the same time. Wait until one of them is finished.
+model_words|The AI model has written as much as it may write for one request.
+model_not_allowed|The AI model was not asked, because {a}.
+model_no_room|The AI model could not be asked, because there is not enough memory. Close some programs and try again.
+model_here_silent|The part of the system that runs AI models on this computer does not answer. Try again in a moment.
+model_here_stopped|The AI model on this computer stopped because of an error. Ask again. If it happens again, choose a smaller AI model.
+model_no_address|The address of the AI model "{a}" is not complete. It has to begin with https:// or http://. Correct it on the page "AI models".
+model_no_secret|The address of the AI model "{a}" begins with http://, so others could read what is sent on its way. That is only used in your own network. For all others the address has to begin with https://. Correct it on the page "AI models".
+model_no_kind|The entry of the AI model "{a}" is not complete. Open the page "AI models", choose it there, and save it again.
+model_odd_key|The API key of the AI model "{a}" has a space or another character in it that no key has. Enter it again on the page "AI models".
+model_not_secure|There is no secure connection to {a}: {b}. Check your internet connection and try again.
+model_silent|{a} does not answer. Check that the address is right, that the other computer is switched on, and that you are connected.
+model_broke|The connection to {a} broke off before the answer was complete. Ask again.
+model_long|The answer became longer than allowed. Ask for something shorter, or allow longer answers for this AI model on the page "AI models".
+model_declined|The AI model refused this request. Ask in other words, or choose another AI model.
+model_error|The AI model stopped with an error: {a}. Ask again.
+model_refused|{a} did not accept the request (error {b}): 
+model_hint_key|Check the API key for this AI model on the page "AI models".
+model_hint_much|There were too many requests, or the account has no credit left. Wait a little, or look at your account with this company.
+model_hint_name|Check on the page "AI models" how the company calls this AI model, and its address.
+model_hint_later|The service has a problem at the moment. Try again later.
+model_hint_other|Check the entry of this AI model on the page "AI models".
+get_part_stopped|The download stopped because of an error in the system. Start it again.
+get_another|Another AI model is still being downloaded. Wait until it is finished, or cancel it.
+get_no_such|There is no AI model with the name "{a}" to download.
+get_no_start|The download could not be started, because there is not enough memory. Close some programs and try again.
+get_no_room|There is not enough free space. This AI model needs {a}, and the disk with your files has {b} free. Delete files you no longer need, or start the system from a larger USB stick.
+get_busy|There is no place for the download: something else is being saved right now, or the disk cannot be written to. Try again in a moment.
+get_no_connection|The download was interrupted again and again ({a}). Check your internet connection, and start the download again.
+get_disk|The download stopped, because the disk with your files is full or cannot be written to. Nothing of it was kept.
+get_wrong_sum|What arrived is not the file that was expected: its checksum is different. That can be an error on the way, or a file that somebody exchanged. It was deleted. Try again, and if it happens again, do not use this AI model.
+get_no_address|The download address does not work: {a}.

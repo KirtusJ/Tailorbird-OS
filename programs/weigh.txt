@@ -138,7 +138,7 @@ fn ended(s, m) {
         d = host(5, 9, r[R_FIRST])
         r[R_FIRST] = 0
         r[R_END] = 1
-        if kind(d) == 2 { if get8(d, 0) != 0 and get8(d, 0) != 43 and get8(d, 0) != 44 { ask(DESK | 4 << 8, worded("check_crashed", r[R_NAME], reason_text(get8(d, 0))), nil, nil) } }
+        if kind(d) == 2 { if get8(d, 0) != 0 and get8(d, 0) != 43 and get8(d, 0) != 44 { ask(DESK | 4 << 8, worded("check_crashed", r[R_NAME], nil), nil, nil) } }
     } } } }
     run_ended(s, m)
     a = s[S_ASK]

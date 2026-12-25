@@ -13,7 +13,7 @@
 # ask(MODELS | M_HOW << 8, number)              how it ended: "" as it should, or why; and the words of the question and of the answer
 # ask(MODELS | M_LIST << 8)                     the lines of the list, for the system also whether there is a key
 # ask(MODELS | M_KEY << 8, name, key)           only for programs of the system with the right to change settings
-use os, stall, files, words, json, http, crypto, stream
+use os, stall, files, words, json, http, crypto, stream, texts
 const J_WHO = 0         # who asked
 const J_WORKER = 1      # the process that does it, or 0
 const J_TEXT = 2        # what came
@@ -59,11 +59,11 @@ fn tired(s) { for i in 0 .. JOBS { if kind(s[i]) == 3 { j = s[i] if j[J_WAITS] !
 fn stopped_(s, m) {
     for i in 0 .. JOBS { if kind(s[i]) == 3 {
         j = s[i]
-        if j[J_WORKER] != 0 { if is_gone(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = "the part that talks to it stopped" words_used(s, j) } hand_over(j) } }
+        if j[J_WORKER] != 0 { if is_gone(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = worded("model_part_stopped", nil, nil) words_used(s, j) } hand_over(j) } }
         if is_gone(m, j[J_WHO]) { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[i] = nil }
     } }
     g = s[JOBS + 1]
-    if kind(g) == 3 { if g[G_WHO] > 0 { if is_gone(m, g[G_WHO]) { g[G_WHO] = 0 if len(g[G_BAD]) == 0 { g[G_BAD] = "the part that brings it stopped" } } } }
+    if kind(g) == 3 { if g[G_WHO] > 0 { if is_gone(m, g[G_WHO]) { g[G_WHO] = 0 if len(g[G_BAD]) == 0 { g[G_BAD] = worded("get_part_stopped", nil, nil) } } } }
 }
 fn hand_over(j) {
     if j[J_WAITS] == 0 { return 0 }
@@ -111,10 +111,10 @@ fn gallery_line(name) {
 }
 fn get_model(s, name) {
     g = s[JOBS + 1]
-    if kind(g) == 3 { if g[G_WHO] > 0 { if len(name) > 0 { return "one model at a time: another one is still coming" } host(5, 8, g[G_WHO]) s[JOBS + 1] = nil return 1 } }
+    if kind(g) == 3 { if g[G_WHO] > 0 { if len(name) > 0 { return worded("get_another", nil, nil) } host(5, 8, g[G_WHO]) s[JOBS + 1] = nil return 1 } }
     if len(name) == 0 { s[JOBS + 1] = nil return 1 }
     l = gallery_line(name)
-    if kind(l) != 2 { return "there is no such model in the gallery" }
+    if kind(l) != 2 { return worded("get_no_such", name, nil) }
     if part_of(l, 1) != "here" { return in_list(name, join(name, "|", part_of(l, 1), "|", part_of(l, 3), "|", part_of(l, 4), "|", part_of(l, 5))) }
     f = join("/models/", name, ".gguf")
     r = ask(FILES | FACTS << 8, f, nil, nil)
@@ -123,7 +123,7 @@ fn get_model(s, name) {
     paste(o, 64, "/models")
     paste(o, 128, "/models")
     p = begin("getter", o)
-    if p < 0 { return "it could not be started: no room for another program" }
+    if p < 0 { return worded("get_no_start", nil, nil) }
     g = list(4)
     g[G_NAME] = l
     g[G_WHO] = p
@@ -151,7 +151,7 @@ fn in_list(name, l) {
     o = ""
     at = 0
     while at < len(d) { e = find(d, '\n', at) if part_of(d[at : e], 0) != name { o = join(o, d[at : e], "\n") } at = e + 1 }
-    if kind(write("/settings/models", join(o, l, "\n"))) == 0 { return "it could not be kept" }
+    if kind(write("/settings/models", join(o, l, "\n"))) == 0 { return worded("model_list_not_saved", nil, nil) }
     return 1
 }
 fn plain_name(n) {
@@ -190,23 +190,23 @@ fn line_for(name) {
 }
 # A new question. Something in a stall needs a grant for this model, and has to have as many words left as the answer may be long
 fn begun(s, m, name, talk) {
-    if kind(name) != 2 or kind(talk) != 2 { return "that was no question" }
+    if kind(name) != 2 or kind(talk) != 2 { return worded("model_no_question", nil, nil) }
     l = line_for(name)
-    if kind(l) != 2 { return "there is no model with this name" }
-    if len(talk) > LONGEST { return "the question is too long" }
+    if kind(l) != 2 { return worded("no_model_named", name, nil) }
+    if len(talk) > LONGEST { return worded("model_too_long", nil, nil) }
     i = 0
     while i < JOBS { if kind(s[i]) != 3 { break } i += 1 }
-    if i == JOBS { return "too many questions at once" }
+    if i == JOBS { return worded("model_too_many", nil, nil) }
     words = int(m, 2)
     most = number(part_of(l, 4))
     if words <= 0 or words > most { words = most }
     if stall_of(m) != 0 {
         left_ = words_left(s, get8(m, 64))
-        if left_ < 100 { return "the words this work was given are used up" }
+        if left_ < 100 { return worded("model_words", nil, nil) }
         if words > left_ { words = left_ }
     }
     n = commit(m, A_MODEL | words << 8, sha256(talk), name)
-    if n < 0 { return join("not allowed: ", why_not(n)) }
+    if n < 0 { return worded("model_not_allowed", why_not(n), nil) }
     key = read(join("/secret/models/", name))
     if kind(key) != 2 { key = "" }
     x = list(4)
@@ -221,7 +221,7 @@ fn begun(s, m, name, talk) {
     paste(o, 64, "/-")
     paste(o, 128, "/-")
     p = begin("models", o)
-    if p < 0 { return "it could not be asked: no room for another program" }
+    if p < 0 { return worded("model_no_room", nil, nil) }
     j = list(13)
     j[J_STALL] = get8(m, 64)
     j[J_WHO] = get8(m, 0)
@@ -245,10 +245,10 @@ fn words_used(s, j) {
     j[J_STALL] = 0
 }
 fn why_not(n) {
-    if n == -1 { return "nobody allowed it" }
-    if n == -2 { return "its work was stopped" }
-    if n == -3 { return "the words it was given are used up" }
-    return "the journal cannot be written"
+    if n == -1 { return "it was not allowed" }
+    if n == -2 { return "the work was stopped" }
+    if n == -3 { return "it has written as much as it may write for one request" }
+    return "the activity log cannot be written, and nothing is allowed without it"
 }
 fn from_worker(s, m, w) {
     a = arg(m, 0)
@@ -278,13 +278,13 @@ fn here_(line, talk, words) {
     if w == "-" { w = "" }
     e = find(talk, 30, 0)
     r = ask(LAMP | L_ASK << 8, join(host(5, 12, "lamp.txt", 0), talk[e : len(talk)]), words, w)
-    if kind(r) == 0 { return over("the part of the system for it does not answer", 0, 0) }
+    if kind(r) == 0 { return over(worded("model_here_silent", nil, nil), 0, 0) }
     if kind(r) == 2 { return over(r, 0, 0) }
     n = 0
     loop {
         d = ask(LAMP | L_MORE << 8, nil, nil, nil)
         h = ask(LAMP | L_HOW << 8, nil, nil, nil)
-        if kind(h) != 2 { return over("the part of the system for it stopped", 0, n) }
+        if kind(h) != 2 { return over(worded("model_here_stopped", nil, nil), 0, n) }
         if kind(d) != 2 { return over(h[32 : len(h)], 0, n) }
         if len(d) == 0 { return over(h[32 : len(h)], get8(h, 16), n) }
         n += 1
@@ -293,27 +293,28 @@ fn here_(line, talk, words) {
 }
 fn work(line, talk, words, key) {
     if part_of(line, 1) == "local" { return here_(line, talk, words) }
+    me = part_of(line, 0)
     # what a file or a tool said can be anything, and one wrong byte in it would make the whole question no JSON
     talk = utf8_only(talk)
     u = parts_of(part_of(line, 2))
-    if kind(u) == 0 { return over("its address in the list makes no sense", 0, 0) }
-    if u[0] == 0 and not nearby(u[1]) { return over("this address is far away and has no encryption (https)", 0, 0) }
+    if kind(u) == 0 { return over(worded("model_no_address", me, nil), 0, 0) }
+    if u[0] == 0 and not nearby(u[1]) { return over(worded("model_no_secret", me, nil), 0, 0) }
     how = part_of(line, 1)
     if how == "anthropic" { q = for_anthropic(line, talk, words) h = join("x-api-key: ", key, "\r\nanthropic-version: 2023-06-01\r\n") }
     else if how == "openai" { q = for_openai(line, talk, words) h = "" if len(key) > 0 { h = join("Authorization: Bearer ", key, "\r\n") } }
-    else { return over("its kind has to be anthropic or openai", 0, 0) }
-    for i in 0 .. len(key) { if key[i] < 33 or key[i] > 126 { return over("the key has signs in it that no key has", 0, 0) } }
+    else { return over(worded("model_no_kind", me, nil), 0, 0) }
+    for i in 0 .. len(key) { if key[i] < 33 or key[i] > 126 { return over(worded("model_odd_key", me, nil), 0, 0) } }
     until = now() + 60 * SECOND
     c = list(2)
     c[0] = u[0]
-    if u[0] { c[1] = secure(u[1], u[2], until) if kind(c[1][T_WHY]) == 2 { return over(c[1][T_WHY], 0, 0) } }
-    else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return over("there is no answer from its address", 0, 0) } }
+    if u[0] { c[1] = secure(u[1], u[2], until) if kind(c[1][T_WHY]) == 2 { return over(worded("model_not_secure", u[1], c[1][T_WHY]), 0, 0) } }
+    else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return over(worded("model_silent", u[1], nil), 0, 0) } }
     at = u[1]
     if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
     q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9.2\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
     if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
-    if not ok { return over("the connection broke", 0, 0) }
-    return hear_all(c, how == "anthropic")
+    if not ok { return over(worded("model_broke", u[1], nil), 0, 0) }
+    return hear_all(c, how == "anthropic", u[1])
 }
 fn for_anthropic(line, talk, words) {
     e = find(talk, 30, 0)
@@ -342,27 +343,40 @@ fn turns_of(talk, at) {
     return o
 }
 # What comes is taken apart as it comes: head, pieces, lines, events
-fn hear_all(c, how) {
+fn hear_all(c, how, at) {
     r = stream()
     r[R_KIND] = how
     loop {
         p = some_from(c, now() + 180 * SECOND)
-        if kind(p) == 0 { r[R_WHY] = "the answer broke off" break }
+        if kind(p) == 0 { r[R_WHY] = "model_broke" break }
         if len(p) == 0 { break }
         if not came(r, p) or r[R_DONE] { break }
     }
-    if r[R_ERROR] != 0 { r[R_WHY] = refusal(r) }
-    else if not r[R_DONE] and len(r[R_WHY]) == 0 { r[R_WHY] = "the answer broke off" }
+    if r[R_ERROR] != 0 { r[R_WHY] = refusal(r, at) }
+    else if not r[R_DONE] and len(r[R_WHY]) == 0 { r[R_WHY] = "model_broke" }
+    # what one_event says is the name of a text, because it does not know who it was that answered
+    if starts(r[R_WHY], "model_") { r[R_WHY] = worded(r[R_WHY], at, nil) }
     return over(r[R_WHY], r[R_IN], r[R_OUT])
 }
-fn refusal(r) {
+fn refusal(r, at) {
     l = r[R_LINE][0 : r[R_LINED]]
     t = json_text(json_at(l, "error.message"))
     if kind(t) != 2 { t = json_text(json_at(l, "error")) }
     if kind(t) != 2 { t = "" }
     if len(t) > 300 { t = t[0 : 300] }
-    return join("the other side says ", decimal(r[R_ERROR]), ": ", t)
+    if len(t) == 0 { t = "it gave no reason" }
+    return join(worded("model_refused", at, r[R_ERROR]), one_line(t), ". ", worded(join("model_hint_", hint_for(r[R_ERROR])), nil, nil))
 }
+# What a person can do about it: the numbers that all these companies use for the same things
+fn hint_for(n) {
+    if n == 401 or n == 403 { return "key" }
+    if n == 402 or n == 429 { return "much" }
+    if n == 404 { return "name" }
+    if n >= 500 { return "later" }
+    return "other"
+}
+# What others wrote stands in the middle of a sentence here: one line, and no full stop at the end
+fn one_line(t) { t = copied(t[0 : smaller_(len(t), 300)]) for i in 0 .. len(t) { if t[i] < 32 { t[i] = ' ' } } t = trim(t) if ends(t, ".") { t = t[0 : len(t) - 1] } return t }
 fn one_event(r, l) {
     if not starts(l, "data:") { return 0 }
     d = trim(l[5 : len(l)])
@@ -375,15 +389,15 @@ fn one_event(r, l) {
         if t == "message_delta" {
             r[R_OUT] = json_number(json_at(d, "usage.output_tokens"), r[R_OUT])
             w = json_text(json_at(d, "delta.stop_reason"))
-            if kind(w) == 2 { if w == "max_tokens" { r[R_WHY] = "the answer became longer than was allowed" } if w == "refusal" { r[R_WHY] = "the model declined" } }
+            if kind(w) == 2 { if w == "max_tokens" { r[R_WHY] = "model_long" } if w == "refusal" { r[R_WHY] = "model_declined" } }
         }
         if t == "message_stop" { r[R_DONE] = 1 }
-        if t == "error" { x = json_text(json_at(d, "error.message")) if kind(x) != 2 { x = "" } r[R_WHY] = join("the other side stopped: ", x) r[R_DONE] = 1 }
+        if t == "error" { x = json_text(json_at(d, "error.message")) if kind(x) != 2 { x = "" } r[R_WHY] = worded("model_error", one_line(x), nil) r[R_DONE] = 1 }
         return 0
     }
     on(json_text(json_at(d, "choices.0.delta.content")))
     w = json_text(json_at(d, "choices.0.finish_reason"))
-    if kind(w) == 2 { if w == "length" { r[R_WHY] = "the answer became longer than was allowed" } }
+    if kind(w) == 2 { if w == "length" { r[R_WHY] = "model_long" } }
     r[R_IN] = json_number(json_at(d, "usage.prompt_tokens"), r[R_IN])
     r[R_OUT] = json_number(json_at(d, "usage.completion_tokens"), r[R_OUT])
 }
