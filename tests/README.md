@@ -21,7 +21,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 |---|---|
 | [`vm.py`](vm.py) | an emulated computer that is used from outside: keys, mouse, pictures |
 | `hostile.sh HUMBOLDT KERNEL` | 66 ways out of a stall, and 17 to more than an ordinary program may ([`intruder.txt`](programs/intruder.txt)). It counts whether all of them were tried, and whether a part of the system stopped |
-| `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 61 questions, among them damaged ones, wrong tokens and names of files elsewhere |
+| `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 66 questions, among them damaged ones, lengths that are no length, wrong tokens and names of files elsewhere |
 | `net_state.py IMAGE [CARD]`, image from `console.sh` | is there a network? This file plays one and takes it apart: cable, addresses, router, names, what is behind them. Each time the system has to say so, soon, and with the right reason |
 | `release.py FILE.iso` | a release as people use it: written to a stick, unpacked onto one, in a drive for CDs, and started each way. sgdisk, fsck.vfat, xorriso and pycdlib say whether it is sound |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
@@ -31,12 +31,14 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `with_model.sh HUMBOLDT KERNEL MODEL OUT [console]`, then `lamp_talk.py OUT [MEMORY] [CORES] [SECONDS]` | a release with a model inside, and a conversation with it. Needs KVM, or much patience |
 | `lamp_rows.py`, `lamp_parts.py`, `lamp_model.py CANARY MODEL.gguf` | what calculates the model on this computer, beside llama.cpp and beside a calculation without rounding. `lamp_parts` has nine planted faults |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
-| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 36 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
+| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 40 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
 | `greedy.sh HUMBOLDT KERNEL` | sixteen kinds of greedy programs, four of each at once, and the longest time others have to wait |
 | `hall.sh HUMBOLDT KERNEL` | the functions in Canary that all programs share: results, speed, and 22 wrong calls |
 | `twice.sh HUMBOLDT KERNEL` | a server that answers the same message twice: three who ask and two who have nothing to do with it all come to their end |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/slow_disk.txt OUT`, then `slow_disk.py OUT [nvme, ahci, virtio or usb]` | a disk that answers after the driver gave up. What is said to be done after that has to be true, and a refused write must not land later |
 | the same with `bad_sector.txt`, then `bad_sector.py OUT [KIND]` | a disk with one place that cannot be read and one that cannot be written |
+| `bad_reads.py HUMBOLDT KERNEL` | a folder on a stick that cannot be read while something is saved into it, and the log of the file system that cannot be read once at the start. Nothing else may be lost by that. Needs dosfstools and mtools |
+| `keys.py HUMBOLDT KERNEL` | a program in a stall wants the keys all the time. What is typed for others, and for the checkweighman, must not reach it |
 | `journal_check.py FILE` | a journal that was written into a file: is each checksum the right one? Shares nothing with the system |
 | [`model_server.py`](model_server.py) | a stand-in for a model. It answers from files, breaks off, or never ends |
 | [`partner_server.py`](partner_server.py), [`partner_sdk.py`](partner_sdk.py) | servers with tools for `talk.py`: a strict one that also behaves badly, and one made with the official SDK for Python (`pip install mcp`) |
@@ -54,6 +56,6 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `course.py CANARY`, `course_faults.py CANARY`, `answer.py CANARY`, `compare.py CANARY` | the engine of Tailorbird, each part against a second reading in Python |
 | `voice.py` | both versions of what Taylor says: the same facts, no jokes about what went wrong, no flattery, and nothing of it in what models are told |
 | `shelf/run.sh HUMBOLDT [ROUNDS] [SEED]` | the file system, with a disk that the test plays: writes that were not made safe get lost, arrive in part or in another order, and some disks refuse. Needs Rust |
-| `json_.py [RUNS] [SEED]` | the reader for JSON against the one of Python. It takes a few damaged numbers that Python refuses, such as 01 |
+| `json_.py [RUNS] [SEED]` | the reader for JSON against the one of Python: both take the same and refuse the same |
 
 `run.py TEST` has the tests that came from Humboldt OS. Adapted, and run here: `machines` (25 emulated machines), `stuck`, `late`, `wheel`, `fat`, `desk` (random clicks and keys), `attack` (120 programs, each with 1,500 pieces of nonsense for the kernel and 14 servers) and `pages` (the page tables of all programs, read from outside). **Not run here yet:** `lossy`, `itself`, `web`.
