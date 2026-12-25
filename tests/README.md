@@ -48,4 +48,4 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `shelf/run.sh HUMBOLDT [ROUNDS] [SEED]` | the file system, with a disk that the test plays: writes that were not made safe get lost, arrive in part or in another order, and some disks refuse. Needs Rust |
 | `json_.py [RUNS] [SEED]` | the reader for JSON against the one of Python. It takes a few damaged numbers that Python refuses, such as 01 |
 
-`desk.py`, `fat.py`, `lossy.py`, `pages.py`, `sources.py` and the folders `tls` and `web` come from Humboldt OS. **They were not adapted yet and have not run here.**
+`run.py TEST` has the tests that came from Humboldt OS. Adapted, and run here: `machines` (25 emulated machines), `stuck`, `late`, `wheel`, `fat`, `desk` (random clicks and keys), `attack` (120 programs, each with 1,500 pieces of nonsense for the kernel and 14 servers) and `pages` (the page tables of all programs, read from outside). **Not run here yet:** `lossy`, `itself`, `web`.

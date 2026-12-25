@@ -36,7 +36,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - **Work on a schedule** ("every morning ..."). Rounds are all there is.
 - **The guide** in the system still describes Humboldt OS, and the page about the history of coal miners is not written.
 - **C12**: the image from inside the system.
-- Older tests that did not run here since the move: `desk`, `attack`, `stuck`, `late`, `wheel`, `pages`, `fat`, `lossy`, `itself` of `tests/run.py`, and the machines behind the first twenty. The processors without `rdrand` failed before their repair and were not started again.
+- Older tests that did not run here since the move: `lossy`, `itself` and `damaged` of `tests/run.py`.
 - The stages of the review that need separate readers.
 
 ## Known gaps in what is there
