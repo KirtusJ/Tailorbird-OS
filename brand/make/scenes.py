@@ -48,7 +48,7 @@ def mockingbird():
     for a in (200, 250, 300, 340, 20, 160): d, v = leaf((1400, 560), (1400 + 92 * math.cos(math.radians(a)), 564 + 78 * math.sin(math.radians(a))), 78, 0); s.put(d, 'petal', r=16, lift=7)
     s.put(circle(1400, 556, 22, 18), 'heart', r=12, lift=5)
     words(s, BODONI, 'Mockingbird', 84, 430, 128, '#f8f6ef', shade=True)
-    words(s, SANS, 'Write text and programs.', 90, 494, 31, '#dbe9ec'); words(s, SANS, 'The text editor of Tailorbird OS.', 90, 538, 25, '#a9c3cb')
+    words(s, SANS, 'Write notes, letters and programs.', 90, 494, 31, '#dbe9ec'); words(s, SANS, 'The text editor of Tailorbird OS.', 90, 538, 25, '#a9c3cb')
     save(s, '../mockingbird/banner.svg')
     s = Svg('Mockingbird', (0, 0, 480, 300), 'The picture for the window about Mockingbird. Written by make/scenes.py', dict(P, sky=('#1b3c58', '#0b1c2d', (60, 0, 330, 380)), glow=('#f3cf8c55', '#f3cf8c00', (330, 110, 200)), cream=('#fffaf0', '#e4d6b6', (20, 20, 200, 200)), brass=('#ffe39a', '#c08c2c', (20, 20, 200, 200)), ice=('#e6fafa', '#8fc6cd', (20, 20, 200, 200))))
     s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'sky'); s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'glow')
@@ -90,7 +90,7 @@ def surfbird():
         if x > 1575 or y < 40 or any(math.dist((x, y), q[:2]) < (z + q[2]) * .52 for q in put): continue
         put.append((x, y, z)); s.put(BODONI.glyph(r.choice('01'), x, y, z, r.uniform(-24, 20), .12, True)[0], 'spray', r=3, lift=4)
     words(s, BODONI, 'Surfbird', 84, 340, 150, '#f8f6ef', shade=True)
-    words(s, SANS, 'Read the web.', 92, 404, 31, '#e6f2f3'); words(s, SANS, 'The browser of Tailorbird OS.', 92, 446, 25, '#c3dade')
+    words(s, SANS, 'Open websites and read them.', 92, 404, 31, '#e6f2f3'); words(s, SANS, 'The web browser of Tailorbird OS.', 92, 446, 25, '#c3dade')
     save(s, '../surfbird/banner.svg')
     s = Svg('Surfbird', (0, 0, 480, 300), 'The picture for the window about Surfbird. Written by make/scenes.py', dict(P, sky=('#0e2740', '#1b5568', '#2f8a8c', (150, 0, 210, 240)), glow=('#ffe2a088', '#ffb86a33', '#ffb86a00', (344, 140, 190)), sun=('#ffe9b0', '#f3a24e', (300, 60, 360, 210)), back=('#2c7ab8', '#163f86', (0, 180, 20, 300)), front=('#214db4', '#0b1f63', (0, 220, 20, 300)), spray=('#ffffff', '#8fc0f4', (20, 20, 160, 180))))
     s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'sky'); s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'glow'); s.put(circle(120, 120, 78), 'sun', op=.3); globe(s, 120, 120, 78, 1.6, '#ffe9b8', .55)
