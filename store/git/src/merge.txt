@@ -388,9 +388,9 @@ fn merged(r, id, w, how) {
     if kind(x) == 2 { return quit(r, join(x, " was begun with another git and is not finished. Please finish it there first.")) }
     head = head_id(r)
     if kind(head) != 2 { files_to_empty(r, id) move_head(r, id, join("merge ", w[0], ": Fast-forward")) return 0 }
-    if is_before(r, id, head) { if not how & M_QUIET { line(r, join("There is nothing to do: everything from ", w[0], " is here already.")) } return 0 }
+    if is_before(r, id, head) { if not how & M_QUIET { line(r, join("There is nothing to join: your branch has everything from ", _plainly(w[0]), " already.")) } return 0 }
     if is_before(r, head, id) and not how & M_NOFF { return _forward_to(r, head, id, pair(w[0], how)) }
-    if how & M_ONLYFF { return quit(r, join("Both sides have commits that the other one does not have, so your branch cannot simply move on to ", w[0], ". Nothing was changed. To join them: git merge ", w[0])) }
+    if how & M_ONLYFF { return quit(r, join("Both sides have commits that the other one does not have, so your branch cannot simply move on to ", _plainly(w[0]), ". Nothing was changed. To join them: git merge ", w[0])) }
     k = list(3)
     k[0] = base_tree(r, head, id, 0)
     if kind(bases(r, head, id)) == 2 { if len(bases(r, head, id)) == 0 { return quit(r, join(w[0], " and your branch have no commit in common. They are not joined, because every file would be a conflict.")) } }
@@ -407,9 +407,11 @@ fn merged(r, id, w, how) {
     carry_out(r, j[J_CHANGES], 0)
     move_head(r, c, join("merge ", w[0], ": Merge made by the 'ort' strategy."))
     merge_over(r)
-    if not how & M_QUIET { line(r, join("Joined with ", w[0], ". The new commit is ", short(r, c))) _what_came(r, k[1], tree_) }
+    if not how & M_QUIET { line(r, join("Joined with ", _plainly(w[0]), ". The new commit is ", short(r, c))) _what_came(r, k[1], tree_) }
     return 0
 }
+# git pull names what it joins by its id, which says nothing to a person
+fn _plainly(t) { if len(t) == 40 { if is_hex(t) { return join("commit ", t[0 : 9]) } } return t }
 fn _begun(r, id, text) {
     ok = p_write(r, ref_file(r, "MERGE_MSG"), text)
     ok = ok and p_write(r, ref_file(r, "MERGE_MODE"), "")
