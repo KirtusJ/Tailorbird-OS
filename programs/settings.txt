@@ -270,7 +270,7 @@ fn address(a, i) {
 }
 fn machine(g, c) {
     head(g, c, "This machine")
-    fact_line(g, c, 86, two("System", "Tailorbird OS 0.9.2"))
+    fact_line(g, c, 86, two("System", "Tailorbird OS 0.9.3"))
     fact_line(g, c, 112, two("Memory", size_text(host(5, 20, 6) << 12)))
     w = ask(SCREEN | WIDTH << 8, nil, nil, nil)
     fact_line(g, c, 138, two("Screen", join3(decimal(w & 0xffff), " \xc3\x97 ", decimal(w >> 16))))
@@ -281,6 +281,6 @@ fn machine(g, c) {
         if x[16] == 0 { text(c, xy(174, 216), "Files are only in memory. No disk has a part for them.", tint(g, T_CORAL)) }
     }
     face(g, SANS | 14 << 8)
-    text(c, xy(174, 360), "Made of programs in Humboldt. Kirtus Justus created and named", tint(g, T_FAINT))
-    text(c, xy(174, 380), "the language. Claude wrote this system.", tint(g, T_FAINT))
+    text(c, xy(174, 360), "Tailorbird OS is a project of Kirtus Justus.", tint(g, T_FAINT))
+    text(c, xy(174, 380), "Claude, an AI model by Anthropic, writes it with him.", tint(g, T_FAINT))
 }
