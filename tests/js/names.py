@@ -5,7 +5,7 @@ index input groups indices lastIndex source flags toString valueOf toJSON then r
 bigint true false null NaN Infinity -Infinity Object Array Function Error String Number global ignoreCase multiline dotAll unicode unicodeSets sticky hasIndices
 has deleteProperty defineProperty getPrototypeOf setPrototypeOf isExtensible preventExtensions getOwnPropertyDescriptor ownKeys apply construct join size keys add
 byteLength byteOffset buffer status reason fulfilled rejected proxy revoke exec year month day hour minute second locale type weekday literal era dayPeriod timeZoneName
-promise maxByteLength suppressed error %this %new anonymous Date RegExp Boolean Arguments eval Promise Symbol BigInt transferList Set Map""".split()
+promise maxByteLength suppressed error %this %new anonymous Date RegExp Boolean Arguments eval Promise Symbol BigInt transferList Set Map toLocaleString""".split()
 protos="""OBJECT FUNCTION ARRAY STRING NUMBER BOOLEAN SYMBOL BIGINT ERROR TYPEERROR RANGEERROR SYNTAXERROR REFERENCEERROR EVALERROR URIERROR AGGREGATE DATE REGEXP MAP SET WEAKMAP WEAKSET
 WEAKREF PROMISE BUFFER TYPED VIEW ITERATOR ARRAYITER MAPITER SETITER STRINGITER REGEXPITER GENERATOR ASYNCGEN ASYNCITER FINREG SHARED PROMISECTOR ARRAYCTOR GENFUNC ASYNCFUNC ASYNCGENFUNC
 S_ITERATOR S_ASYNCITERATOR S_HASINSTANCE S_TOPRIMITIVE S_TAG S_SPECIES S_UNSCOPABLES S_ISCONCAT S_MATCH S_MATCHALL S_REPLACE S_SEARCH S_SPLIT THROWER EVAL ARRAYVALUES ARRAYITERNEXT

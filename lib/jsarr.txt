@@ -1,0 +1,742 @@
+# Array: its functions work on anything with a length, and faster on arrays whose elements stand in a row.
+use jslib
+data _STATIC = "isArray 1\0of 0\0from 1\0~@species 0\0"
+data _PROTO = "at 1\0concat 1\0copyWithin 2\0entries 0\0every 1\0fill 1\0filter 1\0find 1\0findIndex 1\0findLast 1\0findLastIndex 1\0flat 0\0flatMap 1\0forEach 1\0includes 1\0indexOf 1\0join 1\0keys 0\0lastIndexOf 1\0map 1\0pop 0\0push 1\0reduce 1\0reduceRight 1\0reverse 0\0shift 0\0slice 2\0some 1\0sort 1\0splice 2\0toLocaleString 0\0toReversed 0\0toSorted 1\0toSpliced 2\0toString 0\0unshift 1\0values 0\0with 2\0"
+data _HIDDEN = "at\0copyWithin\0entries\0fill\0find\0findIndex\0findLast\0findLastIndex\0flat\0flatMap\0includes\0keys\0toReversed\0toSorted\0toSpliced\0values\0"
+fn jslib_array(vm) {
+    h = vm[JV_H]
+    f = jsctor(vm, "Array", 1, 256 | JP_ARRAY << 32)
+    set8(h, JP_ARRAYCTOR, f)
+    jsteach(vm, f, _STATIC, 257)
+    p = get8(h, JP_ARRAY)
+    jsteach(vm, p, _PROTO, 272)
+    v = jsgetv(vm, p, jsname(h, "values"))
+    set8(h, JP_ARRAYVALUES, v)
+    jshide(h, p, get8(h, JP_S_ITERATOR), v)
+    set8(h, JP_ARRAYJOIN, jsgetn(vm, p, JN_join))
+    o = jsunder(h, JNULL)
+    a = 0
+    while a < len(_HIDDEN) { b = find(_HIDDEN, 0, a) jsshow(h, o, jsname(h, _HIDDEN[a : b]), JTRUE) a = b + 1 }
+    jsconf(h, p, get8(h, JP_S_UNSCOPABLES), o)
+}
+# A walk through o: words 4 the object, 5 the next place, 6 the length when it is known, 7 0 keys, 1 values, 2 both, 9 and more: other iterators
+fn jsarray_iter(h, o, how) {
+    i = jsmake(h, jsroot(h, get8(h, JP_ARRAYITER)), JC_ITER, 0)
+    jsinner_set(h, i, 4, o)
+    jsinner_set(h, i, 7, how)
+    return i
+}
+fn jsarray_step(vm, i) {
+    h = vm[JV_H]
+    o = jsinner(h, i, 4)
+    if o == JUNDEF { return JHOLE }
+    c = jsclass(h, o)
+    if c == JC_ARRAY { n = jslength(h, o) } else if c == JC_TYPED { if jstyped_out(h, o) { return jsoops(vm, 56, 0) } n = jstyped_length(h, o) } else { n = jslengthof(vm, o) if n == JEXC { return n } }
+    k = jsinner(h, i, 5)
+    if k >= n { jsinner_set(h, i, 4, JUNDEF) return JHOLE }
+    jsinner_set(h, i, 5, k + 1)
+    how = jsinner(h, i, 7)
+    if how == 0 { return jsint(k) }
+    v = jsat_get(vm, o, k)
+    if how == 1 or v == JEXC { return v }
+    e = jsarray(h, 2)
+    jspush(h, e, jsint(k))
+    jspush(h, e, v)
+    return e
+}
+# Whether the elements of o are a row without surprises: then their cell, or 0
+fn _row(h, o) {
+    if o >> 48 != 0xfffe { return 0 }
+    if jsclass(h, o) != JC_ARRAY { return 0 }
+    e = get8(h, (o & JLOW) + 3 << 3)
+    if e == 0 { return 0 }
+    if h[(e << 3) + 4] != JK_VALS { return 0 }
+    return e
+}
+fn jslib1(vm, k, base, n) {
+    h = vm[JV_H]
+    a = jsarg(h, base, n, 0)
+    if k < 16 {
+        if k == 0 { return _array_new(vm, base, n) }
+        if k == 1 { r = jsisarray(vm, a) if r == JEXC { return r } return jsbool(r) }
+        if k == 2 {
+            o = _made_by(vm, jsself(h, base), n)
+            if o == JEXC { return o }
+            jskeep(h, o)
+            for i in 0 .. n { if _give_to(vm, o, i, get8(h, base + 6 + i << 3)) == JEXC { return JEXC } }
+            return _length_to(vm, o, n)
+        }
+        if k == 3 { return _from(vm, base, n) }
+        return jsself(h, base)
+    }
+    k -= 16
+    o = jstoobj(vm, jsself(h, base))
+    if o == JEXC { return o }
+    set8(h, base + 5 << 3, o)
+    if k == 3 or k == 17 or k == 36 { return jsarray_iter(h, o, (k == 36) + 2 * (k == 3)) }
+    if k == 34 { f = jsgetn(vm, o, JN_join) if f == JEXC { return f } if not jsiscall(h, f) { f = get8(h, JP_OBJTOSTRING) } return jscall0(vm, f, o) }
+    if k == 1 { return _concat(vm, o, base, n) }
+    m = jslengthof(vm, o)
+    if m == JEXC { return m }
+    if k == 21 { return _push(vm, o, m, base | n << 32) }
+    if k == 4 or k == 6 or k == 7 or k == 8 or k == 9 or k == 10 or k == 13 or k == 19 or k == 27 { return _each(vm, k, base, m) }
+    if k == 22 or k == 23 { return _reduce(vm, k == 23, base, m | n << 56) }
+    if k < 20 { return _asked(vm, k, base, m | n << 56) }
+    return _changed(vm, k, base, m | n << 56)
+}
+fn _array_new(vm, base, n) {
+    h = vm[JV_H]
+    p = jsproto_for(vm, base, JP_ARRAY)
+    if p == JEXC { return p }
+    o = jsarray(h, 0)
+    if p != get8(h, JP_ARRAY) { set8(h, (o & JLOW) + 1 << 3, jsroot(h, p)) }
+    if n == 1 {
+        a = get8(h, base + 6 << 3)
+        if jsisnum(a) {
+            m = host(5, "jsn_word", a)
+            if host(5, "jsn_two", a, jsint(m), 7) == 0 { return jsoops(vm, 20, 0) }
+            if m > 0 and m < 100000 { set8(h, (o & JLOW) + 3 << 3, jsvals(h, m)) }
+            jslength_set(h, o, m)
+            return o
+        }
+    }
+    for i in 0 .. n { jspush(h, o, get8(h, base + 6 + i << 3)) }
+    return o
+}
+# An object for results: made by the constructor c if it is one, otherwise an array
+fn _made_by(vm, c, n) {
+    h = vm[JV_H]
+    if c == get8(h, JP_ARRAYCTOR) or not jsisobj(c) { if n > 0xffffffff { return jsoops(vm, 20, 0) } return jsarray(h, 0) }
+    if jshead(h, c) & JF_NEW == 0 { return jsarray(h, 0) }
+    jsopen(h, c, c)
+    if n >= 0 { jskeep(h, jsint(n)) return jsbuild(vm, 1) }
+    return jsbuild(vm, 0)
+}
+# ArraySpeciesCreate
+fn _species(vm, o, n) {
+    h = vm[JV_H]
+    r = jsisarray(vm, o)
+    if r == JEXC { return r }
+    if r == 0 { if n > 0xffffffff { return jsoops(vm, 20, 0) } return jsarray(h, 0) }
+    c = jsgetn(vm, o, JN_constructor)
+    if c == JEXC { return c }
+    if c == get8(h, JP_ARRAYCTOR) { s = jsget(vm, c, get8(h, JP_S_SPECIES), c) if s == c { return jsarray(h, 0) } if s == JEXC { return s } c = s if c == JNULL { c = JUNDEF } } else if jsisobj(c) { c = jsget(vm, c, get8(h, JP_S_SPECIES), c) if c == JEXC { return c } if c == JNULL { c = JUNDEF } }
+    if c == JUNDEF { if n > 0xffffffff { return jsoops(vm, 20, 0) } return jsarray(h, 0) }
+    if not jsisobj(c) { return jsoops(vm, 2, c) }
+    if jshead(h, c) & JF_NEW == 0 { return jsoops(vm, 2, c) }
+    jsopen(h, c, c)
+    jskeep(h, jsint(n))
+    return jsbuild(vm, 1)
+}
+fn _give_to(vm, o, i, v) {
+    h = vm[JV_H]
+    if jsclass(h, o) == JC_ARRAY and i == jslength(h, o) and jshead(h, o) & (JF_CLOSED | JF_FIXED) == 0 { jsel_set(h, o, i, v) return 1 }
+    return jsown_put(vm, o, jskeyof(h, i), v)
+}
+fn _length_to(vm, o, n) { r = jsmust(vm, o, get8(vm[JV_H], JN_length), jsint(n)) if r == JEXC { return r } return o }
+fn _has_at(vm, o, i) {
+    h = vm[JV_H]
+    e = _row(h, o)
+    if e { if i < (get8(h, e << 3) & JLOW) - 1 { if get8(h, e + 1 + i << 3) != JHOLE { return 1 } } }
+    return jshas(vm, o, jskeyof(h, i))
+}
+fn _delete_at(vm, o, i) {
+    k = jskeyof(vm[JV_H], i)
+    r = jsdelete(vm, o, k)
+    if r == 0 { return jsoops(vm, 18, jskey_bytes(vm, k)) }
+    return r
+}
+fn _put_at(vm, o, i, v) { return jsmust(vm, o, jskeyof(vm[JV_H], i), v) }
+fn _from(vm, base, n) {
+    h = vm[JV_H]
+    c = jsself(h, base)
+    a = jsarg(h, base, n, 0)
+    f = jsarg(h, base, n, 1)
+    t = jsarg(h, base, n, 2)
+    if f != JUNDEF and not jsiscall(h, f) { return jsoops(vm, 1, f) }
+    if a == JUNDEF or a == JNULL { return jsoops(vm, 21, a) }
+    m = jsmethod(vm, a, get8(h, JP_S_ITERATOR))
+    if m == JEXC { return m }
+    if m != JUNDEF {
+        o = _made_by(vm, c, -1)
+        if o == JEXC { return o }
+        jskeep(h, o)
+        sp = get8(h, J_SP)
+        jskeep(h, JUNDEF) jskeep(h, JUNDEF)
+        if jsiterate_by(vm, a, sp, m) == JEXC { return JEXC }
+        i = 0
+        loop {
+            v = jsstep(vm, sp)
+            if v == JEXC { return v }
+            if v == JHOLE { return _length_to(vm, o, i) }
+            if f != JUNDEF { jsopen(h, f, t) jskeep(h, v) jskeep(h, jsint(i)) v = jsgo(vm, 2) }
+            if v != JEXC { v = _give_to(vm, o, i, v) }
+            if v == JEXC { return jsend(vm, get8(h, sp << 3), 1) }
+            i += 1
+        }
+    }
+    a = jskeep(h, jstoobj(vm, a))
+    m = jslengthof(vm, a)
+    if m == JEXC { return m }
+    o = _made_by(vm, c, m)
+    if o == JEXC { return o }
+    jskeep(h, o)
+    for i in 0 .. m {
+        v = jsat_get(vm, a, i)
+        if v == JEXC { return v }
+        if f != JUNDEF { jsopen(h, f, t) jskeep(h, v) jskeep(h, jsint(i)) v = jsgo(vm, 2) if v == JEXC { return v } }
+        if _give_to(vm, o, i, v) == JEXC { return JEXC }
+    }
+    return _length_to(vm, o, m)
+}
+fn _push(vm, o, m, bn) {
+    h = vm[JV_H]
+    n = bn >> 32
+    base = bn & JLOW
+    if m + n > 0x1fffffffffffff { return jsoops(vm, 65, "The array is too long") }
+    if jsclass(h, o) == JC_ARRAY and jshead(h, o) & (JF_CLOSED | JF_FIXED) == 0 and m + n < 0xffffffff { if get8(h, (jsproto(h, o) & JLOW) + 3 << 3) == 0 { for i in 0 .. n { jsel_set(h, o, m + i, get8(h, base + 6 + i << 3)) } return jsint(m + n) } }
+    for i in 0 .. n { if _put_at(vm, o, m + i, get8(h, base + 6 + i << 3)) == JEXC { return JEXC } }
+    if _length_to(vm, o, m + n) == JEXC { return JEXC }
+    return jsint(m + n)
+}
+# Functions that call another one for each element: every filter find findIndex findLast findLastIndex forEach map some
+fn _each(vm, k, base, m) {
+    h = vm[JV_H]
+    o = jsself(h, base)
+    f = get8(h, base + 6 << 3)
+    # values that were not given may not be on the stack
+    if get8(h, J_SP) < base + 8 { if get8(h, J_SP) < base + 7 { f = JUNDEF } t = JUNDEF } else { t = get8(h, base + 7 << 3) }
+    if not jsiscall(h, f) { return jsoops(vm, 1, f) }
+    r = JUNDEF
+    if k == 6 or k == 19 { r = _species(vm, o, m * (k == 19)) if r == JEXC { return r } }
+    jskeep(h, r)
+    finds = k > 6 and k < 11
+    back = k == 9 or k == 10
+    sp = get8(h, J_SP)
+    i = 0
+    j = 0
+    while i < m {
+        x = i
+        if back { x = m - 1 - i }
+        i += 1
+        if not finds { e = _has_at(vm, o, x) if e != 1 { if e == JEXC { return e } continue } }
+        v = jsat_get(vm, o, x)
+        if v == JEXC { return v }
+        jskeep(h, v)
+        jsopen(h, f, t)
+        jskeep(h, v) jskeep(h, jsint(x)) jskeep(h, o)
+        e = jsgo(vm, 3)
+        if e == JEXC { return e }
+        set8(h, J_SP, sp)
+        if k == 13 { continue }
+        if k == 19 { if _give_to(vm, r, x, e) == JEXC { return JEXC } continue }
+        yes = jstrue(h, e)
+        if k == 4 { if not yes { return JFALSE } continue }
+        if not yes { continue }
+        if k == 27 { return JTRUE }
+        if k == 6 { if _give_to(vm, r, j, v) == JEXC { return JEXC } j += 1 continue }
+        if k == 7 or k == 9 { return v }
+        return jsint(x)
+    }
+    if k == 4 { return JTRUE }
+    if k == 27 { return JFALSE }
+    if k == 8 or k == 10 { return JINT | JLOW }
+    return r
+}
+fn _reduce(vm, back, base, mn) {
+    h = vm[JV_H]
+    m = mn & 0xffffffffffffff
+    n = mn >> 56
+    o = jsself(h, base)
+    f = jsarg(h, base, n, 0)
+    if not jsiscall(h, f) { return jsoops(vm, 1, f) }
+    i = 0
+    r = JHOLE
+    if n > 1 { r = get8(h, base + 7 << 3) }
+    sp = get8(h, J_SP)
+    while i < m {
+        x = i
+        if back { x = m - 1 - i }
+        i += 1
+        e = _has_at(vm, o, x)
+        if e != 1 { if e == JEXC { return e } continue }
+        jskeep(h, r)
+        v = jsat_get(vm, o, x)
+        if v == JEXC { return v }
+        if r == JHOLE { r = v set8(h, J_SP, sp) continue }
+        jsopen(h, f, JUNDEF)
+        jskeep(h, r) jskeep(h, v) jskeep(h, jsint(x)) jskeep(h, o)
+        r = jsgo(vm, 4)
+        if r == JEXC { return r }
+        set8(h, J_SP, sp)
+    }
+    if r == JHOLE { return jsoops(vm, 50, 0) }
+    return r
+}
+# Functions that only look: at copyWithin fill flat flatMap includes indexOf join lastIndexOf. mn: the length, and how many values << 56
+fn _asked(vm, k, base, mn) {
+    h = vm[JV_H]
+    m = mn & 0xffffffffffffff
+    n = mn >> 56
+    o = jsself(h, base)
+    a = jsarg(h, base, n, 0)
+    b = jsarg(h, base, n, 1)
+    if k == 0 { i = jstoint(vm, a) if i == JEXC { return i } if i < 0 { i += m } if i < 0 or i >= m { return JUNDEF } return jsat_get(vm, o, i) }
+    if k == 16 { return _join(vm, o, m, a) }
+    if k == 14 or k == 15 or k == 18 {
+        if m == 0 { if k == 14 { return JFALSE } return JINT | JLOW }
+        i = 0
+        if k == 18 { i = m - 1 }
+        if n > 1 { i = jstoint(vm, b) if i == JEXC { return i } if i < 0 { i += m if i < 0 and k != 18 { i = 0 } } if k == 18 and i >= m { i = m - 1 } }
+        step = 1 - 2 * (k == 18)
+        while i >= 0 and i < m {
+            if k != 14 { e = _has_at(vm, o, i) if e == JEXC { return e } if e == 0 { i += step continue } }
+            v = jsat_get(vm, o, i)
+            if v == JEXC { return v }
+            if k == 14 { if v == a { return JTRUE } if jssamezero(h, v, a) { return JTRUE } } else if jsstrict(h, v, a) { return jsint(i) }
+            i += step
+        }
+        if k == 14 { return JFALSE }
+        return JINT | JLOW
+    }
+    if k == 5 {
+        i = jsrelative(vm, b, m, 0)
+        if i == JEXC { return i }
+        j = jsrelative(vm, jsarg(h, base, n, 2), m, m)
+        if j == JEXC { return j }
+        while i < j { if _put_at(vm, o, i, a) == JEXC { return JEXC } i += 1 }
+        return o
+    }
+    if k == 11 {
+        d = 1
+        if a != JUNDEF { d = jstoint(vm, a) if d == JEXC { return d } if d < 0 { d = 0 } }
+        r = _species(vm, o, 0)
+        if r == JEXC { return r }
+        jskeep(h, r)
+        if _flat(vm, r, o, list_of(m, d, 0, 0)) == JEXC { return JEXC }
+        return r
+    }
+    if k == 12 {
+        if not jsiscall(h, a) { return jsoops(vm, 1, a) }
+        r = _species(vm, o, 0)
+        if r == JEXC { return r }
+        jskeep(h, r)
+        l = list_of(m, 1, 0, 0)
+        q = list(2) q[0] = a q[1] = b
+        l[3] = q
+        if _flat(vm, r, o, l) == JEXC { return JEXC }
+        return r
+    }
+    # copyWithin
+    to = jsrelative(vm, a, m, 0)
+    if to == JEXC { return to }
+    i = jsrelative(vm, b, m, 0)
+    if i == JEXC { return i }
+    j = jsrelative(vm, jsarg(h, base, n, 2), m, m)
+    if j == JEXC { return j }
+    c = j - i
+    if c > m - to { c = m - to }
+    d = 1
+    if i < to and to < i + c { d = -1 i += c - 1 to += c - 1 }
+    while c > 0 { if _move(vm, o, i, to) == JEXC { return JEXC } i += d to += d c -= 1 }
+    return o
+}
+# Element i goes to place j, or a hole does
+fn _move(vm, o, i, j) {
+    e = _has_at(vm, o, i)
+    if e == JEXC { return e }
+    if e == 0 { return _delete_at(vm, o, j) }
+    v = jsat_get(vm, o, i)
+    if v == JEXC { return v }
+    return _put_at(vm, o, j, v)
+}
+# l: 0 the length of o, 1 how deep, 2 how many are in r, 3 a function and this for it
+fn _flat(vm, r, o, l) {
+    h = vm[JV_H]
+    q = l[3]
+    if get8(h, J_DEEP) > 170 { return jsoops(vm, 6, 0) }
+    for i in 0 .. l[0] {
+        e = _has_at(vm, o, i)
+        if e == JEXC { return e }
+        if e == 0 { continue }
+        sp = get8(h, J_SP)
+        v = jsat_get(vm, o, i)
+        if v == JEXC { return v }
+        if kind(q) == 3 { jsopen(h, q[0], q[1]) jskeep(h, v) jskeep(h, jsint(i)) jskeep(h, o) v = jsgo(vm, 3) if v == JEXC { return v } }
+        jskeep(h, v)
+        e = 0
+        if l[1] > 0 { e = jsisarray(vm, v) if e == JEXC { return e } }
+        if e {
+            m = jslengthof(vm, v)
+            if m == JEXC { return m }
+            set8(h, J_DEEP, get8(h, J_DEEP) + 1)
+            x = list_of(m, l[1] - 1, l[2], 0)
+            e = _flat(vm, r, v, x)
+            set8(h, J_DEEP, get8(h, J_DEEP) - 1)
+            if e == JEXC { return e }
+            l[2] = x[2]
+        } else { if _give_to(vm, r, l[2], v) == JEXC { return JEXC } l[2] = l[2] + 1 }
+        set8(h, J_SP, sp)
+    }
+    return 1
+}
+fn _join(vm, o, m, sep) {
+    h = vm[JV_H]
+    if sep == JUNDEF { sep = get8(h, JONE + ',' << 3) } else { sep = jstostr(vm, sep) if sep == JEXC { return sep } }
+    jskeep(h, sep)
+    # an array that contains itself is empty there
+    x = vm[JV_RE]
+    y = x
+    while kind(y) == 3 { if y[0] == o { return get8(h, JONE + 256 << 3) } y = y[1] }
+    l = list(2) l[0] = o l[1] = x
+    vm[JV_RE] = l
+    r = _joined(vm, o, m, sep)
+    vm[JV_RE] = x
+    return r
+}
+fn _joined(vm, o, m, sep) {
+    h = vm[JV_H]
+    # all texts first, then one piece of memory for them together
+    ks = jskeep(h, jsarray(h, 0))
+    total = 0
+    wide = 0
+    for i in 0 .. m {
+        v = jsat_get(vm, o, i)
+        if v == JEXC { return v }
+        if v == JUNDEF or v == JNULL { v = get8(h, JONE + 256 << 3) } else { v = jstostr(vm, v) if v == JEXC { return v } }
+        total += jslen(h, v)
+        if total > 0x1fffffe8 { return jsoops(vm, 63, "Invalid string length") }
+        if m < 3 { jspush(h, ks, v) } else { wide = wide | jsbase(h, v) >> 40 jspush(h, ks, v) }
+    }
+    if m == 0 { return get8(h, JONE + 256 << 3) }
+    if m == 1 { return jsel(h, ks, 0) }
+    if m == 2 { return jsjoin(h, jsjoin(h, jsel(h, ks, 0), sep), jsel(h, ks, 1)) }
+    s = jslen(h, sep)
+    total += s * (m - 1)
+    if total > 0x1fffffe8 or not jsroom(h, total / 4 + 10) { return jsoops(vm, 63, "Invalid string length") }
+    if s { wide = wide | jsbase(h, sep) >> 40 }
+    if total == 0 { return get8(h, JONE + 256 << 3) }
+    if wide { a = jsstr16(h, total) } else { a = jsstr8(h, total) }
+    at = a + 2 << 3
+    for i in 0 .. m {
+        if i and s { jsletters(h, at | wide << 40, sep, s) at += s << wide }
+        v = jsel(h, ks, i)
+        c = jslen(h, v)
+        if c { jsletters(h, at | wide << 40, v, c) at += c << wide }
+    }
+    return JSTR | a
+}
+fn _concat(vm, o, base, n) {
+    h = vm[JV_H]
+    r = _species(vm, o, 0)
+    if r == JEXC { return r }
+    jskeep(h, r)
+    j = 0
+    for i in -1 .. n {
+        v = o
+        if i >= 0 { v = get8(h, base + 6 + i << 3) }
+        s = 0
+        if jsisobj(v) {
+            x = jsget(vm, v, get8(h, JP_S_ISCONCAT), v)
+            if x == JEXC { return x }
+            if x != JUNDEF { s = jstrue(h, x) } else { s = jsisarray(vm, v) if s == JEXC { return s } }
+        }
+        if s {
+            m = jslengthof(vm, v)
+            if m == JEXC { return m }
+            if j + m > 0x1fffffffffffff { return jsoops(vm, 65, "The array is too long") }
+            for q in 0 .. m { e = _has_at(vm, v, q) if e == JEXC { return e } if e { x = jsat_get(vm, v, q) if x == JEXC { return x } if _give_to(vm, r, j + q, x) == JEXC { return JEXC } } }
+            j += m
+        } else { if j >= 0x1fffffffffffff { return jsoops(vm, 65, "The array is too long") } if _give_to(vm, r, j, v) == JEXC { return JEXC } j += 1 }
+    }
+    return _length_to(vm, r, j)
+}
+# Functions that change it or make a changed copy: pop reverse shift slice sort splice toLocaleString toReversed toSorted toSpliced unshift with
+fn _changed(vm, k, base, mn) {
+    h = vm[JV_H]
+    m = mn & 0xffffffffffffff
+    n = mn >> 56
+    o = jsself(h, base)
+    a = jsarg(h, base, n, 0)
+    b = jsarg(h, base, n, 1)
+    if k == 20 {
+        if m == 0 { if _length_to(vm, o, 0) == JEXC { return JEXC } return JUNDEF }
+        v = jsat_get(vm, o, m - 1)
+        if v == JEXC { return v }
+        jskeep(h, v)
+        if _delete_at(vm, o, m - 1) == JEXC or _length_to(vm, o, m - 1) == JEXC { return JEXC }
+        return v
+    }
+    if k == 24 { return _reverse(vm, o, m) }
+    if k == 25 {
+        if m == 0 { if _length_to(vm, o, 0) == JEXC { return JEXC } return JUNDEF }
+        v = jsat_get(vm, o, 0)
+        if v == JEXC { return v }
+        jskeep(h, v)
+        e = _row(h, o)
+        if e != 0 and jshead(h, o) & (JF_CLOSED | JF_FROZEN | JF_FIXED) == 0 and m < (get8(h, e << 3) & JLOW) and get8(h, (jsproto(h, o) & JLOW) + 3 << 3) == 0 {
+            if m > 1 { paste(h, e + 1 << 3, h[e + 2 << 3 : e + 1 + m << 3]) }
+            set8(h, e + m << 3, JHOLE)
+            jsinner_set(h, o, 4, m - 1)
+            return v
+        }
+        for i in 1 .. m { if _move(vm, o, i, i - 1) == JEXC { return JEXC } }
+        if _delete_at(vm, o, m - 1) == JEXC or _length_to(vm, o, m - 1) == JEXC { return JEXC }
+        return v
+    }
+    if k == 26 {
+        i = jsrelative(vm, a, m, 0)
+        if i == JEXC { return i }
+        j = jsrelative(vm, b, m, m)
+        if j == JEXC { return j }
+        if j < i { j = i }
+        r = _species(vm, o, j - i)
+        if r == JEXC { return r }
+        jskeep(h, r)
+        return _copy(vm, o, r, list_of(i, j, 1, 0))
+    }
+    if k == 28 or k == 32 {
+        if a != JUNDEF and not jsiscall(h, a) { return jsoops(vm, 1, a) }
+        if k == 28 { return _sort(vm, o, a, m) }
+        if m > 0xffffffff { return jsoops(vm, 20, 0) }
+        r = jskeep(h, jsarray(h, 0))
+        if _copy(vm, o, r, list_of(0, m, 0, 0)) == JEXC { return JEXC }
+        return _sort(vm, r, a, m)
+    }
+    if k == 29 or k == 33 { return _splice(vm, o, base, list_of(m, n, k == 33, 0)) }
+    if k == 31 {
+        if m > 0xffffffff { return jsoops(vm, 20, 0) }
+        r = jskeep(h, jsarray(h, 0))
+        i = m
+        while i > 0 { i -= 1 v = jsat_get(vm, o, i) if v == JEXC { return v } jspush(h, r, v) }
+        return r
+    }
+    if k == 37 {
+        i = jstoint(vm, a)
+        if i == JEXC { return i }
+        if i < 0 { i += m }
+        if i < 0 or i >= m { return jsoops(vm, 63, "Invalid index") }
+        if m > 0xffffffff { return jsoops(vm, 20, 0) }
+        r = jskeep(h, jsarray(h, 0))
+        for j in 0 .. m { v = b if j != i { v = jsat_get(vm, o, j) if v == JEXC { return v } } jspush(h, r, v) }
+        return r
+    }
+    if k == 30 {
+        s = get8(h, JONE + 256 << 3)
+        for i in 0 .. m {
+            v = jsat_get(vm, o, i)
+            if v == JEXC { return v }
+            if i { s = jsjoin(h, s, get8(h, JONE + ',' << 3)) }
+            jskeep(h, s)
+            if v != JUNDEF and v != JNULL { f = jsgetn(vm, v, JN_toLocaleString) if f == JEXC { return f } v = jscall0(vm, f, v) if v == JEXC { return v } v = jstostr(vm, v) if v == JEXC { return v } s = jsjoin(h, s, v) }
+        }
+        return s
+    }
+    # unshift
+    if n {
+        if m + n > 0x1fffffffffffff { return jsoops(vm, 65, "The array is too long") }
+        i = m
+        while i > 0 { i -= 1 if _move(vm, o, i, i + n) == JEXC { return JEXC } }
+        for i in 0 .. n { if _put_at(vm, o, i, get8(h, base + 6 + i << 3)) == JEXC { return JEXC } }
+    }
+    if _length_to(vm, o, m + n) == JEXC { return JEXC }
+    return jsint(m + n)
+}
+# Elements from l[0] to l[1] of o go to r. l[2]: holes stay holes
+fn _copy(vm, o, r, l) {
+    h = vm[JV_H]
+    i = l[0]
+    j = 0
+    e = _row(h, o)
+    if e != 0 and jsclass(h, r) == JC_ARRAY and jslength(h, r) == 0 and l[1] <= (get8(h, e << 3) & JLOW) - 1 and get8(h, (r & JLOW) + 3 << 3) == 0 and l[1] > i {
+        whole_ = 1
+        for q in i .. l[1] { if get8(h, e + 1 + q << 3) == JHOLE { whole_ = 0 break } }
+        if whole_ { u = jsalloc(h, l[1] - i + 1, JK_VALS << 32) paste(h, u + 1 << 3, h[e + 1 + i << 3 : e + 1 + l[1] << 3]) set8(h, (r & JLOW) + 3 << 3, u) jsinner_set(h, r, 4, l[1] - i) return r }
+    }
+    while i < l[1] {
+        x = 1
+        if l[2] { x = _has_at(vm, o, i) if x == JEXC { return x } }
+        if x { v = jsat_get(vm, o, i) if v == JEXC or _give_to(vm, r, j, v) == JEXC { return JEXC } }
+        i += 1
+        j += 1
+    }
+    return _length_to(vm, r, j)
+}
+fn _reverse(vm, o, m) {
+    h = vm[JV_H]
+    sp = get8(h, J_SP)
+    for i in 0 .. m / 2 {
+        j = m - 1 - i
+        a = _has_at(vm, o, i)
+        x = JUNDEF
+        if a == JEXC { return a }
+        if a { x = jsat_get(vm, o, i) if x == JEXC { return x } }
+        jskeep(h, x)
+        b = _has_at(vm, o, j)
+        y = JUNDEF
+        if b == JEXC { return b }
+        if b { y = jsat_get(vm, o, j) if y == JEXC { return y } }
+        jskeep(h, y)
+        if b { r = _put_at(vm, o, i, y) } else { r = 1 if a { r = _delete_at(vm, o, i) } }
+        if r == JEXC { return r }
+        if a { r = _put_at(vm, o, j, x) } else { if b { r = _delete_at(vm, o, j) } }
+        if r == JEXC { return r }
+        set8(h, J_SP, sp)
+    }
+    return o
+}
+# l: length, how many values, 1 for the kind that leaves the old one as it is
+fn _splice(vm, o, base, l) {
+    h = vm[JV_H]
+    m = l[0]
+    n = l[1]
+    i = jsrelative(vm, jsarg(h, base, n, 0), m, 0)
+    if i == JEXC { return i }
+    c = m - i
+    if n == 0 { c = 0 }
+    if n > 1 { c = jstoint(vm, get8(h, base + 7 << 3)) if c == JEXC { return c } if c < 0 { c = 0 } if c > m - i { c = m - i } }
+    add = 0
+    if n > 2 { add = n - 2 }
+    if m + add - c > 0x1fffffffffffff { return jsoops(vm, 65, "The array is too long") }
+    if l[2] {
+        if m + add - c > 0xffffffff { return jsoops(vm, 20, 0) }
+        r = jskeep(h, jsarray(h, 0))
+        for j in 0 .. i { v = jsat_get(vm, o, j) if v == JEXC { return v } jspush(h, r, v) }
+        for j in 0 .. add { jspush(h, r, get8(h, base + 8 + j << 3)) }
+        for j in i + c .. m { v = jsat_get(vm, o, j) if v == JEXC { return v } jspush(h, r, v) }
+        return r
+    }
+    r = _species(vm, o, c)
+    if r == JEXC { return r }
+    jskeep(h, r)
+    if _copy(vm, o, r, list_of(i, i + c, 1, 0)) == JEXC { return JEXC }
+    if add < c {
+        for j in i .. m - c { if _move(vm, o, j + c, j + add) == JEXC { return JEXC } }
+        j = m
+        while j > m - c + add { j -= 1 if _delete_at(vm, o, j) == JEXC { return JEXC } }
+    } else if add > c {
+        j = m - c
+        while j > i { j -= 1 if _move(vm, o, j + c, j + add) == JEXC { return JEXC } }
+    }
+    for j in 0 .. add { if _put_at(vm, o, i + j, get8(h, base + 8 + j << 3)) == JEXC { return JEXC } }
+    if _length_to(vm, o, m - c + add) == JEXC { return JEXC }
+    return r
+}
+# Sorts by merging, so what is equal keeps its order. The values stand in an array of their own meanwhile
+fn _sort(vm, o, f, m) {
+    h = vm[JV_H]
+    v = jskeep(h, jsarray(h, 0))
+    holes = 0
+    lost = 0
+    for i in 0 .. m {
+        e = _has_at(vm, o, i)
+        if e == JEXC { return e }
+        if e == 0 { holes += 1 continue }
+        x = jsat_get(vm, o, i)
+        if x == JEXC { return x }
+        if x == JUNDEF { lost += 1 } else { jspush(h, v, x) }
+    }
+    n = jslength(h, v)
+    r = jssorted(vm, v, f)
+    if r == JEXC { return r }
+    jskeep(h, r)
+    for i in 0 .. n { if _put_at(vm, o, i, jsel(h, r, i)) == JEXC { return JEXC } }
+    for i in n .. n + lost { if _put_at(vm, o, i, JUNDEF) == JEXC { return JEXC } }
+    for i in n + lost .. m { if _delete_at(vm, o, i) == JEXC { return JEXC } }
+    return o
+}
+# A sorted array with the values of the array v, compared by f, or as texts if f is undefined
+fn jssorted(vm, v, f) {
+    h = vm[JV_H]
+    n = jslength(h, v)
+    ks = v
+    numbers = 1
+    if f == JUNDEF {
+        # as texts: they are made once. Small whole numbers of one length would be the same, but that is not worth it
+        ks = jskeep(h, jsarray(h, n))
+        for i in 0 .. n { x = jstostr(vm, jsel(h, v, i)) if x == JEXC { return x } jspush(h, ks, x) }
+    }
+    # places instead of values
+    a = bytes(n * 4 + 4)
+    b = bytes(n * 4 + 4)
+    for i in 0 .. n { set4(a, i * 4, i) }
+    w = 1
+    while w < n {
+        i = 0
+        while i < n {
+            if _merge(vm, ks, f, list_of(a, b, i, w)) == JEXC { return JEXC }
+            i += w * 2
+        }
+        t = a a = b b = t
+        w = w * 2
+    }
+    r = jsarray(h, n)
+    for i in 0 .. n { jspush(h, r, jsel(h, v, get4(a, i * 4))) }
+    return r
+}
+fn _merge(vm, ks, f, l) {
+    h = vm[JV_H]
+    a = l[0]
+    b = l[1]
+    i = l[2]
+    n = jslength(h, ks)
+    m = i + l[3]
+    if m > n { m = n }
+    e = i + l[3] * 2
+    if e > n { e = n }
+    j = m
+    k = i
+    # already in order: often
+    if m < e { r = _order(vm, f, jsel(h, ks, get4(a, m * 4 - 4)), jsel(h, ks, get4(a, m * 4))) if r == JEXC { return r } if r <= 0 { paste(b, i * 4, a[i * 4 : e * 4]) return 1 } }
+    while k < e {
+        if i < m and j < e {
+            r = _order(vm, f, jsel(h, ks, get4(a, i * 4)), jsel(h, ks, get4(a, j * 4)))
+            if r == JEXC { return r }
+            left = r <= 0
+        } else { left = i < m }
+        if left { set4(b, k * 4, get4(a, i * 4)) i += 1 } else { set4(b, k * 4, get4(a, j * 4)) j += 1 }
+        k += 1
+    }
+    return 1
+}
+fn _order(vm, f, x, y) {
+    h = vm[JV_H]
+    if f == JUNDEF { return jsorder(h, x, y) }
+    jsopen(h, f, JUNDEF)
+    jskeep(h, x) jskeep(h, y)
+    r = jsgo(vm, 2)
+    if r == JEXC { return r }
+    if r >> 48 == 0xffff { return signed(r, 32) }
+    r = jstonum(vm, r)
+    if r == JEXC { return r }
+    if host(5, "jsn_two", r, JINT, 5) { return -1 }
+    return host(5, "jsn_two", JINT, r, 5)
+}
+# Object.groupBy (map 0) and Map.groupBy (map 1)
+fn jsgroup(vm, v, f, map) {
+    h = vm[JV_H]
+    if v == JUNDEF or v == JNULL { return jsoops(vm, 21, v) }
+    if not jsiscall(h, f) { return jsoops(vm, 1, f) }
+    if map { r = jsmap_new(h) } else { r = jsunder(h, JNULL) }
+    jskeep(h, r)
+    sp = get8(h, J_SP)
+    jskeep(h, JUNDEF) jskeep(h, JUNDEF)
+    if jsiterate(vm, v, sp) == JEXC { return JEXC }
+    i = 0
+    loop {
+        x = jsstep(vm, sp)
+        if x == JEXC { return x }
+        if x == JHOLE { return r }
+        jskeep(h, x)
+        jsopen(h, f, JUNDEF)
+        jskeep(h, x) jskeep(h, jsint(i))
+        k = jsgo(vm, 2)
+        if k != JEXC and not map { k = jskey(vm, k) }
+        if k == JEXC { return jsend(vm, get8(h, sp << 3), 1) }
+        if map { k = jszero(k) l = jsmap_get(h, r, k) } else { l = JUNDEF p = jsown(vm, r, k) if p { l = get8(h, p << 3) } }
+        if l == JUNDEF { l = jsarray(h, 0) if map { jsmap_set(vm, r, k, l) } else { jsdata_put(vm, r, k, l) } }
+        jspush(h, l, x)
+        set8(h, J_SP, sp + 2)
+        i += 1
+    }
+}

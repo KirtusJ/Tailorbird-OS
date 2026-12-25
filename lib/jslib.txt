@@ -1,0 +1,934 @@
+# The objects every program has: how they are made, and Object, Function, Error, Symbol, Boolean, Reflect and the functions without an object.
+# Each function of the engine has a number: 256 times its group, and its place there. A group is a table of names and one function that knows what
+# each of them does. A table: names with how many values they take, each ended by \0. ~ in front: a getter. @: the name is a symbol.
+use jsrun
+
+fn jsarg(h, base, n, i) { if i < n { return get8(h, base + 6 + i << 3) } return JUNDEF }
+fn jsself(h, base) { return get8(h, base + 5 << 3) }
+fn jsnewt(h, base) { return get8(h, base + 1 << 3) }
+# A function of the engine
+fn jsfun(vm, id, name, n) {
+    h = vm[JV_H]
+    f = jsmake(h, get8(h, J_FNSHAPE) & JLOW, JC_FUNCTION, 2)
+    jsinner_set(h, f, 4, JINT | id)
+    jsinner_set(h, f, 5, JUNDEF) jsinner_set(h, f, 6, JUNDEF)
+    jsflag(h, f, JF_CALL)
+    jsconf(h, f, get8(h, JN_length), JINT | n)
+    jsconf(h, f, get8(h, JN_name), name)
+    return f
+}
+data _WELL = "iterator\0asyncIterator\0hasInstance\0toPrimitive\0toStringTag\0species\0unscopables\0isConcatSpreadable\0match\0matchAll\0replace\0search\0split\0"
+fn _well(h, w) { a = 0 i = 0 while a < len(_WELL) { b = find(_WELL, 0, a) if _WELL[a : b] == w { return get8(h, JP_S_ITERATOR + i * 8) } i += 1 a = b + 1 } return JUNDEF }
+# Puts the functions of the table t into o. The first has the number id
+fn jsteach(vm, o, t, id) {
+    h = vm[JV_H]
+    a = 0
+    while a < len(t) {
+        b = find(t, 0, a)
+        s = find(t[a : b], ' ', 0) + a
+        w = t[a : s]
+        n = t[s + 1] - '0'
+        a = b + 1
+        _teach(vm, o, w, id | n << 32)
+        id += 1
+    }
+}
+fn _teach(vm, o, w, idn) {
+    h = vm[JV_H]
+    how = 0
+    if w[0] == '~' { how = 1 w = w[1 : len(w)] }
+    if w[0] == '@' { w = w[1 : len(w)] k = _well(h, w) name = join("[Symbol.", w, "]") } else { k = jsname(h, w) name = w }
+    if how == 0 { return jshide(h, o, k, jsfun(vm, idn & JLOW, jsname(h, name), idn >> 32)) }
+    f = jsfun(vm, idn & JLOW, jslatin(h, join("get ", name)), idn >> 32)
+    set8(h, J_FLAGS, JCONF | JACC)
+    jsput(h, o, k, JCELL | jspair(h, f, JUNDEF))
+}
+# A constructor with its prototype, known by its name in `global_`
+fn jsctor(vm, name, n, idp) {
+    h = vm[JV_H]
+    k = jsname(h, name)
+    f = jsfun(vm, idp & JLOW, k, n)
+    jsflag(h, f, JF_NEW)
+    p = idp >> 32
+    if p {
+        p = get8(h, p)
+        jsfix(h, f, get8(h, JN_prototype), p)
+        jshide(h, p, get8(h, JN_constructor), f)
+    }
+    jshide(h, get8(h, J_GLOBAL), k, f)
+    return f
+}
+fn jstag(vm, o, w) { h = vm[JV_H] jsconf(h, o, get8(h, JP_S_TAG), jsname(h, w)) }
+# The prototype for a new object of the engine: that of new.target, or the usual one
+fn jsproto_for(vm, base, p) {
+    h = vm[JV_H]
+    t = jsnewt(h, base)
+    if t >> 48 != 0xfffe or t == get8(h, base + 4 << 3) { return get8(h, p) }
+    x = jsgetn(vm, t, JN_prototype)
+    if x == JEXC or jsisobj(x) { return x }
+    return get8(h, p)
+}
+fn jsnewfor(vm, base, p, c) { q = jsproto_for(vm, base, p) if q == JEXC { return q } return jsmake(vm[JV_H], jsroot(vm[JV_H], q), c, 0) }
+
+data _GLOBAL = "eval 1\0parseInt 2\0parseFloat 1\0isNaN 1\0isFinite 1\0decodeURI 1\0decodeURIComponent 1\0encodeURI 1\0encodeURIComponent 1\0escape 1\0unescape 1\0structuredClone 1\0queueMicrotask 1\0"
+data _FUNCTION = "call 1\0apply 2\0bind 1\0toString 0\0"
+data _OBJECT = "assign 2\0create 2\0defineProperties 2\0defineProperty 3\0entries 1\0freeze 1\0fromEntries 1\0getOwnPropertyDescriptor 2\0getOwnPropertyDescriptors 1\0getOwnPropertyNames 1\0getOwnPropertySymbols 1\0getPrototypeOf 1\0groupBy 2\0hasOwn 2\0is 2\0isExtensible 1\0isFrozen 1\0isSealed 1\0keys 1\0preventExtensions 1\0seal 1\0setPrototypeOf 2\0values 1\0"
+data _OBJPROTO = "hasOwnProperty 1\0isPrototypeOf 1\0propertyIsEnumerable 1\0toLocaleString 0\0toString 0\0valueOf 0\0__defineGetter__ 2\0__defineSetter__ 2\0__lookupGetter__ 1\0__lookupSetter__ 1\0"
+data _REFLECT = "apply 3\0construct 2\0defineProperty 3\0deleteProperty 2\0get 2\0getOwnPropertyDescriptor 2\0getPrototypeOf 1\0has 2\0isExtensible 1\0ownKeys 1\0preventExtensions 1\0set 3\0setPrototypeOf 2\0"
+# numbers in group 0
+const _FUNC = 0 const _EVAL = 8 const _OBJ = 32 const _OBJP = 64 const _REFL = 80 const _OBJCTOR = 100 const _FUNCCTOR = 101 const _FUNCPROTO = 102 const _HASINST = 103
+const _ERRCTOR = 104 const _ERRSTR = 113 const _SYMCTOR = 114 const _SYMFOR = 115 const _SYMKEY = 116 const _SYMSTR = 117 const _SYMVAL = 118 const _SYMDESC = 119 const _SYMPRIM = 120
+const _BOOLCTOR = 121 const _BOOLSTR = 122 const _BOOLVAL = 123 const _PROTOGET = 124 const _PROTOSET = 125 const _THROWER = 126 const _GENCTOR = 127 const _THIS = 130 const _CAPTURE = 131 const _ISERROR = 132 const _AGGREGATE = 133
+
+# Everything a program begins with. size: how many bytes of memory it gets
+fn jsbegin(size) {
+    z = bytes(65536)
+    vm = jsmemory(size, z)
+    h = vm[JV_H]
+    a = 0
+    i = JN_length
+    while a < len(JSNAMES) { b = find(JSNAMES, 0, a) set8(h, i, jsname(h, JSNAMES[a : b])) i += 8 a = b + 1 }
+    for i in JP .. JNAMEAT { set8(h, i << 3, JUNDEF) }
+    p = jsmake(h, jsroot(h, JNULL), JC_OBJECT, 40)
+    set8(h, JP_OBJECT, p)
+    set8(h, J_OBSHAPE, JCELL | jsroot(h, p))
+    f = jsmake(h, jsroot(h, p), JC_FUNCTION, 10)
+    set8(h, JP_FUNCTION, f)
+    jsinner_set(h, f, 4, JINT | _FUNCPROTO)
+    jsflag(h, f, JF_CALL)
+    set8(h, J_FNSHAPE, JCELL | jsroot(h, f))
+    jsconf(h, f, get8(h, JN_length), JINT)
+    jsconf(h, f, get8(h, JN_name), get8(h, JONE + 256 << 3))
+    x = jsmake(h, jsroot(h, p), JC_ARRAY, 60)
+    set8(h, JP_ARRAY, x)
+    set8(h, J_ARSHAPE, JCELL | jsroot(h, x))
+    x = jsmake(h, jsroot(h, p), JC_STRING, 60) jsinner_set(h, x, 4, get8(h, JONE + 256 << 3)) set8(h, JP_STRING, x)
+    x = jsmake(h, jsroot(h, p), JC_NUMBER, 8) jsinner_set(h, x, 4, JINT) set8(h, JP_NUMBER, x)
+    x = jsmake(h, jsroot(h, p), JC_BOOLEAN, 8) jsinner_set(h, x, 4, JFALSE) set8(h, JP_BOOLEAN, x)
+    for i in 0 .. 13 { b = 0 for j in 0 .. i { b = find(_WELL, 0, b) + 1 } set8(h, JP_S_ITERATOR + i * 8, jssymbol(h, jsname(h, join("Symbol.", _WELL[b : find(_WELL, 0, b)])), 0)) }
+    set8(h, J_GLOBAL, jsmake(h, jsroot(h, p), JC_OBJECT, 90))
+    jsalone(h, get8(h, J_GLOBAL) & JLOW)
+    set8(h, J_LEX, jsunder(h, JNULL))
+    jsalone(h, get8(h, J_LEX) & JLOW)
+    set8(h, J_FUEL, 2000000)
+    o = jsobject(h)
+    i = jsadd(h, o, get8(h, JN_value), JWEC)
+    i = jsadd(h, o, get8(h, JN_done), JWEC)
+    set8(h, J_ITERSHAPE, JCELL | get8(h, (o & JLOW) + 1 << 3))
+    set8(h, J_JOBS, jsarray(h, 0)) set8(h, J_JOBAT, 0)
+    set8(h, J_KEEP, jsarray(h, 0))
+    _basics(vm)
+    jslib_array(vm)
+    jslib_string(vm)
+    jslib_number(vm)
+    jslib_collect(vm)
+    jslib_async(vm)
+    jslib_typed(vm)
+    jslib_regex(vm)
+    jslib_date(vm)
+    jslib_other(vm)
+    set8(h, J_ITEROK, 1)
+    jsflag(h, get8(h, JP_ARRAY), JF_WATCH)
+    jsflag(h, get8(h, JP_ARRAYITER), JF_WATCH)
+    return vm
+}
+data _ERRORS = "Error\0TypeError\0RangeError\0SyntaxError\0ReferenceError\0EvalError\0URIError\0AggregateError\0"
+fn _errors(vm) {
+    h = vm[JV_H]
+    # errors
+    a = 0
+    i = 0
+    e = 0
+    while a < len(_ERRORS) {
+        b = find(_ERRORS, 0, a)
+        w = _ERRORS[a : b]
+        up = get8(h, JP_OBJECT)
+        if i { up = get8(h, JP_ERROR) }
+        p = jsunder(h, up)
+        set8(h, JP_ERROR + i * 8, p)
+        f = jsctor(vm, w, 1 + (i == 7), _ERRCTOR + i | JP_ERROR + i * 8 << 32)
+        if i { jsabove_set(vm, f, e) } else { e = f jsteach(vm, f, "captureStackTrace 2\0", _CAPTURE) jsteach(vm, f, "isError 1\0", _ISERROR) jshide(h, f, jsname(h, "stackTraceLimit"), JINT | 10) }
+        jshide(h, p, get8(h, JN_name), jsname(h, w))
+        jshide(h, p, get8(h, JN_message), get8(h, JONE + 256 << 3))
+        if i == 0 { jsteach(vm, p, "toString 0\0", _ERRSTR) }
+        a = b + 1
+        i += 1
+    }
+}
+fn _basics(vm) {
+    h = vm[JV_H]
+    g = get8(h, J_GLOBAL)
+    jshide(h, g, jsname(h, "globalThis"), g)
+    jsfix(h, g, get8(h, JN_undefined), JUNDEF)
+    jsfix(h, g, get8(h, JN_NaN), JNAN)
+    jsfix(h, g, get8(h, JN_Infinity), 0x7ff0000000000000)
+    jsteach(vm, g, _GLOBAL, _EVAL)
+    set8(h, JP_EVAL, jsget(vm, g, jsname(h, "eval"), g))
+    f = jsctor(vm, "Object", 1, _OBJCTOR | JP_OBJECT << 32)
+    jsteach(vm, f, _OBJECT, _OBJ)
+    p = get8(h, JP_OBJECT)
+    jsteach(vm, p, _OBJPROTO, _OBJP)
+    set8(h, JP_OBJTOSTRING, jsgetn(vm, p, JN_toString))
+    x = jspair(h, jsfun(vm, _PROTOGET, jslatin(h, "get __proto__"), 0), jsfun(vm, _PROTOSET, jslatin(h, "set __proto__"), 1))
+    set8(h, J_FLAGS, JCONF | JACC)
+    jsput(h, p, get8(h, JN___proto__), JCELL | x)
+    f = jsctor(vm, "Function", 1, _FUNCCTOR | JP_FUNCTION << 32)
+    p = get8(h, JP_FUNCTION)
+    jsteach(vm, p, _FUNCTION, _FUNC)
+    x = jsfun(vm, _HASINST, jslatin(h, "[Symbol.hasInstance]"), 1)
+    set8(h, JP_SPARE1, x)
+    jsfix(h, p, get8(h, JP_S_HASINSTANCE), x)
+    t = jsfun(vm, _THROWER, get8(h, JONE + 256 << 3), 0)
+    jsfix2(h, t)
+    set8(h, JP_THROWER, t)
+    set8(h, J_FLAGS, JCONF | JACC)
+    jsput(h, p, get8(h, JN_arguments), JCELL | jspair(h, t, t))
+    set8(h, J_FLAGS, JCONF | JACC)
+    jsput(h, p, jsname(h, "caller"), JCELL | jspair(h, t, t))
+    _errors(vm)
+    # symbols
+    p = jsunder(h, get8(h, JP_OBJECT))
+    set8(h, JP_SYMBOL, p)
+    f = jsctor(vm, "Symbol", 0, _SYMCTOR | JP_SYMBOL << 32)
+    jsteach(vm, f, "for 1\0keyFor 1\0", _SYMFOR)
+    a = 0
+    i = 0
+    while a < len(_WELL) { b = find(_WELL, 0, a) jsfix(h, f, jsname(h, _WELL[a : b]), get8(h, JP_S_ITERATOR + i * 8)) i += 1 a = b + 1 }
+    jsteach(vm, p, "toString 0\0valueOf 0\0~description 0\0", _SYMSTR)
+    jsconf(h, p, get8(h, JP_S_TOPRIMITIVE), jsfun(vm, _SYMPRIM, jslatin(h, "[Symbol.toPrimitive]"), 1))
+    jstag(vm, p, "Symbol")
+    set8(h, JP_REGISTRY, jsunder(h, JNULL))
+    f = jsctor(vm, "Boolean", 1, _BOOLCTOR | JP_BOOLEAN << 32)
+    jsteach(vm, get8(h, JP_BOOLEAN), "toString 0\0valueOf 0\0", _BOOLSTR)
+    r = jsobject(h)
+    jshide(h, g, jsname(h, "Reflect"), r)
+    jsteach(vm, r, _REFLECT, _REFL)
+    jstag(vm, r, "Reflect")
+}
+fn jsfix2(h, t) { s = jsalone(h, t & JLOW) u = get8(h, s + 2 << 3) & JLOW for i in 0 .. get8(h, s + 3 << 3) { set8(h, u + 4 + i * 2 << 3, 0) } jsflag(h, t, JF_CLOSED) }
+
+# ---- all functions of the engine
+fn jsnative(vm, id, base, n) {
+    g = id >> 8
+    k = id & 255
+    if g < 8 {
+        if g < 4 { if g == 0 { return _group0(vm, k, base, n) } if g == 1 { return jslib1(vm, k, base, n) } if g == 2 { return jslib2(vm, k, base, n) } return jslib3(vm, k, base, n) }
+        if g == 4 { return jslib4(vm, k, base, n) }
+        if g == 5 { return jslib5(vm, k, base, n) }
+        if g == 6 { return jslib6(vm, k, base, n) }
+        return jslib7(vm, k, base, n)
+    }
+    if g == 8 { return jslib8(vm, k, base, n) }
+    if g == 9 { return jslib9(vm, k, base, n) }
+    if g == 10 { return jslib10(vm, k, base, n) }
+    return js_host(vm, id - 4096, base, n)
+}
+fn _group0(vm, k, base, n) {
+    if k < _OBJ { if k < _EVAL { return _function(vm, k, base, n) } return _globals(vm, k - _EVAL, base, n) }
+    if k < _OBJP { if k < _OBJ + 12 { return _object(vm, k - _OBJ, base, n) } return _object2(vm, k - _OBJ, base, n) }
+    if k < _REFL { return _objproto(vm, k - _OBJP, base, n) }
+    if k < _OBJCTOR { return _reflect(vm, k - _REFL, base, n) }
+    return _others(vm, k, base, n)
+}
+fn _function(vm, k, base, n) {
+    h = vm[JV_H]
+    f = jsself(h, base)
+    if k == 3 { return jsfunction_text(vm, f) }
+    if not jsiscall(h, f) { return jsoops(vm, 1, f) }
+    a = jsarg(h, base, n, 0)
+    if k == 0 {
+        jsopen(h, f, a)
+        for i in 1 .. n { jskeep(h, get8(h, base + 6 + i << 3)) }
+        if n == 0 { return jsgo(vm, 0) }
+        return jsgo(vm, n - 1)
+    }
+    if k == 1 {
+        jsopen(h, f, a)
+        m = jsspread_out(vm, jsarg(h, base, n, 1))
+        if m == JEXC { return m }
+        return jsgo(vm, m)
+    }
+    # bind
+    v = jsarray(h, 0)
+    for i in 1 .. n { jspush(h, v, get8(h, base + 6 + i << 3)) }
+    jskeep(h, v)
+    p = jsabove(vm, f)
+    if p == JEXC { return p }
+    b = jsmake(h, jsroot(h, p), JC_BOUND, 2)
+    jskeep(h, b)
+    jsinner_set(h, b, 4, f) jsinner_set(h, b, 5, a) jsinner_set(h, b, 6, v)
+    x = JF_CALL
+    if jshead(h, f) & JF_NEW { x = x | JF_NEW }
+    jsflag(h, b, x)
+    l = JINT
+    r = jshasown(vm, f, get8(h, JN_length))
+    if r == JEXC { return r }
+    if r {
+        y = jsgetn(vm, f, JN_length)
+        if y == JEXC { return y }
+        if jsisnum(y) { if y == 0x7ff0000000000000 { l = y } else { m = host(5, "jsn_whole", y) - (n - 1) * (n > 0) if m > 0 { l = jsint(m) } } }
+    }
+    jsconf(h, b, get8(h, JN_length), l)
+    y = jsgetn(vm, f, JN_name)
+    if y == JEXC { return y }
+    if y >> 48 != 0xfffd { y = get8(h, JONE + 256 << 3) }
+    jsconf(h, b, get8(h, JN_name), jsjoin(h, jslatin(h, "bound "), y))
+    return b
+}
+# The elements of something like an array go to the stack. How many
+fn jsspread_out(vm, v) {
+    if v == JUNDEF or v == JNULL { return 0 }
+    if not jsisobj(v) { return jsoops(vm, 80, v) }
+    n = jslengthof(vm, v)
+    if n == JEXC { return n }
+    h = vm[JV_H]
+    if n > 100000 or get8(h, J_SP) + n > JSTACKEND - 3000 { return jsoops(vm, 6, 0) }
+    for i in 0 .. n { x = jsat_get(vm, v, i) if x == JEXC { return x } jskeep(h, x) }
+    return n
+}
+fn jsfunction_text(vm, f) {
+    h = vm[JV_H]
+    if not jsiscall(h, f) { return jsoops(vm, 48, f) }
+    if jsclass(h, f) == JC_FUNCTION {
+        c = jsinner(h, f, 4)
+        if c >> 48 == 0xfff9 {
+            c = c & JLOW
+            s = get8(h, c + JCO_SOURCE << 3)
+            x = get8(h, c + JCO_FROM << 3)
+            if s >> 48 == 0xfff9 { b = jssource(h, s) a = x & JLOW e = x >> 32 if a <= e and e <= len(b) { return jstext(h, join(b[a : e])) } }
+        }
+    }
+    w = ""
+    if jsclass(h, f) == JC_FUNCTION { w = jsutf8(h, jsfunction_name(h, f)) }
+    return jstext(h, join("function ", w, "() { [native code] }"))
+}
+# A function from texts: Function("a", "b", "return a + b"), and those for generators and async ones
+fn _from_texts(vm, k, base, n) {
+    h = vm[JV_H]
+    head = "function"
+    if k & 2 { head = "async function" }
+    if k & 1 { head = join(head, "*") }
+    t = ""
+    for i in 0 .. n - 1 { b = jstobytes(vm, get8(h, base + 6 + i << 3)) if kind(b) == 0 { return JEXC } if i { t = join(t, ",", b) } else { t = join(b) } }
+    body = ""
+    if n { body = jstobytes(vm, get8(h, base + 5 + n << 3)) if kind(body) == 0 { return JEXC } }
+    # each has to be right alone, so that "}) (" does not get through
+    if len(body) { r = jsread(vm, join("(", head, " anonymous(\n) {\n", body, join("\n})")), "Function", list_of(0, 0, 0, 0)) if r == JEXC { return r } }
+    if len(t) { r = jsread(vm, join("(", head, " anonymous(", t, "\n) {\n})"), "Function", list_of(0, 0, 0, 0)) if r == JEXC { return r } }
+    text = join(head, " anonymous(", t, "\n) {\n", join(body, "\n}"))
+    r = jsread(vm, join("(", text, ")"), "Function", list_of(0, 0, 0, 0))
+    if r == JEXC { return r }
+    f = jscall0(vm, jsclosure(h, r & JLOW, JUNDEF), get8(h, J_GLOBAL))
+    if f == JEXC { return f }
+    p = jsproto_for(vm, base, JP_FUNCTION)
+    if k { p = jsproto(h, f) }
+    if p == JEXC { return p }
+    if p != jsproto(h, f) { jsabove_set(vm, f, p) }
+    return f
+}
+
+# ---- property descriptors as objects
+# An object with value, get, set ... becomes J_DV J_DG J_DS J_DF. 1 or JEXC
+fn jsdescriptor(vm, d) {
+    h = vm[JV_H]
+    if not jsisobj(d) { return jsoops(vm, 36, d) }
+    fl = 0
+    l = list(3)
+    names = JN_enumerable
+    for i in 0 .. 6 {
+        if i == 0 { nm = JN_enumerable } else if i == 1 { nm = JN_configurable } else if i == 2 { nm = JN_value } else if i == 3 { nm = JN_writable } else if i == 4 { nm = JN_get } else { nm = JN_set }
+        k = get8(h, nm)
+        r = jshas(vm, d, k)
+        if r == JEXC { return r }
+        if i == 2 or i > 3 { l[(i > 2) + (i > 4)] = JUNDEF }
+        if r == 0 { continue }
+        v = jsget(vm, d, k, d)
+        if v == JEXC { return v }
+        if i == 0 { fl = fl | JHASE | JE * jstrue(h, v) } else if i == 1 { fl = fl | JHASC | JCONF * jstrue(h, v) } else if i == 3 { fl = fl | JHASW | JW * jstrue(h, v) } else {
+            l[(i > 2) + (i > 4)] = v
+            jskeep(h, v)
+            if i == 2 { fl = fl | JHASV } else { if v != JUNDEF and not jsiscall(h, v) { return jsoops(vm, 34, v) } if i == 4 { fl = fl | JHASG } else { fl = fl | JHASS } }
+        }
+    }
+    if fl & (JHASG | JHASS) and fl & (JHASV | JHASW) { return jsoops(vm, 35, 0) }
+    set8(h, J_DV, l[0]) set8(h, J_DG, l[1]) set8(h, J_DS, l[2]) set8(h, J_DF, fl)
+    return 1
+}
+fn jsdescribed(h) {
+    v = get8(h, J_DV) g = get8(h, J_DG) s = get8(h, J_DS) f = get8(h, J_DF)
+    o = jsobject(h)
+    if f & (JHASG | JHASS) { jsshow(h, o, get8(h, JN_get), g) jsshow(h, o, get8(h, JN_set), s) } else { if f & JHASV { jsshow(h, o, get8(h, JN_value), v) } if f & JHASW { jsshow(h, o, get8(h, JN_writable), jsbool(f & JW)) } }
+    if f & JHASE { jsshow(h, o, get8(h, JN_enumerable), jsbool(f & JE)) }
+    if f & JHASC { jsshow(h, o, get8(h, JN_configurable), jsbool(f & JCONF)) }
+    return o
+}
+fn jsdefine_or(vm, o, k) { r = jsdefine(vm, o, k) if r == 0 { return jsoops(vm, 19, jskey_bytes(vm, k)) } return r }
+fn _define_all(vm, o, ps) {
+    h = vm[JV_H]
+    ps = jstoobj(vm, ps)
+    if ps == JEXC { return ps }
+    jskeep(h, ps)
+    ks = jskeys(vm, ps, 3)
+    if ks == JEXC { return ks }
+    jskeep(h, ks)
+    # all are read before the first is used
+    all = jskeep(h, jsarray(h, 0))
+    for i in 0 .. jslength(h, ks) {
+        k = jskey(vm, jsel(h, ks, i))
+        r = jsgetown(vm, ps, k)
+        if r == JEXC { return r }
+        if r == 0 or get8(h, J_DF) & JE == 0 { continue }
+        d = jsget(vm, ps, k, ps)
+        if d == JEXC or jsdescriptor(vm, d) == JEXC { return JEXC }
+        jspush(h, all, jsel(h, ks, i))
+        jspush(h, all, get8(h, J_DV)) jspush(h, all, get8(h, J_DG)) jspush(h, all, get8(h, J_DS)) jspush(h, all, JINT | get8(h, J_DF))
+    }
+    for i in 0 .. jslength(h, all) / 5 {
+        set8(h, J_DV, jsel(h, all, i * 5 + 1)) set8(h, J_DG, jsel(h, all, i * 5 + 2)) set8(h, J_DS, jsel(h, all, i * 5 + 3)) set8(h, J_DF, jsel(h, all, i * 5 + 4) & JLOW)
+        if jsdefine_or(vm, o, jskey(vm, jsel(h, all, i * 5))) == JEXC { return JEXC }
+    }
+    return o
+}
+# keys 0, values 1, entries 2 of what can be listed
+fn _list(vm, v, how) {
+    h = vm[JV_H]
+    o = jstoobj(vm, v)
+    if o == JEXC { return o }
+    jskeep(h, o)
+    ks = jskeys(vm, o, 1)
+    if ks == JEXC { return ks }
+    jskeep(h, ks)
+    r = jskeep(h, jsarray(h, jslength(h, ks)))
+    for i in 0 .. jslength(h, ks) {
+        t = jsel(h, ks, i)
+        k = jskey(vm, t)
+        q = jsgetown(vm, o, k)
+        if q == JEXC { return q }
+        if q == 0 or get8(h, J_DF) & JE == 0 { continue }
+        if how { v = jsget(vm, o, k, o) if v == JEXC { return v } }
+        if how == 2 { e = jsarray(h, 2) jspush(h, e, t) jspush(h, e, v) t = e } else if how { t = v }
+        jspush(h, r, t)
+    }
+    return r
+}
+# freeze 1, seal 0: every property is fixed. 1, 0 or JEXC
+fn _fix_all(vm, o, hard) {
+    h = vm[JV_H]
+    r = jsclose(vm, o)
+    if r != 1 { return r }
+    c = jsclass(h, o)
+    # ordinary objects and arrays with dense elements at once
+    e = get8(h, (o & JLOW) + 3 << 3)
+    plain_ = c != JC_PROXY and c != JC_TYPED and c != JC_STRING and c != JC_SPACE and c != JC_HOST and c != JC_ARGUMENTS
+    if e { plain_ = plain_ and h[(e << 3) + 4] == JK_VALS }
+    if plain_ {
+        s = jsalone(h, o & JLOW)
+        t = get8(h, s + 2 << 3) & JLOW
+        for i in 0 .. get8(h, s + 3 << 3) { p = t + 4 + i * 2 << 3 f = get8(h, p) & (JCONF ^ -1) if hard and f & JACC == 0 { f = f & (JW ^ -1) } set8(h, p, f) }
+        jsflag(h, o, JF_SEALED | JF_FROZEN * hard)
+        if hard and c == JC_ARRAY { jsflag(h, o, JF_FIXED) }
+        return 1
+    }
+    if c == JC_TYPED and hard { if jstyped_length(h, o) { return jsoops(vm, 65, "Cannot freeze array buffer views with elements") } }
+    ks = jskeys(vm, o, 3)
+    if ks == JEXC { return ks }
+    jskeep(h, ks)
+    for i in 0 .. jslength(h, ks) {
+        k = jskey(vm, jsel(h, ks, i))
+        f = JHASC
+        if hard { r = jsgetown(vm, o, k) if r == JEXC { return r } if r == 0 { continue } if get8(h, J_DF) & (JHASG | JHASS) == 0 { f = f | JHASW } }
+        set8(h, J_DF, f)
+        if jsdefine_or(vm, o, k) == JEXC { return JEXC }
+    }
+    return 1
+}
+fn _is_fixed(vm, o, hard) {
+    h = vm[JV_H]
+    r = jsisopen(vm, o)
+    if r { if r == JEXC { return r } return 0 }
+    ks = jskeys(vm, o, 3)
+    if ks == JEXC { return ks }
+    jskeep(h, ks)
+    for i in 0 .. jslength(h, ks) {
+        r = jsgetown(vm, o, jskey(vm, jsel(h, ks, i)))
+        if r == JEXC { return r }
+        f = get8(h, J_DF)
+        if r and (f & JCONF or hard and f & JW) { return 0 }
+    }
+    return 1
+}
+fn _object(vm, k, base, n) {
+    h = vm[JV_H]
+    a = jsarg(h, base, n, 0)
+    b = jsarg(h, base, n, 1)
+    if k == 0 {
+        o = jstoobj(vm, a)
+        if o == JEXC { return o }
+        jskeep(h, o)
+        for i in 1 .. n {
+            v = get8(h, base + 6 + i << 3)
+            if v == JUNDEF or v == JNULL { continue }
+            v = jskeep(h, jstoobj(vm, v))
+            ks = jskeys(vm, v, 3)
+            if ks == JEXC { return ks }
+            jskeep(h, ks)
+            for j in 0 .. jslength(h, ks) { if _assign_one(vm, o, v, jskey(vm, jsel(h, ks, j))) == JEXC { return JEXC } }
+        }
+        return o
+    }
+    if k == 1 {
+        if not jsisobj(a) and a != JNULL { return jsoops(vm, 24, a) }
+        o = jskeep(h, jsunder(h, a))
+        if b == JUNDEF { return o }
+        return _define_all(vm, o, b)
+    }
+    if k == 2 or k == 3 {
+        if not jsisobj(a) { return jsoops(vm, 65, "Object.defineProperty called on non-object") }
+        if k == 2 { return _define_all(vm, a, b) }
+        key = jskey(vm, b)
+        if key == JEXC { return key }
+        if jsdescriptor(vm, jsarg(h, base, n, 2)) == JEXC { return JEXC }
+        if jsdefine_or(vm, a, key) == JEXC { return JEXC }
+        return a
+    }
+    if k == 4 { return _list(vm, a, 2) }
+    if k == 5 { if jsisobj(a) { r = _fix_all(vm, a, 1) if r == JEXC { return r } if r == 0 { return jsoops(vm, 38, "preventExtensions") } } return a }
+    if k == 6 { return _from_entries(vm, a) }
+    if k == 7 {
+        o = jstoobj(vm, a)
+        if o == JEXC { return o }
+        jskeep(h, o)
+        key = jskey(vm, b)
+        if key == JEXC { return key }
+        r = jsgetown(vm, o, key)
+        if r == JEXC { return r }
+        if r == 0 { return JUNDEF }
+        return jsdescribed(h)
+    }
+    if k == 8 {
+        o = jstoobj(vm, a)
+        if o == JEXC { return o }
+        jskeep(h, o)
+        ks = jskeys(vm, o, 3)
+        if ks == JEXC { return ks }
+        jskeep(h, ks)
+        r = jskeep(h, jsobject(h))
+        for i in 0 .. jslength(h, ks) { key = jskey(vm, jsel(h, ks, i)) q = jsgetown(vm, o, key) if q == JEXC { return q } if q { jsdata_put(vm, r, key, jsdescribed(h)) } }
+        return r
+    }
+    if k == 9 or k == 10 { o = jstoobj(vm, a) if o == JEXC { return o } jskeep(h, o) return jskeys(vm, o, k - 8) }
+    o = jstoobj(vm, a)
+    if o == JEXC { return o }
+    return jsabove(vm, o)
+}
+fn _assign_one(vm, o, v, key) {
+    h = vm[JV_H]
+    r = jsgetown(vm, v, key)
+    if r == JEXC { return r }
+    if r == 0 or get8(h, J_DF) & JE == 0 { return 0 }
+    x = jsget(vm, v, key, v)
+    if x == JEXC { return x }
+    return jsmust(vm, o, key, x)
+}
+fn _from_entries(vm, a) {
+    h = vm[JV_H]
+    o = jskeep(h, jsobject(h))
+    if a == JUNDEF or a == JNULL { return jsoops(vm, 21, a) }
+    sp = get8(h, J_SP)
+    jskeep(h, JUNDEF) jskeep(h, JUNDEF)
+    if jsiterate(vm, a, sp) == JEXC { return JEXC }
+    loop {
+        e = jsstep(vm, sp)
+        if e == JEXC { return e }
+        if e == JHOLE { return o }
+        r = JEXC
+        if jsisobj(e) {
+            jskeep(h, e)
+            x = jsat_get(vm, e, 0)
+            if x != JEXC { jskeep(h, x) y = jsat_get(vm, e, 1) if y != JEXC { jskeep(h, y) k = jskey(vm, x) if k != JEXC { r = jsdata_put(vm, o, k, y) } } }
+        } else { jsoops(vm, 22, e) }
+        if r == JEXC { return jsend(vm, get8(h, sp << 3), 1) }
+        set8(h, J_SP, sp + 2)
+    }
+}
+fn _object2(vm, k, base, n) {
+    h = vm[JV_H]
+    a = jsarg(h, base, n, 0)
+    b = jsarg(h, base, n, 1)
+    if k == 12 { return jsgroup(vm, a, b, 0) }
+    if k == 13 {
+        o = jstoobj(vm, a)
+        if o == JEXC { return o }
+        jskeep(h, o)
+        key = jskey(vm, b)
+        if key == JEXC { return key }
+        r = jshasown(vm, o, key)
+        if r == JEXC { return r }
+        return jsbool(r)
+    }
+    if k == 14 { return jsbool(jssamevalue(h, a, b)) }
+    if k == 15 { if not jsisobj(a) { return JFALSE } r = jsisopen(vm, a) if r == JEXC { return r } return jsbool(r) }
+    if k == 16 or k == 17 { if not jsisobj(a) { return JTRUE } r = _is_fixed(vm, a, k == 16) if r == JEXC { return r } return jsbool(r) }
+    if k == 18 { return _list(vm, a, 0) }
+    if k == 19 { if jsisobj(a) { r = jsclose(vm, a) if r == JEXC { return r } if r == 0 { return jsoops(vm, 38, "preventExtensions") } } return a }
+    if k == 20 { if jsisobj(a) { r = _fix_all(vm, a, 0) if r == JEXC { return r } if r == 0 { return jsoops(vm, 38, "preventExtensions") } } return a }
+    if k == 21 {
+        if a == JUNDEF or a == JNULL { return jsoops(vm, 7, 0) }
+        if not jsisobj(b) and b != JNULL { return jsoops(vm, 24, b) }
+        if not jsisobj(a) { return a }
+        r = jsabove_set(vm, a, b)
+        if r == JEXC { return r }
+        if r == 0 { return jsoops(vm, 23, 0) }
+        return a
+    }
+    return _list(vm, a, 1)
+}
+data _TAGS = "Object\0Object\0Array\0Function\0Error\0Boolean\0Number\0String\0Object\0Object\0Date\0RegExp\0Object\0Object\0Object\0Object\0Object\0Object\0Object\0Arguments\0"
+fn _objproto(vm, k, base, n) {
+    h = vm[JV_H]
+    t = jsself(h, base)
+    a = jsarg(h, base, n, 0)
+    if k == 0 or k == 2 {
+        key = jskey(vm, a)
+        if key == JEXC { return key }
+        o = jstoobj(vm, t)
+        if o == JEXC { return o }
+        if k == 0 { r = jshasown(vm, o, key) if r == JEXC { return r } return jsbool(r) }
+        r = jsgetown(vm, o, key)
+        if r == JEXC { return r }
+        return jsbool(r and get8(h, J_DF) & JE)
+    }
+    if k == 1 {
+        if not jsisobj(a) { return JFALSE }
+        o = jstoobj(vm, t)
+        if o == JEXC { return o }
+        loop { a = jsabove(vm, a) if a == JEXC { return a } if a == JNULL { return JFALSE } if a == o { return JTRUE } }
+    }
+    if k == 3 { f = jsgetn(vm, t, JN_toString) if f == JEXC { return f } return jscall0(vm, f, t) }
+    if k == 4 {
+        if t == JUNDEF { return jslatin(h, "[object Undefined]") }
+        if t == JNULL { return jslatin(h, "[object Null]") }
+        o = jskeep(h, jstoobj(vm, t))
+        c = jsclass(h, o)
+        w = "Object"
+        if c < 20 { w = jssaying(_TAGS, c) }
+        if c == JC_PROXY { r = jsisarray(vm, o) if r == JEXC { return r } if r { w = "Array" } else if jsiscall(h, o) { w = "Function" } }
+        if c == JC_BOUND { w = "Function" }
+        x = jsget(vm, o, get8(h, JP_S_TAG), o)
+        if x == JEXC { return x }
+        if x >> 48 == 0xfffd { return jsjoin(h, jslatin(h, "[object "), jsjoin(h, x, get8(h, JONE + ']' << 3))) }
+        return jslatin(h, join("[object ", w, "]"))
+    }
+    if k == 5 { return jstoobj(vm, t) }
+    o = jstoobj(vm, t)
+    if o == JEXC { return o }
+    jskeep(h, o)
+    if k < 8 {
+        f = jsarg(h, base, n, 1)
+        if not jsiscall(h, f) { return jsoops(vm, 34, f) }
+        key = jskey(vm, a)
+        if key == JEXC { return key }
+        if k == 6 { set8(h, J_DG, f) set8(h, J_DF, JE | JCONF | JHASE | JHASC | JHASG) } else { set8(h, J_DS, f) set8(h, J_DF, JE | JCONF | JHASE | JHASC | JHASS) }
+        if jsdefine_or(vm, o, key) == JEXC { return JEXC }
+        return JUNDEF
+    }
+    key = jskey(vm, a)
+    if key == JEXC { return key }
+    loop {
+        r = jsgetown(vm, o, key)
+        if r == JEXC { return r }
+        if r { if get8(h, J_DF) & (JHASG | JHASS) == 0 { return JUNDEF } if k == 8 { return get8(h, J_DG) } return get8(h, J_DS) }
+        o = jsabove(vm, o)
+        if o == JEXC { return o }
+        if o == JNULL { return JUNDEF }
+    }
+}
+fn jsisarray(vm, v) {
+    h = vm[JV_H]
+    if not jsisobj(v) { return 0 }
+    c = jsclass(h, v)
+    if c == JC_PROXY { t = jsinner(h, v, 4) if t == JNULL { return jsoops(vm, 37, 0) } return jsisarray(vm, t) }
+    return c == JC_ARRAY
+}
+fn _reflect(vm, k, base, n) {
+    h = vm[JV_H]
+    a = jsarg(h, base, n, 0)
+    b = jsarg(h, base, n, 1)
+    if k == 0 {
+        if not jsiscall(h, a) { return jsoops(vm, 1, a) }
+        jsopen(h, a, b)
+        x = jsarg(h, base, n, 2)
+        if not jsisobj(x) { return jsoops(vm, 80, x) }
+        m = jsspread_out(vm, x)
+        if m == JEXC { return m }
+        return jsgo(vm, m)
+    }
+    if not jsisobj(a) { return jsoops(vm, 80, a) }
+    if k == 1 {
+        t = a
+        if n > 2 { t = get8(h, base + 8 << 3) }
+        if jshead(h, a) & JF_NEW == 0 { return jsoops(vm, 2, a) }
+        if not jsisobj(t) { return jsoops(vm, 2, t) }
+        if jshead(h, t) & JF_NEW == 0 { return jsoops(vm, 2, t) }
+        if not jsisobj(b) { return jsoops(vm, 80, b) }
+        jsopen(h, a, t)
+        m = jsspread_out(vm, b)
+        if m == JEXC { return m }
+        return jsbuild(vm, m)
+    }
+    if k == 6 { return jsabove(vm, a) }
+    if k == 8 { r = jsisopen(vm, a) if r == JEXC { return r } return jsbool(r) }
+    if k == 9 { return jskeys(vm, a, 3) }
+    if k == 10 { r = jsclose(vm, a) if r == JEXC { return r } return jsbool(r) }
+    if k == 12 { if not jsisobj(b) and b != JNULL { return jsoops(vm, 24, b) } r = jsabove_set(vm, a, b) if r == JEXC { return r } return jsbool(r) }
+    key = jskey(vm, b)
+    if key == JEXC { return key }
+    x = jsarg(h, base, n, 2)
+    if k == 4 { if n < 3 { x = a } return jsget(vm, a, key, x) }
+    if k == 2 { r = jsdescriptor(vm, x) if r != JEXC { r = jsdefine(vm, a, key) } } else if k == 3 { r = jsdelete(vm, a, key) } else if k == 7 { r = jshas(vm, a, key) } else if k == 11 { y = a if n > 3 { y = get8(h, base + 9 << 3) } r = jssetto(vm, list_of(a, key, x, y)) } else {
+        r = jsgetown(vm, a, key)
+        if r == JEXC { return r }
+        if r == 0 { return JUNDEF }
+        return jsdescribed(h)
+    }
+    if r == JEXC { return r }
+    return jsbool(r)
+}
+fn _others(vm, k, base, n) {
+    h = vm[JV_H]
+    a = jsarg(h, base, n, 0)
+    t = jsself(h, base)
+    nt = jsnewt(h, base)
+    if k == _OBJCTOR {
+        if nt != JUNDEF and nt != get8(h, base + 4 << 3) { p = jsproto_for(vm, base, JP_OBJECT) if p == JEXC { return p } return jsunder(h, p) }
+        if a == JUNDEF or a == JNULL { return jsobject(h) }
+        return jstoobj(vm, a)
+    }
+    if k == _FUNCCTOR { return _from_texts(vm, 0, base, n) }
+    if k >= _GENCTOR and k < _GENCTOR + 3 { x = k - _GENCTOR + 1 return _from_texts(vm, x, base, n) }
+    if k == _FUNCPROTO { return JUNDEF }
+    if k == _HASINST { r = jsordinary_instance(vm, a, t) if r == JEXC { return r } return jsbool(r) }
+    if k >= _ERRCTOR and k < _ERRCTOR + 8 { return _error(vm, k - _ERRCTOR, base, n) }
+    if k == _ERRSTR {
+        if not jsisobj(t) { return jsoops(vm, 48, t) }
+        x = jsgetn(vm, t, JN_name)
+        if x == JEXC { return x }
+        if x == JUNDEF { x = get8(h, JN_Error) } else { x = jstostr(vm, x) if x == JEXC { return x } }
+        jskeep(h, x)
+        y = jsgetn(vm, t, JN_message)
+        if y == JEXC { return y }
+        if y == JUNDEF { y = get8(h, JONE + 256 << 3) } else { y = jstostr(vm, y) if y == JEXC { return y } }
+        if jslen(h, x) == 0 { return y }
+        if jslen(h, y) == 0 { return x }
+        return jsjoin(h, x, jsjoin(h, jslatin(h, ": "), y))
+    }
+    if k == _SYMCTOR { if nt != JUNDEF { return jsoops(vm, 2, "Symbol") } if a != JUNDEF { a = jstostr(vm, a) if a == JEXC { return a } } return jssymbol(h, a, 0) }
+    if k == _SYMFOR {
+        s = jstostr(vm, a)
+        if s == JEXC { return s }
+        r = get8(h, JP_REGISTRY)
+        key = jsatom(h, s)
+        i = jsfind(h, get8(h, (r & JLOW) + 1 << 3), key)
+        if i >= 0 { return get8(h, get8(h, (r & JLOW) + 2 << 3) + i << 3) }
+        x = jssymbol(h, key, 2)
+        jshide(h, r, key, x)
+        return x
+    }
+    if k == _SYMKEY { if a >> 48 != 0xfffb { return jsoops(vm, 80, a) } if get8(h, (a & JLOW) + 2 << 3) == 2 { return get8(h, (a & JLOW) + 1 << 3) } return JUNDEF }
+    if k >= _SYMSTR and k <= _SYMPRIM {
+        s = jsthis(vm, t, 0xfffb, JC_SYMBOL)
+        if s == JEXC { return s }
+        if k == _SYMSTR { return jstext(h, join("Symbol(", _described(h, s), ")")) }
+        if k == _SYMDESC { return get8(h, (s & JLOW) + 1 << 3) }
+        return s
+    }
+    if k == _BOOLCTOR { v = jsbool(jstrue(h, a)) if nt == JUNDEF { return v } o = jsnewfor(vm, base, JP_BOOLEAN, JC_BOOLEAN) if o == JEXC { return o } jsinner_set(h, o, 4, v) return o }
+    if k == _BOOLSTR or k == _BOOLVAL { v = jsthis(vm, t, 0xfffa, JC_BOOLEAN) if v == JEXC or k == _BOOLVAL { return v } return jsspecial_text(h, v) }
+    if k == _PROTOGET { o = jstoobj(vm, t) if o == JEXC { return o } return jsabove(vm, o) }
+    if k == _PROTOSET {
+        if t == JUNDEF or t == JNULL { return jsoops(vm, 7, 0) }
+        if not jsisobj(a) and a != JNULL or not jsisobj(t) { return JUNDEF }
+        r = jsabove_set(vm, t, a)
+        if r == JEXC { return r }
+        if r == 0 { return jsoops(vm, 23, 0) }
+        return JUNDEF
+    }
+    if k == _THROWER { return jsoops(vm, 65, "'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions") }
+    if k == _THIS { return t }
+    if k == _CAPTURE { if jsisobj(a) { jsstack(vm, a) } return JUNDEF }
+    if k == _ISERROR { if not jsisobj(a) { return JFALSE } return jsbool(jsclass(h, a) == JC_ERROR) }
+    return JUNDEF
+}
+fn _described(h, s) { d = get8(h, (s & JLOW) + 1 << 3) if d == JUNDEF { return "" } return jsutf8(h, d) }
+fn _error(vm, i, base, n) {
+    h = vm[JV_H]
+    first = i == 7
+    m = jsarg(h, base, n, first)
+    p = jsproto_for(vm, base, JP_ERROR + i * 8)
+    if p == JEXC { return p }
+    o = jsmake(h, jsroot(h, p), JC_ERROR, 4)
+    jskeep(h, o)
+    jshide(h, o, get8(h, JN_stack), JUNDEF)
+    if m != JUNDEF { m = jstostr(vm, m) if m == JEXC { return m } jshide(h, o, get8(h, JN_message), m) }
+    c = jsarg(h, base, n, 1 + first)
+    if jsisobj(c) { r = jshas(vm, c, get8(h, JN_cause)) if r == JEXC { return r } if r { x = jsgetn(vm, c, JN_cause) if x == JEXC { return x } jshide(h, o, get8(h, JN_cause), x) } }
+    if first { l = jskeep(h, jsarray(h, 0)) if jsappend_all(vm, l, jsarg(h, base, n, 0)) == JEXC { return JEXC } jshide(h, o, get8(h, JN_errors), l) }
+    jsstack(vm, o)
+    return o
+}
+
+# ---- functions without an object
+fn _globals(vm, k, base, n) {
+    h = vm[JV_H]
+    a = jsarg(h, base, n, 0)
+    if k == 0 { return jseval(vm, a, 0, list_of(0, 0, 0, 0)) }
+    if k == 1 { return jsparseint(vm, a, jsarg(h, base, n, 1)) }
+    if k == 2 { b = jstobytes(vm, a) if kind(b) == 0 { return JEXC } return _parsefloat(vm, b) }
+    if k == 3 { v = jstonum(vm, a) if v == JEXC { return v } return jsbool(v == JNAN) }
+    if k == 4 { v = jstonum(vm, a) if v == JEXC { return v } return jsbool(jsfinite(v)) }
+    if k == 11 { return jsclone(vm, a, jsarg(h, base, n, 1)) }
+    if k == 12 { if not jsiscall(h, a) { return jsoops(vm, 1, a) } jsjob(vm, 5, a, JUNDEF) return JUNDEF }
+    s = jstostr(vm, a)
+    if s == JEXC { return s }
+    if k == 5 or k == 6 { return _decode(vm, s, k == 5) }
+    if k == 7 or k == 8 { return _encode(vm, s, k == 7) }
+    if k == 9 { return _escape(h, s) }
+    return _unescape(h, s)
+}
+fn jsfinite(v) { return v >> 48 == 0xffff or v >> 52 & 0x7ff != 0x7ff }
+fn jsparseint(vm, a, b) {
+    h = vm[JV_H]
+    if a >> 48 == 0xffff and b == JUNDEF { return a }
+    s = jstostr(vm, a)
+    if s == JEXC { return s }
+    r = jstoword(vm, b)
+    if r == JEXC { return r }
+    r = signed(r, 32)
+    n = jslen(h, s)
+    p = jsbase(h, s)
+    i = 0
+    while i < n { if not jsspace(jsat(h, p, i)) { break } i += 1 }
+    m = 0
+    if i < n { c = jsat(h, p, i) if c == '-' or c == '+' { m = c == '-' i += 1 } }
+    if r != 0 and (r < 2 or r > 36) { return JNAN }
+    if (r == 0 or r == 16) and i + 1 < n { if jsat(h, p, i) == '0' and jsat(h, p, i + 1) | 32 == 'x' { i += 2 r = 16 } }
+    if r == 0 { r = 10 }
+    j = i
+    while j < n { c = jsat(h, p, j) if c > 127 { break } if jshex(c) >= r { break } j += 1 }
+    if i == j { return JNAN }
+    t = bytes(j - i)
+    for x in i .. j { t[x - i] = jsat(h, p, x) }
+    if r == 10 { v = jsdecimal(t, 0, len(t)) } else { v = jsradix(t, 0, len(t), r) }
+    if m { v = v | 1 << 63 }
+    return host(5, "jsn_tag", v)
+}
+fn _parsefloat(vm, b) {
+    s = jstext(vm[JV_H], b)
+    h = vm[JV_H]
+    n = jslen(h, s)
+    p = jsbase(h, s)
+    i = 0
+    while i < n { if not jsspace(jsat(h, p, i)) { break } i += 1 }
+    t = bytes(n - i)
+    for x in i .. n { c = jsat(h, p, x) if c > 127 { c = 0 } t[x - i] = c }
+    i = 0
+    m = 0
+    if len(t) { if t[0] == '-' { m = 1 i = 1 } else if t[0] == '+' { i = 1 } }
+    if len(t) >= i + 8 { if t[i : i + 8] == "Infinity" { return 0x7ff0000000000000 | m << 63 } }
+    j = jsnumber_end(t, i)
+    if j == i { return JNAN }
+    v = jsdecimal(t, i, j)
+    if m { v = v | 1 << 63 }
+    return host(5, "jsn_tag", v)
+}
+data _URISAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
+data _URIMORE = ";/?:@&=+$,#"
+fn _encode(vm, s, whole_) {
+    h = vm[JV_H]
+    n = jslen(h, s)
+    p = jsbase(h, s)
+    o = bytes(n * 9 + 1)
+    m = 0
+    i = 0
+    u = bytes(4)
+    while i < n {
+        c = jspoint(h, p, i | n << 32)
+        i += 1 + (c > 0xffff)
+        if c < 128 { if find(_URISAFE, c, 0) < len(_URISAFE) or whole_ and find(_URIMORE, c, 0) < len(_URIMORE) { o[m] = c m += 1 continue } }
+        if c >= 0xd800 and c < 0xe000 { return jsoops(vm, 72, 0) }
+        k = jsrune_out(u, 0, c)
+        for j in 0 .. k { o[m] = '%' o[m + 1] = "0123456789ABCDEF"[u[j] >> 4] o[m + 2] = "0123456789ABCDEF"[u[j] & 15] m += 3 }
+    }
+    return jslatin(h, o[0 : m])
+}
+fn _percent(h, p, i, n) { if i + 2 >= n { return -1 } if jsat(h, p, i) != '%' { return -1 } a = jsat(h, p, i + 1) b = jsat(h, p, i + 2) if a > 127 or b > 127 { return -1 } a = jshex(a) b = jshex(b) if a > 15 or b > 15 { return -1 } return a * 16 + b }
+fn _decode(vm, s, whole_) {
+    h = vm[JV_H]
+    n = jslen(h, s)
+    p = jsbase(h, s)
+    o = bytes(n * 2 + 2)
+    m = 0
+    i = 0
+    u = bytes(4)
+    while i < n {
+        c = jsat(h, p, i)
+        if c != '%' { set2(o, m, c) m += 2 i += 1 continue }
+        b = _percent(h, p, i, n)
+        if b < 0 { return jsoops(vm, 72, 0) }
+        if b < 128 {
+            if whole_ and find(_URIMORE, b, 0) < len(_URIMORE) { for j in 0 .. 3 { set2(o, m, jsat(h, p, i + j)) m += 2 } } else { set2(o, m, b) m += 2 }
+            i += 3
+            continue
+        }
+        k = 0
+        if b & 0xe0 == 0xc0 { k = 2 } else if b & 0xf0 == 0xe0 { k = 3 } else if b & 0xf8 == 0xf0 { k = 4 }
+        if k == 0 { return jsoops(vm, 72, 0) }
+        for j in 0 .. k { x = _percent(h, p, i + j * 3, n) if x < 0 { return jsoops(vm, 72, 0) } u[j] = x }
+        r = jsrune(u[0 : k], 0)
+        if r >> 32 != k { return jsoops(vm, 72, 0) }
+        r = r & JLOW
+        if r >= 0xd800 and r < 0xe000 { return jsoops(vm, 72, 0) }
+        if r > 0xffff { set2(o, m, 0xd800 | r - 0x10000 >> 10) m += 2 r = 0xdc00 | r - 0x10000 & 1023 }
+        set2(o, m, r)
+        m += 2
+        i += k * 3
+    }
+    return jswide(h, o, m / 2)
+}
+fn _escape(h, s) {
+    n = jslen(h, s)
+    p = jsbase(h, s)
+    o = bytes(n * 6 + 1)
+    m = 0
+    x = "0123456789ABCDEF"
+    for i in 0 .. n {
+        c = jsat(h, p, i)
+        if c < 128 { if find("@*_+-./", c, 0) < 7 or c >= '0' and c <= '9' or c | 32 >= 'a' and c | 32 <= 'z' { o[m] = c m += 1 continue } }
+        if c < 256 { o[m] = '%' o[m + 1] = x[c >> 4] o[m + 2] = x[c & 15] m += 3 continue }
+        o[m] = '%' o[m + 1] = 'u' o[m + 2] = x[c >> 12] o[m + 3] = x[c >> 8 & 15] o[m + 4] = x[c >> 4 & 15] o[m + 5] = x[c & 15]
+        m += 6
+    }
+    return jslatin(h, o[0 : m])
+}
+fn _unescape(h, s) {
+    n = jslen(h, s)
+    p = jsbase(h, s)
+    o = bytes(n * 2 + 2)
+    m = 0
+    i = 0
+    while i < n {
+        c = jsat(h, p, i)
+        i += 1
+        if c == '%' {
+            x = _percent(h, p, i - 1, n)
+            if x >= 0 { c = x i += 2 } else if i + 4 < n { if jsat(h, p, i) == 'u' {
+                x = 0
+                for j in i + 1 .. i + 5 { y = jsat(h, p, j) if y > 127 { y = 99 } else { y = jshex(y) } if y > 15 { x = 1 << 40 } else { x = x * 16 + y } }
+                if x < 65536 { c = x i += 5 }
+            } }
+        }
+        set2(o, m, c)
+        m += 2
+    }
+    return jswide(h, o, m / 2)
+}

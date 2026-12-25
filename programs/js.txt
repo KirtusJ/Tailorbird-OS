@@ -1,0 +1,43 @@
+# js: runs a JavaScript file and writes what console.log says. Its status is 1 if the program ended with an error.
+#   js FILE        in the terminal of the system. Outside of it: humboldt run js.txt FILE.js =OPTIONS
+# OPTIONS, letters: m the file is a module, s memory is collected as often as possible (to find mistakes of the engine), t say how long it took
+use jsarr, jsstub
+
+fn main(text, options) {
+    if kind(text) == 0 { put("js FILE runs a JavaScript file.\n") return 1 }
+    if kind(options) == 0 { options = "" }
+    vm = jsbegin(256000000)
+    h = vm[JV_H]
+    has_console(vm)
+    if find(options, 's', 0) < len(options) { vm[JV_STRESS] = 1 }
+    r = jsscript(vm, text, "script")
+    if r == JEXC { tell(jsdescribe_error(vm)) return 1 }
+    return 0
+}
+fn tell(b) { put(b) put("\n") }
+fn jsdescribe_error(vm) {
+    h = vm[JV_H]
+    e = get8(h, J_EXC)
+    if jsisobj(e) { if jsclass(h, e) == JC_ERROR { s = jsgetn(vm, e, JN_stack) if s >> 48 == 0xfffd { return join("Uncaught ", jsutf8(h, s)) } } }
+    b = jstobytes(vm, e)
+    if kind(b) == 0 { b = jsdescribe(vm, e) }
+    return join("Uncaught ", b)
+}
+fn has_console(vm) {
+    h = vm[JV_H]
+    c = jsobject(h)
+    jshide(h, get8(h, J_GLOBAL), jsname(h, "console"), c)
+    jsteach(vm, c, "log 0\0info 0\0debug 0\0warn 0\0error 0\0", 4096)
+    jshide(h, get8(h, J_GLOBAL), jsname(h, "print"), jsfun(vm, 4096, jsname(h, "print"), 1))
+}
+# What the engine asks of the program that uses it: see lib/JS.md
+fn js_host(vm, k, base, n) {
+    h = vm[JV_H]
+    for i in 0 .. n { if i { put(" ") } b = jstobytes(vm, get8(h, base + 6 + i << 3)) if kind(b) == 0 { b = jsdescribe(vm, get8(h, base + 6 + i << 3)) } put(b) }
+    put("\n")
+    return JUNDEF
+}
+fn js_hostget(vm, o, k) { return JHOLE }
+fn js_hostset(vm, o, k, v) { return 0 }
+fn js_hostkeys(vm, o, r) { return 0 }
+fn js_hostpause(vm) { return 0 }

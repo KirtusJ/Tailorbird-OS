@@ -446,6 +446,7 @@ fn _letters(h, to, x, m) {
     if p >> 40 { p = p & 0xffffffffff paste(h, q, h[p : p + m * 2]) return 0 }
     for i in 0 .. m { set2(h, q + i * 2, h[p + i]) }
 }
+fn jsletters(h, to, x, m) { return _letters(h, to, x, m) }
 # Two texts joined. Long ones are only noted, and written when somebody looks at the letters
 fn jsjoin(h, x, y) {
     n = jslen(h, x)

@@ -189,7 +189,7 @@ fn _getid(c, i, r) {
     w = jsgeta(p, i)
     if jssc(p, c[JC_SCOPE], 16) & 8 or c[JC_CHAIN] { x = _through_with(c, i, r) if x { return r } }
     if d == 0 {
-        if w == JW_P_this { if c[JC_CHAIN] and _chained(c, w, r, 0) { return r } _i(c, JO_TOPTHIS, r, 0) return r }
+        if w == JW_P_this { if c[JC_CHAIN] and _chained(c, w, r, 0) { return r } if p[JQ_MODE] & 4 { _const(c, r, JUNDEF) } else { _i(c, JO_TOPTHIS, r, 0) } return r }
         if w == JW_P_new { if c[JC_CHAIN] and _chained(c, w, r, 0) { return r } return _const(c, r, JUNDEF) * 0 + r }
         if c[JC_CHAIN] and _chained(c, w, r, 0) { return r }
         if w == JW_undefined { _const(c, r, JUNDEF) return r }
@@ -199,7 +199,7 @@ fn _getid(c, i, r) {
     }
     k = jsdecl(p, d, 4)
     fl = jsdecl(p, d, 24)
-    if k == JD_IMPORT { _at(c, i) _i(c, JO_IMPORTED, r, 0) _word(c, jsword_value(p, w)) _word(c, 0) return r }
+    if k == JD_IMPORT { _at(c, i) _i(c, JO_IMPORTED, r, 0) _word(c, jsword_value(p, w)) _word(c, jsimport_cell(p, d)) return r }
     if fl & JDF_FAR {
         x = _cell_of(c, d)
         _at(c, i)
@@ -209,6 +209,13 @@ fn _getid(c, i, r) {
     q = jsdecl(p, d, 16)
     if _early(p, d, i) { _at(c, i) _i(c, JO_CHECK, q, 0) _word(c, jsword_value(p, w)) }
     return _mov(c, r, q)
+}
+# What stands for a name that comes from another module: a pair that is filled when the modules are joined
+fn jsimport_cell(p, d) {
+    l = p[JQ_IMPORTS]
+    if kind(l) == 0 { l = list(p[JQ_DN] + 1) p[JQ_IMPORTS] = l }
+    if kind(l[d]) == 0 { l[d] = JCELL | jspair(p[JQ_H], JINT, JHOLE) }
+    return l[d]
 }
 # May this use of a name in a register come before its line?
 fn _early(p, d, i) {
@@ -1014,11 +1021,11 @@ fn _object_part(c, e, o) {
     if k == 0 and known { if y == jsword_value(p, jsword(p, "__proto__", 0, 9)) { x = _r(c, v) return _i(c, JO_PROTO, _ab(o, x), 0) } }
     if k == 1 or k == 2 or k == 4 {
         x = _new(c, 1)
+        if known { _method_name(p, jsgeta(p, v), y, k) }
         _method(c, jsgeta(p, v), x, o)
         q = y & JLOW
-        if known { if k == 4 { set8(p[JQ_F], 0, get8(p[JQ_F], 0)) } q = _const_reg(c, y) }
-        if k == 4 { _word(c, JO_NAME | x << 16 | q << 32) return _i(c, JO_DEFE, _ab(o, q), x) }
-        _word(c, JO_NAME | k << 8 | x << 16 | q << 32)
+        if known { q = _const_reg(c, y) } else { _word(c, JO_NAME | (k & 3) << 8 | x << 16 | q << 32) }
+        if k == 4 { return _i(c, JO_DEFE, _ab(o, q), x) }
         return _word(c, JO_GETSET | (k | 4) << 8 | o << 16 | q << 32 | x << 48)
     }
     x = _new(c, 1)
@@ -1031,6 +1038,13 @@ fn _object_part(c, e, o) {
     _x(c, v, x)
     if _nameless(p, v) { _word(c, JO_NAME | x << 16 | q << 32) }
     _i(c, JO_DEFE, _ab(o, q), x)
+}
+fn _method_name(p, f, y, k) {
+    h = p[JQ_H]
+    if y >> 48 != 0xfffd { y = jslatin(h, jsnumber_bytes(y, 10)) }
+    if k == 1 { y = jsjoin(h, jslatin(h, "get "), y) }
+    if k == 2 { y = jsjoin(h, jslatin(h, "set "), y) }
+    set8(p[JQ_F], f * 80 + 40, y)
 }
 fn _const_reg(c, v) { r = _new(c, 1) _const(c, r, v) return r }
 # A function that knows the object it is a method of
@@ -1320,6 +1334,8 @@ fn _compile(up, f) {
     j = a
     while j { n += 1 j = jsnext(p, j) }
     _new(c, n)
+    # what a call brings beyond the parameters, or all of it, comes as one cell in the register behind them
+    if fl & (JFN_ARGS | JFN_REST | JFN_EVAL) { _new(c, 1) }
     _head(c, s, a)
     if fl & JFN_CTOR and fl & JFN_DERIVED == 0 { if jsfn(p, f, 56) { _i(c, JO_FIELDS, _ab(JR_THIS, JR_FUNC), 0) } }
     _parameters(c, a)
@@ -1410,10 +1426,11 @@ fn _arguments(c, r) {
         }
         if not some { v = 0 }
     }
-    _word(c, JO_ARGS | e << 8 | r << 16 | c[JC_CELL] << 32)
+    _word(c, JO_ARGS | e << 8 | r << 16 | c[JC_CELL] << 32 | _behind(c) << 48)
     if v { v = JCELL | v }
     _word(c, v)
 }
+fn _behind(c) { p = c[JC_P] n = JR_ARGS j = jsfn(p, c[JC_F], 8) while j { n += 1 j = jsnext(p, j) } return n }
 # The values that came go to the parameters: into the cell, taken apart, or replaced if they are undefined
 fn _parameters(c, a) {
     p = c[JC_P]
@@ -1425,7 +1442,7 @@ fn _parameters(c, a) {
         t = c[JC_TOP]
         k = jsk(p, j)
         x = j
-        if k == JA_SPREAD { x = jsgeta(p, j) _i(c, JO_REST, _ab(i, i - JR_ARGS), 0) }
+        if k == JA_SPREAD { x = jsgeta(p, j) _i(c, JO_REST, _ab(i, i - JR_ARGS), _behind(c)) }
         if k == JA_ID or k == JA_SPREAD { if jsk(p, x) == JA_ID { d = jsgetc(p, x) if d { if jsdecl(p, d, 24) & JDF_FAR { _setid(c, x, i, 1) } } } else { _apart(c, x, i, 1) } } else { _part(c, j, i, 1) }
         c[JC_TOP] = t
         i += 1
@@ -1607,7 +1624,7 @@ fn _constructor(c, i, f, has) {
     f = p[JQ_FN]
     jsmore(p, JQ_F, f * 80 + 80)
     fl = JFN_CTOR | JFN_METHOD | JFN_STRICT
-    if has & 2 { fl = fl | JFN_DERIVED }
+    if has & 2 { fl = fl | JFN_DERIVED | JFN_REST }
     x = f * 80
     for j in 0 .. 10 { set8(p[JQ_F], x + j * 8, 0) }
     set4(p[JQ_F], x, fl)
@@ -1615,10 +1632,11 @@ fn _constructor(c, i, f, has) {
     k = _compiler(p, c)
     k[JC_F] = f k[JC_FL] = fl k[JC_BASE] = c[JC_SCOPE] k[JC_SCOPE] = c[JC_SCOPE]
     if has & 2 {
+        _new(k, 1)
         t = _new(k, 8)
         _i(k, JO_SUPER, _ab(t + 4, JR_FUNC), 0)
         _mov(k, t + 1, JR_NEW)
-        _i(k, JO_REST, _ab(t + 6, 0), 0)
+        _i(k, JO_REST, _ab(t + 6, 0), JR_ARGS)
         _word(k, JO_CALLV | 2 << 8 | t << 16 | t + 7 << 48)
         if has & 1 { _i(k, JO_FIELDS, _ab(t + 7, JR_FUNC), 0) }
         _i(k, JO_RET, t + 7, 0)
@@ -1641,16 +1659,16 @@ fn _class_parts(c, i, o) {
                 a = jsgeta(p, m)
                 x = _new(c, 1)
                 w = jsword_bytes(p, jsgeta(p, a))
-                set8(p[JQ_F], f * 80 + 40, jsname(p[JQ_H], w))
+                _method_name(p, f, jsname(p[JQ_H], w), k)
                 _method(c, f, x, to)
-                if k < 4 { _word(c, JO_NAME | k << 8 | x << 16 | _const_reg(c, jsname(p[JQ_H], w)) << 32) }
                 if fl & 8 { y = _x(c, a, _new(c, 1)) _word(c, JO_DEFPRIV | k << 8 | o << 16 | y << 32 | x << 48) } else { _i(c, JO_INITC, _ab(x, c[JC_CELL]), jsgetd(p, m)) }
             } else {
                 y = _key_of(c, m)
-                if y >> 62 == 1 { y = y & JLOW } else { y = _const_reg(c, y) }
+                calc = y >> 62 == 1
+                if calc { y = y & JLOW } else { _method_name(p, f, y, k) y = _const_reg(c, y) }
                 x = _new(c, 1)
                 _method(c, f, x, to)
-                _word(c, JO_NAME | (k & 3) << 8 | x << 16 | y << 32)
+                if calc { _word(c, JO_NAME | (k & 3) << 8 | x << 16 | y << 32) }
                 _word(c, JO_METHOD | (k & 3) << 8 | to << 16 | y << 32 | x << 48)
             }
         } else if k == 7 and fl & 4 {

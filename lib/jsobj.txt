@@ -64,6 +64,8 @@ fn jsmake(h, shape, c, room) {
     set8(h, a + 1 << 3, shape)
     set8(h, a + 2 << 3, a + k)
     set8(h, a + 3 << 3, 0)
+    # classes with properties that no shape shows: see JF_ODD in jsprop.txt
+    if c == 2 or c == 7 or c == 18 or c == 19 or c == 22 or c == 25 { set8(h, a << 3, get8(h, a << 3) | 1 << 57) }
     for i in a + 4 .. a + k { set8(h, i << 3, 0) }
     for i in a + k .. a + k + room { set8(h, i << 3, JUNDEF) }
     return JOBJ | a
@@ -218,6 +220,18 @@ fn jsadd(h, o, k, flags) {
     }
     return p + n
 }
+# The entry i, for the name k, of a shape that belongs to one object is removed
+fn jsforget(h, s, k, i) {
+    t = get8(h, s + 2 << 3) & JLOW
+    set8(h, t + 3 + i * 2 << 3, JHOLE)
+    set8(h, s + 6 << 3, get8(h, s + 6 << 3) + 1)
+    x = get8(h, t + 2 << 3)
+    if x == 0 { return 0 }
+    x = x & JLOW
+    m = (get8(h, x << 3) & JLOW) - 2
+    j = (k & JLOW) * 0x9e3779b1 >> 14 & m
+    loop { y = get8(h, x + 1 + j << 3) if y == 0 { return 0 } if y == i + 1 { set8(h, x + 1 + j << 3, -1) return 0 } j = j + 1 & m }
+}
 # Leaves out the entries that were removed
 fn _together(h, a) {
     s = jsalone(h, a)
@@ -275,6 +289,9 @@ fn _sparse(h, e, i) {
         j = j + 1 & m
     }
 }
+fn jssparse_at(h, e, i) { return _sparse(h, e, i) }
+fn jssparse_put(h, o, i, v) { return _sparse_add(h, o, i, v) }
+fn jsel_out(h, o, i) { return _el_out(h, o, i) }
 fn _sparse_new(h, room) {
     size = 8
     while size < room * 2 { size = size * 2 }

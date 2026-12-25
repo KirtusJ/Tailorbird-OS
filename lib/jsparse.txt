@@ -11,7 +11,7 @@ const JQ_ERR = 25 const JQ_ERRAT = 26 const JQ_STRICT = 27 const JQ_FUN = 28 con
 const JQ_NOIN = 32 const JQ_COVER = 33 const JQ_LABELS = 34 const JQ_MODE = 35 const JQ_ASSIGNS = 36 const JQ_H = 37 const JQ_VM = 38
 const JQ_PRIV = 39      # classes around: a list of private names each
 const JQ_LOOPS = 40     # how many loops, and with 65536 each switch, are around
-const JQ_EXPORTS = 41 const JQ_OCTAL = 42 const JQ_OUTER = 43 const JQ_FIELD = 44 const JQ_BODY = 45 const JQ_LAZYAT = 46 const JQ_PATTERN = 47 const JQ_STATIC = 48
+const JQ_EXPORTS = 41 const JQ_OCTAL = 42 const JQ_OUTER = 43 const JQ_FIELD = 44 const JQ_BODY = 45 const JQ_LAZYAT = 46 const JQ_PATTERN = 47 const JQ_STATIC = 48 const JQ_IMPORTS = 49
 # Kinds of words
 const JT_END = 0 const JT_NUM = 1 const JT_STR = 2 const JT_NAME = 5 const JT_PRIV = 6 const JT_BIG = 7
 const JT_LC = 10 const JT_RC = 11 const JT_LP = 12 const JT_RP = 13 const JT_LB = 14 const JT_RB = 15 const JT_DOT = 16 const JT_DOTS = 17
