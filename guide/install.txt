@@ -1,0 +1,31 @@
+# Install programs
+
+% Place for the shop: where to find it, how to install, update and uninstall there
+You get a new program when Taylor makes one for you. Tell her what it should do. When it is ready, a window named "Safety check" asks you whether to install it.
+
+An AI model on another computer can also send you a program, if you have allowed that in Settings, under AI access. The Safety check asks you then, too.
+
+Programs for Windows, Mac, Linux or phones do not run here.
+
+## The Safety check
+
+Before anything is installed or saved that you did not write yourself, the system asks you in a window named "Safety check". It tells you where the program comes from, what it can do, and what it cannot do. Nothing happens until you answer. If you are not sure, say no: then nothing on your computer changes.
+
+The program Taylor has no influence on this window, and neither has an AI model. In the first second it accepts no "yes", so that nobody agrees by accident.
+
+What the Safety check cannot tell you: whether a program does its work well. Try the program first. Its window is open while you are being asked.
+
+## What a program that you install can do
+
+It can | open windows, save files in a folder of its own, see the time, and open another file if you pick that file yourself
+It cannot | see your other files, use the internet, start or stop other programs, or read what you type elsewhere
+
+These limits stay after you have installed it. The window of such a program always has a yellow label.
+
+## Uninstall
+
+Open Tailorbird and choose "What Taylor made". Beside each program there is the button "Uninstall". What you saved in that program is deleted with it.
+
+## Where the word comes from
+
+Inside the system, the Safety check has the name "checkweighman". In coal mines the men were paid by the weight of the coal they brought up, and the scales belonged to the owner of the mine. So the miners chose and paid a man of their own who stood beside the scales and weighed again. In Britain a law gave them that right in 1860.

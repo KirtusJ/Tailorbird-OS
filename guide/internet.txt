@@ -1,0 +1,36 @@
+# The internet
+
+## How to connect
+
+With a cable: plug a network cable into the computer and into your router. Wait some seconds. You need no settings.
+
+With a phone: this works with Android phones, also over their Wi-Fi or mobile data.
+
+1. Connect the phone to the computer with its USB cable.
+2. Open the settings of the phone, look for "Tethering" or "Hotspot", and switch on "USB tethering".
+3. Wait some seconds. The bar at the top then says "Connected".
+
+With a network adapter for USB: many of them work. Plug it in, and the network cable into it.
+
+% Place for Wi-Fi, when it works. Until then:
+Wi-Fi does not work yet.
+
+## What the bar at the top says
+
+Connected | you can use the internet
+No internet | the connection to your router works, but the router reaches nobody. Look at the router, or ask your internet company
+Not connected | no cable, no network card that this system knows, or no answer from the router
+Connecting | the system is trying. This takes some seconds
+
+Click on it to see the reason, and what you can do about it.
+
+## Websites
+
+% Place for the new browser engine, when it works
+The web browser is called Surfbird. It shows text, pictures, tables, links and forms. It does not run the programs that many websites contain. So some websites look plain, and those that consist only of a program stay empty: most video sites, maps and online shops.
+
+Surfbird opens a website over a secure connection (https) only if the website can prove who it is. If it cannot, Surfbird says so and does not open it. There is no button to open it anyway, because somebody else could be pretending to be that website.
+
+## The firewall
+
+The firewall decides which connections are allowed. From outside, nobody can connect to this computer unless you allow it in Settings, under Firewall.

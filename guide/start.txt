@@ -1,0 +1,30 @@
+# Start here
+
+Tailorbird OS is an operating system: the software that runs a computer, as Windows, macOS or Android do. You can use it to write, look at pictures, read websites and keep files. A helper named Taylor makes small programs and texts for you when you say what you need.
+
+> This is an early version for trying out. It was tested in simulated computers, and hardly on real ones. Do not keep the only copy of anything important here.
+
+## Your first five minutes
+
+1. Click the bird in the upper left corner. This opens the list of all programs. Type the first letters of a name to find one, and press Enter.
+2. Open the program Files to see what is there. Your own texts are in the folder "notes".
+3. Look at the bar at the top, on the right. There it says whether you are connected to the internet.
+4. Open the program Tailorbird, type "a shopping list with milk and bread", and click "Send to Taylor". You see how a small program is made, and you decide whether to install it.
+5. To shut down, click the bird in the upper left corner, and then "Shut down".
+
+## If you started it from a USB stick
+
+The disk inside your computer is not used, and nothing on it is changed. Everything you save goes onto the stick. When you shut down and take the stick out, your computer starts as it did before.
+
+Do not pull the stick out while the system is running: your files and the system itself are on it. Shut down first.
+
+If the bar at the top warns that your files are not being kept, no place for them was found. Then everything you save is lost when you shut down.
+
+% Place for: installing the system on a disk, when that works
+## Where to read on
+
+The desktop | windows, the bar, and useful keys
+Files and USB sticks | save, find, copy and delete
+The internet | how to connect, and how to read websites
+Ask Taylor | how to have something made
+When something goes wrong | the most common problems, and what helps

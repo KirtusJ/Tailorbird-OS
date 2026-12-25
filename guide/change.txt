@@ -1,0 +1,17 @@
+# Change the system
+
+The whole system can be changed on itself. Its sources are in the folder /system. In the Terminal, copy them, change the copies, and make a new system from them:
+
+    cp /system /mine
+    build /mine
+    boot /new.efi
+    restart
+
+"boot" puts the new system on the disk from which this one was started, and keeps the one before it beside it. If the new one does not start, choose the file BEFORE.EFI in the start menu of your computer.
+
+The kernel is written in Canary. A checker looks at each of its functions before it is accepted, and shows that it stays inside its memory and comes to an end. That does not show that what it does is right. The programs are written in Humboldt. Each one has memory of its own, and gets only what the list of programs names for it.
+
+/system/lib | libraries that programs use
+/system/programs | the programs of the system
+/system/build.txt | makes a system from all of them
+/system/NOTICES.md | the licences of what others made

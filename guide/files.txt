@@ -1,0 +1,32 @@
+# Files and USB sticks
+
+The program Files shows your folders and files. Double-click a file to open it with the program that fits.
+
+/notes | your texts, tables and web pages
+/pictures | your pictures
+/programs | programs as text, for people who write programs
+/disks | USB sticks and other disks, as soon as they are plugged in
+/system | the files of the system itself. You can read and copy them, but not change them
+
+## Deleting
+
+A file that you delete in the program Files is gone. There is no recycle bin yet, so it cannot be brought back. What Taylor made or changed is different: she keeps the version before. See the page "Ask Taylor".
+
+## USB sticks
+
+Plug in the stick. After a few seconds it is in the folder "disks".
+
+% Place for exFAT, when it works
+Sticks with the format FAT32 work. Sticks of 64 GB and more usually have the format exFAT, which does not work yet. Disks from Windows (NTFS), Mac (APFS) and Linux (ext4) cannot be read either.
+
+Before you take a stick out, wait until its light stops blinking. If a stick is taken out while something is being saved, that file can be damaged.
+
+> The stick from which you started this system has to stay in until you have shut down.
+
+## What happens if the power fails
+
+If the power fails while a file is being saved, you have either the old version or the new one, and not a half of each. On other USB sticks this is not certain.
+
+## Who can read your files
+
+Your files are not encrypted, and there is no password when the system starts. Whoever has the stick can read everything on it.

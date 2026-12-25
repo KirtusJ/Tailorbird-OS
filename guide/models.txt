@@ -1,0 +1,35 @@
+# AI models
+
+An AI model is a program that has learned from very many texts to answer questions and to write. Taylor uses one for everything that her templates cannot do. You get one in the program "AI models".
+
+> AI models make mistakes, and they sound just as sure when they are wrong. Check everything that matters. Small ones are wrong more often.
+
+## On this computer
+
+Nothing you write leaves the computer, and after the download you need no internet. It costs nothing. Answers take longer, especially the first one.
+
+Qwen3.5 9B | the best one for this computer. Needs 8 GB of memory, and 5.7 GB of room on the disk
+Qwen3.5 4B | half as large and twice as fast. Needs 5 GB of memory
+Qwen3.5 2B | for older computers. Often gets facts wrong
+Qwen3.5 0.8B | only to try it out
+
+1. Open the program "AI models" and click "Download". You can go on working meanwhile.
+2. If the connection breaks off, the download goes on by itself where it was.
+3. At the end the system checks that the file is the right one. If it is not, it is deleted.
+4. Open Tailorbird. Below the text field, click on "AI model" and choose it.
+
+The processor of your computer has to be from about 2015 or later (it has to know AVX2).
+
+## At a company on the internet
+
+These are better and faster. What you ask is sent to the company, and most of them cost money.
+
+1. Make an account at the company, for example Anthropic or OpenAI, and create an API key there. That is a password for programs. Treat it like any other password.
+2. Open the program "AI models" and click "Add to my list".
+3. Open Tailorbird, choose the page "AI models", click on the entry, type the API key, and click "Save".
+
+The key is stored on this computer. The AI model never sees it, and Taylor's programs do not either.
+
+## On another computer at home
+
+If you run an AI model with llama.cpp, Ollama, vLLM or LM Studio on another computer, choose "OpenAI, or a compatible server" on the page "AI models" in Tailorbird, and enter the address of that computer.

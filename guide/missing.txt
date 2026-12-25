@@ -1,0 +1,23 @@
+# What it cannot do yet
+
+This system is young. These things do not work yet, so that you do not have to search for them:
+
+% Take a line out when it works: Wi-Fi, installing on a disk, websites with programs, git
+Large USB sticks | those with the format exFAT, usually 64 GB and more. Use a stick with FAT32
+Wi-Fi | use a cable, a USB network adapter, or an Android phone
+Sound | there is none
+Printing | copy the file to a USB stick and print it on another computer
+Many websites | those that consist of a program stay empty, such as video sites and maps
+Sleep | shut down instead. The state of the battery is not shown either
+A password at the start | whoever has the computer or the stick can use it and read all files
+Encryption | your files are stored as they are
+Several people | there is one person, and no accounts
+Installing on the disk of a computer | the system runs from a USB stick
+Other languages | everything is in English, and the keyboard has only a few layouts
+Bluetooth, cameras, fingerprint readers | not supported
+Many trackpads | use a mouse with a USB cable
+Programs for Windows, Mac or Linux | they do not run here
+
+## Who checked it
+
+So far only the people who make it have tested it, in simulated computers. Nobody else has checked whether it is secure. Do not use it for banking, for work with secrets, or for anything where a mistake would do harm.

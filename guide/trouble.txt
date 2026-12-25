@@ -1,0 +1,38 @@
+# When something goes wrong
+
+## A window does not react any more
+
+Open the Task Manager, choose the program, and end it. What was not saved in it is lost. If nothing reacts, not even the mouse, hold the power button of the computer for ten seconds.
+
+If a part of the system itself stops, for example the network, the system starts that part again. What it was doing at that moment is lost, and everything else goes on.
+
+## There is no internet
+
+1. Click on the words at the right end of the bar at the top. The page that opens says what is wrong.
+2. Check the cable at both ends, and whether your router is switched on.
+3. Without a cable, use an Android phone. See the page "The internet".
+
+## Something cannot be saved
+
+The disk is full, or it was taken out. Open Settings and choose "About this computer" to see how much room is left. Delete files you no longer need. If this system runs from a small USB stick, put it on a larger one: it uses all the room on it at the next start.
+
+## Taylor does not make what I want
+
+- Say more exactly what it should do, and give an example.
+- Without an AI model she knows only a few templates. Choose an AI model below the text field.
+- A small AI model often fails at programs. Try a larger one, or one at a company on the internet.
+- Switch on "Extra check" below the text field.
+
+## An AI model does not answer
+
+At a company on the internet: check that you are connected, that the API key is right, and that your account has credit left. The message in the window says which of these it is, if the company told it.
+
+On this computer: the first answer can take several minutes, because the AI model has to be read from the disk first.
+
+## The system does not start any more
+
+If you changed the system itself, choose the file BEFORE.EFI in the start menu of your computer. That is the version before. The start menu opens with a key right after switching on, often F12, F9 or Esc.
+
+## Is my computer still all right?
+
+Tell Taylor: is everything all right? She looks at the activity log, your installed programs, free space and the firewall, and writes the result into your notes.

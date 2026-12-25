@@ -1,0 +1,39 @@
+# Ask Taylor
+
+Taylor is the bird with the hard hat in the program Tailorbird. She is a program, and not a person. Tell her in your own words what you need, and click "Send to Taylor".
+
+a shopping list with milk and bread | a small program. Works without an AI model
+a timer for 25 minutes | the same
+open files and put it on the left | she does it on your desktop. Works without an AI model
+write a letter that asks the town for a bench | a text. Needs an AI model
+review /notes/plan.txt | she tells you what is weak in it. Needs an AI model
+
+## Without and with an AI model
+
+Without an AI model Taylor uses templates: ready-made patterns for lists, timers, counters, notes, converters, tables, calendars, letters and simple pictures. For everything else she needs an AI model. The page "AI models" tells you how to get one. You choose it below the text field.
+
+## What happens when you ask for something
+
+1. Taylor makes it in a test area. That is a closed space from which nothing can reach your files or the internet.
+2. If it is a program, it runs there for a moment. Its window opens, and you can try it.
+3. The Safety check asks you whether to install or save it. If you say no, nothing changes.
+
+If the AI model wants to read one of your files, or to connect to an address, you are asked each time. You see exactly what is sent, and where to.
+
+## Change something, or go back
+
+Everything that Taylor made is on the page "What Taylor made". Click "Change" and say what should be different. You then see each line that would change, before you agree.
+
+The version before is kept. To get it back, click "Restore old version", or tell Taylor: undo
+
+## What Taylor remembers
+
+Tell her, for example: remember that my shop closes at six. She writes this into the file "What Taylor should remember" in your notes. You can change or delete it there. If you use an AI model, this text is sent along with each request.
+
+## The activity log
+
+This page shows what the programs did since the computer was started: what was made, what you allowed, and what was refused. No program can change it. You can save it as a file.
+
+## Tools from other people
+
+There are servers on the internet with tools that an AI model can use, for example for the weather or a calendar (the standard for this is called MCP). You can add such a server on the page "AI models" in Tailorbird. Before each use you see which tool it is and what is sent, and you can say no.

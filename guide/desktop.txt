@@ -1,0 +1,33 @@
+# The desktop
+
+## The bar at the top
+
+The bird on the left | the list of all programs, and the buttons to restart and shut down
+In the middle | the windows that are open. Click on a name to bring that window to the front
+On the right | whether you are connected to the internet, and the date and time
+
+## Windows
+
+Drag a window by its title to move it. Drag its edges to change its size. Drag it to the top edge of the screen to fill the screen, or to the left or right edge to fill one half.
+
+The three signs at the right end of the title hide the window, make it as large as the screen, and close it. A hidden window is still open: click on its name in the bar.
+
+A yellow label on a window means: this program was made by Taylor or sent to you, and it runs in a closed area of its own. It cannot see your other files, and it cannot use the internet.
+
+## Useful keys
+
+"Windows key" means the key with the Windows sign. On an Apple keyboard it is the Command key.
+
+Windows key | open the list of programs
+Windows key + T, E or W | open the Terminal, Files or the web browser
+Windows key + L | change between light and dark
+Windows key + arrow keys | fill the screen, fill one half, or hide the window
+Alt + Tab | go to the window you used before
+Alt + F4 | close the window
+Ctrl + C, X, V | copy, cut, paste
+Ctrl + Z, Ctrl + Y | undo, and do it again after all
+Ctrl + S, Ctrl + F | save and find, in the text editor
+
+## Make it larger or smaller
+
+If letters are too small or too large, open the program Settings and choose Appearance. There you can change the size of everything, and choose light or dark.
