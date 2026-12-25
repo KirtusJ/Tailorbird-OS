@@ -1,0 +1,51 @@
+# `shop ...` in the terminal: what there is, and installing it, in lines. The terminal starts this and shows what it logs at once.
+use os, words, json, shop
+data HELP = "shop                   opens the Shop in a window\nshop list              what there is, and what is installed\nshop install NAME      installs a program, or updates it\nshop remove NAME       uninstalls it, and keeps what you saved with it\nshop back NAME         goes back to the version before\nshop look              fetches the newest list from the internet\nshop stop              stops what the shop is doing\n"
+# w: the words, each with a 0 behind it
+fn main(w) {
+    e = find(w, 0, 0)
+    a = w[0 : e]
+    b = ""
+    if e + 1 < len(w) { b = w[e + 1 : find(w, 0, e + 1)] }
+    if a == "list" { return lists() }
+    if a == "stop" { ask(SHOP | SHOP_STOP << 8, nil, nil, nil) return "" }
+    k = ""
+    if a == "look" { k = "look" }
+    if len(b) > 0 {
+        if a == "install" or a == "update" { k = join("add ", b) }
+        if a == "remove" or a == "uninstall" { k = join("remove ", b) }
+        if a == "back" { k = join("back ", b) }
+    }
+    if len(k) == 0 { return HELP }
+    r = ask(SHOP | SHOP_DO << 8, k, nil, nil)
+    if kind(r) == 2 { return join(r, "\n") }
+    if kind(r) == 0 { return "The part of the system that installs programs does not answer.\n" }
+    was = ""
+    loop {
+        h = ask(SHOP | SHOP_HOW << 8, nil, nil, nil)
+        if kind(h) != 2 { return "" }
+        t = h[16 : len(h)]
+        if find(t, '|', 0) == 0 { return ended_(shop_field(t, 2)) }
+        x = shop_field(t, 1)
+        if x != was { was = copied(x) log(join(x, " ...\n")) }
+        sleep(SECOND / 10)
+    }
+}
+fn ended_(t) { if t == "+" { return "The list is up to date.\n" } if starts(t, "+") { t = t[1 : len(t)] } return join(t, "\n") }
+fn lists() {
+    d = ask(SHOP | SHOP_INDEX << 8, nil, nil, nil)
+    have = shop_installed()
+    if kind(d) != 2 { d = "{}" }
+    o = ""
+    for i in 0 .. 150 {
+        e = json_at(d, join("packages.", decimal(i)))
+        if kind(e) != 2 { break }
+        n = json_text(json_at(e, "name"))
+        l = shop_line(have, n)
+        t = "not installed"
+        if kind(l) == 2 { t = join("installed, version ", shop_field(l, 1)) if shop_field(l, 1) != json_text(json_at(e, "version")) { t = join(t, "; there is a newer one, ", json_text(json_at(e, "version"))) } }
+        o = join(o, join(padded(n, 14), json_text(json_at(e, "about")), "  ("), t, ")\n")
+    }
+    if len(o) == 0 { return "The shop is empty.\n" }
+    return o
+}

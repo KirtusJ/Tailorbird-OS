@@ -185,7 +185,7 @@ def once_for_all(t=None):
 def the_journal(t=None):
     'written into a file it can be checked by somebody else, and one changed letter is noticed'
     import journal_check as J
-    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS 0.9.2', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
+    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS 0.9.3', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
     t.check(n > 20 and not w, (n, w[:3]))
     if n < 9: return
     t.check((n > 1000 or 'The checkweighman is here' in x) and 'ask a model' in x and 'began: builder' in x, x[:600]); l = x.splitlines(); k = len(l) // 2; e = json.loads(l[k]); r = bytearray.fromhex(e['raw']); r[70] ^= 1; e['raw'] = r.hex(); t.check(J.check('\n'.join(l[:k] + [json.dumps(e)] + l[k + 1:]))[1], 'a changed entry was not noticed'); t.check(J.check('\n'.join(l[:k] + l[k + 1:]))[1], 'a missing one was not noticed')

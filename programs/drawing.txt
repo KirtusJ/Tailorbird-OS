@@ -28,8 +28,9 @@ fn paint(g, s) {
     c = g[G_C]
     r = box(0, 52, g[G_WIDE], g[G_HIGH] - 52)
     p = s[S_P]
-    x = g[G_X] * 16
-    y = (g[G_Y] - 52) * 16
+    # as exact as the screen can say it
+    x = quot(g[G_FINEX] * 64, c[C_SCALE])
+    y = quot(g[G_FINEY] * 64, c[C_SCALE]) - 52 * 16
     if pressed(g, r) and g[G_BUTTON] & 15 == 1 { paste(s[S_OLD], 0, p[C_BUF]) s[S_X] = x s[S_Y] = y draw_to(s, x, y) } else if held(g, r) and g[G_EVENT] == E_MOVE { draw_to(s, x, y) }
     if chord(g, 'z') { undo_(s) }
     blank(g, tint(g, T_SHADE))
@@ -37,6 +38,7 @@ fn paint(g, s) {
     tools(g, s, c)
     show(g)
 }
+fn quot(a, b) { if a < 0 { return 0 - (0 - a) / b } return a / b }
 fn draw_to(s, x, y) {
     w = (4 + s[S_PEN] * s[S_PEN] * 5) * 8
     if larger(x, y) < 30000 and smaller(x, y) > -2000 { stroke(s[S_P], larger(s[S_X], 0) | larger(s[S_Y], 0) << 32, larger(x, 0) | larger(y, 0) << 32, get4(INKS, s[S_INK] * 4) | w << 32) }

@@ -1,0 +1,72 @@
+# Programs that are installed from the shop: "packages". programs/shop.txt is the part of the system that installs them, one at a time.
+#   /packages/index             the newest list of what there is, as it came. The one in the system, /system/store/index.json, is the first
+#   /packages/list              what is installed: a line for each, name|version|title|kind|about|rights|memory|opens|icon. This one file decides
+#   /packages/NAME/VERSION/     its files, package.json, and `program`, `code`, `sum`: what was compiled here
+#   /packages/NAME/files/       what it keeps itself. It stays when a new version comes
+use os, words, files, sha
+const SHOP = 0
+const SHOP_INDEX = 1    # the list of what there is
+const SHOP_DO = 2       # "add NAME", "remove NAME", "erase NAME" (with what it kept), "back NAME", "look" for a new list. 1, or why not
+const SHOP_HOW = 3      # what is being done: 8 bytes that came, 8 in all, then text: what it is|step|what became of the last one
+const SHOP_STOP = 4
+const SHOP_STEP = 5     # only from its own worker
+data SHOP_LIST = "/packages/list"
+fn shop_folder(name, version) { return join("/packages/", name, "/", version) }
+fn shop_field(l, n) {
+    at = 0
+    while n > 0 { at = find(l, '|', at) + 1 n -= 1 }
+    if at > len(l) { return "" }
+    return l[at : find(l, '|', at)]
+}
+fn shop_has(words, w) { return where_is(join(" ", words, " "), join(" ", w, " "), 0, 0) >= 0 }
+# Its line in the list, or nil
+fn shop_line(d, name) {
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) if shop_field(d[at : e], 0) == name { return d[at : e] } at = e + 1 }
+    return nil
+}
+fn shop_installed() { d = read(SHOP_LIST) if kind(d) != 2 { return "" } return d }
+# The words for what a package may do. Others are not given to any
+fn shop_rights(words) {
+    r = SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES
+    at = 0
+    while at < len(words) {
+        e = find(words, ' ', at)
+        w = words[at : e]
+        at = e + 1
+        if len(w) == 0 or w == "own" or w == "files" { continue }
+        if w == "net" { r = r | 1 << 8 + NET continue }
+        if w == "models" { r = r | 1 << 8 + 11 continue }
+        return -1
+    }
+    return r
+}
+# Starts it. x: a list of inputs. The number of its process, or a sentence why not. Whoever calls this gives rights that it has to have itself
+fn shop_start(l, x) {
+    f = shop_folder(shop_field(l, 0), shop_field(l, 1))
+    p = read(join(f, "/program"))
+    c = read(join(f, "/code"))
+    if kind(p) != 2 or kind(c) != 2 { return "Its files are missing. Open the Shop and install it again." }
+    if shop_hex(sha256(p)) != read(join(f, "/sum")) { return "Its files were changed after it was installed, so it is not started. Open the Shop and install it again." }
+    r = shop_rights(shop_field(l, 5))
+    if r < 0 { return "It asks for something that no package gets." }
+    if shop_field(l, 3) == "app" { r = r | 1 << 8 + SCREEN | 1 << 8 + DESK }
+    o = options(shop_field(l, 0), r, number(shop_field(l, 6)) << 20, x)
+    if not shop_has(shop_field(l, 5), "files") {
+        # nothing but its own folder
+        own = join("/packages/", shop_field(l, 0), "/files")
+        paste(o, 64, own)
+        paste(o, 128, own)
+    }
+    # a command: what it logs comes to whoever started it, at once
+    if shop_field(l, 3) != "app" { set4(o, 28, 3) }
+    a = two(sheet(len(p)), sheet(len(c)))
+    paste(a[0], 0, p)
+    paste(a[1], 0, c)
+    k = begin(a, o)
+    drop(a[0])
+    drop(a[1])
+    if k < 0 { return "There is not enough free memory to start it. Close a program and try again." }
+    return k
+}
+fn shop_hex(b) { o = bytes(len(b) * 2) for i in 0 .. len(b) { paste(o, i * 2, hex_text(b[i], 2)) } return o }

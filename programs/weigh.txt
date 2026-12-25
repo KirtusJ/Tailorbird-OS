@@ -502,11 +502,13 @@ fn question(s) {
     # without a desk the console asks
     if not host(5, 26, DESK) { return 0 }
     # always at the same place, in the middle
-    z = ask(SCREEN | WIDTH << 8, nil, nil, nil)
+    z = screen_size()
+    x = ((z & 0xffff) - 640) / 2
+    z = z >> 16 & 0xffff
     h = 520
     if a[A_KIND] == "may" { h = 300 if a[A_WHAT] == W_USE { h = 470 } }
-    if kind(a[A_LINES]) == 2 and a[A_KIND] != "may" { h = smaller(690, (z >> 16) - 90) a[A_LINES] = wrapped(a[A_LINES]) }
-    a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(66, ((z >> 16) - h) / 2 + 17), 640, h), FIXED | ABOVE)
+    if kind(a[A_LINES]) == 2 and a[A_KIND] != "may" { h = smaller(690, z - 90) a[A_LINES] = wrapped(a[A_LINES]) }
+    a[A_WINDOW] = ui_at("The checkweighman asks", box(x, larger(66, (z - h) / 2 + 17), 640, h), FIXED | ABOVE)
     a[A_SINCE] = now()
     attend(a[A_WINDOW])
     paint(s)
