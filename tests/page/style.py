@@ -3,6 +3,7 @@ have to say the same. Compared are properties whose computed value does not depe
 import glob, os, re, shutil, struct, subprocess, sys, tempfile, collections
 import lxml.html
 from chrome import *
+from sheets import sheets_of
 PROPS = 'display position float clear color background-color font-size font-weight font-style text-align text-transform white-space list-style-type visibility box-sizing overflow-x overflow-y z-index opacity flex-direction flex-wrap justify-content align-items flex-grow flex-shrink order border-top-width border-left-width border-top-style border-bottom-color text-decoration-line letter-spacing cursor border-collapse text-overflow object-fit word-break overflow-wrap max-width text-indent'.split()
 H = os.path.abspath(sys.argv[1]); PAGES = os.path.abspath(sys.argv[2]); V = '-v' in sys.argv; names = [a for a in sys.argv[3:] if a != '-v'] or sorted(os.listdir(PAGES))
 W = tempfile.mkdtemp()
@@ -32,20 +33,7 @@ def same(p, a, b):
 c = Chrome(1000, 700); total = wrong = 0; by = collections.Counter()
 for name in names:
     s = Saved(os.path.join(PAGES, name)); g = c.open(s, pictures=False); r = g.evaluate(JS, PROPS)
-    # the sheets in the order Chrome has them, with those they import in their place
-    sheets = []
-    def add(text, base, media, deep=0):
-        for m in re.finditer(r'''@import\s+(?:url\(\s*)?['"]?([^'")\s;]+)['"]?\s*\)?\s*([^;]*);''', re.sub(r'/\*.*?\*/', '', text, flags=re.S)):
-            x = s.get(urljoin(base, m[1]))
-            if x and deep < 4: add(x[0].decode('utf-8', 'replace'), urljoin(base, m[1]), m[2].strip(), deep + 1)
-        sheets.append((f'@media {media} {{' + text + '\n}' if media and media != 'all' else text).encode())
-    for e in g.query_selector_all('style, link[rel~="stylesheet" i]'):
-        x = e.evaluate("e => [e.tagName, e.href || '', e.media || '', e.textContent, !!e.closest('svg'), e.disabled || (e.rel || '').includes('alternate')]")
-        if x[5] and x[0] != 'STYLE': continue
-        if x[0].upper() == 'STYLE': add(x[3], s.url, x[2])
-        else:
-            y = s.get(x[1])
-            if y: add(y[0].decode('utf-8', 'replace'), x[1], x[2])
+    sheets = sheets_of(g, s)
     body = s.get(s.url)[0]; g.close(); open(W + '/page', 'wb').write(body); open(W + '/sheets', 'wb').write(b''.join(struct.pack('<I', len(x)) + x for x in sheets))
     q = subprocess.run([H, 'run', 'style_test.txt', 'page', 'sheets', '=' + ''.join(p + ' ' for p in PROPS), '=1000 700 0', '--read', '.', '--allow', 'time', '--allow', 'log', '--memory', '2147483647', '--steps', '1000000000000'], cwd=W, capture_output=True)
     if q.returncode: print(name, 'stopped:', q.stderr.decode('utf-8', 'replace')[:300]); wrong += 1; continue

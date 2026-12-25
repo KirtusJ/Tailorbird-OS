@@ -1,0 +1,506 @@
+# Boxes side by side or below each other that share the room: display: flex. https://www.w3.org/TR/css-flexbox-1/
+use layout
+const FX = 64           # what is known of each entry
+const FX_BOX = 0
+const FX_BASE = 4       # its size along the way before anything is shared, with border and padding
+const FX_MIN = 8
+const FX_MAX = 12       # -1 none
+const FX_SIZE = 16      # and in the end
+const FX_MARGIN = 20    # both margins along the way
+const FX_GROW = 24      # 1/65536
+const FX_SHRINK = 28
+const FX_ORDER = 32
+const FX_DONE = 36
+const FX_LINE = 40
+const FX_HYP = 44
+const FX_CROSS = 48     # its size across, with margins
+const FX_UP = 52        # how far it reaches above the line of its letters, if they stand on one line with others
+# The state: list
+const FS_L = 0
+const FS_B = 1
+const FS_T = 2          # the entries
+const FS_N = 3
+const FS_ROW = 4        # 1 side by side, 0 below each other
+const FS_MAIN = 5       # the room along the way, or -1
+const FS_CROSS = 6      # and across, or -1
+const FS_GAP = 7
+const FS_GAPX = 8       # between lines
+const FS_CW = 9
+const FS_CH = 10
+const FS_LINES = 11     # for each line: first, how many, size across, up: 16 bytes
+const FS_LINEN = 12
+
+fn gap_of(l, b, p, base) { v = bp(l, b, p) if v & 255 == VT_KEY { return 0 } return larger_of(css_length(l[LY_C], v, larger_of(base, 0)), 0) }
+fn fxa(t, i, f) { return signed(get4(t, i * FX + f), 32) }
+fn fxs(t, i, f, v) { set4(t, i * FX + f, v & 0xffffffff) }
+fn is_row(l, b) {
+    if bw_(l, b, AT_DISPLAY) == AT__WEBKIT_BOX { return bw_(l, b, AT_BOX_ORIENT) != AT_VERTICAL and bw_(l, b, AT_BOX_ORIENT) != AT_BLOCK_AXIS }
+    d = bw_(l, b, AT_FLEX_DIRECTION)
+    return d != AT_COLUMN and d != AT_COLUMN_REVERSE
+}
+fn flex_state(l, b, cw, ch) {
+    s = list(13)
+    n = 0
+    x = bu(l, b, B_FIRST)
+    while x > 0 { n += 1 x = bu(l, x, B_NEXT) }
+    s[FS_L] = l s[FS_B] = b s[FS_T] = bytes(FX * n + 8) s[FS_N] = 0 s[FS_CW] = cw s[FS_CH] = ch
+    r = is_row(l, b)
+    s[FS_ROW] = r
+    s[FS_MAIN] = cw
+    s[FS_CROSS] = ch
+    s[FS_GAP] = gap_of(l, b, AT_COLUMN_GAP, cw)
+    s[FS_GAPX] = gap_of(l, b, AT_ROW_GAP, ch)
+    if not r { s[FS_MAIN] = ch s[FS_CROSS] = cw g = s[FS_GAP] s[FS_GAP] = s[FS_GAPX] s[FS_GAPX] = g }
+    s[FS_LINES] = bytes(16 * n + 16)
+    s[FS_LINEN] = 0
+    # the entries in their order
+    t = s[FS_T]
+    m = 0
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        if not b_has(l, x, BF_OUT) {
+            o = bp(l, x, AT_ORDER) >> 8 << 8
+            o = sar(o, 24)
+            i = m
+            while i > 0 { if fxa(t, i - 1, FX_ORDER) <= o { break } paste(t, i * FX, join(t[(i - 1) * FX : i * FX])) i -= 1 }
+            paste(t, i * FX, bytes(FX))
+            fxs(t, i, FX_BOX, x)
+            fxs(t, i, FX_ORDER, o)
+            m += 1
+        }
+        x = bu(l, x, B_NEXT)
+    }
+    s[FS_N] = m
+    return s
+}
+fn fixed_number(v) { x = sar(v, 8) if v & 255 != VT_NUM or x < 0 { return 0 } if x > 1 << 30 { return 1 << 30 } return x }
+fn flex_lay(l, b, cw, ch) {
+    s = flex_state(l, b, cw, ch)
+    t = s[FS_T]
+    for i in 0 .. s[FS_N] { flex_base(s, i) }
+    flex_lines(s)
+    for i in 0 .. s[FS_LINEN] { flex_share(s, i) }
+    flex_cross(s)
+    h = flex_places(s)
+    # what lies where it wants would stand at the beginning
+    x = bu(l, b, B_FIRST)
+    while x > 0 { if b_has(l, x, BF_OUT) { flex_out(l, b, x, list_of(s[FS_ROW], cw, larger_of(ch, h), 0)) } x = bu(l, x, B_NEXT) }
+    return h
+}
+# Where something absolute would stand if it was the only entry
+fn flex_out(l, b, x, r) {
+    x0 = bv(l, b, B_IL)
+    y0 = bv(l, b, B_IT)
+    j = bw_(l, b, AT_JUSTIFY_CONTENT)
+    a = align_of(l, b, x)
+    if j == AT_CENTER or a == AT_CENTER or j == AT_FLEX_END or a == AT_FLEX_END or j == AT_END or a == AT_END {
+        room_for(l, r[1], r[2])
+        l[LY_SHRINK] = 1
+        lay(l, x)
+        w = r[1] - bv(l, x, B_W) - bv(l, x, B_ML) - bv(l, x, B_MR)
+        h = r[2] - bv(l, x, B_H) - bv(l, x, B_MT) - bv(l, x, B_MB)
+        if r[0] { x0 += some_of(j, w) y0 += some_of(a, h) } else { x0 += some_of(a, w) y0 += some_of(j, h) }
+    }
+    out_note(l, b, x, x0 & 0xffffffff | y0 << 32)
+}
+fn some_of(a, rest) { if a == AT_CENTER { return rest / 2 } if a == AT_FLEX_END or a == AT_END or a == AT_RIGHT { return rest } return 0 }
+fn align_of(l, b, x) { a = bw_(l, x, AT_ALIGN_SELF) if a == AT_AUTO { a = bw_(l, b, AT_ALIGN_ITEMS) } if a == AT_NORMAL { return AT_STRETCH } return a }
+fn is_thing_box(l, x) { k = b_kind(l, x) return k == BK_THING or k == BK_SVG }
+# The size of entry i before anything is shared, and its limits
+fn flex_base(s, i) {
+    l = s[FS_L]
+    t = s[FS_T]
+    x = fxa(t, i, FX_BOX)
+    cw = s[FS_CW]
+    ch = s[FS_CH]
+    edges_of(l, x, cw)
+    fxs(t, i, FX_GROW, fixed_number(bp(l, x, AT_FLEX_GROW)))
+    fxs(t, i, FX_SHRINK, fixed_number(bp(l, x, AT_FLEX_SHRINK)))
+    auto_ = css_word(AT_AUTO)
+    v = bp(l, x, AT_FLEX_BASIS)
+    row_ = s[FS_ROW]
+    base = -1
+    said_ = -1
+    if row_ {
+        fxs(t, i, FX_MARGIN, bv(l, x, B_ML) + bv(l, x, B_MR))
+        said_ = width_said(l, x, AT_WIDTH, cw)
+        if v == auto_ { base = said_ } else { base = width_said(l, x, AT_FLEX_BASIS, cw) }
+        if base < 0 { base = flex_wish(l, x, cw, ch) }
+        fxs(t, i, FX_MAX, width_said(l, x, AT_MAX_WIDTH, cw))
+        m = width_said(l, x, AT_MIN_WIDTH, cw)
+        if m < 0 { m = 0 if bw_(l, x, AT_OVERFLOW_X) == AT_VISIBLE or bw_(l, x, AT_OVERFLOW_X) == AT_CLIP { m = flex_least(l, x, said_) if fxa(t, i, FX_MAX) >= 0 { m = smaller_of(m, fxa(t, i, FX_MAX)) } } }
+    } else {
+        fxs(t, i, FX_MARGIN, bv(l, x, B_MT) + bv(l, x, B_MB))
+        said_ = height_said(l, x, AT_HEIGHT, ch)
+        if v == auto_ { base = said_ } else { base = height_said(l, x, AT_FLEX_BASIS, ch) if v & 255 == VT_KEY { base = -1 } }
+        fxs(t, i, FX_MAX, height_said(l, x, AT_MAX_HEIGHT, ch))
+        m = height_said(l, x, AT_MIN_HEIGHT, ch)
+        cut = bw_(l, x, AT_OVERFLOW_Y) != AT_VISIBLE and bw_(l, x, AT_OVERFLOW_Y) != AT_CLIP
+        if base < 0 or m < 0 and not cut and fxa(t, i, FX_SHRINK) > 0 and s[FS_MAIN] >= 0 {
+            flex_across(s, i, -1)
+            h = bv(l, x, B_H)
+            if base < 0 { base = h }
+            if m < 0 and not cut { m = h if said_ >= 0 { m = smaller_of(m, said_) } if fxa(t, i, FX_MAX) >= 0 { m = smaller_of(m, fxa(t, i, FX_MAX)) } }
+        }
+        if m < 0 { m = 0 }
+    }
+    fxs(t, i, FX_BASE, base)
+    fxs(t, i, FX_MIN, m)
+    h = base
+    if fxa(t, i, FX_MAX) >= 0 { h = smaller_of(h, fxa(t, i, FX_MAX)) }
+    fxs(t, i, FX_HYP, larger_of(h, m))
+}
+fn flex_wish(l, x, cw, ch) {
+    if is_thing_box(l, x) { room_for(l, cw, ch) l[LY_SHRINK] = 1 lay(l, x) return bv(l, x, B_W) }
+    q = ratio_of(l, x)
+    if q > 0 { h = height_said(l, x, AT_HEIGHT, ch) if h >= 0 { return (larger_of(h - insets_y(l, x), 0) * q >> 16) + insets_x(l, x) } }
+    want(l, x)
+    return bv(l, x, B_MAX)
+}
+fn flex_least(l, x, said_) {
+    if is_thing_box(l, x) {
+        w = bv(l, x, B_W)
+        if said_ >= 0 { return said_ }
+        v = bp(l, x, AT_MAX_WIDTH)
+        return w
+    }
+    want(l, x)
+    m = bv(l, x, B_MIN)
+    if said_ >= 0 { m = smaller_of(m, said_) }
+    return m
+}
+# Entries below each other: x is laid out as wide as it will be. h: its height, or -1
+fn flex_across(s, i, h) {
+    l = s[FS_L]
+    x = fxa(s[FS_T], i, FX_BOX)
+    cw = s[FS_CW]
+    room_for(l, cw, s[FS_CH])
+    stretch_ = align_of(l, s[FS_B], x) == AT_STRETCH and bp(l, x, AT_WIDTH) == css_word(AT_AUTO) and bp(l, x, AT_MARGIN_LEFT) != css_word(AT_AUTO) and bp(l, x, AT_MARGIN_RIGHT) != css_word(AT_AUTO)
+    if is_thing_box(l, x) and ratio_of(l, x) > 0 { stretch_ = 0 }
+    if stretch_ and s[FS_LINEN] < 2 { l[LY_FW] = width_held(l, x, cw - bv(l, x, B_ML) - bv(l, x, B_MR), cw) } else { l[LY_SHRINK] = 1 }
+    l[LY_FH] = h
+    lay(l, x)
+}
+fn flex_lines(s) {
+    l = s[FS_L]
+    t = s[FS_T]
+    q = s[FS_LINES]
+    wraps = bw_(l, s[FS_B], AT_FLEX_WRAP) != AT_NOWRAP
+    main_ = s[FS_MAIN]
+    n = 0
+    first = 0
+    w = 0
+    for i in 0 .. s[FS_N] {
+        m = fxa(t, i, FX_HYP) + fxa(t, i, FX_MARGIN)
+        if i > first { m += s[FS_GAP] }
+        if wraps and main_ >= 0 and i > first and w + m > main_ { set4(q, n * 16, first) set4(q, n * 16 + 4, i - first) n += 1 first = i w = 0 m = fxa(t, i, FX_HYP) + fxa(t, i, FX_MARGIN) }
+        w += m
+        fxs(t, i, FX_LINE, n)
+    }
+    if s[FS_N] > first { set4(q, n * 16, first) set4(q, n * 16 + 4, s[FS_N] - first) n += 1 }
+    s[FS_LINEN] = n
+}
+# The room that is left, or missing, is shared out in line k
+fn flex_share(s, k) {
+    t = s[FS_T]
+    q = s[FS_LINES]
+    a = get4(q, k * 16)
+    e = a + get4(q, k * 16 + 4)
+    main_ = s[FS_MAIN]
+    all = (e - a - 1) * s[FS_GAP]
+    for i in a .. e { all += fxa(t, i, FX_HYP) + fxa(t, i, FX_MARGIN) fxs(t, i, FX_SIZE, fxa(t, i, FX_HYP)) fxs(t, i, FX_DONE, 0) }
+    if main_ < 0 or all == main_ { return 0 }
+    f = FX_SHRINK
+    if all < main_ { f = FX_GROW }
+    # who cannot take part keeps its size
+    for i in a .. e { b = fxa(t, i, FX_BASE) h = fxa(t, i, FX_HYP) if fxa(t, i, f) == 0 or f == FX_GROW and b > h or f == FX_SHRINK and b < h { fxs(t, i, FX_DONE, 1) } }
+    rest0 = 1 << 50
+    for turns in 0 .. 60 {
+        r = flex_left(s, a | e << 32, f)
+        if r[3] == 0 { break }
+        if rest0 == 1 << 50 { rest0 = r[0] }
+        # less than one whole part takes only so much of it
+        if r[3] < 65536 { x = sar(rest0 * r[3], 16) if (x < 0) == (r[0] < 0) and (r[0] < 0 and x > r[0] or r[0] > 0 and x < r[0]) { r[0] = x } }
+        if flex_round(s, a | e << 32, r) == 0 { break }
+    }
+}
+# The room without the bases of those that still take part, their weights together, how they are weighed, their parts together
+fn flex_left(s, ae, f) {
+    t = s[FS_T]
+    a = ae & 0xffffffff
+    e = ae >> 32
+    rest = s[FS_MAIN] - (e - a - 1) * s[FS_GAP]
+    sum = 0
+    parts_ = 0
+    for i in a .. e {
+        rest -= fxa(t, i, FX_MARGIN)
+        if fxa(t, i, FX_DONE) { rest -= fxa(t, i, FX_SIZE) } else {
+            rest -= fxa(t, i, FX_BASE)
+            x = fxa(t, i, f)
+            parts_ += x
+            if f == FX_SHRINK { x = (x >> 6) * larger_of(fxa(t, i, FX_BASE) - insets_main(s, i), 0) >> 10 }
+            sum += x
+        }
+    }
+    return list_of(rest, sum, f, parts_)
+}
+fn insets_main(s, i) { l = s[FS_L] x = fxa(s[FS_T], i, FX_BOX) if s[FS_ROW] { return insets_x(l, x) } return insets_y(l, x) }
+# One turn: 0 all of them have their size
+fn flex_round(s, ae, r) {
+    t = s[FS_T]
+    a = ae & 0xffffffff
+    e = ae >> 32
+    f = r[2]
+    over_ = 0
+    for i in a .. e {
+        if fxa(t, i, FX_DONE) { continue }
+        b = fxa(t, i, FX_BASE)
+        z = b
+        if r[1] > 0 {
+            x = fxa(t, i, f)
+            if f == FX_SHRINK { x = (x >> 6) * larger_of(b - insets_main(s, i), 0) >> 10 }
+            z = b + r[0] * x / r[1]
+        }
+        m = z
+        if fxa(t, i, FX_MAX) >= 0 and m > fxa(t, i, FX_MAX) { m = fxa(t, i, FX_MAX) }
+        if m < fxa(t, i, FX_MIN) { m = fxa(t, i, FX_MIN) }
+        fxs(t, i, FX_SIZE, m)
+        fxs(t, i, FX_HYP, m - z)
+        over_ += m - z
+    }
+    left_ = 0
+    for i in a .. e {
+        if fxa(t, i, FX_DONE) { continue }
+        d = fxa(t, i, FX_HYP)
+        if over_ == 0 or over_ > 0 and d > 0 or over_ < 0 and d < 0 { fxs(t, i, FX_DONE, 1) } else { left_ += 1 }
+    }
+    return left_
+}
+# Everybody is laid out with its size, and the lines get theirs across
+fn flex_cross(s) {
+    q = s[FS_LINES]
+    for k in 0 .. s[FS_LINEN] {
+        a = get4(q, k * 16)
+        # the largest, and what those need whose letters stand on one line: above and below it
+        r = list(3)
+        r[0] = 0 r[1] = 0 r[2] = 0
+        for i in a .. a + get4(q, k * 16 + 4) { if s[FS_ROW] { flex_cross_row(s, i, r) } else { flex_cross_column(s, i, r) } }
+        set4(q, k * 16 + 8, larger_of(r[0], r[1] + r[2]))
+        set4(q, k * 16 + 12, r[1])
+    }
+    if s[FS_LINEN] == 1 and s[FS_CROSS] >= 0 and bw_(s[FS_L], s[FS_B], AT_FLEX_WRAP) == AT_NOWRAP { set4(q, 8, s[FS_CROSS]) }
+}
+fn flex_cross_row(s, i, r) {
+    l = s[FS_L]
+    t = s[FS_T]
+    x = fxa(t, i, FX_BOX)
+    room_for(l, s[FS_CW], s[FS_CH])
+    l[LY_FW] = fxa(t, i, FX_SIZE)
+    # in a single line whose height is known, what is stretched has it from the beginning
+    if s[FS_LINEN] == 1 and s[FS_CH] >= 0 and bw_(l, s[FS_B], AT_FLEX_WRAP) == AT_NOWRAP { if flex_is_stretched(s, x) { l[LY_FH] = height_held(l, x, larger_of(s[FS_CH] - bv(l, x, B_MT) - bv(l, x, B_MB), 0), s[FS_CH]) } }
+    lay(l, x)
+    m = bv(l, x, B_H) + bv(l, x, B_MT) + bv(l, x, B_MB)
+    j = align_of(l, s[FS_B], x)
+    if (j == AT_BASELINE or j == AT_FIRST) and bp(l, x, AT_MARGIN_TOP) != css_word(AT_AUTO) {
+        u = bv(l, x, B_BASE)
+        if u < 0 { u = bv(l, x, B_H) }
+        u += bv(l, x, B_MT)
+        fxs(t, i, FX_UP, u)
+        r[1] = larger_of(r[1], u)
+        r[2] = larger_of(r[2], m - u)
+        return 0
+    }
+    r[0] = larger_of(r[0], m)
+}
+fn flex_cross_column(s, i, r) {
+    l = s[FS_L]
+    t = s[FS_T]
+    x = fxa(t, i, FX_BOX)
+    h = fxa(t, i, FX_SIZE)
+    if not b_has(l, x, BF_LAID) or bv(l, x, B_H) != h or s[FS_LINEN] > 1 or tall_matters(l, x) { flex_across(s, i, h) }
+    r[0] = larger_of(r[0], bv(l, x, B_W) + bv(l, x, B_ML) + bv(l, x, B_MR))
+}
+fn flex_is_stretched(s, x) {
+    l = s[FS_L]
+    auto_ = css_word(AT_AUTO)
+    if align_of(l, s[FS_B], x) != AT_STRETCH or bp(l, x, AT_MARGIN_TOP) == auto_ or bp(l, x, AT_MARGIN_BOTTOM) == auto_ { return 0 }
+    if height_said(l, x, AT_HEIGHT, s[FS_CH]) >= 0 { return 0 }
+    if is_thing_box(l, x) and ratio_of(l, x) > 0 { return bp(l, x, AT_HEIGHT) == auto_ }
+    return bp(l, x, AT_HEIGHT) == auto_ or css_relative(l[LY_C], bp(l, x, AT_HEIGHT))
+}
+# Does it matter for what is in x how high x is?
+fn tall_matters(l, x) {
+    k = b_kind(l, x)
+    if k == BK_FLEX or k == BK_GRID or k == BK_TABLE { return 1 }
+    y = bu(l, x, B_FIRST)
+    while y > 0 { if bp(l, y, AT_HEIGHT) & 255 != VT_KEY { if css_relative(l[LY_C], bp(l, y, AT_HEIGHT)) { return 1 } } if css_relative(l[LY_C], bp(l, y, AT_MIN_HEIGHT)) { return 1 } y = bu(l, y, B_NEXT) }
+    return 0
+}
+# How `rest` is shared among n: before the first | between two << 32
+fn shared_out(a, rest, n) {
+    if a == AT_CENTER { return rest / 2 & 0xffffffff }
+    if a == AT_FLEX_END or a == AT_END or a == AT_RIGHT { return rest & 0xffffffff }
+    if rest < 0 or n == 0 { return 0 }
+    if a == AT_SPACE_BETWEEN { if n < 2 { return 0 } return rest / (n - 1) << 32 }
+    if a == AT_SPACE_AROUND { return rest / (2 * n) | rest / n << 32 }
+    if a == AT_SPACE_EVENLY { return rest / (n + 1) | rest / (n + 1) << 32 }
+    return 0
+}
+fn flex_places(s) {
+    l = s[FS_L]
+    b = s[FS_B]
+    q = s[FS_LINES]
+    n = s[FS_LINEN]
+    all = larger_of(n - 1, 0) * s[FS_GAPX]
+    for k in 0 .. n { all += get4(q, k * 16 + 8) }
+    cross_ = s[FS_CROSS]
+    at = 0
+    between = 0
+    if cross_ >= 0 and (n > 1 or bw_(l, b, AT_FLEX_WRAP) != AT_NOWRAP) {
+        a = bw_(l, b, AT_ALIGN_CONTENT)
+        rest = cross_ - all
+        if (a == AT_STRETCH or a == AT_NORMAL) and rest > 0 and n > 0 { for k in 0 .. n { set4(q, k * 16 + 8, get4(q, k * 16 + 8) + rest / n) } } else { v = shared_out(a, rest, n) at = signed(v, 32) between = sar(v, 32) }
+    } else { cross_ = all }
+    turned_ = bw_(l, b, AT_FLEX_WRAP) == AT_WRAP_REVERSE
+    main_ = 0
+    for k in 0 .. n {
+        i = k
+        if turned_ { i = n - 1 - k }
+        main_ = larger_of(main_, flex_line(s, i, at))
+        at += get4(q, i * 16 + 8) + s[FS_GAPX] + between
+    }
+    if n > 0 { flex_base_line(s, 0) }
+    if s[FS_ROW] { return cross_ }
+    if s[FS_MAIN] >= 0 { return s[FS_MAIN] }
+    return main_
+}
+fn flex_base_line(s, k) {
+    l = s[FS_L]
+    x = fxa(s[FS_T], get4(s[FS_LINES], k * 16), FX_BOX)
+    y = bv(l, x, B_BASE)
+    if y < 0 { y = bv(l, x, B_H) }
+    bs(l, s[FS_B], B_BASE, bv(l, x, B_Y) + y)
+    bs(l, s[FS_B], B_LOW, bv(l, x, B_Y) + y)
+}
+# How much of line k is used | how many margins are `auto` << 48
+fn flex_used(s, k) {
+    l = s[FS_L]
+    t = s[FS_T]
+    a = get4(s[FS_LINES], k * 16)
+    n = get4(s[FS_LINES], k * 16 + 4)
+    used = (n - 1) * s[FS_GAP]
+    autos = 0
+    p = AT_MARGIN_TOP
+    if s[FS_ROW] { p = AT_MARGIN_RIGHT }
+    auto_ = css_word(AT_AUTO)
+    for i in a .. a + n { x = fxa(t, i, FX_BOX) used += fxa(t, i, FX_SIZE) + fxa(t, i, FX_MARGIN) autos += (bp(l, x, p) == auto_) + (bp(l, x, p + 2) == auto_) }
+    return used | autos << 48
+}
+# How entries are shared along the way | 1 << 32: from the end to the beginning
+fn flex_way(s) {
+    l = s[FS_L]
+    b = s[FS_B]
+    j = bw_(l, b, AT_JUSTIFY_CONTENT)
+    d = bw_(l, b, AT_FLEX_DIRECTION)
+    back = d == AT_ROW_REVERSE or d == AT_COLUMN_REVERSE
+    if back { if j == AT_NORMAL or j == AT_FLEX_START or j == AT_STRETCH { j = AT_FLEX_END } else if j == AT_FLEX_END { j = AT_FLEX_START } }
+    if s[FS_ROW] and bw_(l, b, AT_DIRECTION) == AT_RTL { back = not back if j == AT_NORMAL or j == AT_FLEX_START or j == AT_START { j = AT_FLEX_END } else if j == AT_FLEX_END or j == AT_END { j = AT_FLEX_START } }
+    return j | back << 32
+}
+# Line k gets its places, `at` across. How long it is
+fn flex_line(s, k, at) {
+    q = s[FS_LINES]
+    a = get4(q, k * 16)
+    n = get4(q, k * 16 + 4)
+    used = flex_used(s, k)
+    autos = used >> 48
+    used = used & 0xffffffffffff
+    rest = 0
+    if s[FS_MAIN] >= 0 { rest = s[FS_MAIN] - used }
+    j = flex_way(s)
+    v = 0
+    each = 0
+    if autos > 0 { if rest > 0 { each = rest / autos } } else { v = shared_out(j & 0xffffffff, rest, n) }
+    r = list_of(signed(v, 32), sar(v, 32) + s[FS_GAP], each, at & 0xffffffff | get4(q, k * 16 + 8) << 32)
+    for i in 0 .. n { o = a + i if j >> 32 { o = a + n - 1 - i } flex_put(s, o, r, get4(q, k * 16 + 12)) }
+    return used
+}
+fn flex_put(s, i, r, up_) {
+    l = s[FS_L]
+    b = s[FS_B]
+    x = fxa(s[FS_T], i, FX_BOX)
+    high = r[3] >> 32
+    flex_fill(s, i, x, high)
+    c = flex_side(s, x, high, up_ - fxa(s[FS_T], i, FX_UP)) + signed(r[3], 32)
+    auto_ = css_word(AT_AUTO)
+    # along the way: margins of 0 to 3 are top, right, bottom, left
+    m = 0
+    if s[FS_ROW] { m = 3 }
+    y = r[0] + bv(l, x, B_MT + m * 4) + (bp(l, x, AT_MARGIN_TOP + m) == auto_) * r[2]
+    if s[FS_ROW] { bs(l, x, B_X, bv(l, b, B_IL) + y) bs(l, x, B_Y, bv(l, b, B_IT) + c) y += bv(l, x, B_W) m = 1 } else { bs(l, x, B_Y, bv(l, b, B_IT) + y) bs(l, x, B_X, bv(l, b, B_IL) + c) y += bv(l, x, B_H) m = 2 }
+    r[0] = y + bv(l, x, B_MT + m * 4) + (bp(l, x, AT_MARGIN_TOP + m) == auto_) * r[2] + r[1]
+}
+# What is stretched gets its size across now
+fn flex_fill(s, i, x, high) {
+    l = s[FS_L]
+    if s[FS_ROW] {
+        if not flex_is_stretched(s, x) { return 0 }
+        h = height_held(l, x, larger_of(high - bv(l, x, B_MT) - bv(l, x, B_MB), 0), s[FS_CH])
+        if h == bv(l, x, B_H) { return 0 }
+        if not tall_matters(l, x) { return bs(l, x, B_H, h) }
+        room_for(l, s[FS_CW], s[FS_CH])
+        l[LY_FW] = fxa(s[FS_T], i, FX_SIZE)
+        l[LY_FH] = h
+        lay(l, x)
+        return 0
+    }
+    if s[FS_LINEN] < 2 or bp(l, x, AT_WIDTH) != css_word(AT_AUTO) or align_of(l, s[FS_B], x) != AT_STRETCH { return 0 }
+    h = bv(l, x, B_H)
+    room_for(l, s[FS_CW], s[FS_CH])
+    l[LY_FW] = width_held(l, x, larger_of(high - bv(l, x, B_ML) - bv(l, x, B_MR), 0), s[FS_CW])
+    l[LY_FH] = h
+    lay(l, x)
+}
+# Its place across, in a line `high` wide
+fn flex_side(s, x, high, lower) {
+    l = s[FS_L]
+    row_ = s[FS_ROW]
+    auto_ = css_word(AT_AUTO)
+    if row_ { a = bp(l, x, AT_MARGIN_TOP) == auto_ e = bp(l, x, AT_MARGIN_BOTTOM) == auto_ m = bv(l, x, B_MT) rest = high - bv(l, x, B_H) - m - bv(l, x, B_MB) } else { a = bp(l, x, AT_MARGIN_LEFT) == auto_ e = bp(l, x, AT_MARGIN_RIGHT) == auto_ m = bv(l, x, B_ML) rest = high - bv(l, x, B_W) - m - bv(l, x, B_MR) }
+    if a and e { return larger_of(rest / 2, 0) }
+    if a { return larger_of(rest, 0) }
+    if e { return m }
+    j = align_of(l, s[FS_B], x)
+    if j == AT_CENTER { return m + rest / 2 }
+    w = bw_(l, s[FS_B], AT_FLEX_WRAP) == AT_WRAP_REVERSE
+    if j == AT_FLEX_END or j == AT_END or j == AT_SELF_END { if w and j == AT_FLEX_END { return m } return m + rest }
+    if (j == AT_BASELINE or j == AT_FIRST) and row_ { return m + lower }
+    if w { return m + rest }
+    return m
+}
+fn flex_want(l, b, q) {
+    s = flex_state(l, b, 0, -1)
+    row_ = s[FS_ROW]
+    wraps = bw_(l, b, AT_FLEX_WRAP) != AT_NOWRAP
+    n = 0
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        if not b_has(l, x, BF_OUT) {
+            want_outer(l, x)
+            m = bv(l, x, B_ML) + bv(l, x, B_MR)
+            a = bv(l, x, B_MIN) + m
+            e = bv(l, x, B_MAX) + m
+            if row_ {
+                # flex-basis: 200px says how wide it would like to be
+                v = bp(l, x, AT_FLEX_BASIS)
+                if v & 255 != VT_KEY and not css_relative(l[LY_C], v) { z = width_said(l, x, AT_FLEX_BASIS, 0) + m if fx_grows(l, x) { e = larger_of(e, z) } else { e = larger_of(z, a) } }
+                q[1] = q[1] + e
+                if wraps { q[0] = larger_of(q[0], a) } else { if bw_(l, x, AT_OVERFLOW_X) != AT_VISIBLE and bp(l, x, AT_WIDTH) == css_word(AT_AUTO) { a = m + insets_x(l, x) z = width_said(l, x, AT_MIN_WIDTH, 0) if z > 0 { a = m + z } } q[0] = q[0] + a }
+                n += 1
+            } else { q[0] = larger_of(q[0], a) q[1] = larger_of(q[1], e) }
+        }
+        x = bu(l, x, B_NEXT)
+    }
+    if n > 1 { q[1] = q[1] + (n - 1) * s[FS_GAP] if not wraps { q[0] = q[0] + (n - 1) * s[FS_GAP] } }
+}
+fn fx_grows(l, x) { return fixed_number(bp(l, x, AT_FLEX_GROW)) > 0 }

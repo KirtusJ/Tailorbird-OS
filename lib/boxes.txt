@@ -35,7 +35,8 @@ const LY_COUNTN = 30
 const LY_QUOTES = 31
 const LY_CASE = 32      # the words begin here with a large letter
 const LY_FLOATLOW = 33
-const LY_SIZE = 34
+const LY_TURN = 34      # how often all was laid out
+const LY_SIZE = 36
 
 const BZ = 160
 const B_NODE = 0

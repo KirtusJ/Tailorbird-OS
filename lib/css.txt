@@ -59,6 +59,7 @@ const CS_VARCACHE = 51
 const CS_SCRIPTING = 52
 const CS_SEEN = 53      # address of the page, for links that were seen
 const CS_KEYFRAMES = 54
+const CS_FONTS = 55     # the fonts, for whoever picks them
 const CS_SIZE = 56
 
 # A value: its kind in the lowest 8 bits, and above them a number with a sign

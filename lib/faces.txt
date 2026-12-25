@@ -1,0 +1,65 @@
+# Which font a page gets: those it brings, and otherwise the four of the system. asset("sans") and the like give them.
+use letters, style
+const FACE_SANS = 0
+const FACE_BOLD = 1
+const FACE_MONO = 2
+const FACE_SERIF = 3
+data SANS_NAMES = "sans-serif system-ui ui-sans-serif ui-rounded -apple-system blinkmacsystemfont arial helvetica helvetica neue helveticaneue segoe ui roboto inter verdana tahoma open sans noto sans ubuntu cantarell lucida grande trebuchet ms liberation sans dejavu sans "
+data SERIF_NAMES = "serif ui-serif georgia times times new roman cambria palatino "
+data MONO_NAMES = "monospace ui-monospace consolas menlo monaco courier courier new sfmono-regular liberation mono dejavu sans mono lucida console "
+fn faces_new() {
+    t = letters_new()
+    letters_add(t, asset("sans"))
+    letters_add(t, asset("bold"))
+    letters_add(t, asset("mono"))
+    letters_add(t, asset("serif"))
+    return t
+}
+fn name_among(t, w) {
+    i = 0
+    loop { i = find_words(t, w, i, len(t)) if i + len(w) >= len(t) { return 0 } if t[i + len(w)] == ' ' and (i == 0 or t[i - (i > 0)] == ' ') { return 1 } i += 1 }
+}
+# v: the families, in the order the page wants them. A face as letters.txt has them
+fn face_pick(t, c, v, wi) {
+    w = wi & 0xffff
+    lean = wi >> 16
+    n = 1
+    if v & 255 == VT_COMMAS { n = css_count(c, v >> 8) }
+    for k in 1 .. n + 1 {
+        x = v
+        if v & 255 == VT_COMMAS { x = css_at_list(c, v >> 8, k) }
+        a = css_family_name(c, x)
+        if a == 0 { continue }
+        f = face_brought(t, a, w, lean)
+        if f >= 0 { return f }
+        name = atom_text(c[CS_DOC], a)
+        if name_among(SANS_NAMES, name) { if w >= 550 { return FACE_BOLD | lean << 7 } return FACE_SANS | lean << 7 }
+        if name_among(MONO_NAMES, name) { return FACE_MONO | (w >= 600) << 6 | lean << 7 }
+        if name_among(SERIF_NAMES, name) { return FACE_SERIF | (w >= 600) << 6 | lean << 7 }
+    }
+    return FACE_SERIF | (w >= 600) << 6 | lean << 7
+}
+# A font the page brought, with this name: the one that suits best
+fn face_brought(t, a, w, lean) {
+    best = -1
+    far = 1 << 30
+    i = 4
+    while i < t[LS_N] {
+        f = t[LS_FONTS][i]
+        if f[FT_NAME] == a {
+            d = 0
+            if w < f[FT_FROM] { d = f[FT_FROM] - w } else if w > f[FT_TO] { d = w - f[FT_TO] }
+            if w > 500 and f[FT_TO] < w { d += 300 }
+            if w < 400 and f[FT_FROM] > w { d += 300 }
+            if f[FT_LEANS] != lean { d += 5000 }
+            if d < far { far = d best = i | (w >= 600 and f[FT_TO] < 600) << 6 | (lean and not f[FT_LEANS]) << 7 }
+        }
+        i += 1
+    }
+    return best
+}
+fn face_high(t, face, size) {
+    f = font_at(t, face)
+    return letters_up(f, size) + letters_down(f, size) + (f[FT_GAP] * size * 2 + 64 * f[FT_UNITS]) / (128 * f[FT_UNITS]) * 64
+}
+fn face_null(t, face, size) { f = font_at(t, face) return get2(f[FT_WIDE], letter_of(f, '0') * 2) * size / f[FT_UNITS] }

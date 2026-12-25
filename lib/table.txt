@@ -1,0 +1,510 @@
+# Tables: rows and columns that find their widths from what is in them. https://www.w3.org/TR/css-tables-3/
+use layout
+const TC = 48           # what is known of each cell
+const TC_BOX = 0
+const TC_ROW = 4
+const TC_COL = 8
+const TC_ROWS = 12
+const TC_COLS = 16
+const TC_HIGH = 20
+const TC_UP = 24
+const TK = 24           # and of each column
+const TK_MIN = 0
+const TK_MAX = 4
+const TK_SAID = 8       # points, or 0
+const TK_PART = 12      # % for ONE, or 0
+const TK_W = 16
+const TK_X = 20
+const TR = 20           # and of each row
+const TR_BOX = 0
+const TR_HIGH = 4
+const TR_UP = 8
+const TR_Y = 12
+const TR_GROUP = 16
+const TS_L = 0
+const TS_B = 1
+const TS_CELLS = 2
+const TS_N = 3
+const TS_COLS = 4
+const TS_COLN = 5
+const TS_ROWS = 6
+const TS_ROWN = 7
+const TS_SX = 8         # room between cells
+const TS_SY = 9
+const TS_ONE = 10       # borders are shared
+const TS_BUSY = 11      # for each column the row up to which a cell from above takes it
+const TS_SIZE = 12
+const MOSTCOLS = 1000
+
+fn tg(t, o) { return signed(get4(t, o), 32) }
+fn table_state(l, b) {
+    s = list(TS_SIZE)
+    s[TS_L] = l
+    s[TS_B] = b
+    n = 0
+    r = 0
+    # how many cells and rows are there at most?
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        k = b_kind(l, x)
+        if k == BK_ROW { r += 1 n += kids_in(l, x) }
+        if k == BK_GROUP { y = bu(l, x, B_FIRST) while y > 0 { r += 1 n += kids_in(l, y) y = bu(l, y, B_NEXT) } }
+        x = bu(l, x, B_NEXT)
+    }
+    s[TS_CELLS] = bytes(TC * n + 8)
+    s[TS_ROWS] = bytes(TR * r + 8)
+    s[TS_COLS] = bytes(TK * (MOSTCOLS + 1))
+    s[TS_BUSY] = bytes(4 * (MOSTCOLS + 1))
+    s[TS_N] = 0 s[TS_COLN] = 0 s[TS_ROWN] = 0
+    s[TS_ONE] = bw_(l, b, AT_BORDER_COLLAPSE) == AT_COLLAPSE
+    s[TS_SX] = 0
+    s[TS_SY] = 0
+    if not s[TS_ONE] {
+        v = bp(l, b, AT_BORDER_SPACING)
+        w = v
+        if v & 255 == VT_LIST { w = css_at_list(l[LY_C], v >> 8, 2) v = css_at_list(l[LY_C], v >> 8, 1) }
+        s[TS_SX] = larger_of(css_length(l[LY_C], v, 0), 0)
+        s[TS_SY] = larger_of(css_length(l[LY_C], w, 0), 0)
+    }
+    # the head comes first and the foot last, wherever they stand
+    for turn in 0 .. 3 {
+        x = bu(l, b, B_FIRST)
+        while x > 0 {
+            k = b_kind(l, x)
+            w = 1
+            if k == BK_GROUP { d = bw_(l, x, AT_DISPLAY) if d == AT_TABLE_HEADER_GROUP { w = 0 } else if d == AT_TABLE_FOOTER_GROUP { w = 2 } }
+            if w == turn { if k == BK_ROW { table_row(s, x, 0) } if k == BK_GROUP { y = bu(l, x, B_FIRST) while y > 0 { if b_kind(l, y) == BK_ROW { table_row(s, y, x) } y = bu(l, y, B_NEXT) } paste(s[TS_BUSY], 0, bytes(4 * MOSTCOLS)) } }
+            x = bu(l, x, B_NEXT)
+        }
+    }
+    return s
+}
+fn kids_in(l, x) { n = 0 x = bu(l, x, B_FIRST) while x > 0 { n += 1 x = bu(l, x, B_NEXT) } return n }
+fn span_of(l, x, a, most) {
+    n = bu(l, x, B_NODE)
+    if n == 0 { return 1 }
+    v = dom_attr(l[LY_D], n, a)
+    if kind(v) != 2 { return 1 }
+    k = number(v)
+    if k < 1 { return 1 }
+    return smaller_of(k, most)
+}
+fn table_row(s, y, group) {
+    l = s[TS_L]
+    r = s[TS_ROWN]
+    s[TS_ROWN] = r + 1
+    t = s[TS_ROWS]
+    set4(t, r * TR + TR_BOX, y)
+    set4(t, r * TR + TR_GROUP, group)
+    b = s[TS_BUSY]
+    col = 0
+    x = bu(l, y, B_FIRST)
+    while x > 0 {
+        if b_kind(l, x) == BK_CELL and not b_has(l, x, BF_OUT) {
+            while col < MOSTCOLS { if get4(b, col * 4) <= r { break } col += 1 }
+            cs = span_of(l, x, AT_COLSPAN, MOSTCOLS)
+            rs = span_of(l, x, AT_ROWSPAN, 65534)
+            if col + cs > MOSTCOLS { cs = larger_of(MOSTCOLS - col, 1) if col >= MOSTCOLS { return 0 } }
+            n = s[TS_N]
+            c = s[TS_CELLS]
+            set4(c, n * TC, x)
+            set4(c, n * TC + TC_ROW, r)
+            set4(c, n * TC + TC_COL, col)
+            set4(c, n * TC + TC_ROWS, rs)
+            set4(c, n * TC + TC_COLS, cs)
+            s[TS_N] = n + 1
+            for i in col .. col + cs { set4(b, i * 4, r + rs) }
+            col += cs
+            if col > s[TS_COLN] { s[TS_COLN] = col }
+        }
+        x = bu(l, x, B_NEXT)
+    }
+}
+# With shared borders each cell has half of the line between it and its neighbour
+fn cell_edges(s, x, cw) {
+    l = s[TS_L]
+    edges_of(l, x, cw)
+    bs(l, x, B_MT, 0) bs(l, x, B_MR, 0) bs(l, x, B_MB, 0) bs(l, x, B_ML, 0)
+    if s[TS_ONE] { for i in 0 .. 4 { bs(l, x, B_IT + i * 4, bv(l, x, B_IT + i * 4) - border_of(l, x, i) + border_of(l, x, i) / 2) } }
+}
+# How wide each column would like to be, how narrow it can get, and what was said about it
+fn table_columns(s, cw) {
+    l = s[TS_L]
+    c = s[TS_CELLS]
+    k = s[TS_COLS]
+    x = bu(l, s[TS_B], B_FIRST)
+    i = 0
+    while x > 0 { if b_kind(l, x) == BK_COLUMN { i = table_col(s, x, i, cw) } x = bu(l, x, B_NEXT) }
+    # one after the other: first those that take one column
+    for n in 0 .. s[TS_N] { if tg(c, n * TC + TC_COLS) == 1 { table_wish(s, n, cw) } }
+    for n in 0 .. s[TS_N] { if tg(c, n * TC + TC_COLS) > 1 { table_wish(s, n, cw) } }
+    for i in 0 .. s[TS_COLN] { o = i * TK if tg(k, o + TK_SAID) > 0 { set4(k, o + TK_MAX, larger_of(tg(k, o + TK_SAID), tg(k, o + TK_MIN))) } if tg(k, o + TK_MAX) < tg(k, o + TK_MIN) { set4(k, o + TK_MAX, tg(k, o + TK_MIN)) } }
+}
+fn table_col(s, x, i, cw) {
+    l = s[TS_L]
+    y = bu(l, x, B_FIRST)
+    if y > 0 { while y > 0 { if b_kind(l, y) == BK_COLUMN { i = table_col(s, y, i, cw) } y = bu(l, y, B_NEXT) } return i }
+    n = span_of(l, x, AT_SPAN, 1000)
+    while n > 0 and i < MOSTCOLS { table_said(s, x, i, cw) i += 1 n -= 1 }
+    return i
+}
+fn table_said(s, x, i, cw) {
+    l = s[TS_L]
+    v = bp(l, x, AT_WIDTH)
+    k = s[TS_COLS]
+    o = i * TK
+    if v & 255 == VT_PCT { if sar(v, 8) > tg(k, o + TK_PART) { set4(k, o + TK_PART, smaller_of(sar(v, 8), ONE)) } } else if v & 255 != VT_KEY and not css_relative(l[LY_C], v) { w = css_length(l[LY_C], v, 0) if b_kind(l, x) == BK_CELL { w = width_said(l, x, AT_WIDTH, 0) } if w > tg(k, o + TK_SAID) { set4(k, o + TK_SAID, w) } }
+}
+fn table_wish(s, n, cw) {
+    l = s[TS_L]
+    c = s[TS_CELLS]
+    k = s[TS_COLS]
+    x = get4(c, n * TC)
+    i = get4(c, n * TC + TC_COL)
+    m = get4(c, n * TC + TC_COLS)
+    if bv(l, x, B_MIN) < 0 {
+        cell_edges(s, x, 0)
+        want(l, x)
+    }
+    a = bv(l, x, B_MIN)
+    e = bv(l, x, B_MAX)
+    if stw(l[LY_C], b_style(l, x), AT_WHITE_SPACE) == AT_NOWRAP and bp(l, x, AT_WIDTH) & 255 == VT_PX { a = e }
+    v = width_said(l, x, AT_MIN_WIDTH, 0)
+    if v > 0 { a = larger_of(a, v) e = larger_of(e, v) }
+    if m == 1 {
+        o = i * TK
+        table_said(s, x, i, cw)
+        if a > tg(k, o + TK_MIN) { set4(k, o + TK_MIN, a) }
+        if e > tg(k, o + TK_MAX) { set4(k, o + TK_MAX, e) }
+        return 0
+    }
+    v = bp(l, x, AT_WIDTH)
+    if v & 255 == VT_PX { e = larger_of(a, width_said(l, x, AT_WIDTH, 0)) }
+    # what is missing is shared among its columns
+    table_spread(s, i | m << 32, TK_MIN, a - (m - 1) * s[TS_SX])
+    table_spread(s, i | m << 32, TK_MAX, e - (m - 1) * s[TS_SX])
+    if v & 255 == VT_PCT {
+        p = sar(v, 8)
+        free_ = 0
+        for j in i .. i + m { p -= tg(k, j * TK + TK_PART) free_ += tg(k, j * TK + TK_PART) == 0 }
+        if p > 0 and free_ > 0 { for j in i .. i + m { if tg(k, j * TK + TK_PART) == 0 { set4(k, j * TK + TK_PART, p / free_) } } }
+    }
+}
+fn table_spread(s, im, f, w) {
+    k = s[TS_COLS]
+    i = im & 0xffffffff
+    m = im >> 32
+    sum = 0
+    all = 0
+    open_ = 0
+    for j in i .. i + m { sum += tg(k, j * TK + f) all += tg(k, j * TK + TK_MAX) open_ += tg(k, j * TK + TK_SAID) == 0 }
+    d = w - sum
+    if d <= 0 { return 0 }
+    left_ = d
+    for j in i .. i + m {
+        o = j * TK
+        x = d / m
+        # columns with a width of their own keep it, if there are others
+        if open_ > 0 and open_ < m { x = 0 if tg(k, o + TK_SAID) == 0 { x = d / open_ } } else if all > 0 { x = d * tg(k, o + TK_MAX) / all }
+        if j == i + m - 1 { x = left_ if open_ > 0 and open_ < m and tg(k, o + TK_SAID) > 0 { x = 0 } }
+        set4(k, o + f, tg(k, o + f) + x)
+        left_ -= x
+    }
+}
+fn table_gaps(s) { return (s[TS_COLN] + 1) * s[TS_SX] * (s[TS_COLN] > 0) }
+fn table_want(l, b, q) {
+    s = table_state(l, b)
+    table_columns(s, 0)
+    table_sums(s, q)
+    q[0] = q[0] + table_gaps(s)
+    q[1] = q[1] + table_gaps(s)
+    x = bu(l, b, B_FIRST)
+    while x > 0 { if b_kind(l, x) == BK_CAPTION { want_outer(l, x) q[0] = larger_of(q[0], bv(l, x, B_MIN)) q[1] = larger_of(q[1], q[0]) } x = bu(l, x, B_NEXT) }
+}
+# The least and the most of all columns together. A column with 25 % of the table makes the whole four times as wide as itself
+fn table_sums(s, q) {
+    k = s[TS_COLS]
+    e = 0
+    part = 0
+    big = 0
+    rest = 0
+    for i in 0 .. s[TS_COLN] {
+        o = i * TK
+        q[0] = q[0] + tg(k, o + TK_MIN)
+        m = tg(k, o + TK_MAX)
+        e += m
+        p = smaller_of(tg(k, o + TK_PART), ONE - part)
+        if tg(k, o + TK_PART) == 0 { rest += m } else if p > 0 { part += p big = larger_of(big, m * ONE / p) }
+    }
+    if part > 0 { if part < ONE { big = larger_of(big, rest * ONE / (ONE - part)) } else if rest > 0 { big = 1 << 28 } e = larger_of(e, smaller_of(big, 1 << 28)) }
+    q[1] = e
+}
+# Columns share the width w
+fn table_widths(s, w) {
+    l = s[TS_L]
+    k = s[TS_COLS]
+    n = s[TS_COLN]
+    w -= table_gaps(s)
+    if bw_(l, s[TS_B], AT_TABLE_LAYOUT) == AT_FIXED and bp(l, s[TS_B], AT_WIDTH) != css_word(AT_AUTO) { return table_fixed(s, w) }
+    # each its least, and those in % what they want
+    sum = 0
+    for i in 0 .. n { o = i * TK x = tg(k, o + TK_MIN) p = tg(k, o + TK_PART) if p > 0 { x = larger_of(x, sar(w * p, 20)) } set4(k, o + TK_W, x) sum += x }
+    if sum > w {
+        # what is too much is taken from those in %
+        over_ = sum - w
+        slack = 0
+        for i in 0 .. n { o = i * TK slack += tg(k, o + TK_W) - tg(k, o + TK_MIN) }
+        if slack > 0 { for i in 0 .. n { o = i * TK d = tg(k, o + TK_W) - tg(k, o + TK_MIN) set4(k, o + TK_W, tg(k, o + TK_W) - smaller_of(d, over_ * d / slack)) } }
+        return 0
+    }
+    left_ = w - sum
+    # widths that were said, then those that want more, then all
+    left_ = table_give(k, n, left_, 1)
+    left_ = table_give(k, n, left_, 0)
+    if left_ > 0 { table_rest(k, n, left_) }
+}
+# Up to what they would like, by how much is missing. said_: only columns with a width of their own
+fn table_give(k, n, left_, said_) {
+    want_ = 0
+    for i in 0 .. n { o = i * TK if tg(k, o + TK_PART) == 0 and (tg(k, o + TK_SAID) > 0) == said_ { want_ += larger_of(tg(k, o + TK_MAX) - tg(k, o + TK_W), 0) } }
+    if want_ == 0 or left_ <= 0 { return left_ }
+    g = smaller_of(left_, want_)
+    given = 0
+    for i in 0 .. n { o = i * TK if tg(k, o + TK_PART) == 0 and (tg(k, o + TK_SAID) > 0) == said_ { d = larger_of(tg(k, o + TK_MAX) - tg(k, o + TK_W), 0) x = g * d / want_ set4(k, o + TK_W, tg(k, o + TK_W) + x) given += x } }
+    return left_ - given
+}
+# More room than everybody wants: columns without a width of their own take it by their size
+fn table_rest(k, n, left_) {
+    how = 0
+    for i in 0 .. n { o = i * TK if tg(k, o + TK_SAID) == 0 and tg(k, o + TK_PART) == 0 { how = 1 } }
+    if how == 0 { how = 3 for i in 0 .. n { if tg(k, i * TK + TK_PART) == 0 { how = 2 } } }
+    all = 0
+    m = 0
+    for i in 0 .. n { o = i * TK if how == 3 or how == 2 and tg(k, o + TK_PART) == 0 or how == 1 and tg(k, o + TK_SAID) == 0 and tg(k, o + TK_PART) == 0 { all += tg(k, o + TK_MAX) m += 1 } }
+    if m == 0 { return 0 }
+    given = 0
+    last = -1
+    for i in 0 .. n {
+        o = i * TK
+        if how == 3 or how == 2 and tg(k, o + TK_PART) == 0 or how == 1 and tg(k, o + TK_SAID) == 0 and tg(k, o + TK_PART) == 0 {
+            x = left_ / m
+            if all > 0 { x = left_ * tg(k, o + TK_MAX) / all }
+            set4(k, o + TK_W, tg(k, o + TK_W) + x)
+            given += x
+            last = o
+        }
+    }
+    if last >= 0 { set4(k, last + TK_W, tg(k, last + TK_W) + left_ - given) }
+}
+fn table_fixed(s, w) {
+    l = s[TS_L]
+    k = s[TS_COLS]
+    c = s[TS_CELLS]
+    n = s[TS_COLN]
+    paste(k, 0, bytes(TK * n))
+    x = bu(l, s[TS_B], B_FIRST)
+    i = 0
+    while x > 0 { if b_kind(l, x) == BK_COLUMN { i = table_col(s, x, i, w) } x = bu(l, x, B_NEXT) }
+    for j in 0 .. s[TS_N] { if get4(c, j * TC + TC_ROW) == 0 { x = get4(c, j * TC) i = get4(c, j * TC + TC_COL) if tg(k, i * TK + TK_SAID) == 0 and tg(k, i * TK + TK_PART) == 0 and get4(c, j * TC + TC_COLS) == 1 { cell_edges(s, x, 0) table_said(s, x, i, w) } } }
+    left_ = w
+    open_ = 0
+    for i in 0 .. n { o = i * TK x = tg(k, o + TK_SAID) if tg(k, o + TK_PART) > 0 { x = sar(w * tg(k, o + TK_PART), 20) } set4(k, o + TK_W, x) left_ -= x open_ += x == 0 }
+    if left_ <= 0 or n == 0 { return 0 }
+    for i in 0 .. n { o = i * TK if open_ > 0 { if tg(k, o + TK_W) == 0 { set4(k, o + TK_W, left_ / open_) } } else { set4(k, o + TK_W, tg(k, o + TK_W) + left_ / n) } }
+}
+fn table_lay(l, b, cw, ch) {
+    s = table_state(l, b)
+    table_columns(s, cw)
+    table_widths(s, cw)
+    k = s[TS_COLS]
+    x = s[TS_SX]
+    rtl = bw_(l, b, AT_DIRECTION) == AT_RTL
+    for i in 0 .. s[TS_COLN] { set4(k, i * TK + TK_X, x) x += tg(k, i * TK + TK_W) + s[TS_SX] }
+    if rtl { for i in 0 .. s[TS_COLN] { set4(k, i * TK + TK_X, x - tg(k, i * TK + TK_X) - tg(k, i * TK + TK_W)) } }
+    top = table_captions(l, b, cw, 0)
+    bs(l, b, B_MORE, top)
+    h = table_rows(s, cw, ch)
+    table_put(s, top)
+    y = top + h
+    low = table_captions(l, b, cw, 1 | y << 1)
+    x = bu(l, b, B_FIRST)
+    while x > 0 { if b_has(l, x, BF_OUT) { out_note(l, b, x, bv(l, b, B_IL) | bv(l, b, B_IT) << 32) } x = bu(l, x, B_NEXT) }
+    bs(l, b, B_LONG, low)
+    return y + low
+}
+# Captions above the table, or with how & 1 below it, from how >> 1 on. How high they are
+fn table_captions(l, b, cw, how) {
+    y = 0
+    x = bu(l, b, B_FIRST)
+    # they lie outside of the border of the table: how far its corner is away from them
+    while x > 0 {
+        if b_kind(l, x) == BK_CAPTION and not b_has(l, x, BF_OUT) { if (bw_(l, x, AT_CAPTION_SIDE) == AT_BOTTOM) == (how & 1) {
+            room_for(l, cw + insets_x(l, b), -1)
+            lay(l, x)
+            bs(l, x, B_X, bv(l, x, B_ML))
+            bs(l, x, B_Y, bv(l, b, B_IT) * (how & 1) + (how >> 1) + y + bv(l, x, B_MT) + bv(l, b, B_IB) * (how & 1))
+            y += bv(l, x, B_MT) + bv(l, x, B_H) + bv(l, x, B_MB)
+        } }
+        x = bu(l, x, B_NEXT)
+    }
+    return y
+}
+fn cell_wide(s, n) {
+    c = s[TS_CELLS]
+    k = s[TS_COLS]
+    i = get4(c, n * TC + TC_COL)
+    m = get4(c, n * TC + TC_COLS)
+    w = (m - 1) * s[TS_SX]
+    for j in i .. i + m { w += tg(k, j * TK + TK_W) }
+    return w
+}
+# The height of all rows: the highest cell of each
+fn table_rows(s, cw, ch) {
+    l = s[TS_L]
+    t = s[TS_ROWS]
+    n = s[TS_ROWN]
+    for i in 0 .. s[TS_N] { table_cell_high(s, i, n) }
+    # letters of one row stand on one line
+    c = s[TS_CELLS]
+    for i in 0 .. s[TS_N] { u = tg(c, i * TC + TC_UP) r = get4(c, i * TC + TC_ROW) if u > 0 { h = tg(c, i * TC + TC_HIGH) + tg(t, r * TR + TR_UP) - u if h > tg(t, r * TR + TR_HIGH) { set4(t, r * TR + TR_HIGH, h) } } }
+    for r in 0 .. n { h = height_said(l, get4(t, r * TR), AT_HEIGHT, ch) if h > tg(t, r * TR + TR_HIGH) { set4(t, r * TR + TR_HIGH, h) } }
+    # cells over several rows make them higher
+    for i in 0 .. s[TS_N] { if get4(c, i * TC + TC_ROWS) > 1 { table_over(s, i) } }
+    all = (n + 1) * s[TS_SY] * (n > 0)
+    for r in 0 .. n { all += tg(t, r * TR + TR_HIGH) }
+    top = bv(l, s[TS_B], B_MORE)
+    if ch >= 0 and all < ch - top and n > 0 { table_taller(t, 0 | n << 32, ch - top - all) all = ch - top }
+    y = s[TS_SY]
+    for r in 0 .. n { set4(t, r * TR + TR_Y, y) y += tg(t, r * TR + TR_HIGH) + s[TS_SY] }
+    return all
+}
+fn table_cell_high(s, i, n) {
+    l = s[TS_L]
+    c = s[TS_CELLS]
+    t = s[TS_ROWS]
+    x = get4(c, i * TC)
+    r = get4(c, i * TC + TC_ROW)
+    cell_lay(s, x, cell_wide(s, i), -1)
+    h = larger_of(bv(l, x, B_H), height_said(l, x, AT_HEIGHT, -1))
+    set4(c, i * TC + TC_HIGH, h)
+    if get4(c, i * TC + TC_ROWS) + r > n { set4(c, i * TC + TC_ROWS, n - r) }
+    if get4(c, i * TC + TC_ROWS) != 1 { return 0 }
+    v = bw_(l, x, AT_VERTICAL_ALIGN)
+    if v != AT_TOP and v != AT_MIDDLE and v != AT_BOTTOM {
+        u = bv(l, x, B_BASE)
+        if u < 0 { u = bv(l, x, B_H) - bv(l, x, B_IB) }
+        set4(c, i * TC + TC_UP, u)
+        if u > tg(t, r * TR + TR_UP) { set4(t, r * TR + TR_UP, u) }
+    }
+    if h > tg(t, r * TR + TR_HIGH) { set4(t, r * TR + TR_HIGH, h) }
+}
+fn table_over(s, i) {
+    c = s[TS_CELLS]
+    t = s[TS_ROWS]
+    m = get4(c, i * TC + TC_ROWS)
+    r = get4(c, i * TC + TC_ROW)
+    h = (m - 1) * s[TS_SY]
+    for j in r .. r + m { h += tg(t, j * TR + TR_HIGH) }
+    if tg(c, i * TC + TC_HIGH) > h { table_taller(t, r | r + m << 32, tg(c, i * TC + TC_HIGH) - h) }
+}
+# The rows a to e share d more, by how high they are
+fn table_taller(t, ae, d) {
+    a = ae & 0xffffffff
+    e = ae >> 32
+    all = 0
+    for r in a .. e { all += tg(t, r * TR + TR_HIGH) }
+    given = 0
+    for r in a .. e { x = d / (e - a) if all > 0 { x = d * tg(t, r * TR + TR_HIGH) / all } if r == e - 1 { x = d - given } set4(t, r * TR + TR_HIGH, tg(t, r * TR + TR_HIGH) + x) given += x }
+}
+fn cell_lay(s, x, w, h) {
+    l = s[TS_L]
+    # what lay does, but with the edges a cell has in this table
+    cell_edges(s, x, 0)
+    keep_ = list(3)
+    keep_[0] = l[LY_FLOAT0] keep_[1] = l[LY_FX] keep_[2] = l[LY_FY]
+    l[LY_FLOAT0] = l[LY_FLOATN] l[LY_FX] = 0 l[LY_FY] = 0
+    bs(l, x, B_W, w)
+    bs(l, x, B_BASE, -1)
+    bs(l, x, B_LOW, -1)
+    cw = larger_of(w - insets_x(l, x), 0)
+    ch = -1
+    if h >= 0 { ch = larger_of(h - insets_y(l, x), 0) }
+    if b_has(l, x, BF_LINES) { y = lines_lay(l, x, cw, ch) } else { y = blocks_lay(l, x, cw, ch) }
+    m = floats_low(l, 3) - bv(l, x, B_IT)
+    if m > y { y = m }
+    l[LY_FLOATN] = l[LY_FLOAT0]
+    l[LY_FLOAT0] = keep_[0] l[LY_FX] = keep_[1] l[LY_FY] = keep_[2]
+    bs(l, x, B_H, y + insets_y(l, x))
+    b_set(l, x, BF_LAID, 1)
+}
+# Rows, groups and cells get their places
+fn table_put(s, top) {
+    l = s[TS_L]
+    b = s[TS_B]
+    t = s[TS_ROWS]
+    y0 = bv(l, b, B_IT) + top
+    for r in 0 .. s[TS_ROWN] { table_put_row(s, r, y0) }
+    for i in 0 .. s[TS_N] { cell_put(s, i) }
+    if s[TS_ROWN] > 0 { y = y0 + tg(t, TR_Y) + larger_of(tg(t, TR_UP), 0) bs(l, b, B_BASE, y) bs(l, b, B_LOW, y) }
+}
+fn table_put_row(s, r, y0) {
+    l = s[TS_L]
+    t = s[TS_ROWS]
+    o = r * TR
+    y = get4(t, o)
+    g = get4(t, o + TR_GROUP)
+    x = bv(l, s[TS_B], B_IL) + s[TS_SX]
+    w = bv(l, s[TS_B], B_W) - insets_x(l, s[TS_B]) - 2 * s[TS_SX]
+    y0 += tg(t, o + TR_Y)
+    bs(l, y, B_X, x)
+    bs(l, y, B_Y, y0)
+    bs(l, y, B_W, w)
+    bs(l, y, B_H, tg(t, o + TR_HIGH))
+    if g == 0 { return 0 }
+    first = r == 0
+    if r > 0 { first = get4(t, o - TR + TR_GROUP) != g }
+    if first { bs(l, g, B_X, x) bs(l, g, B_Y, y0) bs(l, g, B_W, w) }
+    bs(l, g, B_H, y0 + tg(t, o + TR_HIGH) - bv(l, g, B_Y))
+    bs(l, y, B_X, 0)
+    bs(l, y, B_Y, y0 - bv(l, g, B_Y))
+}
+fn cell_put(s, i) {
+    l = s[TS_L]
+    c = s[TS_CELLS]
+    t = s[TS_ROWS]
+    x = get4(c, i * TC)
+    r = get4(c, i * TC + TC_ROW)
+    m = get4(c, i * TC + TC_ROWS)
+    h = (m - 1) * s[TS_SY]
+    for j in r .. r + m { h += tg(t, j * TR + TR_HIGH) }
+    was = bv(l, x, B_H)
+    bs(l, x, B_X, tg(s[TS_COLS], get4(c, i * TC + TC_COL) * TK + TK_X) - s[TS_SX])
+    bs(l, x, B_Y, 0)
+    v = bw_(l, x, AT_VERTICAL_ALIGN)
+    # a child with a height in % fills the cell
+    if tall_matters(l, x) and h != was and bu(l, x, B_FIRST) > 0 and not b_has(l, x, BF_LINES) { cell_lay(s, x, bv(l, x, B_W), h) was = bv(l, x, B_H) }
+    bs(l, x, B_H, h)
+    d = 0
+    if v == AT_MIDDLE { d = (h - was) / 2 } else if v == AT_BOTTOM { d = h - was } else if v != AT_TOP and m == 1 { d = tg(t, r * TR + TR_UP) - tg(c, i * TC + TC_UP) }
+    if d > 0 { content_down(l, x, d) }
+}
+# Everything in b goes down by d
+fn content_down(l, b, d) {
+    x = bu(l, b, B_FIRST)
+    if b_has(l, b, BF_LINES) {
+        t = l[LY_LINE]
+        i = bu(l, b, B_LINE)
+        for k in i .. i + bu(l, b, B_LINEN) {
+            if get4(t, k * LN + LN_BOX) != b { continue }
+            set4(t, k * LN + LN_Y, tg(t, k * LN + LN_Y) + d & 0xffffffff)
+            a = get4(t, k * LN + LN_FRAG)
+            for j in a .. a + get4(t, k * LN + LN_FRAGN) { fr_set(l, j, FR_Y, fr(l, j, FR_Y) + d) }
+        }
+        things_down(l, b, d, 0)
+    } else { while x > 0 { bs(l, x, B_Y, bv(l, x, B_Y) + d) x = bu(l, x, B_NEXT) } }
+    if bv(l, b, B_BASE) >= 0 { bs(l, b, B_BASE, bv(l, b, B_BASE) + d) bs(l, b, B_LOW, bv(l, b, B_LOW) + d) }
+}
+fn things_down(l, b, d, deep) {
+    x = bu(l, b, B_FIRST)
+    while x > 0 { if b_kind(l, x) == BK_INLINE { if deep < 600 { things_down(l, x, d, deep + 1) } } else { bs(l, x, B_Y, bv(l, x, B_Y) + d) } x = bu(l, x, B_NEXT) }
+}

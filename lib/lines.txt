@@ -1,0 +1,794 @@
+# Lines of text and of what stands among it. https://www.w3.org/TR/css-text-3/, css-inline-3
+use layout
+# What is known while the lines of one box are made
+const Q_L = 0
+const Q_B = 1
+const Q_LEFT = 2        # the room between the edges of the box
+const Q_RIGHT = 3
+const Q_X = 4           # where the next thing goes
+const Q_L1 = 5          # the edges of this line, between floats
+const Q_R1 = 6
+const Q_Y = 7
+const Q_ITEM = 8        # what comes next, and for a text from which place on
+const Q_POS = 9
+const Q_FRAG = 10       # the first piece of this line
+const Q_OPEN = 11       # the <span> that are open: piece + 1, u32
+const Q_OPENN = 12
+const Q_HAS = 13        # there is something in this line
+const Q_MAY = 14        # it may end here
+const Q_CUT = 15        # the last text ends with a blank that does not count at the end: piece + 1
+const Q_CUTTO = 16
+const Q_CUTW = 17
+const Q_FIRST = 18
+const Q_LATER = 19      # floats that found no room beside this line: u32
+const Q_LATERN = 20
+const Q_K = 21          # the last place where the line could end: item, place, pieces, open, x, cut, cutto, cutw, has
+const Q_LAST = 22       # items end here
+const Q_CLAMP = 23      # so many lines at most
+const Q_N = 24
+const Q_CHN = 25
+const Q_SIZE = 26
+
+fn lines_lay(l, b, cw, ch) {
+    s = list(Q_SIZE)
+    for i in 0 .. Q_SIZE { s[i] = 0 }
+    s[Q_L] = l
+    s[Q_B] = b
+    s[Q_LEFT] = bv(l, b, B_IL)
+    s[Q_RIGHT] = s[Q_LEFT] + cw
+    s[Q_Y] = bv(l, b, B_IT)
+    s[Q_ITEM] = bu(l, b, B_ITEM)
+    s[Q_LAST] = s[Q_ITEM] + bu(l, b, B_ITEMN)
+    s[Q_OPEN] = bytes(4 * 620)
+    s[Q_LATER] = bytes(4 * 200)
+    s[Q_K] = list(9)
+    s[Q_FIRST] = 1
+    s[Q_CHN] = ch
+    if bp(l, b, AT_LINE_CLAMP) & 255 == VT_NUM and b_kind(l, b) == BK_FLOW { s[Q_CLAMP] = bp(l, b, AT_LINE_CLAMP) >> 24 }
+    bs(l, b, B_LINE, l[LY_LINEN])
+    bs(l, b, B_LINEN, 0)
+    line_begin(s)
+    while s[Q_ITEM] < s[Q_LAST] {
+        if line_item(s) { line_end(s, 0) if s[Q_CLAMP] > 0 and s[Q_N] == s[Q_CLAMP] { s[Q_HAS] = 0 break } line_begin(s) }
+        l[LY_WORK] = l[LY_WORK] - 1
+        if l[LY_WORK] < 0 { break }
+    }
+    if s[Q_HAS] or l[LY_FRAGN] > s[Q_FRAG] { line_end(s, 1) }
+    l[LY_TURN] = l[LY_TURN] + 1
+    spans_known(l, b)
+    y = s[Q_Y] - bv(l, b, B_IT)
+    # an entry of a list without a word is as high as its mark
+    if s[Q_N] == 0 and b_has(l, b, BF_LIST) { y = sx(l[LY_C], b_style(l, b), SX_LINE) }
+    if s[Q_N] == 0 and dom_state_edit(l, b) { y = sx(l[LY_C], b_style(l, b), SX_LINE) }
+    return y
+}
+# A line begins: between the floats that are there
+fn line_begin(s) {
+    l = s[Q_L]
+    s[Q_FRAG] = l[LY_FRAGN]
+    s[Q_HAS] = 0
+    s[Q_MAY] = 0
+    s[Q_CUT] = 0
+    s[Q_K][0] = -1
+    line_edges(s)
+    s[Q_X] = s[Q_L1]
+    if s[Q_FIRST] { s[Q_X] = s[Q_X] + css_length(l[LY_C], bp(l, s[Q_B], AT_TEXT_INDENT), s[Q_RIGHT] - s[Q_LEFT]) }
+    # what was open goes on here
+    o = s[Q_OPEN]
+    for i in 0 .. s[Q_OPENN] {
+        k = get4(o, i * 4) - 1
+        up_ = 0
+        if i > 0 { up_ = get4(o, i * 4 - 4) }
+        n = frag_new(l, 2, fr(l, k, FR_BOX), get4(l[LY_FRAG], k * FR + FR_STYLE))
+        fr_set(l, n, FR_X, s[Q_X])
+        fr_set(l, n, FR_UP, up_)
+        set4(o, i * 4, n + 1)
+    }
+}
+fn line_edges(s) {
+    l = s[Q_L]
+    s[Q_L1] = s[Q_LEFT]
+    s[Q_R1] = s[Q_RIGHT]
+    if l[LY_FLOATN] == l[LY_FLOAT0] { return 0 }
+    e = float_edges(l, l[LY_FY] + s[Q_Y], sx(l[LY_C], b_style(l, s[Q_B]), SX_LINE), (l[LY_FX] + s[Q_LEFT] & 0xffffffff) | s[Q_RIGHT] - s[Q_LEFT] << 32)
+    s[Q_L1] = signed(e, 32) - l[LY_FX]
+    s[Q_R1] = sar(e, 32) - l[LY_FX]
+}
+fn frag_new(l, k, b, st_) {
+    n = l[LY_FRAGN]
+    f = l[LY_FRAG]
+    if (n + 1) * FR > len(f) { l[LY_D][DC_FULL] = 1 return n - 1 }
+    l[LY_FRAGN] = n + 1
+    paste(f, n * FR, bytes(FR))
+    set4(f, n * FR, k)
+    set4(f, n * FR + FR_BOX, b)
+    set4(f, n * FR + FR_STYLE, st_)
+    return n
+}
+fn up_now(s) { n = s[Q_OPENN] if n == 0 { return 0 } return get4(s[Q_OPEN], n * 4 - 4) }
+# One thing more in this line. 1: the line ends here
+fn line_item(s) {
+    l = s[Q_L]
+    o = s[Q_ITEM] * IT
+    t = l[LY_ITEM]
+    k = get4(t, o)
+    b = get4(t, o + IT_BOX)
+    if k == 1 { return line_text(s, o) }
+    if k == 2 {
+        cw = s[Q_RIGHT] - s[Q_LEFT]
+        edges_of(l, b, cw)
+        n = frag_new(l, 2, b, get4(t, o + IT_STYLE))
+        fr_set(l, n, FR_UP, up_now(s))
+        s[Q_X] = s[Q_X] + bv(l, b, B_ML)
+        fr_set(l, n, FR_X, s[Q_X])
+        s[Q_X] = s[Q_X] + bv(l, b, B_IL)
+        if insets_x(l, b) != 0 { s[Q_HAS] = 1 }
+        if s[Q_OPENN] < 610 { set4(s[Q_OPEN], s[Q_OPENN] * 4, n + 1) s[Q_OPENN] = s[Q_OPENN] + 1 }
+        s[Q_ITEM] = s[Q_ITEM] + 1
+        return 0
+    }
+    if k == 3 {
+        n = up_now(s) - 1
+        s[Q_X] = s[Q_X] + bv(l, b, B_IR)
+        if n >= 0 { fr_set(l, n, FR_W, s[Q_X] - fr(l, n, FR_X)) fr_set(l, n, FR_TO, 1) s[Q_OPENN] = s[Q_OPENN] - 1 }
+        s[Q_X] = s[Q_X] + bv(l, b, B_MR)
+        s[Q_ITEM] = s[Q_ITEM] + 1
+        return 0
+    }
+    if k == 4 { return line_thing(s, b, get4(t, o + IT_HOW)) }
+    s[Q_ITEM] = s[Q_ITEM] + 1
+    if k == 5 { line_float(s, b) return 0 }
+    if k == 6 {
+        # where it would stand. What is a block by itself would begin a line
+        x = s[Q_X]
+        y = s[Q_Y]
+        if not was_inline(l, b) { x = s[Q_LEFT] if s[Q_HAS] { y += sx(l[LY_C], b_style(l, s[Q_B]), SX_LINE) } }
+        out_note(l, s[Q_B], b, x & 0xffffffff | y << 32)
+        return 0
+    }
+    if k == 7 {
+        s[Q_HAS] = 1
+        c = AT_NONE
+        if b_kind(l, b) == BK_BREAK { c = bw_(l, b, AT_CLEAR) }
+        line_end(s, 1)
+        if c != AT_NONE { m = floats_low(l, (c != AT_RIGHT) | (c != AT_LEFT) << 1) - l[LY_FY] if m > s[Q_Y] { s[Q_Y] = m } }
+        if s[Q_CLAMP] > 0 and s[Q_N] == s[Q_CLAMP] { s[Q_ITEM] = s[Q_LAST] }
+        line_begin(s)
+        return 0
+    }
+    line_block(s, b)
+    return 0
+}
+# Was it a word of the line before `position` made a block of it? The rules of the page say it no longer, so its tag does
+fn was_inline(l, b) {
+    n = bu(l, b, B_NODE)
+    if n == 0 { return 1 }
+    t = dom_tag(l[LY_D], n)
+    return t == AT_SPAN or t == AT_A or t == AT_I or t == AT_IMG or t == AT_B or t == AT_BUTTON or t == AT_INPUT or t == AT_LABEL or t == AT_SUP or t == AT_SUB or t == AT_SMALL or t == AT_STRONG or t == AT_EM or t == 0
+}
+# A block among words has lines for itself
+fn line_block(s, b) {
+    l = s[Q_L]
+    if s[Q_HAS] or l[LY_FRAGN] > s[Q_FRAG] { line_end(s, 1) }
+    h = s[Q_B]
+    cw = s[Q_RIGHT] - s[Q_LEFT]
+    l[LY_CH] = s[Q_CHN]
+    margins_up(l, b, cw, 0)
+    y = s[Q_Y] + bv(l, b, B_CT) + bv(l, b, B_CTN)
+    block_at(l, h, b, y)
+    s[Q_Y] = y + bv(l, b, B_H) + bv(l, b, B_CB) + bv(l, b, B_CBN)
+    if bv(l, h, B_BASE) < 0 and bv(l, b, B_BASE) >= 0 { bs(l, h, B_BASE, y + bv(l, b, B_BASE)) }
+    if bv(l, b, B_LOW) >= 0 { bs(l, h, B_LOW, y + bv(l, b, B_LOW)) }
+    s[Q_FIRST] = 0
+    line_begin(s)
+}
+fn line_float(s, b) {
+    l = s[Q_L]
+    h = s[Q_B]
+    cw = s[Q_RIGHT] - s[Q_LEFT]
+    room_for(l, cw, s[Q_CHN])
+    # is there room beside what stands in the line already?
+    if s[Q_HAS] {
+        want_outer(l, b)
+        w = bv(l, b, B_MAX) + bv(l, b, B_ML) + bv(l, b, B_MR)
+        if s[Q_X] + w > s[Q_R1] or s[Q_LATERN] > 0 { n = s[Q_LATERN] if n < 199 { set4(s[Q_LATER], n * 4, b) s[Q_LATERN] = n + 1 } return 0 }
+        room_for(l, cw, s[Q_CHN])
+    }
+    a = s[Q_L1]
+    float_put(l, h, b, s[Q_Y])
+    line_edges(s)
+    d = s[Q_L1] - a
+    if d != 0 {
+        # what stands there moves aside
+        s[Q_X] = s[Q_X] + d
+        i = s[Q_FRAG]
+        while i < l[LY_FRAGN] { fr_set(l, i, FR_X, fr(l, i, FR_X) + d) i += 1 }
+        k = s[Q_K]
+        if k[0] >= 0 { k[4] = k[4] + d }
+    }
+}
+# The line could end here: everything is noted
+fn line_mark(s) {
+    k = s[Q_K]
+    k[0] = s[Q_ITEM] k[1] = s[Q_POS] k[2] = s[Q_L][LY_FRAGN] k[3] = s[Q_OPENN] k[4] = s[Q_X] k[5] = s[Q_CUT] k[6] = s[Q_CUTTO] k[7] = s[Q_CUTW] k[8] = s[Q_HAS]
+}
+# Back to there. What was opened since then is closed again
+fn line_back(s) {
+    l = s[Q_L]
+    k = s[Q_K]
+    s[Q_ITEM] = k[0] s[Q_POS] = k[1] s[Q_X] = k[4] s[Q_CUT] = k[5] s[Q_CUTTO] = k[6] s[Q_CUTW] = k[7] s[Q_HAS] = k[8]
+    # a <span> that was open there and closed since is open again
+    o = s[Q_OPEN]
+    n = k[3]
+    i = l[LY_FRAGN] - 1
+    if n > 0 {
+        # find the innermost piece that was open: the one the last piece before the mark lies in
+        j = k[2] - 1
+        t = 0
+        if j >= s[Q_FRAG] { t = fr(l, j, FR_UP) if fr(l, j, FR_KIND) == 2 and (fr(l, j, FR_TO) == 0 or j + 1 > 0 and depth_of(l, j) + 1 == n) { t = j + 1 } }
+        while t > 0 and n > 0 { d = depth_of(l, t - 1) + 1 if d <= k[3] { set4(o, (d - 1) * 4, t) fr_set(l, t - 1, FR_TO, 0) } t = fr(l, t - 1, FR_UP) n = d - 1 }
+    }
+    s[Q_OPENN] = k[3]
+    l[LY_FRAGN] = k[2]
+}
+fn depth_of(l, i) { n = 0 i = fr(l, i, FR_UP) while i > 0 { n += 1 i = fr(l, i - 1, FR_UP) } return n }
+# A picture, a field, a box in the line
+fn line_thing(s, b, how) {
+    l = s[Q_L]
+    cw = s[Q_RIGHT] - s[Q_LEFT]
+    if not b_has(l, b, BF_LAID) or 1 { room_for(l, cw, s[Q_CHN]) l[LY_SHRINK] = 1 lay(l, b) }
+    w = bv(l, b, B_W) + bv(l, b, B_ML) + bv(l, b, B_MR)
+    if s[Q_HAS] and how & 1 == 0 { line_mark(s) }
+    if s[Q_X] + w > s[Q_R1] and s[Q_HAS] and s[Q_K][0] >= 0 { line_back(s) return 1 }
+    if s[Q_X] + w > s[Q_R1] and not s[Q_HAS] { while line_lower(s) { if s[Q_X] + w <= s[Q_R1] { break } } }
+    n = frag_new(l, 4, b, b_style(l, b))
+    fr_set(l, n, FR_X, s[Q_X] + bv(l, b, B_ML))
+    fr_set(l, n, FR_W, bv(l, b, B_W))
+    fr_set(l, n, FR_H, bv(l, b, B_H))
+    fr_set(l, n, FR_UP, up_now(s))
+    s[Q_X] = s[Q_X] + w
+    s[Q_HAS] = 1
+    s[Q_CUT] = 0
+    s[Q_MAY] = how & 1 == 0
+    s[Q_ITEM] = s[Q_ITEM] + 1
+    return 0
+}
+# An empty line that is too narrow between floats goes down to where there is more room. 0: there is none
+fn line_lower(s) {
+    l = s[Q_L]
+    if s[Q_L1] == s[Q_LEFT] and s[Q_R1] == s[Q_RIGHT] { return 0 }
+    y = float_next(l, l[LY_FY] + s[Q_Y]) - l[LY_FY]
+    if y <= s[Q_Y] { return 0 }
+    a = s[Q_L1]
+    s[Q_Y] = y
+    line_edges(s)
+    d = s[Q_L1] - a
+    s[Q_X] = s[Q_X] + d
+    i = s[Q_FRAG]
+    while i < l[LY_FRAGN] { fr_set(l, i, FR_X, fr(l, i, FR_X) + d) i += 1 }
+    return 1
+}
+# Where the word that begins at i ends | where the blanks behind it end << 32. A line can end behind those
+fn word_end(t, i, to, how) {
+    if how & 1 { e = to if how & 2 == 0 { while e > i { if t[e - 1] != ' ' { break } e -= 1 } } return e | to << 32 }
+    a = i
+    while i < to {
+        c = t[i]
+        if c == ' ' { break }
+        if c < 0x80 {
+            i += 1
+            if how & 4 { break }
+            if c == '-' and i < to and i > a + 1 { c = t[i] if c | 32 >= 'a' and c | 32 <= 'z' or c >= '0' and c <= '9' and is_word_sign(t[i - 2]) { break } }
+            if c == '?' and i < to { c = t[i] if c | 32 >= 'a' and c | 32 <= 'z' or c >= '0' and c <= '9' { break } }
+            continue
+        }
+        v = sign_at(t, i)
+        n = v >> 32
+        c = v & 0xffffffff
+        if c < 0x2000 and c != 0xad { i += n if how & 4 { break } continue }
+        if c == 0x200b or c == 0xad or c == 0x2013 or c == 0x2010 { i += n break }
+        if c == 0x2014 { if i > a { break } i += n break }
+        # signs that are words themselves
+        if c >= 0x2e80 and c < 0xa4d0 or c >= 0xac00 and c < 0xd7b0 or c >= 0xf900 and c < 0xfb00 or c >= 0xff01 and c < 0xff61 or c >= 0x1f000 {
+            if i > a { if c == 0x3001 or c == 0x3002 or c == 0xff0c or c == 0xff0e or c == 0x300d or c == 0xff09 or c == 0xff1a or c == 0xff01 or c == 0xff1f { i += n continue } break }
+            i += n
+            if i < to { x = sign_at(t, i) & 0xffffffff if x == 0x3001 or x == 0x3002 or x == 0xff0c or x == 0xff0e or x == 0x300d or x == 0xff09 or x == 0xff1a or x == 0xff01 or x == 0xff1f { continue } }
+            break
+        }
+        i += n
+        if how & 4 { break }
+    }
+    e = i
+    while i < to { if t[i] != ' ' { break } i += 1 }
+    return e | i << 32
+}
+fn is_word_sign(c) { return c | 32 >= 'a' and c | 32 <= 'z' or c >= '0' and c <= '9' or c >= 0x80 }
+fn signs_in(t, a, e) { n = 0 while a < e { n += t[a] & 0xc0 != 0x80 a += 1 } return n }
+# What letter-spacing and word-spacing add to t[a : e]
+fn spaced(l, st_, t, ae) {
+    c = l[LY_C]
+    x = st(c, st_, AT_LETTER_SPACING)
+    y = st(c, st_, AT_WORD_SPACING)
+    n = 0
+    a = ae & 0xffffffff
+    e = ae >> 32
+    if x & 255 == VT_PX and x != VT_PX { n = sar(x, 8) * signs_in(t, a, e) }
+    if y & 255 == VT_PX and y != VT_PX { n += sar(y, 8) * count(t[a : e], ' ') }
+    return n
+}
+# A text: as many words as there is room for. 1: the line ends
+fn line_text(s, o) {
+    l = s[Q_L]
+    it_ = l[LY_ITEM]
+    to = get4(it_, o + IT_TO)
+    if s[Q_POS] < get4(it_, o + IT_FROM) { s[Q_POS] = get4(it_, o + IT_FROM) }
+    p = list(8)
+    # style, font, size, how, the piece, its units, item, end of the item
+    p[0] = get4(it_, o + IT_STYLE)
+    c = l[LY_C]
+    p[1] = font_at(l[LY_T], sx(c, p[0], SX_FACE))
+    p[2] = sx(c, p[0], SX_SIZE)
+    p[3] = get4(it_, o + IT_HOW)
+    p[7] = to
+    # nothing but a blank at the beginning of a line is nothing
+    if not s[Q_HAS] and p[3] & 2 == 0 { t = l[LY_TEXT] while s[Q_POS] < to { if t[s[Q_POS]] != ' ' { break } s[Q_POS] = s[Q_POS] + 1 } if s[Q_POS] == to { s[Q_ITEM] = s[Q_ITEM] + 1 s[Q_POS] = 0 return 0 } }
+    k = frag_new(l, 1, get4(it_, o + IT_BOX), p[0])
+    p[4] = k
+    fr_set(l, k, FR_FROM, s[Q_POS])
+    fr_set(l, k, FR_X, s[Q_X])
+    fr_set(l, k, FR_UP, up_now(s))
+    p[5] = 0
+    p[1][FT_LAST] = 0
+    while s[Q_POS] < to { if line_word(s, p) { return 1 } }
+    s[Q_ITEM] = s[Q_ITEM] + 1
+    s[Q_POS] = 0
+    return 0
+}
+# The piece p[4] ends at place e and is w wide.
+fn piece_ends(s, p, e, w) { l = s[Q_L] fr_set(l, p[4], FR_TO, e) fr_set(l, p[4], FR_W, w) s[Q_X] = fr(l, p[4], FR_X) + w }
+fn line_word(s, p) {
+    l = s[Q_L]
+    t = l[LY_TEXT]
+    i = s[Q_POS]
+    f = p[1]
+    e = word_end(t, i, p[7], p[3])
+    a = fr(l, p[4], FR_FROM)
+    wraps = p[3] & 1 == 0
+    if wraps and s[Q_HAS] and (i > a or s[Q_MAY]) { line_mark(s) if i == a { s[Q_K][2] = p[4] } }
+    joins = st(l[LY_C], p[0], AT_LETTER_SPACING) & 255 != VT_PX or st(l[LY_C], p[0], AT_LETTER_SPACING) == VT_PX
+    u = p[5] + letters_wide(f, t[i : e & 0xffffffff], joins)
+    w = units_64(f, u, p[2]) + spaced(l, p[0], t, a | (e & 0xffffffff) << 32)
+    if fr(l, p[4], FR_X) + w > s[Q_R1] and e & 0xffffffff > i {
+        if s[Q_K][0] >= 0 { line_back(s) if s[Q_ITEM] * IT == 0 { s[Q_POS] = i } return 1 }
+        if not s[Q_HAS] and wraps { if line_lower(s) { f[FT_LAST] = 0 return 0 } }
+        if p[3] & 12 and wraps { return line_split(s, p, e & 0xffffffff) }
+    }
+    s[Q_HAS] = 1
+    s[Q_POS] = e >> 32
+    if e >> 32 > e & 0xffffffff {
+        # the blanks behind it do not count if the line ends here
+        s[Q_CUT] = p[4] + 1
+        s[Q_CUTTO] = e & 0xffffffff
+        s[Q_CUTW] = w
+        u += letters_wide(f, t[e & 0xffffffff : e >> 32], joins)
+        w = units_64(f, u, p[2]) + spaced(l, p[0], t, a | e >> 32 << 32)
+        s[Q_MAY] = 1
+    } else { s[Q_CUT] = 0 s[Q_MAY] = e >> 32 < p[7] or line_after(t, e >> 32) }
+    p[5] = u
+    piece_ends(s, p, e >> 32, w)
+    return 0
+}
+# Can a line end behind the sign before i, at the end of an item?
+fn line_after(t, i) { if i < 3 { return 0 } return t[i - 1] == '-' or t[i - 3] == 0xe2 and t[i - 2] == 0x80 and (t[i - 1] == 0x8b or t[i - 1] == 0x94 or t[i - 1] == 0x93) }
+# A word that is longer than the line is cut where the line ends
+fn line_split(s, p, e) {
+    l = s[Q_L]
+    t = l[LY_TEXT]
+    f = p[1]
+    a = fr(l, p[4], FR_FROM)
+    room_ = s[Q_R1] - fr(l, p[4], FR_X)
+    i = s[Q_POS]
+    # from the start of the piece, sign by sign
+    f[FT_LAST] = 0
+    u = letters_wide(f, t[a : i], 1)
+    w = units_64(f, u, p[2]) + spaced(l, p[0], t, a | i << 32)
+    first = i
+    while i < e {
+        n = i + (sign_at(t, i) >> 32)
+        if n > e { n = e }
+        u += letters_wide(f, t[i : n], 1)
+        x = units_64(f, u, p[2]) + spaced(l, p[0], t, a | n << 32)
+        if x > room_ and (i > first or s[Q_HAS]) { break }
+        w = x
+        i = n
+    }
+    s[Q_HAS] = 1
+    s[Q_CUT] = 0
+    s[Q_POS] = i
+    piece_ends(s, p, i, w)
+    if i == p[7] { s[Q_ITEM] = s[Q_ITEM] + 1 s[Q_POS] = 0 return s[Q_ITEM] < s[Q_LAST] }
+    return 1
+}
+
+# ---- A line ends: how high it is, where the letters stand, where it begins from left to right
+fn line_end(s, forced) {
+    l = s[Q_L]
+    b = s[Q_B]
+    n = l[LY_FRAGN]
+    if s[Q_CUT] > 0 { line_cut(s) }
+    # what goes on in the next line ends here for now
+    for i in 0 .. s[Q_OPENN] { k = get4(s[Q_OPEN], i * 4) - 1 fr_set(l, k, FR_W, larger_of(s[Q_X] - fr(l, k, FR_X), 0)) }
+    if s[Q_HAS] {
+        h = line_high(s)
+        line_place(s, forced)
+        k = l[LY_LINEN]
+        t = l[LY_LINE]
+        if (k + 1) * LN <= len(t) {
+            l[LY_LINEN] = k + 1
+            o = k * LN
+            set4(t, o + LN_FRAG, s[Q_FRAG])
+            set4(t, o + LN_FRAGN, n - s[Q_FRAG])
+            set4(t, o + LN_Y, s[Q_Y] & 0xffffffff)
+            set4(t, o + LN_H, sar(h, 32) & 0xffffffff)
+            set4(t, o + LN_BASE, signed(h, 32) & 0xffffffff)
+            set4(t, o + LN_X, s[Q_L1] & 0xffffffff)
+            set4(t, o + LN_W, larger_of(s[Q_X] - s[Q_L1], 0))
+            set4(t, o + LN_BOX, b)
+            # lines of a box lie behind each other, unless there is a block between them that has lines itself
+            line_count(l, b, k)
+        }
+        if bv(l, b, B_BASE) < 0 { bs(l, b, B_BASE, s[Q_Y] + signed(h, 32)) }
+        bs(l, b, B_LOW, s[Q_Y] + signed(h, 32))
+        s[Q_Y] = s[Q_Y] + sar(h, 32)
+        s[Q_N] = s[Q_N] + 1
+        s[Q_FIRST] = 0
+    } else {
+        # nothing to see: a <span> without words has a place all the same
+        i = s[Q_FRAG]
+        while i < n { fr_set(l, i, FR_Y, s[Q_Y]) i += 1 }
+    }
+    m = s[Q_LATERN]
+    s[Q_LATERN] = 0
+    for i in 0 .. m { room_for(l, s[Q_RIGHT] - s[Q_LEFT], s[Q_CHN]) float_put(l, b, get4(s[Q_LATER], i * 4), s[Q_Y]) }
+}
+fn line_count(l, b, k) {
+    if bu(l, b, B_LINEN) == 0 { bs(l, b, B_LINE, k) }
+    bs(l, b, B_LINEN, k + 1 - bu(l, b, B_LINE))
+}
+# The blank at the end goes away
+fn line_cut(s) {
+    l = s[Q_L]
+    k = s[Q_CUT] - 1
+    w = fr(l, k, FR_W)
+    if get4(l[LY_ITEM], 0) < 0 { return 0 }
+    d = w - s[Q_CUTW]
+    if w_keeps(l, k) { return s_hang(s, d) }
+    fr_set(l, k, FR_W, s[Q_CUTW])
+    fr_set(l, k, FR_TO, s[Q_CUTTO])
+    e = fr(l, k, FR_X) + w
+    s[Q_X] = s[Q_X] - d
+    i = s[Q_FRAG]
+    while i < l[LY_FRAGN] {
+        if i != k { x = fr(l, i, FR_X) if x >= e and i > k { fr_set(l, i, FR_X, x - d) } else if fr(l, i, FR_KIND) == 2 and x + fr(l, i, FR_W) >= e { fr_set(l, i, FR_W, fr(l, i, FR_W) - d) } }
+        i += 1
+    }
+}
+# With pre-wrap the blanks stay, but the line is not wider because of them
+fn w_keeps(l, k) { w = stw(l[LY_C], get4(l[LY_FRAG], k * FR + FR_STYLE), AT_WHITE_SPACE) return w == AT_PRE_WRAP or w == AT_PRE or w == AT_BREAK_SPACES }
+fn s_hang(s, d) { if s[Q_X] > s[Q_R1] { s[Q_X] = s[Q_X] - d } return 0 }
+# How far letters of style s reach above and below their line with what the line has more: above | below << 32
+fn style_reach(l, st_) {
+    c = l[LY_C]
+    f = font_at(l[LY_T], sx(c, st_, SX_FACE))
+    z = sx(c, st_, SX_SIZE)
+    a = letters_up(f, z)
+    d = letters_down(f, z)
+    h = sx(c, st_, SX_LINE)
+    x = sar(h - a - d, 1) & -64
+    return a + x & 0xffffffff | h - a - x << 32
+}
+fn style_up(l, st_) { c = l[LY_C] return letters_up(font_at(l[LY_T], sx(c, st_, SX_FACE)), sx(c, st_, SX_SIZE)) }
+fn style_down(l, st_) { c = l[LY_C] return letters_down(font_at(l[LY_T], sx(c, st_, SX_FACE)), sx(c, st_, SX_SIZE)) }
+# All pieces of the line get their height. Where the letters stand | how high the line is << 32
+fn line_high(s) {
+    l = s[Q_L]
+    st_ = b_style(l, s[Q_B])
+    r = style_reach(l, st_)
+    q = list(4)
+    q[0] = 0 - signed(r, 32)
+    q[1] = sar(r, 32)
+    odd = l[LY_D][DC_QUIRKS] > 0
+    # old pages: only what has words counts
+    if odd { if not line_words(l, s[Q_FRAG], 0) { q[0] = 1 << 40 q[1] = -(1 << 40) } }
+    n = l[LY_FRAGN]
+    late = 0
+    i = s[Q_FRAG]
+    while i < n { if line_high_one(l, i, st_, q) { late = 1 } i += 1 }
+    if q[0] > q[1] { q[0] = 0 q[1] = 0 }
+    if late {
+        i = s[Q_FRAG]
+        while i < n {
+            if fr(l, i, FR_GAP) == 1 { h = frag_high(l, i) if h > q[1] - q[0] { q[1] = q[0] + h } } else if fr(l, i, FR_GAP) == 2 { h = frag_high(l, i) if h > q[1] - q[0] { q[0] = q[1] - h } }
+            i += 1
+        }
+    }
+    base_ = s[Q_Y] - q[0]
+    i = s[Q_FRAG]
+    while i < n { line_down(l, i, base_, q) i += 1 }
+    return base_ - s[Q_Y] & 0xffffffff | q[1] - q[0] << 32
+}
+fn line_words(l, i, up_) { while i < l[LY_FRAGN] { if fr(l, i, FR_UP) == up_ and fr(l, i, FR_KIND) != 2 { return 1 } i += 1 } return 0 }
+fn frag_high(l, i) {
+    if fr(l, i, FR_KIND) == 4 { b = fr(l, i, FR_BOX) return bv(l, b, B_H) + bv(l, b, B_MT) + bv(l, b, B_MB) }
+    r = style_reach(l, fr(l, i, FR_STYLE))
+    return signed(r, 32) + sar(r, 32)
+}
+# How far piece i reaches. 1: it wants to stand at the top or at the bottom of the line, whatever that is in the end
+fn line_high_one(l, i, st_, q) {
+    k = fr(l, i, FR_KIND)
+    u = fr(l, i, FR_UP)
+    shift = 0
+    ps = st_
+    gap = 0
+    if u > 0 { shift = fr(l, u - 1, FR_SHIFT) ps = fr(l, u - 1, FR_STYLE) gap = fr(l, u - 1, FR_GAP) }
+    fr_set(l, i, FR_GAP, gap)
+    if k == 1 { fr_set(l, i, FR_SHIFT, shift) return 0 }
+    s = fr(l, i, FR_STYLE)
+    if k == 4 { a = thing_up(l, fr(l, i, FR_BOX)) h = frag_high(l, i) } else { r = style_reach(l, s) a = signed(r, 32) h = a + sar(r, 32) }
+    c = l[LY_C]
+    v = st(c, s, AT_VERTICAL_ALIGN)
+    w = v >> 8
+    late = 0
+    if v & 255 != VT_KEY { shift -= css_length(c, v, sx(c, s, SX_LINE)) }
+    else if w == AT_SUB { shift += (sx(c, ps, SX_SIZE) / 320 + 1) * 64 } else if w == AT_SUPER { shift -= (sx(c, ps, SX_SIZE) / 192 + 1) * 64 }
+    else if w == AT_MIDDLE { shift += a - h / 2 - small_high(l, ps) / 2 } else if w == AT_TEXT_TOP { shift += a - style_up(l, ps) } else if w == AT_TEXT_BOTTOM { shift += style_down(l, ps) - (h - a) }
+    else if w == AT_TOP { late = 1 } else if w == AT_BOTTOM { late = 2 }
+    if late { fr_set(l, i, FR_GAP, late) shift = 0 }
+    fr_set(l, i, FR_SHIFT, shift)
+    if late { return 1 }
+    if gap { return 0 }
+    # an empty <span> counts only in new pages
+    if k == 2 and l[LY_D][DC_QUIRKS] > 0 { if not line_words(l, i + 1, i + 1) { return 0 } }
+    if shift - a < q[0] { q[0] = shift - a }
+    if shift + h - a > q[1] { q[1] = shift + h - a }
+    return 0
+}
+fn small_high(l, s) { c = l[LY_C] f = font_at(l[LY_T], sx(c, s, SX_FACE)) return f[FT_X] * sx(c, s, SX_SIZE) / f[FT_UNITS] }
+# How far box b reaches above the line of letters: to its own last line, or all of it
+fn thing_up(l, b) {
+    h = bv(l, b, B_H) + bv(l, b, B_MT) + bv(l, b, B_MB)
+    k = b_kind(l, b)
+    if k == BK_SVG { return h }
+    x = bv(l, b, B_LOW)
+    if k == BK_FLEX or k == BK_GRID or k == BK_TABLE { x = bv(l, b, B_BASE) }
+    if k == BK_FLOW and b_has(l, b, BF_CUT) and not is_button(l, b) { return h }
+    if x < 0 { return h }
+    return x + bv(l, b, B_MT)
+}
+fn is_button(l, b) { n = bu(l, b, B_NODE) if n == 0 { return 0 } return dom_tag(l[LY_D], n) == AT_BUTTON }
+fn line_down(l, i, base_, q) {
+    k = fr(l, i, FR_KIND)
+    s = fr(l, i, FR_STYLE)
+    shift = fr(l, i, FR_SHIFT)
+    gap = fr(l, i, FR_GAP)
+    if gap > 0 {
+        # its own top or bottom, or that of what it lies in
+        u = i
+        while fr(l, u, FR_UP) > 0 { if fr(l, fr(l, u, FR_UP) - 1, FR_GAP) == 0 { break } u = fr(l, u, FR_UP) - 1 }
+        h = frag_high(l, u)
+        a = 0
+        if fr(l, u, FR_KIND) == 4 { a = thing_up(l, fr(l, u, FR_BOX)) } else { a = signed(style_reach(l, fr(l, u, FR_STYLE)), 32) }
+        if gap == 1 { shift += q[0] + a } else { shift += q[1] - h + a }
+    }
+    y = base_ + shift
+    if k == 4 {
+        b = fr(l, i, FR_BOX)
+        y = y - thing_up(l, b) + bv(l, b, B_MT)
+        fr_set(l, i, FR_Y, y)
+        bs(l, b, B_Y, y)
+        return 0
+    }
+    a = style_up(l, s)
+    fr_set(l, i, FR_Y, y - a)
+    fr_set(l, i, FR_H, a + style_down(l, s))
+}
+# Left, right, middle, or filled up
+fn line_place(s, forced) {
+    l = s[Q_L]
+    b = s[Q_B]
+    a = bw_(l, b, AT_TEXT_ALIGN)
+    rtl = bw_(l, b, AT_DIRECTION) == AT_RTL
+    rest = s[Q_R1] - s[Q_X]
+    d = 0
+    gap = 0
+    if a == AT_CENTER or a == AT__WEBKIT_CENTER { d = rest / 2 } else if a == AT_RIGHT or a == AT__WEBKIT_RIGHT or a == AT_END and not rtl or a == AT_START and rtl { d = rest }
+    else if a == AT_JUSTIFY and not forced and rest > 0 { gap = line_gaps(s, rest) }
+    if d < 0 { d = 0 }
+    n = 0
+    i = s[Q_FRAG]
+    while i < l[LY_FRAGN] {
+        x = fr(l, i, FR_X) + d + n * gap
+        fr_set(l, i, FR_X, x)
+        k = fr(l, i, FR_KIND)
+        fr_set(l, i, FR_GAP, 0)
+        if gap > 0 and k == 1 { m = count(l[LY_TEXT][fr(l, i, FR_FROM) : fr(l, i, FR_TO)], ' ') fr_set(l, i, FR_GAP, gap) fr_set(l, i, FR_W, fr(l, i, FR_W) + m * gap) n += m }
+        if gap > 0 and k == 2 { fr_set(l, i, FR_W, fr(l, i, FR_W) + gaps_in(l, i, s) * gap) }
+        if k == 4 { bs(l, fr(l, i, FR_BOX), B_X, x) }
+        i += 1
+    }
+    s[Q_X] = s[Q_X] + d + n * gap
+}
+fn line_gaps(s, rest) {
+    l = s[Q_L]
+    n = 0
+    i = s[Q_FRAG]
+    while i < l[LY_FRAGN] { if fr(l, i, FR_KIND) == 1 { n += count(l[LY_TEXT][fr(l, i, FR_FROM) : fr(l, i, FR_TO)], ' ') } i += 1 }
+    if n == 0 { return 0 }
+    return rest / n
+}
+fn gaps_in(l, k, s) {
+    n = 0
+    i = k + 1
+    while i < l[LY_FRAGN] {
+        if fr(l, i, FR_KIND) == 1 { u = fr(l, i, FR_UP) while u > k + 1 { u = fr(l, u - 1, FR_UP) } if u == k + 1 { n += count(l[LY_TEXT][fr(l, i, FR_FROM) : fr(l, i, FR_TO)], ' ') } }
+        i += 1
+    }
+    return n
+}
+# All pieces of a <span> and what stands in them move by x and y
+fn pieces_move(l, b, x, y) {
+    h = bu(l, b, B_UP)
+    while b_kind(l, h) == BK_INLINE { h = bu(l, h, B_UP) }
+    t = l[LY_LINE]
+    i = bu(l, h, B_LINE)
+    for k in i .. i + bu(l, h, B_LINEN) {
+        if get4(t, k * LN + LN_BOX) != h { continue }
+        a = get4(t, k * LN + LN_FRAG)
+        for j in a .. a + get4(t, k * LN + LN_FRAGN) {
+            u = j + 1
+            while u > 0 { if fr(l, u - 1, FR_BOX) == b { break } u = fr(l, u - 1, FR_UP) }
+            if u == 0 { continue }
+            fr_set(l, j, FR_X, fr(l, j, FR_X) + x)
+            fr_set(l, j, FR_Y, fr(l, j, FR_Y) + y)
+            if fr(l, j, FR_KIND) == 4 { q = fr(l, j, FR_BOX) bs(l, q, B_X, bv(l, q, B_X) + x) bs(l, q, B_Y, bv(l, q, B_Y) + y) }
+        }
+    }
+}
+
+# ---- How wide something would like to be, and how narrow it can get
+# With border and padding, for box b, whose edges are known. The answers stay in B_MIN and B_MAX
+fn want(l, b) {
+    if bv(l, b, B_MIN) >= 0 { return 0 }
+    k = b_kind(l, b)
+    e = insets_x(l, b)
+    l[LY_WORK] = l[LY_WORK] - 1
+    if l[LY_WORK] < 0 { return want_set(l, b, e, e) }
+    if k == BK_THING or k == BK_SVG { return want_thing(l, b, e) }
+    q = list(4)
+    q[0] = 0 q[1] = 0 q[2] = 0
+    if k == BK_FLEX { flex_want(l, b, q) } else if k == BK_GRID { grid_want(l, b, q) } else if k == BK_TABLE { table_want(l, b, q) }
+    else if b_has(l, b, BF_LINES) { lines_want(l, b, q) } else {
+        x = bu(l, b, B_FIRST)
+        while x > 0 {
+            if not b_has(l, x, BF_OUT) {
+                want_outer(l, x)
+                m = bv(l, x, B_ML) + bv(l, x, B_MR)
+                q[0] = larger_of(q[0], bv(l, x, B_MIN) + m)
+                # floats stand side by side
+                if b_has(l, x, BF_FLOAT) { if bw_(l, x, AT_CLEAR) != AT_NONE { q[2] = 0 } q[2] = q[2] + larger_of(bv(l, x, B_MAX) + m, 0) q[1] = larger_of(q[1], q[2]) } else { if b_has(l, x, BF_OWN) { m += q[2] } q[2] = 0 q[1] = larger_of(q[1], bv(l, x, B_MAX) + m) }
+            }
+            x = bu(l, x, B_NEXT)
+        }
+    }
+    want_set(l, b, q[0] + e, larger_of(q[1], q[0]) + e)
+}
+fn want_set(l, b, x, y) { bs(l, b, B_MIN, x) bs(l, b, B_MAX, larger_of(x, y)) }
+fn want_thing(l, b, e) {
+    r = list(5)
+    r[0] = -1 r[1] = -1 r[2] = 0 r[3] = -1 r[4] = 1
+    thing_lay(l, b, r)
+    w = bv(l, b, B_W)
+    want_set(l, b, w, w)
+}
+# The same for a box in another one: what its style says about its width counts
+fn want_outer(l, x) {
+    if bv(l, x, B_MIN) >= 0 { return 0 }
+    edges_of(l, x, 0)
+    c = l[LY_C]
+    v = bp(l, x, AT_WIDTH)
+    t = v & 255
+    said_ = -1
+    if t != VT_KEY { if not css_relative(c, v) { said_ = width_said(l, x, AT_WIDTH, 0) } }
+    k = b_kind(l, x)
+    if said_ >= 0 and k != BK_TABLE { bs(l, x, B_MIN, said_) bs(l, x, B_MAX, said_) } else {
+        want(l, x)
+        if v == css_word(AT_MIN_CONTENT) { bs(l, x, B_MAX, bv(l, x, B_MIN)) }
+        if v == css_word(AT_MAX_CONTENT) { bs(l, x, B_MIN, bv(l, x, B_MAX)) }
+        if said_ >= 0 { m = larger_of(said_, bv(l, x, B_MIN)) bs(l, x, B_MIN, m) bs(l, x, B_MAX, m) }
+        # a picture in % can get as small as it has to
+        if (k == BK_THING or k == BK_SVG) and (css_relative(c, v) or css_relative(c, bp(l, x, AT_MAX_WIDTH))) { bs(l, x, B_MIN, 0) }
+    }
+    # limits that are known without the room
+    for i in 0 .. 2 {
+        p = AT_MAX_WIDTH
+        if i { p = AT_MIN_WIDTH }
+        v = bp(l, x, p)
+        if v & 255 == VT_KEY { if v >> 8 == AT_NONE or v >> 8 == AT_AUTO { continue } }
+        if css_relative(c, v) { continue }
+        m = width_said(l, x, p, 0)
+        if m < 0 { continue }
+        for j in 0 .. 2 { f = B_MIN + j * 4 w = bv(l, x, f) if i { if w < m { bs(l, x, f, m) } } else if w > m { bs(l, x, f, m) } }
+    }
+}
+fn lines_want(l, b, q) {
+    # 0 least, 1 most, 2 floats, then: this line so far, the word so far, blank behind it, the font
+    s = list(8)
+    s[0] = 0 s[1] = 0 s[2] = 0 s[3] = 0 s[4] = 0 s[5] = 0
+    i = bu(l, b, B_ITEM)
+    c = l[LY_C]
+    x = css_length(c, bp(l, b, AT_TEXT_INDENT), 0)
+    s[3] = x
+    s[4] = x
+    for k in i .. i + bu(l, b, B_ITEMN) { want_item(l, s, k * IT) }
+    want_line(s)
+    q[0] = s[0]
+    q[1] = s[1]
+}
+# The word, or the line, is over
+fn want_word(s) { s[0] = larger_of(s[0], s[4]) s[4] = 0 }
+fn want_line(s) { want_word(s) s[1] = larger_of(s[1], s[3] - s[5] + s[2]) s[3] = 0 s[5] = 0 s[2] = 0 }
+fn want_item(l, s, o) {
+    t = l[LY_ITEM]
+    k = get4(t, o)
+    b = get4(t, o + IT_BOX)
+    if k == 1 { return want_text(l, s, o) }
+    if k == 2 { edges_of(l, b, 0) m = bv(l, b, B_ML) + bv(l, b, B_IL) s[3] = s[3] + m s[4] = s[4] + m return 0 }
+    if k == 3 { m = bv(l, b, B_MR) + bv(l, b, B_IR) s[3] = s[3] + m s[4] = s[4] + m return 0 }
+    if k == 7 { return want_line(s) }
+    if k == 6 { return 0 }
+    want_outer(l, b)
+    m = bv(l, b, B_ML) + bv(l, b, B_MR)
+    if k == 5 { s[0] = larger_of(s[0], bv(l, b, B_MIN) + m) s[2] = s[2] + larger_of(bv(l, b, B_MAX) + m, 0) return 0 }
+    if k == 8 { want_line(s) s[0] = larger_of(s[0], bv(l, b, B_MIN) + m) s[1] = larger_of(s[1], bv(l, b, B_MAX) + m) return 0 }
+    if get4(t, o + IT_HOW) & 1 { s[4] = s[4] + bv(l, b, B_MIN) + m } else { want_word(s) s[0] = larger_of(s[0], bv(l, b, B_MIN) + m) }
+    s[3] = s[3] + bv(l, b, B_MAX) + m
+    s[5] = 0
+}
+fn want_text(l, s, o) {
+    st_ = get4(l[LY_ITEM], o + IT_STYLE)
+    how = get4(l[LY_ITEM], o + IT_HOW)
+    f = font_at(l[LY_T], sx(l[LY_C], st_, SX_FACE))
+    z = sx(l[LY_C], st_, SX_SIZE)
+    i = get4(l[LY_ITEM], o + IT_FROM)
+    to = get4(l[LY_ITEM], o + IT_TO)
+    f[FT_LAST] = 0
+    u = want_words(l, s, i | to << 32, list_of(f, z, st_, how))
+    s[3] = s[3] + units_64(f, u, z) + spaced(l, st_, l[LY_TEXT], i | to << 32)
+    # words that can be cut anywhere are as narrow as one letter
+    if how & 8 { if stw(l[LY_C], st_, AT_OVERFLOW_WRAP) == AT_ANYWHERE { s[4] = 0 } }
+}
+# q: font, size, style, how lines end
+fn want_words(l, s, ae, q) {
+    t = l[LY_TEXT]
+    i = ae & 0xffffffff
+    to = ae >> 32
+    how = q[3]
+    f = q[0]
+    u = 0
+    while i < to {
+        e = word_end(t, i, to, how)
+        x = letters_wide(f, t[i : e & 0xffffffff], 1)
+        s[4] = s[4] + units_64(f, x, q[1]) + spaced(l, q[2], t, i | (e & 0xffffffff) << 32)
+        u += x
+        s[5] = 0
+        if e >> 32 > e & 0xffffffff {
+            x = letters_wide(f, t[e & 0xffffffff : e >> 32], 1)
+            u += x
+            # a blank at the end counts only where blanks stay
+            if how & 2 == 0 { s[5] = units_64(f, x, q[1]) } else { s[4] = s[4] + units_64(f, x, q[1]) }
+            if how & 1 == 0 { want_word(s) }
+        } else if e >> 32 < to and how & 1 == 0 { want_word(s) }
+        i = e >> 32
+    }
+    return u
+}

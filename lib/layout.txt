@@ -1,0 +1,713 @@
+# Where everything goes: blocks below each other, lines of text, floats, and what lies where it wants. All in 1/64 points, as in other browsers.
+# https://www.w3.org/TR/CSS22/visudet.html, visuren.html, https://www.w3.org/TR/css-inline-3/, css-position-3, css-sizing-3.
+#   layout(l)       lays out all boxes in the window (LY_WIDE, LY_HIGH)
+# flex.txt, grid.txt and table.txt do the same for theirs.
+use boxes, lines, flex, grid, table, fields
+const FR = 48           # a piece of a line
+const FR_KIND = 0       # 1 text, 2 the part of a <span> in this line, 4 something with a size
+const FR_BOX = 4
+const FR_STYLE = 8
+const FR_FROM = 12      # in LY_TEXT
+const FR_TO = 16
+const FR_X = 20         # from the corner of the box with the lines
+const FR_Y = 24
+const FR_W = 28
+const FR_H = 32
+const FR_UP = 36        # the part of the <span> it lies in, + 1, or 0
+const FR_GAP = 40       # so much more for each blank, if the line is filled up
+const FR_SHIFT = 44     # how far its letters stand below the line of the others
+const LN = 32           # a line
+const LN_FRAG = 0
+const LN_FRAGN = 4
+const LN_Y = 8
+const LN_H = 12
+const LN_BASE = 16
+const LN_X = 20
+const LN_W = 24
+const LN_BOX = 28
+
+fn fr(l, i, f) { return signed(get4(l[LY_FRAG], i * FR + f), 32) }
+fn fr_set(l, i, f, v) { set4(l[LY_FRAG], i * FR + f, v & 0xffffffff) }
+fn larger_of(a, b) { if a > b { return a } return b }
+fn smaller_of(a, b) { if a < b { return a } return b }
+
+fn layout(l) {
+    l[LY_FRAGN] = 0
+    l[LY_LINEN] = 0
+    l[LY_FLOATN] = 0
+    l[LY_FLOAT0] = 0
+    l[LY_FX] = 0
+    l[LY_FY] = 0
+    l[LY_OUTN] = 0
+    l[LY_WORK] = 3000000
+    l[LY_TURN] = l[LY_TURN] + 1
+    n = l[LY_BOXN]
+    b = l[LY_BOX]
+    for i in 1 .. n { set2(b, i * BZ + B_KIND + 2, get2(b, i * BZ + B_KIND + 2) & (0xffff ^ BF_LAID)) }
+    room_for(l, l[LY_WIDE], l[LY_HIGH])
+    l[LY_FW] = l[LY_WIDE]
+    l[LY_FH] = -1
+    lay(l, 1)
+    # what lies where it wants comes when everything else has its place
+    i = 0
+    while i < l[LY_OUTN] and i < 100000 { out_place(l, get4(l[LY_OUT], i * 4)) i += 1 }
+    # the window is at least as high as it is
+    if bv(l, 1, B_H) < l[LY_HIGH] { bs(l, 1, B_H, l[LY_HIGH]) }
+    l[LY_TURN] = l[LY_TURN] + 1
+    reaches(l, 1, 0)
+}
+fn room_for(l, w, h) { l[LY_CW] = w l[LY_CH] = h l[LY_FW] = -1 l[LY_FH] = -1 l[LY_SHRINK] = 0 }
+
+# ---- Sizes
+# Margins, and border and padding, for a box in a room cw wide
+fn edges_of(l, b, cw) {
+    c = l[LY_C]
+    s = b_style(l, b)
+    for i in 0 .. 4 {
+        bs(l, b, B_MT + i * 4, css_length(c, st(c, s, AT_MARGIN_TOP + i), cw))
+        p = css_length(c, st(c, s, AT_PADDING_TOP + i), cw)
+        if p < 0 { p = 0 }
+        bs(l, b, B_IT + i * 4, sar(st(c, s, AT_BORDER_TOP_WIDTH + i), 8) + p)
+    }
+}
+fn border_of(l, b, i) { return sar(bp(l, b, AT_BORDER_TOP_WIDTH + i), 8) }
+fn insets_x(l, b) { return bv(l, b, B_IL) + bv(l, b, B_IR) }
+fn insets_y(l, b) { return bv(l, b, B_IT) + bv(l, b, B_IB) }
+fn is_border_box(l, b) { return bp(l, b, AT_BOX_SIZING) == css_word(AT_BORDER_BOX) }
+# Property p of b as the width of the whole box, or -1 if it does not say one. cw: what 100 % is. avail: the room, for fit-content
+fn width_said(l, b, p, ca) {
+    cw = ca & 0xffffffff
+    v = bp(l, b, p)
+    t = v & 255
+    if t == VT_KEY {
+        a = v >> 8
+        if a == AT_AUTO or a == AT_NONE or a == AT_CONTENT { return -1 }
+        m = cw - bv(l, b, B_ML) - bv(l, b, B_MR)
+        if a == AT__WEBKIT_FILL_AVAILABLE { return larger_of(m, 0) }
+        want(l, b)
+        if a == AT_MIN_CONTENT { return bv(l, b, B_MIN) }
+        if a == AT_MAX_CONTENT { return bv(l, b, B_MAX) }
+        return smaller_of(bv(l, b, B_MAX), larger_of(bv(l, b, B_MIN), m))
+    }
+    x = css_length(l[LY_C], v, cw)
+    if x < 0 { x = 0 }
+    e = insets_x(l, b)
+    if is_border_box(l, b) { return larger_of(x, e) }
+    return x + e
+}
+# The same for a height. ch: what 100 % is, or -1: then a height in % is none
+fn height_said(l, b, p, ch) {
+    v = bp(l, b, p)
+    t = v & 255
+    if t == VT_KEY { if v >> 8 == AT__WEBKIT_FILL_AVAILABLE and ch >= 0 { return larger_of(ch - bv(l, b, B_MT) - bv(l, b, B_MB), 0) } return -1 }
+    if ch < 0 { if css_relative(l[LY_C], v) { return -1 } ch = 0 }
+    x = css_length(l[LY_C], v, ch)
+    if x < 0 { x = 0 }
+    e = insets_y(l, b)
+    if is_border_box(l, b) { return larger_of(x, e) }
+    return x + e
+}
+fn width_held(l, b, w, cw) {
+    m = width_said(l, b, AT_MAX_WIDTH, cw)
+    if m >= 0 and w > m { w = m }
+    m = width_said(l, b, AT_MIN_WIDTH, cw)
+    if w < m { w = m }
+    return larger_of(w, insets_x(l, b))
+}
+fn height_held(l, b, h, ch) {
+    m = height_said(l, b, AT_MAX_HEIGHT, ch)
+    if m >= 0 and h > m { h = m }
+    m = height_said(l, b, AT_MIN_HEIGHT, ch)
+    if h < m { h = m }
+    return larger_of(h, insets_y(l, b))
+}
+# width / height that it wants to keep, 1/65536, or 0
+fn ratio_of(l, b) {
+    v = bp(l, b, AT_ASPECT_RATIO)
+    c = l[LY_C]
+    k = b_kind(l, b)
+    if k == BK_THING or k == BK_SVG { r = thing_ratio(l, b) if r > 0 and (v == css_word(AT_AUTO) or v & 255 == VT_LIST and css_at_list(c, v >> 8, 1) == css_word(AT_AUTO)) { return r } }
+    if v & 255 == VT_NUM { return sar(v, 8) }
+    if v & 255 != VT_LIST { return 0 }
+    i = v >> 8
+    n = css_count(c, i)
+    k = 1
+    if css_at_list(c, i, 1) == css_word(AT_AUTO) { k = 2 }
+    if k > n { return 0 }
+    x = sar(css_at_list(c, i, k), 8)
+    y = 65536
+    if k + 2 <= n { y = sar(css_at_list(c, i, k + 2), 8) }
+    if x <= 0 or y <= 0 or x > 1 << 40 { return 0 }
+    return (x << 16) / y
+}
+
+# ---- One box. Its room is LY_CW and LY_CH
+fn lay(l, b) {
+    r = list(8)
+    r[0] = l[LY_FW] r[1] = l[LY_FH] r[2] = l[LY_CW] r[3] = l[LY_CH] r[4] = l[LY_SHRINK]
+    l[LY_FW] = -1 l[LY_FH] = -1 l[LY_SHRINK] = 0
+    l[LY_WORK] = l[LY_WORK] - 1
+    k = b_kind(l, b)
+    edges_of(l, b, r[2])
+    if k == BK_THING or k == BK_SVG { return thing_lay(l, b, r) }
+    w = r[0]
+    if w < 0 { w = width_for(l, b, r) }
+    bs(l, b, B_W, w)
+    h = r[1]
+    if h < 0 { h = height_said(l, b, AT_HEIGHT, r[3]) if h < 0 { q = ratio_of(l, b) if q > 0 { h = height_by(l, b, w, q) } } if h >= 0 { h = height_held(l, b, h, r[3]) } }
+    # what is in it: a room of its own for floats, if it has one
+    own = b_has(l, b, BF_OWN)
+    r[5] = l[LY_FLOAT0] r[6] = l[LY_FX] r[7] = l[LY_FY]
+    if own { l[LY_FLOAT0] = l[LY_FLOATN] l[LY_FX] = 0 l[LY_FY] = 0 }
+    cw = larger_of(w - insets_x(l, b), 0)
+    ch = -1
+    if h >= 0 { ch = larger_of(h - insets_y(l, b), 0) }
+    bs(l, b, B_BASE, -1)
+    bs(l, b, B_LOW, -1)
+    if l[LY_WORK] < 0 { y = 0 } else if k == BK_FLEX { y = flex_lay(l, b, cw, ch) } else if k == BK_GRID { y = grid_lay(l, b, cw, ch) } else if k == BK_TABLE { y = table_lay(l, b, cw, ch) }
+    else if b_has(l, b, BF_LINES) { y = lines_lay(l, b, cw, ch) } else { y = blocks_lay(l, b, cw, ch) }
+    if own {
+        m = floats_low(l, 3)
+        if m > y + bv(l, b, B_IT) { y = m - bv(l, b, B_IT) }
+        l[LY_FLOATN] = l[LY_FLOAT0]
+        l[LY_FLOAT0] = r[5] l[LY_FX] = r[6] l[LY_FY] = r[7]
+    }
+    # how high it is in the end
+    if h < 0 or k == BK_TABLE and y + insets_y(l, b) > h {
+        h = y + insets_y(l, b)
+        if r[1] < 0 { h = height_held(l, b, h, r[3]) }
+        if h > y + insets_y(l, b) and k != BK_FLOW { again_high(l, b, cw, h) }
+    }
+    bs(l, b, B_H, h)
+    b_set(l, b, BF_LAID, 1)
+}
+# min-height made it higher than what is in it: rows of flex boxes and grids are spread in the height it has now
+fn again_high(l, b, cw, h) {
+    k = b_kind(l, b)
+    if k == BK_FLEX { flex_lay(l, b, cw, h - insets_y(l, b)) } else if k == BK_GRID { grid_lay(l, b, cw, h - insets_y(l, b)) }
+}
+fn height_by(l, b, w, q) {
+    if is_border_box(l, b) { return (w << 16) / q }
+    return larger_of(w - insets_x(l, b), 0) * 65536 / q + insets_y(l, b)
+}
+fn width_for(l, b, r) {
+    cw = r[2]
+    w = width_said(l, b, AT_WIDTH, cw)
+    if w < 0 {
+        q = ratio_of(l, b)
+        if q > 0 { h = height_said(l, b, AT_HEIGHT, r[3]) if h >= 0 { if is_border_box(l, b) { w = h * q >> 16 } else { w = ((h - insets_y(l, b)) * q >> 16) + insets_x(l, b) } return width_held(l, b, w, cw) } }
+        m = cw - bv(l, b, B_ML) - bv(l, b, B_MR)
+        if r[4] or b_kind(l, b) == BK_TABLE { want(l, b) w = smaller_of(bv(l, b, B_MAX), larger_of(bv(l, b, B_MIN), m)) } else { w = larger_of(m, 0) }
+    } else if b_kind(l, b) == BK_TABLE { want(l, b) w = larger_of(w, bv(l, b, B_MIN)) }
+    return width_held(l, b, w, cw)
+}
+
+# ---- Things with a size of their own: pictures, fields, drawings. thing_size(l, b) says it, from fields.txt: width | height << 32 in 1/64 points, 0 not known
+fn thing_ratio(l, b) { z = thing_size(l, b) w = z & 0xffffffff h = z >> 32 & 0x3fffffff if w == 0 or h == 0 or z >> 62 & 1 { return 0 } return (w << 16) / h }
+fn thing_lay(l, b, r) {
+    w = r[0]
+    h = r[1]
+    cw = r[2]
+    q = ratio_of(l, b)
+    z = thing_size(l, b)
+    ex = insets_x(l, b)
+    ey = insets_y(l, b)
+    if w < 0 { w = width_said(l, b, AT_WIDTH, cw) }
+    if h < 0 { h = height_said(l, b, AT_HEIGHT, r[3]) }
+    given = (w >= 0) | (h >= 0) << 1
+    if w < 0 { if h >= 0 and q > 0 { w = (larger_of(h - ey, 0) * q >> 16) + ex } else { w = (z & 0xffffffff) + ex if z & 0xffffffff == 0 and q == 0 and z >> 63 == 0 { w = ex } } }
+    if given == 0 and r[0] < 0 and q > 0 { return thing_fit(l, b, r, w) }
+    if r[0] < 0 { w = width_held(l, b, w, cw) }
+    if h < 0 { if q > 0 { h = larger_of(w - ex, 0) * 65536 / q + ey } else { h = (z >> 32 & 0x3fffffff) + ey } }
+    if r[1] < 0 { m = h h = height_held(l, b, h, r[3]) if m != h and given & 1 == 0 and q > 0 and r[0] < 0 { w = width_held(l, b, (larger_of(h - ey, 0) * q >> 16) + ex, cw) } }
+    thing_done(l, b, w, h)
+}
+fn thing_done(l, b, w, h) { bs(l, b, B_W, w) bs(l, b, B_H, h) b_set(l, b, BF_LAID, 1) }
+# Neither width nor height is said: the largest and the least of both are kept together with the ratio
+fn thing_fit(l, b, r, w) {
+    q = ratio_of(l, b)
+    ex = insets_x(l, b)
+    ey = insets_y(l, b)
+    m = width_held(l, b, w, r[2])
+    h = larger_of(m - ex, 0) * 65536 / q + ey
+    n = height_held(l, b, h, r[3])
+    if n != h { m = width_held(l, b, (larger_of(n - ey, 0) * q >> 16) + ex, r[2]) }
+    thing_done(l, b, m, n)
+}
+
+# ---- Blocks below each other
+# Is there nothing in it, so that its own margins meet?
+fn is_empty(l, b, deep) {
+    if b_kind(l, b) != BK_FLOW or b_has(l, b, BF_OWN) or deep > 60 { return 0 }
+    if insets_y(l, b) != 0 { return 0 }
+    v = bp(l, b, AT_HEIGHT)
+    if v != css_word(AT_AUTO) and v != VT_PX { return 0 }
+    v = bp(l, b, AT_MIN_HEIGHT)
+    if v != css_word(AT_AUTO) and v != VT_PX and v != VT_PCT { return 0 }
+    if b_has(l, b, BF_LIST) { return 0 }
+    if b_has(l, b, BF_LINES) {
+        i = bu(l, b, B_ITEM)
+        o = l[LY_ITEM]
+        for k in 0 .. bu(l, b, B_ITEMN) { t = get4(o, (i + k) * IT) if t == 1 or t == 4 or t == 7 or t == 8 { return 0 } if t == 2 { if insets_x_of(l, get4(o, (i + k) * IT + IT_BOX)) { return 0 } } }
+        return 1
+    }
+    x = bu(l, b, B_FIRST)
+    while x > 0 { if not b_has(l, x, BF_FLOAT) and not b_has(l, x, BF_OUT) { edges_of(l, x, 0) if not is_empty(l, x, deep + 1) { return 0 } } x = bu(l, x, B_NEXT) }
+    return 1
+}
+fn insets_x_of(l, b) { edges_of(l, b, 0) return insets_x(l, b) + bv(l, b, B_ML) + bv(l, b, B_MR) != 0 }
+fn joined(l, b, f, v) { if v >= 0 { if v > bv(l, b, f) { bs(l, b, f, v) } } else if v < bv(l, b, f + 4) { bs(l, b, f + 4, v) } }
+fn joined2(l, b, x, fg) { f = fg & 0xffff g = fg >> 16 if bv(l, x, g) > bv(l, b, f) { bs(l, b, f, bv(l, x, g)) } if bv(l, x, g + 4) < bv(l, b, f + 4) { bs(l, b, f + 4, bv(l, x, g + 4)) } }
+# The margin above b together with those of its first children
+fn margins_up(l, b, cw, deep) {
+    edges_of(l, b, cw)
+    bs(l, b, B_CT, 0)
+    bs(l, b, B_CTN, 0)
+    joined(l, b, B_CT, bv(l, b, B_MT))
+    bs(l, b, B_CB, 0)
+    bs(l, b, B_CBN, 0)
+    joined(l, b, B_CB, bv(l, b, B_MB))
+    if b_kind(l, b) != BK_FLOW or b_has(l, b, BF_OWN) or b_has(l, b, BF_LINES) or bv(l, b, B_IT) != 0 or deep > 520 { return 0 }
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        if b_has(l, x, BF_FLOAT) or b_has(l, x, BF_OUT) { x = bu(l, x, B_NEXT) continue }
+        if bw_(l, x, AT_CLEAR) != AT_NONE { return 0 }
+        margins_up(l, x, cw, deep + 1)
+        joined2(l, b, x, B_CT | B_CT << 16)
+        if not is_empty(l, x, 0) { return 0 }
+        joined2(l, b, x, B_CT | B_CB << 16)
+        x = bu(l, x, B_NEXT)
+    }
+}
+# The height of what is in b
+fn blocks_lay(l, b, cw, ch) {
+    top = bv(l, b, B_IT)
+    # y, margin so far (positive, negative), nothing came yet
+    q = list(6)
+    q[0] = top q[1] = 0 q[2] = 0
+    q[3] = top == 0 and not b_has(l, b, BF_OWN)
+    q[4] = cw
+    q[5] = ch
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        if b_has(l, x, BF_OUT) { out_note(l, b, x, bv(l, b, B_IL) | q[0] + q[1] + q[2] << 32) }
+        else if b_has(l, x, BF_FLOAT) { room_for(l, cw, ch) float_put(l, b, x, q[0] + q[1] + q[2]) }
+        else { block_put(l, b, x, q) }
+        if l[LY_WORK] < 0 { break }
+        x = bu(l, x, B_NEXT)
+    }
+    y = q[0]
+    if not b_has(l, b, BF_OWN) and bv(l, b, B_IB) == 0 and ch < 0 and not q[3] and height_said(l, b, AT_MIN_HEIGHT, ch) <= 0 {
+        # the margin of the last one goes on below this box
+        if q[1] > bv(l, b, B_CB) { bs(l, b, B_CB, q[1]) }
+        if q[2] < bv(l, b, B_CBN) { bs(l, b, B_CBN, q[2]) }
+    } else { y += q[1] + q[2] }
+    return larger_of(y - top, 0)
+}
+fn block_put(l, b, x, q) {
+    cw = q[4]
+    margins_up(l, x, cw, 0)
+    if is_empty(l, x, 0) {
+        if not q[3] { q[1] = larger_of(q[1], larger_of(bv(l, x, B_CT), bv(l, x, B_CB))) q[2] = smaller_of(q[2], smaller_of(bv(l, x, B_CTN), bv(l, x, B_CBN))) }
+        return block_at(l, b, x, q[0] + q[1] + q[2])
+    }
+    y = q[0]
+    if not q[3] { y += larger_of(q[1], bv(l, x, B_CT)) + smaller_of(q[2], bv(l, x, B_CTN)) }
+    k = bw_(l, x, AT_CLEAR)
+    if k != AT_NONE {
+        m = floats_low(l, (k != AT_RIGHT) | (k != AT_LEFT) << 1) - l[LY_FY]
+        if q[3] and y < m { y += bv(l, x, B_CT) + bv(l, x, B_CTN) } else if q[3] { y = y + bv(l, x, B_CT) + bv(l, x, B_CTN) }
+        if m > y { y = m }
+    }
+    q[3] = 0
+    l[LY_CH] = q[5]
+    if b_has(l, x, BF_OWN) and l[LY_FLOATN] > l[LY_FLOAT0] { y = block_beside(l, b, x, y | cw << 32) } else { l[LY_CW] = cw block_at(l, b, x, y) }
+    q[0] = y + bv(l, x, B_H)
+    q[1] = bv(l, x, B_CB)
+    q[2] = bv(l, x, B_CBN)
+    if bv(l, x, B_BASE) >= 0 { if bv(l, b, B_BASE) < 0 { bs(l, b, B_BASE, y + bv(l, x, B_BASE)) } bs(l, b, B_LOW, y + bv(l, x, B_LOW)) }
+}
+# x is laid out with its top at y, and gets its place from left to right
+fn block_at(l, b, x, y) {
+    cw = bv(l, b, B_W) - insets_x(l, b)
+    left_ = bv(l, b, B_IL)
+    l[LY_CW] = cw
+    fx = l[LY_FX]
+    fy = l[LY_FY]
+    # where its own text will begin has to be known before, because floats are there already. If its width is not said, the margins say it
+    w = -1
+    if width_auto(l, x) and b_kind(l, x) == BK_FLOW { l[LY_FX] = fx + left_ + css_length(l[LY_C], bp(l, x, AT_MARGIN_LEFT), cw) } else {
+        edges_of(l, x, cw)
+        r = list(5)
+        r[0] = -1 r[1] = -1 r[2] = cw r[3] = l[LY_CH] r[4] = 0
+        if b_kind(l, x) != BK_THING and b_kind(l, x) != BK_SVG { w = width_for(l, x, r) l[LY_FW] = w l[LY_FX] = fx + left_ + block_left(l, b, x, w | cw << 32) }
+    }
+    l[LY_FY] = fy + y
+    l[LY_CW] = cw
+    lay(l, x)
+    l[LY_FX] = fx
+    l[LY_FY] = fy
+    bs(l, x, B_X, left_ + block_left(l, b, x, bv(l, x, B_W) | cw << 32))
+    bs(l, x, B_Y, y)
+}
+fn width_auto(l, x) { return bp(l, x, AT_WIDTH) == css_word(AT_AUTO) and bp(l, x, AT_MAX_WIDTH) == css_word(AT_NONE) }
+# How far x is moved in: its margin, or what is left over if margins are `auto`. ww: its width | the room << 32
+fn block_left(l, b, x, ww) {
+    c = l[LY_C]
+    s = b_style(l, x)
+    rest = (ww >> 32) - (ww & 0xffffffff)
+    auto_ = css_word(AT_AUTO)
+    a = st(c, s, AT_MARGIN_LEFT) == auto_
+    e = st(c, s, AT_MARGIN_RIGHT) == auto_
+    m = css_length(c, st(c, s, AT_MARGIN_LEFT), ww >> 32)
+    n = css_length(c, st(c, s, AT_MARGIN_RIGHT), ww >> 32)
+    if a and e { m = larger_of(rest / 2, 0) } else if a { m = larger_of(rest - n, 0) } else if not e {
+        # <center> and align=center move blocks, too
+        k = bw_(l, b, AT_TEXT_ALIGN)
+        if k == AT__WEBKIT_CENTER { m = larger_of((rest - m - n) / 2, 0) + m } else if k == AT__WEBKIT_RIGHT { m = larger_of(rest - n, 0) }
+        else if bw_(l, b, AT_DIRECTION) == AT_RTL { m = rest - n }
+    }
+    return m
+}
+# A box that floats do not reach into stands beside them if it fits, otherwise below
+fn block_beside(l, b, x, yw) {
+    y = signed(yw, 32)
+    cw = yw >> 32
+    left_ = bv(l, b, B_IL)
+    edges_of(l, x, cw)
+    for turns in 0 .. 200 {
+        e = float_edges(l, l[LY_FY] + y, 64, (l[LY_FX] + left_ & 0xffffffff) | cw << 32)
+        a = signed(e, 32) - l[LY_FX] - left_
+        room_ = sar(e, 32) - l[LY_FX] - left_ - a
+        if a == 0 and room_ == cw { break }
+        if beside_needs(l, x, cw) <= room_ { beside_at(l, b, x, list_of(a, room_, cw, y)) return y }
+        n = float_next(l, l[LY_FY] + y) - l[LY_FY]
+        if n <= y { break }
+        y = n
+    }
+    l[LY_CW] = cw
+    block_at(l, b, x, y)
+    return y
+}
+fn beside_auto(l, x) { return bp(l, x, AT_WIDTH) == css_word(AT_AUTO) and not is_thing_box(l, x) }
+# How wide it has to be at least, with its margins
+fn beside_needs(l, x, cw) {
+    m = bv(l, x, B_ML) + bv(l, x, B_MR)
+    if is_thing_box(l, x) { return m }
+    if beside_auto(l, x) { want(l, x) if b_kind(l, x) == BK_TABLE { return smaller_of(bv(l, x, B_MAX), cw) + m } return bv(l, x, B_MIN) + m }
+    ch = l[LY_CH]
+    room_for(l, cw, ch)
+    r = list(5)
+    r[0] = -1 r[1] = -1 r[2] = cw r[3] = ch r[4] = 0
+    return width_for(l, x, r) + m
+}
+# q: left edge, room, all the room, top
+fn beside_at(l, b, x, q) {
+    cw = q[2]
+    m = larger_of(bv(l, x, B_ML), q[0])
+    room_for(l, cw, l[LY_CH])
+    auto_ = beside_auto(l, x)
+    if auto_ {
+        w = larger_of(cw - m - larger_of(bv(l, x, B_MR), cw - q[0] - q[1]), 0)
+        if b_kind(l, x) == BK_TABLE { w = smaller_of(w, bv(l, x, B_MAX)) }
+        l[LY_FW] = width_held(l, x, w, cw)
+    }
+    lay(l, x)
+    if not auto_ { k = block_left(l, b, x, bv(l, x, B_W) | cw << 32) if k >= q[0] and k + bv(l, x, B_W) <= q[0] + q[1] { m = k } }
+    bs(l, x, B_X, bv(l, b, B_IL) + m)
+    bs(l, x, B_Y, q[3])
+}
+
+# ---- Floats. Their places are counted from the box they all belong to (LY_FX, LY_FY is where we are in it)
+fn floats_low(l, sides) {
+    f = l[LY_FLOAT]
+    m = 0
+    i = l[LY_FLOAT0]
+    while i < l[LY_FLOATN] { if get4(f, i * 20 + 16) & sides { y = signed(get4(f, i * 20 + 12), 32) if y > m { m = y } } i += 1 }
+    return m
+}
+# The lowest place where the next float ends below y
+fn float_next(l, y) {
+    f = l[LY_FLOAT]
+    m = 1 << 40
+    i = l[LY_FLOAT0]
+    while i < l[LY_FLOATN] { e = signed(get4(f, i * 20 + 12), 32) if e > y and e < m { m = e } i += 1 }
+    if m == 1 << 40 { return y }
+    return m
+}
+# What floats leave free from y on, h high, in a room that begins at x and is w wide: left | right << 32
+fn float_edges(l, y, h, xw) {
+    a = signed(xw, 32)
+    e = a + (xw >> 32)
+    f = l[LY_FLOAT]
+    i = l[LY_FLOAT0]
+    if h < 1 { h = 1 }
+    while i < l[LY_FLOATN] {
+        o = i * 20
+        if signed(get4(f, o + 12), 32) > y and signed(get4(f, o + 8), 32) < y + h {
+            if get4(f, o + 16) == 1 { x = signed(get4(f, o + 4), 32) if x > a { a = x } } else { x = signed(get4(f, o), 32) if x < e { e = x } }
+        }
+        i += 1
+    }
+    if e < a { e = a }
+    return a & 0xffffffff | e << 32
+}
+# x floats: as far up as it can be, but not above y (counted in b)
+fn float_put(l, b, x, y) {
+    cw = l[LY_CW]
+    l[LY_SHRINK] = 1
+    lay(l, x)
+    side = 1 + (bw_(l, x, AT_FLOAT) == AT_RIGHT)
+    w = bv(l, x, B_W) + bv(l, x, B_ML) + bv(l, x, B_MR)
+    h = bv(l, x, B_H) + bv(l, x, B_MT) + bv(l, x, B_MB)
+    x0 = l[LY_FX] + bv(l, b, B_IL)
+    y += l[LY_FY]
+    k = bw_(l, x, AT_CLEAR)
+    if k != AT_NONE { y = larger_of(y, floats_low(l, (k != AT_RIGHT) | (k != AT_LEFT) << 1)) }
+    f = l[LY_FLOAT]
+    n = l[LY_FLOATN]
+    # not above one that came before
+    if n > l[LY_FLOAT0] { y = larger_of(y, signed(get4(f, n * 20 - 12), 32)) }
+    e = 0
+    for turns in 0 .. 1000 {
+        e = float_edges(l, y, h, (x0 & 0xffffffff) | cw << 32)
+        if sar(e, 32) - signed(e, 32) >= w or signed(e, 32) == x0 and sar(e, 32) == x0 + cw { break }
+        z = float_next(l, y)
+        if z <= y { break }
+        y = z
+    }
+    a = signed(e, 32)
+    if side == 2 { a = sar(e, 32) - w }
+    if n * 20 + 20 <= len(f) and w > 0 and h > 0 { float_note(f, n * 20, list_of(a, a + w, y, y + h), side) l[LY_FLOATN] = n + 1 }
+    bs(l, x, B_X, a - l[LY_FX] + bv(l, x, B_ML))
+    bs(l, x, B_Y, y - l[LY_FY] + bv(l, x, B_MT))
+}
+fn float_note(f, o, v, side) { for i in 0 .. 4 { set4(f, o + i * 4, v[i] & 0xffffffff) } set4(f, o + 16, side) }
+
+# ---- What lies where it wants
+fn out_note(l, b, x, xy_) {
+    n = l[LY_OUTN]
+    if n * 4 + 4 > len(l[LY_OUT]) { return 0 }
+    set4(l[LY_OUT], n * 4, x)
+    l[LY_OUTN] = n + 1
+    # where it would be if it lay in the flow
+    bs(l, x, B_X, signed(xy_, 32))
+    bs(l, x, B_Y, sar(xy_, 32))
+}
+fn out_holder(l, x) {
+    p = bu(l, x, B_UP)
+    fixed_ = b_has(l, x, BF_FIXED)
+    while p > 1 { if b_has(l, p, BF_PLACED) and (not fixed_ or box_turned(l[LY_C], b_style(l, p)) & BF_PLACED) { return p } p = bu(l, p, B_UP) }
+    return 1
+}
+# Where box b begins, counted from box h above it: x | y << 32. Boxes of <span> count as their holder
+fn origin(l, b, h) {
+    x = 0
+    y = 0
+    while b > 0 and b != h { if b_kind(l, b) != BK_INLINE { x += bv(l, b, B_X) y += bv(l, b, B_Y) } b = bu(l, b, B_UP) }
+    return x & 0xffffffff | y << 32
+}
+fn out_place(l, x) {
+    h = out_holder(l, x)
+    p = bu(l, x, B_UP)
+    # the holder without its borders
+    hx = border_of(l, h, 3)
+    hy = border_of(l, h, 0)
+    hw = bv(l, h, B_W) - hx - border_of(l, h, 1)
+    hh = bv(l, h, B_H) - hy - border_of(l, h, 2)
+    if h == 1 { hh = larger_of(l[LY_HIGH], 0) hw = l[LY_WIDE] }
+    o = origin(l, p, h)
+    if b_kind(l, h) == BK_INLINE { o = origin(l, p, bu(l, h, B_UP)) hx += bv(l, h, B_X) hy += bv(l, h, B_Y) }
+    ox = signed(o, 32) - hx
+    oy = sar(o, 32) - hy
+    room_for(l, larger_of(hw, 0), larger_of(hh, 0))
+    edges_of(l, x, hw)
+    r = out_across(l, x, hw, ox)
+    l[LY_CW] = larger_of(hw, 0)
+    l[LY_CH] = larger_of(hh, 0)
+    v = out_down(l, x, hh, oy)
+    bs(l, x, B_X, r - ox)
+    bs(l, x, B_Y, v - oy)
+}
+# Its width, counted from the edges that are said. It is laid out later with it, unless it is a thing
+fn out_wide(l, x, hw, ox) {
+    c = l[LY_C]
+    auto_ = css_word(AT_AUTO)
+    a = bp(l, x, AT_LEFT)
+    e = bp(l, x, AT_RIGHT)
+    if is_thing_box(l, x) { ch = l[LY_CH] l[LY_SHRINK] = 1 lay(l, x) room_for(l, hw, ch) return bv(l, x, B_W) }
+    m = hw - css_length(c, a, hw) - css_length(c, e, hw) - bv(l, x, B_ML) - bv(l, x, B_MR)
+    if bp(l, x, AT_WIDTH) != auto_ {
+        r = list(5)
+        r[0] = -1 r[1] = -1 r[2] = hw r[3] = l[LY_CH] r[4] = 1
+        w = width_for(l, x, r)
+    } else if a != auto_ and e != auto_ and b_kind(l, x) != BK_TABLE { w = width_held(l, x, larger_of(m, 0), hw) } else {
+        # the room it has if it is no wider than it needs to be
+        if a == auto_ and e == auto_ { m = hw - bv(l, x, B_X) - ox - bv(l, x, B_ML) - bv(l, x, B_MR) }
+        want(l, x)
+        w = width_held(l, x, smaller_of(bv(l, x, B_MAX), larger_of(bv(l, x, B_MIN), m)), hw)
+    }
+    l[LY_FW] = w
+    return w
+}
+# Its width and left edge, counted from the holder
+fn out_across(l, x, hw, ox) {
+    w = out_wide(l, x, hw, ox)
+    c = l[LY_C]
+    a = bp(l, x, AT_LEFT)
+    e = bp(l, x, AT_RIGHT)
+    auto_ = css_word(AT_AUTO)
+    ml = bv(l, x, B_ML)
+    mr = bv(l, x, B_MR)
+    al = css_length(c, a, hw)
+    er = css_length(c, e, hw)
+    if a != auto_ {
+        if e != auto_ {
+            la = bp(l, x, AT_MARGIN_LEFT) == auto_
+            ra = bp(l, x, AT_MARGIN_RIGHT) == auto_
+            rest = hw - al - er - w - ml - mr
+            if la and ra { ml = larger_of(rest / 2, 0) } else if la { ml = rest }
+        }
+        return al + ml
+    }
+    if e != auto_ { return hw - er - mr - w }
+    return bv(l, x, B_X) + ox + ml
+}
+fn out_down(l, x, hh, oy) {
+    c = l[LY_C]
+    a = bp(l, x, AT_TOP)
+    e = bp(l, x, AT_BOTTOM)
+    auto_ = css_word(AT_AUTO)
+    at = css_length(c, a, hh)
+    eb = css_length(c, e, hh)
+    stays = bv(l, x, B_Y) + oy
+    thing = b_kind(l, x) == BK_THING or b_kind(l, x) == BK_SVG
+    if bp(l, x, AT_HEIGHT) == auto_ and a != auto_ and e != auto_ and not thing and b_kind(l, x) != BK_TABLE { l[LY_FH] = height_held(l, x, larger_of(hh - at - eb - bv(l, x, B_MT) - bv(l, x, B_MB), 0), hh) }
+    lay(l, x)
+    mt = bv(l, x, B_MT)
+    h = bv(l, x, B_H)
+    if a != auto_ {
+        if e != auto_ {
+            ta = bp(l, x, AT_MARGIN_TOP) == auto_
+            ba = bp(l, x, AT_MARGIN_BOTTOM) == auto_
+            rest = hh - at - eb - h - mt - bv(l, x, B_MB)
+            if ta and ba { mt = larger_of(rest / 2, 0) } else if ta { mt = rest }
+        }
+        return at + mt
+    }
+    if e != auto_ { return hh - eb - bv(l, x, B_MB) - h }
+    return stays + mt
+}
+
+# ---- At the end: what is moved from its place, and how far everything reaches
+fn reaches(l, b, deep) {
+    if bw_(l, b, AT_POSITION) == AT_RELATIVE and b > 1 { moved_by(l, b) }
+    w = bv(l, b, B_W)
+    h = bv(l, b, B_H)
+    q = list(4)
+    q[0] = w q[1] = h q[2] = 0 q[3] = 0
+    if b_has(l, b, BF_LINES) { lines_reach(l, b, q) }
+    if deep < 1200 { reaches_in(l, b, q, deep) }
+    if b_has(l, b, BF_LINES) { spans_known(l, b) }
+    bs(l, b, B_OR, q[0])
+    bs(l, b, B_OB, q[1])
+    bs(l, b, B_OL, q[2])
+    bs(l, b, B_OT, q[3])
+    if b_kind(l, b) == BK_INLINE { return 0 }
+    # it cannot be scrolled farther than there is something
+    if b_has(l, b, BF_CUT) {
+        m = q[0] - w + border_of(l, b, 1)
+        if bv(l, b, B_SX) > m { bs(l, b, B_SX, larger_of(m, 0)) }
+        m = q[1] - h + border_of(l, b, 2)
+        if bv(l, b, B_SY) > m { bs(l, b, B_SY, larger_of(m, 0)) }
+    }
+}
+fn reaches_in(l, b, q, deep) {
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        k = b_kind(l, x)
+        if k != BK_TEXT and k != BK_BREAK {
+            reaches(l, x, deep + 1)
+            o = 0
+            p = 0
+            if k != BK_INLINE { o = bv(l, x, B_X) p = bv(l, x, B_Y) }
+            if b_has(l, x, BF_CUT) { reach(q, o, p, bv(l, x, B_W) | bv(l, x, B_H) << 32) } else {
+                reach(q, o, p, bv(l, x, B_OR) & 0xffffffff | bv(l, x, B_OB) << 32)
+                if o + bv(l, x, B_OL) < q[2] { q[2] = o + bv(l, x, B_OL) }
+                if p + bv(l, x, B_OT) < q[3] { q[3] = p + bv(l, x, B_OT) }
+            }
+        }
+        x = bu(l, x, B_NEXT)
+    }
+}
+fn reach(q, x, y, wh) {
+    if x + signed(wh, 32) > q[0] { q[0] = x + signed(wh, 32) }
+    if y + sar(wh, 32) > q[1] { q[1] = y + sar(wh, 32) }
+    if x < q[2] { q[2] = x }
+    if y < q[3] { q[3] = y }
+}
+fn lines_reach(l, b, q) {
+    i = bu(l, b, B_LINE)
+    for k in 0 .. bu(l, b, B_LINEN) {
+        o = (i + k) * LN
+        t = l[LY_LINE]
+        x = signed(get4(t, o + LN_X), 32)
+        reach(q, x, signed(get4(t, o + LN_Y), 32), signed(get4(t, o + LN_W), 32) & 0xffffffff | get4(t, o + LN_H) << 32)
+    }
+}
+fn moved_by(l, b) {
+    c = l[LY_C]
+    p = bu(l, b, B_UP)
+    while p > 1 { if b_kind(l, p) != BK_INLINE { break } p = bu(l, p, B_UP) }
+    w = bv(l, p, B_W) - insets_x(l, p)
+    h = bv(l, p, B_H) - insets_y(l, p)
+    auto_ = css_word(AT_AUTO)
+    x = 0
+    y = 0
+    v = bp(l, b, AT_LEFT)
+    if v != auto_ { x = css_length(c, v, w) } else { v = bp(l, b, AT_RIGHT) if v != auto_ { x = 0 - css_length(c, v, w) } }
+    v = bp(l, b, AT_TOP)
+    if v != auto_ { y = css_length(c, v, h) } else { v = bp(l, b, AT_BOTTOM) if v != auto_ { y = 0 - css_length(c, v, h) } }
+    if x == 0 and y == 0 { return 0 }
+    if b_kind(l, b) == BK_INLINE { return pieces_move(l, b, x, y) }
+    bs(l, b, B_X, bv(l, b, B_X) + x)
+    bs(l, b, B_Y, bv(l, b, B_Y) + y)
+}
+# Every <span> in the lines of b learns the box around all its pieces, counted from b
+fn spans_known(l, b) {
+    t = l[LY_LINE]
+    i = bu(l, b, B_LINE)
+    for k in i .. i + bu(l, b, B_LINEN) {
+        if get4(t, k * LN + LN_BOX) != b { continue }
+        a = get4(t, k * LN + LN_FRAG)
+        for j in a .. a + get4(t, k * LN + LN_FRAGN) { if fr(l, j, FR_KIND) == 2 { span_known(l, j) } }
+    }
+}
+fn span_known(l, j) {
+    x = fr(l, j, FR_BOX)
+    x0 = fr(l, j, FR_X)
+    y0 = fr(l, j, FR_Y) - bv(l, x, B_IT)
+    x1 = x0 + fr(l, j, FR_W)
+    y1 = y0 + fr(l, j, FR_H) + insets_y(l, x)
+    if b_has(l, x, BF_LAID) and bv(l, x, B_KEY) == l[LY_TURN] {
+        x1 = larger_of(x1, bv(l, x, B_X) + bv(l, x, B_W))
+        y1 = larger_of(y1, bv(l, x, B_Y) + bv(l, x, B_H))
+        x0 = smaller_of(x0, bv(l, x, B_X))
+        y0 = smaller_of(y0, bv(l, x, B_Y))
+    }
+    b_set(l, x, BF_LAID, 1)
+    bs(l, x, B_KEY, l[LY_TURN])
+    bs(l, x, B_X, x0)
+    bs(l, x, B_Y, y0)
+    bs(l, x, B_W, x1 - x0)
+    bs(l, x, B_H, y1 - y0)
+}
+# The box around node n as scripts ask for it: x, y, width, height from the corner of the page. nil if it has no box
+fn node_box(l, n) {
+    b = dn(l[LY_D], n, DN_BOX)
+    if b == 0 { return nil }
+    if b_kind(l, b) == BK_TEXT or b_kind(l, b) == BK_BREAK { return nil }
+    if b_kind(l, b) == BK_INLINE { o = origin(l, bu(l, b, B_UP), 0) return list_of(signed(o, 32) + bv(l, b, B_X), sar(o, 32) + bv(l, b, B_Y), bv(l, b, B_W), bv(l, b, B_H)) }
+    o = origin(l, b, 0)
+    return list_of(signed(o, 32), sar(o, 32), bv(l, b, B_W), bv(l, b, B_H))
+}

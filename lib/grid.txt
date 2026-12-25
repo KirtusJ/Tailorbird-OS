@@ -1,0 +1,572 @@
+# Boxes in rows and columns that the page describes: display: grid. https://www.w3.org/TR/css-grid-2/
+use layout
+const GT = 32           # a row or column
+const GT_LEAST = 0      # its two sides as values, 8 bytes each: minmax(least, most)
+const GT_MOST = 8
+const GT_W = 16         # its size
+const GT_LIMIT = 20
+const GT_X = 24         # where it begins
+const GT_MARK = 28      # used while sizes are found
+const GI = 32           # an entry
+const GI_BOX = 0
+const GI_AT = 4         # for columns: from which, how many; then for rows
+const GI_N = 8
+const GI_RAT = 12
+const GI_RN = 16
+const GN = 12           # a line with a name: name, number, 0 a column or 1 a row
+const GS_L = 0
+const GS_B = 1
+const GS_T = 2          # the columns, and the rows
+const GS_TR = 3
+const GS_N = 4          # how many there are
+const GS_NR = 5
+const GS_ITEMS = 6
+const GS_ITEMN = 7
+const GS_NAMES = 8
+const GS_NAMEN = 9
+const GS_SAID = 10      # how many the page has described
+const GS_SAIDR = 11
+const GS_BUSY = 12      # a bit for each place that is taken
+const GS_AUTO = 13      # what others that come look like: values
+const GS_AUTOR = 14
+const GS_CW = 15
+const GS_CH = 16
+const GS_GAP = 17
+const GS_GAPR = 18
+const GS_FROM = 19      # entries can lie before the first line: so many
+const GS_FROMR = 20
+const GS_SIZE = 22
+const MOSTTRACKS = 1000
+
+fn tr(t, i, f) { return signed(get4(t, i * GT + f), 32) }
+fn tr_set(t, i, f, v) { set4(t, i * GT + f, v & 0xffffffff) }
+fn grid_state(l, b, cw, ch) {
+    s = list(GS_SIZE)
+    for i in 0 .. GS_SIZE { s[i] = 0 }
+    s[GS_L] = l s[GS_B] = b s[GS_CW] = cw s[GS_CH] = ch
+    s[GS_T] = bytes(GT * (MOSTTRACKS + 2))
+    s[GS_TR] = bytes(GT * (MOSTTRACKS + 2))
+    s[GS_NAMES] = bytes(GN * 2000)
+    s[GS_GAP] = gap_of(l, b, AT_COLUMN_GAP, cw)
+    s[GS_GAPR] = gap_of(l, b, AT_ROW_GAP, ch)
+    s[GS_AUTO] = bp(l, b, AT_GRID_AUTO_COLUMNS)
+    s[GS_AUTOR] = bp(l, b, AT_GRID_AUTO_ROWS)
+    grid_tracks(s, bp(l, b, AT_GRID_TEMPLATE_COLUMNS), 0)
+    grid_tracks(s, bp(l, b, AT_GRID_TEMPLATE_ROWS), 1)
+    grid_areas(s)
+    s[GS_SAID] = s[GS_N]
+    s[GS_SAIDR] = s[GS_NR]
+    grid_items(s)
+    return s
+}
+# ---- What the page describes
+fn grid_name(s, a, i, r) { n = s[GS_NAMEN] o = s[GS_NAMES] if n * GN + GN > len(o) { return 0 } set4(o, n * GN, a) set4(o, n * GN + 4, i) set4(o, n * GN + 8, r) s[GS_NAMEN] = n + 1 }
+fn grid_track(s, r, least, most) {
+    n = s[GS_N + r]
+    if n >= MOSTTRACKS { return 0 }
+    t = s[GS_T + r]
+    set8(t, n * GT, least)
+    set8(t, n * GT + 8, most)
+    s[GS_N + r] = n + 1
+}
+fn grid_tracks(s, v, r) {
+    c = s[GS_L][LY_C]
+    if v & 255 == VT_KEY { if v >> 8 == AT_NONE or v >> 8 == AT_SUBGRID { return 0 } return grid_one(s, v, r) }
+    if v & 255 != VT_LIST { return grid_one(s, v, r) }
+    for k in 1 .. css_count(c, v >> 8) + 1 { grid_one(s, css_at_list(c, v >> 8, k), r) }
+}
+# One part of the description: a size, minmax(), repeat(), [names]
+fn grid_one(s, v, r) {
+    c = s[GS_L][LY_C]
+    t = v & 255
+    i = v >> 8
+    auto_ = css_word(AT_AUTO)
+    if t == VT_NAMES { for k in 1 .. css_count(c, i) + 1 { x = css_at_list(c, i, k) if x & 255 == VT_KEY { grid_name(s, x >> 8, s[GS_N + r], r) } } return 0 }
+    if t == VT_FR { return grid_track(s, r, auto_, v) }
+    if t != VT_FUNC { return grid_track(s, r, v, v) }
+    f = css_called(c, i)
+    if f == AT_MINMAX and css_count(c, i) == 3 { return grid_track(s, r, css_at_list(c, i, 1), css_at_list(c, i, 3)) }
+    if f == AT_FIT_CONTENT { return grid_track(s, r, auto_, v) }
+    if f != AT_REPEAT or css_count(c, i) < 3 { return grid_track(s, r, auto_, auto_) }
+    x = css_at_list(c, i, 1)
+    n = 1
+    if x & 255 == VT_NUM { n = x >> 24 } else { n = grid_fill(s, i, r) }
+    if n > 500 { n = 500 }
+    first = s[GS_N + r]
+    while n > 0 { for k in 3 .. css_count(c, i) + 1 { grid_one(s, css_at_list(c, i, k), r) } n -= 1 }
+    # auto-fit: places that stay empty go away afterwards
+    if x == css_word(AT_AUTO_FIT) { s[GS_FROM + r] = first + 1 | s[GS_N + r] << 32 }
+}
+# How often repeat(auto-fill, ...) fits
+fn grid_fill(s, i, r) {
+    l = s[GS_L]
+    c = l[LY_C]
+    room_ = s[GS_CW + r]
+    gap = s[GS_GAP + r]
+    if room_ < 0 { return 1 }
+    w = 0
+    m = 0
+    for k in 3 .. css_count(c, i) + 1 {
+        v = css_at_list(c, i, k)
+        if v & 255 == VT_NAMES { continue }
+        x = v
+        if v & 255 == VT_FUNC { if css_called(c, v >> 8) == AT_MINMAX { x = css_at_list(c, v >> 8, 1) y = css_at_list(c, v >> 8, 3) if css_length(c, x, room_) == 0 { x = y } } }
+        w += larger_of(css_length(c, x, room_), 0) + gap
+        m += 1
+    }
+    if w <= gap * m { return 1 }
+    return larger_of((room_ + gap) / w, 1)
+}
+# "a a b" "c c b": rectangles with names
+fn grid_areas(s) {
+    l = s[GS_L]
+    c = l[LY_C]
+    v = bp(l, s[GS_B], AT_GRID_TEMPLATE_AREAS)
+    n = 1
+    if v & 255 == VT_KEY { return 0 }
+    if v & 255 == VT_LIST { n = css_count(c, v >> 8) }
+    cols = 0
+    auto_ = css_word(AT_AUTO)
+    for r in 0 .. n {
+        x = v
+        if v & 255 == VT_LIST { x = css_at_list(c, v >> 8, r + 1) }
+        if x & 255 != VT_TEXT { continue }
+        t = css_text(c, x)
+        i = 0
+        k = 0
+        while i < len(t) {
+            if t[i] <= ' ' { i += 1 continue }
+            e = i
+            while e < len(t) { if t[e] <= ' ' { break } e += 1 }
+            if t[i] != '.' { grid_area(s, atom_small(l[LY_D], t[i : e]), k, r) }
+            k += 1
+            i = e
+        }
+        cols = larger_of(cols, k)
+    }
+    while s[GS_N] < cols and s[GS_N] < MOSTTRACKS { v = s[GS_AUTO] grid_auto(s, 0) }
+    while s[GS_NR] < n and s[GS_NR] < MOSTTRACKS { grid_auto(s, 1) }
+}
+# One more row or column that nobody described
+fn grid_auto(s, r) {
+    v = s[GS_AUTO + r]
+    c = s[GS_L][LY_C]
+    if v & 255 == VT_LIST { n = css_count(c, v >> 8) v = css_at_list(c, v >> 8, 1 + larger_of(s[GS_N + r] - s[GS_SAID + r], 0) % n) }
+    grid_one(s, v, r)
+}
+# Names of areas are kept as lines with numbers from 2^24 on: start and end
+const AREA_ = 16777216
+fn grid_area(s, a, col, row) {
+    o = s[GS_NAMES]
+    for r in 0 .. 2 {
+        x = col
+        if r { x = row }
+        lo = grid_line_at(s, a + AREA_, r)
+        if lo < 0 { grid_name(s, a + AREA_, x, r) grid_name(s, a + 2 * AREA_, x + 1, r) } else {
+            for i in 0 .. s[GS_NAMEN] { if get4(o, i * GN) == a + 2 * AREA_ and get4(o, i * GN + 8) == r and get4(o, i * GN + 4) < x + 1 { set4(o, i * GN + 4, x + 1) } if get4(o, i * GN) == a + AREA_ and get4(o, i * GN + 8) == r and get4(o, i * GN + 4) > x { set4(o, i * GN + 4, x) } }
+        }
+    }
+}
+fn grid_line_at(s, a, r) { o = s[GS_NAMES] for i in 0 .. s[GS_NAMEN] { if get4(o, i * GN) == a and get4(o, i * GN + 8) == r { return get4(o, i * GN + 4) } } return -1 }
+
+# ---- Where each entry goes
+# A line that property p names: its number from 0 on | 1 << 40, a span: how many | 2 << 40, 0 nothing. side: 0 it begins there, 1 it ends
+fn grid_line(s, x, p, r) {
+    l = s[GS_L]
+    c = l[LY_C]
+    v = bp(l, x, p)
+    side = p == AT_GRID_ROW_END or p == AT_GRID_COLUMN_END
+    n = 1
+    if v & 255 == VT_LIST { n = css_count(c, v >> 8) }
+    span = 0
+    num = 0
+    name = 0
+    for k in 1 .. n + 1 {
+        y = v
+        if v & 255 == VT_LIST { y = css_at_list(c, v >> 8, k) }
+        if y & 255 == VT_NUM { num = sar(y, 24) } else if y == css_word(AT_SPAN) { span = 1 } else if y & 255 == VT_KEY and y != css_word(AT_AUTO) { name = y >> 8 }
+    }
+    if span { return larger_of(smaller_of(num, 500), 1) | 2 << 40 }
+    if name > 0 {
+        i = grid_line_at(s, name + AREA_ * (1 + side), r)
+        if i < 0 { i = grid_line_at(s, name, r) if i >= 0 and num > 1 { i = grid_nth(s, name, r, num) } }
+        # name-start and name-end of an area
+        if i < 0 { t = atom_text(l[LY_D], name) if len(t) > 6 { if t[len(t) - 6 : len(t)] == "-start" { i = grid_line_at(s, atom(l[LY_D], t[0 : len(t) - 6]) + AREA_, r) } } if len(t) > 4 { if t[len(t) - 4 : len(t)] == "-end" { i = grid_line_at(s, atom(l[LY_D], t[0 : len(t) - 4]) + 2 * AREA_, r) } } }
+        if i >= 0 { return i | 1 << 40 }
+        return 0
+    }
+    if num > 0 { return smaller_of(num, MOSTTRACKS - 1) - 1 | 1 << 40 }
+    # counted from the end
+    if num < 0 { i = s[GS_SAID + r] + 1 + num if i < 0 { i = 0 } return i | 1 << 40 }
+    return 0
+}
+fn grid_nth(s, a, r, k) { o = s[GS_NAMES] last = -1 for i in 0 .. s[GS_NAMEN] { if get4(o, i * GN) == a and get4(o, i * GN + 8) == r { last = get4(o, i * GN + 4) k -= 1 if k == 0 { return last } } } return last }
+# From which line on, or -1 anywhere, | how many << 32
+fn grid_place(s, x, r) {
+    p = AT_GRID_COLUMN_START
+    if r { p = AT_GRID_ROW_START }
+    a = grid_line(s, x, p, r)
+    e = grid_line(s, x, p + 1, r)
+    ka = a >> 40
+    ke = e >> 40
+    a = a & 0xffffffff
+    e = e & 0xffffffff
+    if ka == 1 and ke == 1 { if e < a { i = a a = e e = i } if e == a { e = a + 1 } return a | e - a << 32 }
+    if ka == 1 { n = 1 if ke == 2 { n = e } return a | n << 32 }
+    if ke == 1 { n = 1 if ka == 2 { n = a } if e < n { n = larger_of(e, 1) } return e - n * (e >= n) | n << 32 }
+    n = 1
+    if ka == 2 { n = a } else if ke == 2 { n = e }
+    return 0xffffffff | n << 32
+}
+fn grid_items(s) {
+    l = s[GS_L]
+    b = s[GS_B]
+    n = 0
+    x = bu(l, b, B_FIRST)
+    while x > 0 { n += 1 x = bu(l, x, B_NEXT) }
+    t = bytes(GI * n + 8)
+    s[GS_ITEMS] = t
+    s[GS_BUSY] = bytes(MOSTTRACKS * MOSTTRACKS / 8 + 8)
+    n = 0
+    most = s[GS_N]
+    x = bu(l, b, B_FIRST)
+    while x > 0 {
+        if not b_has(l, x, BF_OUT) {
+            c = grid_place(s, x, 0)
+            r = grid_place(s, x, 1)
+            # in their order
+            i = n
+            o = sar(bp(l, x, AT_ORDER), 24)
+            while i > 0 { if signed(get4(t, (i - 1) * GI + 20), 32) <= o { break } paste(t, i * GI, join(t[(i - 1) * GI : i * GI])) i -= 1 }
+            set4(t, i * GI, x) set8(t, i * GI + GI_AT, c) set4(t, i * GI + GI_RAT, r & 0xffffffff) set4(t, i * GI + GI_RN, r >> 32) set4(t, i * GI + 20, o & 0xffffffff)
+            n += 1
+            if c & 0xffffffff != 0xffffffff { most = larger_of(most, (c & 0xffffffff) + (c >> 32)) } else { most = larger_of(most, c >> 32) }
+        }
+        x = bu(l, x, B_NEXT)
+    }
+    s[GS_ITEMN] = n
+    flow = bp(l, b, AT_GRID_AUTO_FLOW)
+    cols = css_mentions(l[LY_C], flow, AT_COLUMN)
+    dense = css_mentions(l[LY_C], flow, AT_DENSE)
+    if cols { most = s[GS_NR] for i in 0 .. n { r = get4(t, i * GI + GI_RAT) if r != 0xffffffff { most = larger_of(most, r + get4(t, i * GI + GI_RN)) } else { most = larger_of(most, get4(t, i * GI + GI_RN)) } } }
+    grid_flow(s, larger_of(smaller_of(most, MOSTTRACKS), 1), cols | dense << 1)
+    # what is needed beside what was described
+    c = s[GS_N]
+    r = s[GS_NR]
+    for i in 0 .. n { c = larger_of(c, get4(t, i * GI + GI_AT) + get4(t, i * GI + GI_N)) r = larger_of(r, get4(t, i * GI + GI_RAT) + get4(t, i * GI + GI_RN)) }
+    while s[GS_N] < c and s[GS_N] < MOSTTRACKS { grid_auto(s, 0) }
+    while s[GS_NR] < r and s[GS_NR] < MOSTTRACKS { grid_auto(s, 1) }
+}
+# Is the place free? a: across the flow, at: along it
+fn grid_free(s, a, m, an) {
+    b = s[GS_BUSY]
+    at = an & 0xffffffff
+    n = an >> 32
+    if at + n > MOSTTRACKS or a + m > MOSTTRACKS { return 1 }
+    for i in at .. at + n { for j in a .. a + m { k = i * MOSTTRACKS + j if b[k >> 3] >> (k & 7) & 1 { return 0 } } }
+    return 1
+}
+fn grid_take(s, a, m, an) {
+    b = s[GS_BUSY]
+    at = an & 0xffffffff
+    for i in at .. smaller_of(at + (an >> 32), MOSTTRACKS) { for j in a .. smaller_of(a + m, MOSTTRACKS) { k = i * MOSTTRACKS + j b[k >> 3] = b[k >> 3] | 1 << (k & 7) } }
+}
+# Entries without a place get one. how: 1 column after column, + 2 holes are filled
+fn grid_flow(s, wide, how) {
+    t = s[GS_ITEMS]
+    n = s[GS_ITEMN]
+    # x: across the flow, y: along it
+    fx_ = GI_AT
+    fy = GI_RAT
+    if how & 1 { fx_ = GI_RAT fy = GI_AT }
+    for i in 0 .. n { x = get4(t, i * GI + fx_) y = get4(t, i * GI + fy) if x != 0xffffffff and y != 0xffffffff { grid_take(s, x, get4(t, i * GI + fx_ + 4), y | get4(t, i * GI + fy + 4) << 32) } }
+    # those that know their row
+    for i in 0 .. n {
+        o = i * GI
+        x = get4(t, o + fx_)
+        y = get4(t, o + fy)
+        if x == 0xffffffff and y != 0xffffffff { x = 0 while x + get4(t, o + fx_ + 4) < MOSTTRACKS { if grid_free(s, x, get4(t, o + fx_ + 4), y | get4(t, o + fy + 4) << 32) { break } x += 1 } set4(t, o + fx_, x) wide = larger_of(wide, x + get4(t, o + fx_ + 4)) grid_take(s, x, get4(t, o + fx_ + 4), y | get4(t, o + fy + 4) << 32) }
+    }
+    cx = 0
+    cy = 0
+    for i in 0 .. n {
+        o = i * GI
+        if get4(t, o + fy) != 0xffffffff { continue }
+        x = get4(t, o + fx_)
+        m = get4(t, o + fx_ + 4)
+        k = get4(t, o + fy + 4)
+        if how & 2 { cx = 0 cy = 0 }
+        if x != 0xffffffff { if x < cx { cy += 1 } cx = x while cy < MOSTTRACKS { if grid_free(s, x, m, cy | k << 32) { break } cy += 1 } } else {
+            while cy < MOSTTRACKS { if cx + m <= wide { if grid_free(s, cx, m, cy | k << 32) { break } cx += 1 } else { cx = 0 cy += 1 if m > wide { break } } }
+        }
+        if cy >= MOSTTRACKS { cy = MOSTTRACKS - 1 }
+        set4(t, o + fx_, cx)
+        set4(t, o + fy, cy)
+        grid_take(s, cx, m, cy | k << 32)
+        if x == 0xffffffff { cx += m }
+    }
+}
+
+# ---- How large rows and columns are
+fn grid_sized(l, v, room_) { t = v & 255 if t == VT_KEY or t == VT_FUNC or t == VT_FR { return -1 } if room_ < 0 { if css_relative(l[LY_C], v) { return -1 } } return larger_of(css_length(l[LY_C], v, larger_of(room_, 0)), 0) }
+# What entry i wants in this direction: least | most << 32, with margins
+fn grid_wish(s, i, r) {
+    l = s[GS_L]
+    t = s[GS_ITEMS]
+    x = get4(t, i * GI)
+    if not r {
+        want_outer(l, x)
+        m = bv(l, x, B_ML) + bv(l, x, B_MR)
+        a = bv(l, x, B_MIN)
+        return larger_of(a + m, 0) | larger_of(bv(l, x, B_MAX) + m, 0) << 32
+    }
+    h = larger_of(bv(l, x, B_H) + bv(l, x, B_MT) + bv(l, x, B_MB), 0)
+    return h | h << 32
+}
+fn grid_sizes(s, r, room_) {
+    l = s[GS_L]
+    t = s[GS_T + r]
+    n = s[GS_N + r]
+    gap = s[GS_GAP + r]
+    for i in 0 .. n {
+        a = grid_sized(l, get8(t, i * GT), room_)
+        e = grid_sized(l, get8(t, i * GT + 8), room_)
+        tr_set(t, i, GT_W, larger_of(a, 0))
+        if e >= 0 { e = larger_of(e, a) }
+        tr_set(t, i, GT_LIMIT, e)
+    }
+    grid_grow_all(s, r, room_)
+    all = (n - 1) * gap * (n > 0)
+    parts_ = 0
+    for i in 0 .. n { all += tr(t, i, GT_W) if get8(t, i * GT + 8) & 255 == VT_FR { parts_ += 1 } if tr(t, i, GT_LIMIT) >= 0 and tr(t, i, GT_LIMIT) < tr(t, i, GT_W) { tr_set(t, i, GT_LIMIT, tr(t, i, GT_W)) } }
+    if room_ >= 0 { if all < room_ { all = grid_more(t, n, room_ - all, all) } } else { all = (n - 1) * gap * (n > 0) for i in 0 .. n { if tr(t, i, GT_LIMIT) > tr(t, i, GT_W) { tr_set(t, i, GT_W, tr(t, i, GT_LIMIT)) } all += tr(t, i, GT_W) } }
+    if parts_ > 0 { all = grid_parts(s, r, room_) }
+    if room_ >= 0 and all < room_ { return grid_stretched(s, r, room_ - all, all) }
+    return all
+}
+# What is left goes to those that are `auto`
+fn grid_stretched(s, r, left_, all) {
+    t = s[GS_T + r]
+    n = s[GS_N + r]
+    a = AT_JUSTIFY_CONTENT
+    if r { a = AT_ALIGN_CONTENT }
+    a = bw_(s[GS_L], s[GS_B], a)
+    if a != AT_NORMAL and a != AT_STRETCH { return all }
+    m = 0
+    for i in 0 .. n { m += get8(t, i * GT + 8) == css_word(AT_AUTO) }
+    if m == 0 { return all }
+    for i in 0 .. n { if get8(t, i * GT + 8) == css_word(AT_AUTO) { tr_set(t, i, GT_W, tr(t, i, GT_W) + left_ / m) } }
+    return all + left_
+}
+# Entries in one row or column first, then those that take more
+fn grid_grow_all(s, r, room_) {
+    q = s[GS_ITEMS]
+    f = GI_N
+    if r { f = GI_RN }
+    most = 1
+    for i in 0 .. s[GS_ITEMN] { most = larger_of(most, get4(q, i * GI + f)) }
+    for span in 1 .. smaller_of(most, 60) + 1 { for i in 0 .. s[GS_ITEMN] { m = get4(q, i * GI + f) if m == span or span == 60 and m > 60 { grid_grow(s, r, i, room_) } } }
+}
+# Rows or columns that depend on what is in them grow for entry i
+fn grid_grow(s, r, i, room_) {
+    q = s[GS_ITEMS]
+    f = GI_AT + r * 8
+    a = get4(q, i * GI + f)
+    e = smaller_of(a + get4(q, i * GI + f + 4), s[GS_N + r])
+    if a >= e { return 0 }
+    # its wish is asked for only if it matters
+    w = list_of(-1, i, a, e)
+    w[4] = room_
+    if grid_grow_side(s, r, w, 0) { grid_grow_side(s, r, w, 1) }
+}
+# Does this row or column depend on what is in it?
+fn grid_by_content(s, v, room_) { if v & 255 == VT_FR { return 0 } return v & 255 == VT_KEY or v & 255 == VT_FUNC or grid_sized(s[GS_L], v, room_) < 0 }
+# turn: 0 their least size, 1 their most
+fn grid_grow_side(s, r, w, turn) {
+    t = s[GS_T + r]
+    o = GT_LEAST + turn * 8
+    g = GT_W + turn * 4
+    a = w[2]
+    e = w[3]
+    if get8(t, a * GT + GT_MOST) & 255 == VT_FR and turn == 0 and e - a > 1 { return 0 }
+    have = (e - a - 1) * s[GS_GAP + r]
+    k = 0
+    for j in a .. e { x = tr(t, j, g) if x < 0 { x = tr(t, j, GT_W) } have += x k += grid_by_content(s, get8(t, j * GT + o), w[4]) }
+    if k == 0 { return 1 }
+    if w[0] < 0 { w[0] = grid_wish(s, w[1], r) }
+    for j in a .. e { if grid_by_content(s, get8(t, j * GT + o), w[4]) { grid_grow_one(s, j | (turn | r << 1) << 32, w, list_of(have, k, 0, 0)) } }
+    return 1
+}
+# Row or column j gets its part of what is missing. h: what is there, how many share it
+fn grid_grow_one(s, jh, w, h) {
+    how = jh >> 32
+    j = jh & 0xffffffff
+    t = s[GS_T + (how >> 1)]
+    g = GT_W + (how & 1) * 4
+    z = grid_wished(s, get8(t, j * GT + GT_LEAST + (how & 1) * 8), w, how)
+    x = tr(t, j, g)
+    if z > h[0] { if x < 0 { x = tr(t, j, GT_W) } tr_set(t, j, g, x + (z - h[0]) / h[1]) } else if x < 0 { tr_set(t, j, g, tr(t, j, GT_W)) }
+}
+fn grid_wished(s, v, w, how) {
+    l = s[GS_L]
+    turn = how & 1
+    z = w[0] & 0xffffffff
+    if v == css_word(AT_MAX_CONTENT) or turn and v != css_word(AT_MIN_CONTENT) { z = w[0] >> 32 }
+    # `auto` as the least: nothing, if it cuts off what sticks out
+    if v == css_word(AT_AUTO) and how == 0 { x = get4(s[GS_ITEMS], w[1] * GI) o = bw_(l, x, AT_OVERFLOW_X) if o != AT_VISIBLE and o != AT_CLIP and bp(l, x, AT_WIDTH) == css_word(AT_AUTO) { z = 0 } }
+    if v & 255 == VT_FUNC and turn { x = css_length(l[LY_C], css_at_list(l[LY_C], v >> 8, 1), larger_of(w[4], 0)) z = smaller_of(z, larger_of(x, w[0] & 0xffffffff)) }
+    return z
+}
+# Free room up to their limits, in equal parts. How much is used then
+fn grid_more(t, n, left_, all) {
+    for turns in 0 .. 50 {
+        k = 0
+        for i in 0 .. n { if tr(t, i, GT_LIMIT) > tr(t, i, GT_W) { k += 1 } }
+        if k == 0 or left_ < k { return all }
+        d = left_ / k
+        for i in 0 .. n { x = tr(t, i, GT_LIMIT) - tr(t, i, GT_W) if x > 0 { x = smaller_of(x, d) tr_set(t, i, GT_W, tr(t, i, GT_W) + x) left_ -= x all += x } }
+    }
+    return all
+}
+# 1fr 2fr: parts of what is left
+fn grid_parts(s, r, room_) {
+    t = s[GS_T + r]
+    n = s[GS_N + r]
+    gaps = (n - 1) * s[GS_GAP + r]
+    for i in 0 .. n { tr_set(t, i, GT_MARK, get8(t, i * GT + 8) & 255 == VT_FR) }
+    one_ = 0
+    if room_ < 0 {
+        # nobody says how much there is: as much as the one needs that needs most
+        for i in 0 .. n { if tr(t, i, GT_MARK) { p = larger_of(sar(get8(t, i * GT + 8), 8), 65536) one_ = larger_of(one_, (tr(t, i, GT_W) << 16) / p) } }
+        q = s[GS_ITEMS]
+        for i in 0 .. s[GS_ITEMN] {
+            f = GI_AT + r * 8
+            a = get4(q, i * GI + f)
+            if get4(q, i * GI + f + 4) == 1 and a < n { if tr(t, a, GT_MARK) { p = larger_of(sar(get8(t, a * GT + 8), 8), 65536) one_ = larger_of(one_, ((grid_wish(s, i, r) >> 32) << 16) / p) } }
+        }
+    } else {
+        for turns in 0 .. n + 1 {
+            left_ = room_ - gaps
+            sum = 0
+            for i in 0 .. n { if tr(t, i, GT_MARK) { sum += sar(get8(t, i * GT + 8), 8) } else { left_ -= tr(t, i, GT_W) } }
+            if sum < 65536 { sum = 65536 }
+            one_ = larger_of((left_ << 16) / sum, 0)
+            again_ = 0
+            for i in 0 .. n { if tr(t, i, GT_MARK) { if one_ * sar(get8(t, i * GT + 8), 8) >> 16 < tr(t, i, GT_W) { tr_set(t, i, GT_MARK, 0) again_ = 1 } } }
+            if not again_ { break }
+        }
+    }
+    all = gaps
+    for i in 0 .. n { if tr(t, i, GT_MARK) { tr_set(t, i, GT_W, larger_of(tr(t, i, GT_W), one_ * sar(get8(t, i * GT + 8), 8) >> 16)) } all += tr(t, i, GT_W) }
+    return all
+}
+fn grid_want(l, b, q) {
+    s = grid_state(l, b, -1, -1)
+    q[1] = grid_sizes(s, 0, -1)
+    q[0] = grid_sizes(s, 0, 0)
+}
+# Where rows or columns begin
+fn grid_starts(s, r, room_, all) {
+    t = s[GS_T + r]
+    n = s[GS_N + r]
+    a = AT_JUSTIFY_CONTENT
+    if r { a = AT_ALIGN_CONTENT }
+    v = 0
+    if room_ > 0 or room_ == 0 { v = shared_out(bw_(s[GS_L], s[GS_B], a), room_ - all, n) }
+    x = signed(v, 32)
+    for i in 0 .. n { tr_set(t, i, GT_X, x) x += tr(t, i, GT_W) + s[GS_GAP + r] + sar(v, 32) }
+}
+fn grid_span(s, r, a, m) { t = s[GS_T + r] e = smaller_of(a + m, s[GS_N + r]) - 1 if e < a { return 0 } return tr(t, e, GT_X) + tr(t, e, GT_W) - tr(t, a, GT_X) }
+fn grid_lay(l, b, cw, ch) {
+    s = grid_state(l, b, cw, ch)
+    grid_fit(s, 0)
+    all = grid_sizes(s, 0, cw)
+    grid_starts(s, 0, cw, all)
+    q = s[GS_ITEMS]
+    for i in 0 .. s[GS_ITEMN] { grid_entry(s, i, grid_span(s, 0, get4(q, i * GI + GI_AT), get4(q, i * GI + GI_N)), -1) }
+    h = grid_sizes(s, 1, ch)
+    grid_starts(s, 1, ch, h)
+    for i in 0 .. s[GS_ITEMN] { grid_put(s, i) }
+    x = bu(l, b, B_FIRST)
+    while x > 0 { if b_has(l, x, BF_OUT) { out_note(l, b, x, bv(l, b, B_IL) | bv(l, b, B_IT) << 32) } x = bu(l, x, B_NEXT) }
+    if s[GS_ITEMN] > 0 { x = get4(q, 0) y = bv(l, x, B_BASE) if y < 0 { y = bv(l, x, B_H) } bs(l, b, B_BASE, bv(l, x, B_Y) + y) bs(l, b, B_LOW, bv(l, x, B_Y) + y) }
+    return h
+}
+# repeat(auto-fit, ...): columns without an entry take no room
+fn grid_fit(s, r) {
+    v = s[GS_FROM + r]
+    if v == 0 { return 0 }
+    a = (v & 0xffffffff) - 1
+    e = v >> 32
+    q = s[GS_ITEMS]
+    t = s[GS_T + r]
+    f = GI_AT + r * 8
+    last = 0
+    for i in 0 .. s[GS_ITEMN] { last = larger_of(last, get4(q, i * GI + f) + get4(q, i * GI + f + 4)) }
+    # only those at the end can be empty when entries follow each other
+    if last < e and s[GS_N + r] == e { s[GS_N + r] = larger_of(last, a) if s[GS_N + r] == 0 { s[GS_N + r] = 1 } }
+}
+fn grid_align(l, b, x, r) {
+    if r { return align_of(l, b, x) }
+    a = bw_(l, x, AT_JUSTIFY_SELF)
+    if a == AT_AUTO { a = bw_(l, b, AT_JUSTIFY_ITEMS) }
+    if a == AT_NORMAL or a == AT_LEGACY { return AT_STRETCH }
+    return a
+}
+# Entry i is laid out in a place w wide and h high, or -1
+fn grid_entry(s, i, w, h) {
+    l = s[GS_L]
+    b = s[GS_B]
+    x = get4(s[GS_ITEMS], i * GI)
+    edges_of(l, x, w)
+    auto_ = css_word(AT_AUTO)
+    room_for(l, w, h)
+    thing = is_thing_box(l, x) or ratio_of(l, x) > 0
+    a = grid_align(l, b, x, 0) == AT_STRETCH and not thing and bp(l, x, AT_MARGIN_LEFT) != auto_ and bp(l, x, AT_MARGIN_RIGHT) != auto_
+    if a and bp(l, x, AT_WIDTH) == auto_ { l[LY_FW] = width_held(l, x, larger_of(w - bv(l, x, B_ML) - bv(l, x, B_MR), 0), w) } else { l[LY_SHRINK] = 1 }
+    if h >= 0 and grid_tall(s, x) { l[LY_FH] = height_held(l, x, larger_of(h - bv(l, x, B_MT) - bv(l, x, B_MB), 0), h) }
+    lay(l, x)
+}
+fn grid_tall(s, x) {
+    l = s[GS_L]
+    auto_ = css_word(AT_AUTO)
+    if is_thing_box(l, x) or ratio_of(l, x) > 0 { return 0 }
+    return align_of(l, s[GS_B], x) == AT_STRETCH and bp(l, x, AT_HEIGHT) == auto_ and bp(l, x, AT_MARGIN_TOP) != auto_ and bp(l, x, AT_MARGIN_BOTTOM) != auto_
+}
+fn grid_put(s, i) {
+    l = s[GS_L]
+    b = s[GS_B]
+    q = s[GS_ITEMS]
+    x = get4(q, i * GI)
+    c = get4(q, i * GI + GI_AT)
+    r = get4(q, i * GI + GI_RAT)
+    w = grid_span(s, 0, c, get4(q, i * GI + GI_N))
+    h = grid_span(s, 1, r, get4(q, i * GI + GI_RN))
+    if grid_tall(s, x) {
+        m = height_held(l, x, larger_of(h - bv(l, x, B_MT) - bv(l, x, B_MB), 0), h)
+        if m != bv(l, x, B_H) { if tall_matters(l, x) { grid_entry(s, i, w, h) } else { bs(l, x, B_H, m) } }
+    } else if css_relative(l[LY_C], bp(l, x, AT_HEIGHT)) or css_relative(l[LY_C], bp(l, x, AT_MAX_HEIGHT)) { grid_entry(s, i, w, h) }
+    if c >= s[GS_N] or r >= s[GS_NR] { return 0 }
+    bs(l, x, B_X, bv(l, b, B_IL) + tr(s[GS_T], c, GT_X) + grid_side(l, b, x, w))
+    bs(l, x, B_Y, bv(l, b, B_IT) + tr(s[GS_TR], r, GT_X) + grid_side(l, b, x, h | 1 << 40))
+}
+fn grid_side(l, b, x, w) {
+    r = w >> 40
+    w = w & 0xffffffff
+    p = AT_MARGIN_LEFT
+    m = bv(l, x, B_ML)
+    rest = w - bv(l, x, B_W) - m - bv(l, x, B_MR)
+    if r { p = AT_MARGIN_TOP m = bv(l, x, B_MT) rest = w - bv(l, x, B_H) - m - bv(l, x, B_MB) }
+    auto_ = css_word(AT_AUTO)
+    a = bp(l, x, p) == auto_
+    q = AT_MARGIN_RIGHT
+    if r { q = AT_MARGIN_BOTTOM }
+    e = bp(l, x, q) == auto_
+    if a and e { return larger_of(rest / 2, 0) }
+    if a { return larger_of(rest, 0) + m }
+    if e { return m }
+    j = grid_align(l, b, x, r)
+    if j == AT_CENTER { return m + rest / 2 }
+    if j == AT_END or j == AT_FLEX_END or j == AT_SELF_END or j == AT_RIGHT { return m + rest }
+    return m
+}
