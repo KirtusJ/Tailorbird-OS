@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The desktop background of Tailorbird OS: where the common tailorbird lives, by day and by night. brand/tailorbird/habitat.md says what is true in it.
 Everything is drawn here from numbers, at full size, and comes out the same every time.
-usage: habitat.py day|night OUT.png [--width 3840] [--no-mine] [--jpeg OUT.jpg]        needs numpy, scipy, pillow, opencv-python-headless and cairocffi"""
+usage: habitat.py day|night OUT.png [--width 3840] [--no-mine] [--jpeg OUT.jpg]        needs numpy, pillow, shapely, opencv-python-headless and cairocffi"""
 import math, sys
 import cairocffi as cairo, cv2, numpy as np
 from PIL import Image
+from shapely.geometry import Polygon
 W0, H0 = 3840, 2400
 arg = lambda k, d=None: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
 if len(sys.argv) < 3: sys.exit(__doc__)
@@ -68,6 +69,7 @@ def palmyra(c, x, y, high, lean=0., seed=1, r0=None):
         a = math.radians(i * 360 / 26 + r.uniform(-6, 6)); low_ = math.sin(a) > .35; l = R * r.uniform(.86, 1.1) * (.72 if low_ else 1); hx, hy = top[0] + math.cos(a) * l * .55, top[1] + math.sin(a) * l * .52; c.set_line_width(w * .3); c.move_to(*top); c.line_to(hx, hy); c.stroke(); n_ = 5; c.move_to(hx - math.cos(a) * l * .06, hy - math.sin(a) * l * .06)
         for k in range(-n_, n_ + 1): g = a + k * .19; q = l * .60 * (1 - abs(k) * .045); c.line_to(hx + math.cos(g) * q, hy + math.sin(g) * q); c.line_to(hx + math.cos(g + .095) * q * .72, hy + math.sin(g + .095) * q * .72)
         c.close_path(); c.fill()
+    c.new_sub_path(); c.arc(*top, R * .62, 0, 7); c.fill()
 def bamboo(c, x, y, high, seed, n_=17, spread=.42):
     """a clump of bamboo: many stems from one place, that bend outwards under the weight of their leaves"""
     r = Chance(seed)
@@ -127,30 +129,33 @@ lay(mask(far_trees), blend(R[2], R[3], .7))
 hill(r4, 3, (5, 14, 32, .95), 360)
 
 # ---- The valley: fields with water in them, as rice is planted
-low = 1640; base = pick('#97bb97', '#183540'); water = pick('#e3ecd9', '#365a69'); greens = pick(['#a6c79d', '#9abf95', '#b1cea0'], ['#1b3a43', '#1a3741', '#1d3e46'])
+low = 1640; base = pick('#97bb97', '#183540'); water = pick('#e3ecd9', '#365a69'); greens = pick(['#a4c79a', '#90b98d', '#b4d0a0'], ['#1b3b44', '#17333d', '#1f434a'])
 land = low - wave(xs, 71, 1400, 60); lay(mask(lambda c: (under(c, land), c.fill())), down(blend(base, haze, pick(.45, .25)), base, 1600, 1900))
 r = Chance(12); rows = [land + 14]; step = 15.
-for i in range(13): rows.append(rows[-1] + np.maximum(step * (1 + .5 * np.sin(xs / (430 + 40 * i) + i * 1.7)) + wave(xs, 80 + i, 760, step * 1.1) - step * .55, step * .35)); step *= 1.17
+for i in range(13): rows.append(rows[-1] + np.maximum(step * (1 + .30 * np.sin(xs / (520 + 40 * i) + i * 1.7)) + wave(xs, 80 + i, 860, step * .7) - step * .35, step * .55)); step *= 1.17
 cells = []
 for i in range(13):
     x = -40 - r.uniform(0, 300); wide = 150 * 1.15 ** i
     while x < W0 + 40:
-        e = x + wide * r.uniform(.6, 2.2); cells.append((i, x, e, r.rand(), r.randint(3), r.uniform(-1.6, 1.6), r.uniform(-1.6, 1.6))); x = e
+        e = x + wide * r.uniform(.6, 2.2); cells.append((i, x, e, r.rand(), r.randint(3), 0, 0)); x = e
+lean = {}
+for i, x, e, *_ in cells: lean.setdefault((i, x), r.uniform(-1.5, 1.5)); lean.setdefault((i, e), r.uniform(-1.5, 1.5))
+cells = [(i, x, e, q, g_, lean[i, x], lean[i, e]) for i, x, e, q, g_, *_ in cells]
 def field(c, i, x, e, s0, s1):
     """one field between two banks of earth, with round corners"""
-    gap = 1.1 + i * .30; h = np.interp([x, e], XS, rows[i + 1] - rows[i]); u = (1 - np.cos(np.linspace(0, np.pi, 40))) / 2; a = x + gap + h[0] * s0 + (e - x - 2 * gap + h[1] * s1 - h[0] * s0) * u; b = x + gap + (e - x - 2 * gap) * u
-    k = np.minimum(np.minimum(u, 1 - u) * (e - x) / (10 + i * 4), 1); k = np.sqrt(1 - (1 - k) ** 2); ya, yb = np.interp(a, XS, rows[i]) + gap, np.interp(b, XS, rows[i + 1]) - gap; m = (ya + yb) / 2; ya, yb = m + (ya - m) * k, m + (yb - m) * k
-    if (yb - ya).max() < 1.5: return
-    line(c, list(zip(a, ya)) + list(zip(b, yb))[::-1]); c.close_path(); c.fill()
-WET = [q for q in cells if q[3] < .46 - .012 * q[0]]; soft = pick(.35, .2)
+    h = np.interp([x, e], XS, rows[i + 1] - rows[i]); u = np.linspace(0, 1, 40); a = x + h[0] * s0 + (e - x + h[1] * s1 - h[0] * s0) * u; b = x + (e - x) * u; gap = 1.2 + i * .34; k = 3 + i * 2.2
+    p = Polygon(list(zip(a, np.interp(a, XS, rows[i]))) + list(zip(b, np.interp(b, XS, rows[i + 1])))[::-1]).buffer(0).buffer(-gap - k).buffer(k, 12)
+    for q in (p.geoms if hasattr(p, 'geoms') else [p]):
+        if not q.is_empty: line(c, list(q.exterior.coords)); c.close_path(); c.fill()
+WET = [q for q in cells if q[3] < .44]; soft = pick(.35, .2)
 for kind in range(3): lay(mask(lambda c: [field(c, i, x, e, a, b) for i, x, e, q, g_, a, b in cells if (i, x, e, q, g_, a, b) not in WET and g_ == kind]), down(blend(greens[kind], haze, soft), greens[kind], 1620, 1880), pick(.85, .9))
-wet = mask(lambda c: [field(c, i, x, e, a, b) for i, x, e, q, g_, a, b in WET]); lay(wet, down(blend(water, haze, soft), blend(water, greens[0], .12), 1620, 1960), .92)
+wet = mask(lambda c: [field(c, i, x, e, a, b) for i, x, e, q, g_, a, b in WET]); near_ = np.clip((Y - 1680) / 380, 0, 1); lay(wet * (.94 - .56 * near_), down(blend(water, haze, soft), blend(water, greens[0], .25), 1620, 1960))
 # what the water shows of the sky
 lay(wet * np.exp(-((X - pick(2560, 2700)) / pick(620, 380)) ** 2), pick('#fff3cf', '#a9c0c2'), pick(.75, .6))
 tone5 = pick('#5d8f7c', '#0f2632')
 def middle(c):
-    for x, y, q, s_ in ((250, 1760, 62, 1), (380, 1772, 48, 2), (3010, 1744, 58, 3), (3140, 1760, 74, 4), (3290, 1752, 52, 5), (1890, 1712, 30, 6), (1950, 1718, 24, 7), (700, 1706, 30, 9)): tree(c, x, y, q, s_)
-    palmyra(c, 480, 1780, 250, .05, 11); palmyra(c, 566, 1772, 200, -.04, 12); palmyra(c, 2090, 1716, 128, .03, 13); bamboo(c, 118, 1790, 330, 21, 13); bamboo(c, 3440, 1780, 330, 22, 12)
+    for x, y, q, s_ in ((250, 1760, 62, 1), (380, 1772, 48, 2), (1890, 1712, 30, 6), (1950, 1718, 24, 7), (700, 1706, 30, 9)): tree(c, x, y, q, s_)
+    palmyra(c, 480, 1780, 250, .05, 11); palmyra(c, 566, 1772, 200, -.04, 12); palmyra(c, 2090, 1716, 128, .03, 13); bamboo(c, 118, 1790, 330, 21, 13); bamboo(c, 2400, 1748, 210, 22, 12)
 lay(mask(middle), down(blend(tone5, haze, pick(.3, .12)), tone5, 1480, 1790))
 if NIGHT:
     # a few houses are awake
@@ -179,12 +184,16 @@ LINE = pick('#12303a', '#040d15'); THICK = 9
 G = [tuple(pick(a, b)) for a, b in ((('#a9c65a', '#6f9a3c'), ('#2d5150', '#1c3a40')), (('#7fae4e', '#4a7f38'), ('#234548', '#15303a')), (('#5f9450', '#33683a'), ('#1b3a40', '#102834')), (('#c3d774', '#8db04a'), ('#3a6260', '#25494c')))]
 def banana(n_, axis, wide, tone, tears, seed, line_=THICK):
     """a leaf of a banana plant: a strong rib, and a blade that the wind has torn"""
-    c = n_.c; p = curve(axis, 60); r = Chance(seed); L, Rr = [], []; cuts = {1: sorted(r.choice(range(10, 54), tears, False)), -1: sorted(r.choice(range(10, 54), tears, False))}
+    c = n_.c; p = curve(axis, 60); r = Chance(seed); L, Rr = [], []; cuts = {m: sorted({int(10 + 40 * (j + r.uniform(.15, .85)) / max(tears // 2, 1)) for j in range(tears // 2)}) for m in (1, -1)}
     def side(m):
-        o = []
+        o = []; skip = 0.
         for i, (x, y) in enumerate(p):
             a, b = p[max(i - 1, 0)], p[min(i + 1, 60)]; g_ = math.atan2(b[1] - a[1], b[0] - a[0]); u = i / 60; w = wide * max(math.sin(math.pi * (u * .985 + .015) ** .72), 0) ** .66; f = (x - math.sin(g_) * w * m, y + math.cos(g_) * w * m); o.append(f)
-            if i in cuts[m]: k = r.uniform(.12, .5); s_ = 15 * wide / 150; o.append((x - math.sin(g_) * w * k * m + math.cos(g_) * -s_ * .2, y + math.cos(g_) * w * k * m + math.sin(g_) * -s_ * .2)); o.append((f[0] + math.cos(g_) * s_, f[1] + math.sin(g_) * s_))
+            # a tear runs from the edge towards the rib, along a vein, and stands open
+            if i in cuts[m]:
+                k, s_ = r.uniform(.24, .44), r.uniform(.42, .62) * wide; v = lambda q, d: (x - math.sin(g_) * w * q * m + math.cos(g_) * d, y + math.cos(g_) * w * q * m + math.sin(g_) * d)
+                o += [v(.86, -s_ * .06), v(.6, -s_ * .16), v(k, -s_ * .30), v(k + .04, -s_ * .20), v(.66, s_ * .22), v(.88, s_ * .52)]; skip = s_ * .52
+            elif skip > 0: skip -= math.dist(p[i], p[max(i - 1, 0)]); o.pop()
         return o
     A, B = side(1), side(-1); a, b = tone; x0, y0 = p[0]; x1, y1 = p[-1]
     line(c, A + p[::-1][:1] + B[::-1]); c.close_path(); n_.ink(LINE); c.set_line_width(line_ * 2); c.stroke_preserve(); c.fill()
@@ -223,14 +232,15 @@ twig(N, [(3600, 2460), (3520, 2020), (3420, 1560), (3250, 1210)], 30, 13, BARK);
 for b, t_, w, g_, k in (((3400, 1500), (3650, 1330), 170, 2, 14), ((3330, 1360), (3480, 1120), 160, 1, -12), ((3252, 1214), (3300, 1000), 150, 0, 10), ((3490, 1850), (3760, 1960), 180, 1, 16), ((3560, 1810), (3640, 1560), 160, 0, -14), ((3470, 1760), (3300, 1960), 170, 2, -16)): leaf(N, b, t_, w, G[g_], k)
 c = N.c
 # ---- the nest: two living leaves, sewn together at their edges, and down in between
-twig(N, [(3256, 1220), (3180, 1186), (3100, 1194), (3052, 1240)], 11, 8, BARK); twig(N, [(3256, 1216), (3254, 1230), (3252, 1246), (3252, 1262)], 9, 8, BARK)
+twig(N, [(3256, 1220), (3180, 1186), (3100, 1194), (3046, 1240)], 11, 8, BARK); twig(N, [(3256, 1216), (3256, 1230), (3258, 1246), (3258, 1262)], 9, 8, BARK)
 def pocket():
     """what lies between the two leaves: the shade inside, and the soft lining that looks out"""
-    line(c, curve([(3084, 1372), (3078, 1500), (3130, 1600), (3148, 1790)]) + curve([(3152, 1790), (3176, 1600), (3226, 1500), (3218, 1372)])); c.close_path(); N.ink(LINE); c.set_line_width(THICK * 2); c.stroke_preserve(); N.shade(pick('#5a5236', '#0e1c22'), pick('#2f2c20', '#08131a'), 3150, 1380, 3150, 1500); c.fill()
+    line(c, curve([(3070, 1400), (3090, 1520), (3130, 1600), (3148, 1790)]) + curve([(3152, 1790), (3176, 1600), (3214, 1520), (3234, 1400)]) + curve([(3234, 1400), (3190, 1440), (3110, 1440), (3070, 1400)])); c.close_path(); N.ink(LINE); c.set_line_width(THICK * 2); c.stroke_preserve(); N.shade(pick('#5a5236', '#0e1c22'), pick('#2f2c20', '#08131a'), 3150, 1380, 3150, 1500); c.fill()
 def lining():
+    """down and fine fibres, a cushion that looks out between the leaves"""
     r = Chance(9)
-    for i in range(150):
-        u = r.uniform(-1, 1); x, y = 3150 + u * 70, 1422 + abs(u) * -16 + r.uniform(-8, 26); g_ = -math.pi / 2 + u * .9 + r.uniform(-.8, .8); l = r.uniform(20, 46); N.ink(pick(['#fff8e6', '#ead9b4', '#d3bd8c', '#fffdf4'], ['#55707a', '#43606b', '#38525d', '#64808a'])[i % 4]); c.set_line_width(r.uniform(3, 5.5)); c.move_to(x, y); c.curve_to(x + math.cos(g_) * l * .4, y + math.sin(g_) * l * .5, x + math.cos(g_ + .5) * l * .7, y + math.sin(g_ + .5) * l * .7, x + math.cos(g_ + .8) * l, y + math.sin(g_ + .8) * l * .7); c.stroke()
+    for i in range(230):
+        u = r.uniform(-1, 1); x, y = 3140 + u * 66, 1454 - (1 - u * u) * 10 + r.uniform(-14, 34); g_ = -math.pi / 2 + u * .9 + r.uniform(-.8, .8); l = r.uniform(16, 36) * (1 - .3 * max(u, 0)); N.ink(pick(['#fff8e6', '#ead9b4', '#d3bd8c', '#fffdf4'], ['#55707a', '#43606b', '#38525d', '#64808a'])[i % 4]); c.set_line_width(r.uniform(3, 5.5)); c.move_to(x, y); c.curve_to(x + math.cos(g_) * l * .4, y + math.sin(g_) * l * .5, x + math.cos(g_ + .5) * l * .7, y + math.sin(g_ + .5) * l * .7, x + math.cos(g_ + .8) * l, y + math.sin(g_ + .8) * l * .7); c.stroke()
 def half_nest(outer, inner, rib, tone, shady):
     """one of the two leaves, pulled together with the other one. Its rib and its veins follow the pull"""
     O, I, M = curve(outer, 30), curve(inner, 30), curve(rib, 30); a, d = tone; line(c, O + I[::-1]); c.close_path(); N.ink(LINE); c.set_line_width(THICK * 2); c.stroke_preserve(); c.fill()
@@ -256,7 +266,8 @@ def bird(x, y, z, asleep=False):
     if not asleep:
         for a, b in (((6, -34), (22, 0)), ((32, -36), (50, 0))):
             for w, k in ((13, None), (6, pick('#e8b48a', '#7d7f78'))): N.ink(k or LINE); c.set_line_width(w); c.move_to(*f(*a)); c.line_to(*f(*b)); c.stroke(); c.move_to(*f(b[0] - 12, b[1] + 2)); c.line_to(*f(b[0] + 16, b[1] + 1)); c.stroke()
-    shape('M -46 -92 L -88 -132 C -128 -184 -168 -240 -204 -292 C -210 -304 -192 -314 -182 -304 C -140 -258 -98 -204 -54 -158 Z', *moss_); shape('M -52 -112 L -70 -138 C -112 -190 -146 -238 -190 -300 L -182 -304 C -140 -258 -98 -204 -54 -158 Z', *olive, edge=False)
+    if not asleep:
+        shape('M -46 -92 L -92 -128 C -134 -176 -178 -230 -214 -276 C -222 -290 -206 -302 -196 -296 C -192 -312 -176 -318 -166 -306 C -128 -262 -92 -208 -54 -158 Z', *moss_); shape('M -52 -118 C -100 -176 -150 -238 -196 -296 C -192 -312 -176 -318 -166 -306 C -128 -262 -92 -208 -54 -158 Z', *olive, edge=False); N.ink(LINE, .5); c.set_line_width(4); c.move_to(*f(-62, -128)); c.curve_to(*f(-106, -182), *f(-150, -238), *f(-192, -290)); c.stroke()
     shape('M 96 -194 C 90 -226 62 -242 34 -238 C 4 -234 -14 -210 -22 -178 C -34 -150 -66 -134 -84 -108 C -96 -84 -84 -56 -58 -40 C -20 -18 38 -16 68 -50 C 92 -80 88 -118 86 -140 C 86 -156 94 -168 97 -180 Z', *cream)
     shape('M 84 -130 C 90 -90 78 -56 40 -40 C 4 -26 -34 -30 -62 -44 C -20 -42 30 -52 52 -82 C 66 -102 74 -118 84 -130 Z', *buff, edge=False)
     shape('M 0 -216 C -14 -200 -20 -182 -26 -168 C -40 -146 -70 -132 -84 -108 C -92 -92 -88 -76 -78 -62 C -50 -60 -8 -78 18 -106 C 34 -126 32 -150 18 -166 C 4 -178 0 -196 0 -216 Z', *olive, edge=False)
@@ -267,20 +278,20 @@ def bird(x, y, z, asleep=False):
     if asleep: N.ink(LINE); c.set_line_width(6); c.move_to(*f(54, -200)); c.curve_to(*f(60, -194), *f(72, -194), *f(78, -200)); c.stroke()
     else: N.ink(LINE); c.arc(*f(67, -201), 9.5 * z, 0, 7); c.fill(); N.ink('#ffffff'); c.arc(*f(70, -204), 3 * z, 0, 7); c.fill()
 pocket()
-if NIGHT: bird(3128, 1556, .98, True)
+half_nest([(3258, 1258), (3392, 1340), (3384, 1596), (3158, 1838)], [(3258, 1258), (3248, 1360), (3166, 1440), (3150, 1560), (3158, 1838)], [(3258, 1258), (3318, 1410), (3284, 1610), (3158, 1838)], G[1], True)
+if NIGHT: c.save(); c.rectangle(2900, 1100, 600, 368); c.clip(); bird(3104, 1580, .98, True); c.restore()
 lining()
-half_nest([(3052, 1236), (2914, 1330), (2920, 1590), (3140, 1822)], [(3052, 1236), (3108, 1370), (3140, 1440), (3134, 1560), (3140, 1822)], [(3052, 1236), (3000, 1400), (3026, 1600), (3140, 1822)], G[0], False)
-half_nest([(3252, 1258), (3392, 1340), (3384, 1596), (3164, 1838)], [(3252, 1258), (3196, 1376), (3158, 1440), (3164, 1560), (3164, 1838)], [(3252, 1258), (3306, 1410), (3280, 1610), (3164, 1838)], G[1], True)
+half_nest([(3046, 1236), (2914, 1330), (2920, 1590), (3146, 1822)], [(3046, 1236), (3060, 1360), (3136, 1440), (3154, 1560), (3146, 1822)], [(3046, 1236), (2990, 1400), (3022, 1600), (3146, 1822)], G[0], False)
 # the stitches: a hole on each side, and a fibre through both, that is thick outside so that it holds
-for i, y in enumerate((1466, 1510, 1554, 1598, 1642, 1686, 1730)):
-    x = 3148 + i * .5; w_ = 31 - i * 1.6; a, b = (x - w_ + (i % 2) * 4, y - 5 + (i % 3) * 3), (x + w_ - (i % 2) * 3, y + 4 - (i % 3) * 3)
+for i, y in enumerate((1496, 1538, 1580, 1622, 1664, 1706, 1746)):
+    x = 3146 + i * .8; w_ = 34 - i * 1.7; a, b = (x - w_ + (i % 2) * 4, y - 5 + (i % 3) * 3), (x + w_ - (i % 2) * 3, y + 4 - (i % 3) * 3)
     for w, k in ((15, LINE), (7, pick('#fff8e6', '#8ba0a2'))): N.ink(k); c.set_line_width(w); c.move_to(*a); c.line_to(*b); c.stroke()
     for q in (a, b): N.ink(LINE); c.arc(*q, 8.5, 0, 7); c.fill(); N.ink(pick('#fffdf4', '#a4b6b6')); c.arc(*q, 5, 0, 7); c.fill()
 if not NIGHT:
     bird(2842, 1586, 1.12)
     # the fibre in her bill, on its way to the next stitch
     e = (2842 + 174 * 1.12, 1586 - 178 * 1.12)
-    for w, k in ((8, LINE), (4, '#fffdf4')): N.ink(k); c.set_line_width(w); c.move_to(*e); c.curve_to(e[0] + 40, e[1] + 74, 3080, 1500, 3118, 1466); c.stroke()
+    for w, k in ((8, LINE), (4, '#fffdf4')): N.ink(k); c.set_line_width(w); c.move_to(*e); c.curve_to(e[0] + 40, e[1] + 74, 3080, 1520, 3114, 1494); c.stroke()
 # ---- what stands before everything, at the lower corners
 banana(N, [(3980, 2470), (3760, 2140), (3480, 2040), (3130, 2150)], 104, G[0], 5, 45); banana(N, [(3700, 2560), (3560, 2300), (3300, 2200), (2960, 2320)], 92, G[2], 4, 46)
 banana(N, [(-120, 2380), (90, 2020), (330, 1890), (640, 1960)], 104, G[1], 5, 51); banana(N, [(-90, 2560), (200, 2230), (520, 2130), (880, 2240)], 96, G[0], 5, 52); banana(N, [(-140, 2180), (-30, 1900), (60, 1720), (250, 1640)], 84, G[2], 4, 53)
@@ -297,4 +308,9 @@ def pattern(n_=64):
     return v.astype(np.float32)
 P_ = np.tile(pattern(), (H // 64 + 1, W // 64 + 1))[:H, :W, None]
 img = np.floor(np.clip(out, 0, 255) + P_).clip(0, 255).astype(np.uint8); Image.fromarray(img).save(sys.argv[2], optimize=True)
-if arg('--jpeg'): Image.fromarray(img).save(arg('--jpeg'), quality=int(arg('--quality', 90)), subsampling=0, optimize=True, progressive=False)
+if arg('--jpeg'):
+    # JPEG holds brightness and two differences of colour. They are mixed in the same way, each with its own place in the pattern, before they become
+    # whole numbers. Otherwise bands would come back in the blue
+    r_, g_, b_ = np.moveaxis(np.clip(out, 0, 255), 2, 0); y_ = .299 * r_ + .587 * g_ + .114 * b_
+    ycc = np.stack([np.floor(v + np.roll(P_[..., 0], s, (0, 1))).clip(0, 255) for v, s in ((y_, (0, 0)), ((b_ - y_) / 1.772 + 128, (21, 43)), ((r_ - y_) / 1.402 + 128, (43, 21)))], 2).astype(np.uint8)
+    Image.fromarray(ycc, 'YCbCr').save(arg('--jpeg'), quality=int(arg('--quality', 98)), subsampling=0, optimize=True, progressive=False)

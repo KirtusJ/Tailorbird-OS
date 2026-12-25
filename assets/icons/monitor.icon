@@ -1,4 +1,4 @@
-# System: what runs, and what it uses
+# Task Manager: what runs, and what it uses
 # Each line: a colour and a shape in a square of 1000 units, M L C Z as in SVG, O x y radius. Written by brand/make/icons.py
 #69a2b0 M 278 70 L 722 70 C 836 70 930 164 930 278 L 930 722 C 930 836 836 930 722 930 L 278 930 C 164 930 70 836 70 722 L 70 278 C 70 164 164 70 278 70 Z
 #165469 M 288 100 L 740 100 C 844 100 930 186 930 290 L 930 740 C 930 844 844 930 740 930 L 288 930 C 184 930 98 844 98 740 L 98 290 C 98 186 184 100 288 100 Z
