@@ -1,0 +1,142 @@
+# The files of the person beside the index: what changed, what is gone, what nobody told git about.
+use base, objects, table, index, paths
+const K_C = 0           # changes go here, a table: see table.txt
+const K_U = 1           # and names that git does not know, a table: a folder of which nothing is known has / behind its name
+const K_SPECS = 2
+const K_ALL = 3         # 1: every single file that is not known, and not only their folder
+const K_NEWER = 4       # so many files are the same, but their time was another one: the index could be written anew
+const K_IGNORED = 5     # 1: what is ignored is listed, too
+# c or u can be nil: then nobody wants to know that
+fn look_through(r, c, u, specs) {
+    k = list(6)
+    k[K_C] = c
+    k[K_U] = u
+    k[K_SPECS] = specs
+    k[K_ALL] = 0
+    k[K_NEWER] = 0
+    k[K_IGNORED] = 0
+    return k
+}
+fn look_now(r, k) {
+    t = index(r)
+    b = t[T_ROWS][0]
+    for i in 0 .. t[T_N] { set4(b, i * WIDE + W_FLAGS, get4(b, i * WIDE + W_FLAGS) & (255 ^ MARKED)) }
+    _folder(r, k, "", 0)
+    if kind(k[K_C]) != 3 { return 0 }
+    for i in 0 .. t[T_N] {
+        if flags_at(t, i) & (MARKED | GONE) or stage_at(t, i) > 0 or is_kept(t, i) { continue }
+        if in_specs(k[K_SPECS], name_at(t, i), 0) { change(k[K_C], name_at(t, i), both(mode_at(t, i), id_at(t, i)), nil) }
+    }
+}
+# Somebody told git not to look at this file (assume-unchanged, skip-worktree)
+fn is_kept(t, i) { m = get4(row(t, i), W_MORE) return m >> 16 & 1 or m & 0x4000 }
+fn work_name(r, name) { return join(r[R_ROOT], "/", name) }
+# how: how deep it lies | 1 << 8: everything here is ignored that is not known
+fn _folder(r, k, front, how) {
+    l = p_list(r, work_name(r, front[0 : most(len(front) - 1, 0)]))
+    if kind(l) != 2 { return 0 }
+    at = 0
+    rules_ = 0
+    while at < len(l) { if listed(l, at) == ".gitignore" { rules_ = l[at + 2] == 1 } at = after(l, at) }
+    rules_for(r, how & 255, front, rules_)
+    s = _places(l)
+    for i in 0 .. len(s) / 4 {
+        at = get4(s, i * 4)
+        x = listed(l, at)
+        if is_git_folder(x) { continue }
+        name = join(front, x)
+        folder = l[at + 2] == 2
+        if not in_specs(k[K_SPECS], name, folder) { continue }
+        if folder { _one_folder(r, k, name, how) } else { _one_file(r, k, name, pair(how, l[at + 2 : at + 19])) }
+    }
+}
+# Where the entries of a list lie, in the order of their names, a folder with / behind it
+fn _places(l) {
+    n = 0
+    at = 0
+    while at < len(l) { n += 1 at = after(l, at) }
+    q = store(len(l) + n * 8 + 8)
+    s = bytes(n * 8)
+    at = 0
+    for i in 0 .. n {
+        x = listed(l, at)
+        p = room(q, len(x) + 5)
+        paste(q[0], p, x)
+        q[0][p + len(x)] = (l[at + 2] == 2) * '/'
+        set4(q[0], p + len(x) + 1, at)
+        set8(s, i * 8, p | len(x) + 1 << 32)
+        at = after(l, at)
+    }
+    sort_names(q[0], s, n)
+    o = bytes(n * 4)
+    for i in 0 .. n { v = get8(s, i * 8) set4(o, i * 4, get4(q[0], (v & 0xffffffff) + (v >> 32))) }
+    return o
+}
+fn _one_folder(r, k, name, how) {
+    t = index(r)
+    deeper = how + 1
+    i = row_called(t, name)
+    if i >= 0 { if is_module(mode_at(t, i)) { flag_row(t, i, MARKED) return 0 } }
+    known = row_in(t, name) >= 0
+    if how >> 8 == 0 { if ignored(r, name, 1, how & 255) { deeper = deeper | 256 } }
+    if known { return _folder(r, k, join(name, "/"), deeper) }
+    if kind(k[K_U]) != 3 { return 0 }
+    if deeper >> 8 { if k[K_IGNORED] { row_new(k[K_U], join(name, "/"), 0, no_id()) } return 0 }
+    # a repository inside of this one is somebody else's business
+    if has(p_facts(r, join(work_name(r, name), "/.git"))) { row_new(k[K_U], join(name, "/"), 0, no_id()) return 0 }
+    if k[K_ALL] { return _folder(r, k, join(name, "/"), deeper) }
+    if _something(r, k, join(name, "/"), deeper) { row_new(k[K_U], join(name, "/"), 0, no_id()) }
+}
+# Is there any file in this folder that is not ignored?
+fn _something(r, k, front, how) {
+    l = p_list(r, work_name(r, front[0 : len(front) - 1]))
+    if kind(l) != 2 { return 0 }
+    at = 0
+    rules_ = 0
+    while at < len(l) { if listed(l, at) == ".gitignore" { rules_ = l[at + 2] == 1 } at = after(l, at) }
+    rules_for(r, how & 255, front, rules_)
+    for round in 0 .. 2 {
+        at = 0
+        while at < len(l) {
+            name = join(front, listed(l, at))
+            folder = l[at + 2] == 2
+            at = after(l, at)
+            if folder != round or not in_specs(k[K_SPECS], name, folder) { continue }
+            if ignored(r, name, folder, how & 255) { continue }
+            if not folder { return 1 }
+            if has(p_facts(r, join(work_name(r, name), "/.git"))) { return 1 }
+            if _something(r, k, join(name, "/"), how + 1) { return 1 }
+            # the rules of that folder must not be left behind for this one
+        }
+    }
+    return 0
+}
+fn _one_file(r, k, name, w) {
+    t = index(r)
+    i = row_called(t, name)
+    if i < 0 {
+        if kind(k[K_U]) != 3 { return 0 }
+        if w[0] >> 8 { return 0 }
+        if ignored(r, name, 0, w[0] & 255) { if k[K_IGNORED] { row_new(k[K_U], name, 0, no_id()) } return 0 }
+        x = row_new(k[K_U], name, 0x81a4, no_id())
+        stat_put(row(k[K_U], x), w[1])
+        return 0
+    }
+    j = i
+    while j < t[T_N] { if name_at(t, j) != name { break } flag_row(t, j, MARKED) j += 1 }
+    if stage_at(t, i) > 0 or is_kept(t, i) or kind(k[K_C]) != 3 { return 0 }
+    b = row(t, i)
+    s = stat_same(r, b, w[1])
+    if s == 1 { return 0 }
+    if is_module(mode_at(t, i)) { s = 0 }
+    id = no_id()
+    if s < 0 {
+        id = file_id(r, name)
+        if kind(id) != 2 { return quit(r, join("this file cannot be read: ", name)) }
+        if id == b[W_ID : W_ID + 20] { stat_put(b, w[1]) k[K_NEWER] = k[K_NEWER] + 1 return 0 }
+    }
+    m = mode_at(t, i)
+    if is_module(m) { m = 0x81a4 }
+    x = change(k[K_C], name, both(mode_at(t, i), b[W_ID : W_ID + 20]), both(m, id))
+}
+fn file_id(r, name) { d = p_read(r, work_name(r, name)) if kind(d) != 2 { return nil } return id_of(BLOB, d) }

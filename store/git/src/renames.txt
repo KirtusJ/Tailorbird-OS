@@ -1,0 +1,239 @@
+# Files that have another name now. A file that is gone and one that is new belong together if their bytes are the same, or alike enough: the bytes of the pieces
+# (lines, or 64 bytes) that are in both, compared with the length of the longer file. At least half has to be the same, as git has it.
+use base, objects, table
+const WHOLE = 60000     # exactly the same
+const _OLD = 0          # rows of files that are gone, 4 bytes each
+const _NEW = 1          # and of those that are new
+const _PAIR = 2         # for each new one which old one it was and 1 more | how alike << 32
+const _USED = 3         # for each old one: 1 it has a new name
+const _PIECES = 4       # for each file, when it was looked at: its pieces, see _pieces
+const _C = 5
+# A new table in which such pairs are one row. c has to be in order
+fn renamed(r, c) {
+    if not setting_on(r, "diff.renames", 1) { return c }
+    old = store(64)
+    new = store(64)
+    for i in 0 .. c[T_N] { w = what_at(c, i) if w == 'D' { _add(old, i) } if w == 'A' { _add(new, i) } }
+    a = old[1] / 4
+    b = new[1] / 4
+    if a == 0 or b == 0 { return c }
+    p = list(6)
+    p[_OLD] = all_in(old)
+    p[_NEW] = all_in(new)
+    p[_PAIR] = bytes(b * 8)
+    p[_USED] = bytes(a)
+    p[_PIECES] = list(a + b)
+    p[_C] = c
+    _same(p)
+    if a * b <= 1000000 { _by_name(r, p) _by_pieces(r, p) }
+    return _together(p)
+}
+fn _add(s, i) { at = room(s, 4) set4(s[0], at, i) }
+fn _pair_them(p, n, o, score) { set8(p[_PAIR], n * 8, o + 1 | score << 32) p[_USED][o] = 1 }
+fn _last(n) { i = len(n) while i > 0 { if n[i - 1] == '/' { break } i -= 1 } return n[i : len(n)] }
+fn _of(p, which, i) { return get4(p[which], i * 4) }
+# The very same bytes. Of several old ones first one with the same last name that has no new name yet
+fn _same(p) {
+    c = p[_C]
+    a = len(p[_OLD]) / 4
+    h = ids(a + 1)
+    next_ = bytes(a * 4 + 4)
+    k = a
+    while k > 0 { k -= 1 id = old_id(c, _of(p, _OLD, k)) v = ids_get(h, id) set4(next_, k * 4, v + 1) ids_put(h, id, k) }
+    for n in 0 .. len(p[_NEW]) / 4 {
+        i = _of(p, _NEW, n)
+        o = ids_get(h, id_at(c, i))
+        best = -1
+        found = -1
+        tries = 0
+        while o >= 0 and tries < 100 {
+            j = _of(p, _OLD, o)
+            if not p[_USED][o] and (mode_at(c, i) >> 12 == 8 and old_mode(c, j) >> 12 == 8 or mode_at(c, i) == old_mode(c, j)) {
+                s = _last(name_at(c, i)) == _last(name_at(c, j))
+                if s > best { best = s found = o if s { break } }
+            }
+            o = get4(next_, o * 4) - 1
+            tries += 1
+        }
+        if found >= 0 { _pair_them(p, n, found, WHOLE) }
+    }
+}
+# The same last name, which only one of the old ones and only one of the new ones has: then three quarters are enough, and no other one is asked
+fn _by_name(r, p) {
+    c = p[_C]
+    a = _lasts(p, _OLD)
+    b = _lasts(p, _NEW)
+    i = 0
+    j = 0
+    while i < len(a) and j < len(b) {
+        x = _last(name_at(c, _of(p, _OLD, get4(a, i))))
+        y = _last(name_at(c, _of(p, _NEW, get4(b, j))))
+        d = order(x, y)
+        if d < 0 { i += 4 continue }
+        if d > 0 { j += 4 continue }
+        e = i
+        while e < len(a) { if _last(name_at(c, _of(p, _OLD, get4(a, e)))) != x { break } e += 4 }
+        f = j
+        while f < len(b) { if _last(name_at(c, _of(p, _NEW, get4(b, f)))) != y { break } f += 4 }
+        if e == i + 4 and f == j + 4 { _try_name(r, p, get4(a, i), get4(b, j)) }
+        i = e
+        j = f
+    }
+}
+fn _try_name(r, p, o, n) { s = _alike(r, p, o, n) if s >= WHOLE * 3 / 4 { _pair_them(p, n, o, s) } }
+# Those that have no partner yet, in the order of their last names
+fn _lasts(p, which) {
+    n = len(p[which]) / 4
+    c = p[_C]
+    s = store(n * 32 + 8)
+    k = bytes(n * 8)
+    m = 0
+    for i in 0 .. n {
+        if which == _OLD { if p[_USED][i] { continue } } else { if get8(p[_PAIR], i * 8) != 0 { continue } }
+        x = _last(name_at(c, _of(p, which, i)))
+        at = stored(s, x)
+        t = room(s, 4)
+        set4(s[0], t, i)
+        set8(k, m * 8, at | len(x) << 32)
+        m += 1
+    }
+    sort_names(s[0], k, m)
+    o = bytes(m * 4)
+    for i in 0 .. m { v = get8(k, i * 8) set4(o, i * 4, get4(s[0], (v & 0xffffffff) + (v >> 32))) }
+    return o
+}
+# Everybody that is left with everybody. For each new one the four best are remembered, and then the best of all pairs is taken first
+fn _by_pieces(r, p) {
+    b = len(p[_NEW]) / 4
+    m = bytes(b * 32)
+    n = 0
+    for i in 0 .. b {
+        if get8(p[_PAIR], i * 8) != 0 { continue }
+        _four(r, p, i, m[n * 32 : n * 32 + 32])
+        n += 1
+    }
+    k = bytes(n * 32)
+    e = 0
+    for i in 0 .. n * 4 { v = get8(m, i * 8) if v > 0 { set8(k, e * 8, (1 << 18) - (v >> 44) << 44 | i) e += 1 } }
+    sort8(k, e)
+    for i in 0 .. e {
+        v = get8(k, i * 8)
+        x = get8(m, (v & 0xffffffff) * 8)
+        o = x & 0x3fffff
+        q = x >> 22 & 0x3fffff
+        if get8(p[_PAIR], q * 8) == 0 and not p[_USED][o] { _pair_them(p, q, o, x >> 45) }
+    }
+}
+# 8 bytes for each: how alike << 45 | the same last name << 44 | which new one << 22 | which old one
+fn _four(r, p, i, m) {
+    c = p[_C]
+    name = _last(name_at(c, _of(p, _NEW, i)))
+    for o in 0 .. len(p[_OLD]) / 4 {
+        if p[_USED][o] { continue }
+        s = _alike(r, p, o, i)
+        if s < WHOLE / 2 { continue }
+        v = s << 45 | (_last(name_at(c, _of(p, _OLD, o))) == name) << 44 | i << 22 | o
+        w = 0
+        for j in 1 .. 4 { if get8(m, j * 8) >> 44 < get8(m, w * 8) >> 44 { w = j } }
+        if v >> 44 > get8(m, w * 8) >> 44 { set8(m, w * 8, v) }
+    }
+}
+# How alike, from 0 to WHOLE
+fn _alike(r, p, o, n) {
+    c = p[_C]
+    i = _of(p, _OLD, o)
+    j = _of(p, _NEW, n)
+    if old_mode(c, i) >> 12 != 8 or mode_at(c, j) >> 12 != 8 { return 0 }
+    k = len(p[_OLD]) / 4 + n
+    if kind(p[_PIECES][o]) != 2 { p[_PIECES][o] = _pieces(object_as(r, old_id(c, i), BLOB)) }
+    if kind(p[_PIECES][k]) != 2 { p[_PIECES][k] = _pieces(object_as(r, id_at(c, j), BLOB)) }
+    a = p[_PIECES][o]
+    b = p[_PIECES][k]
+    x = get8(a, 0)
+    y = get8(b, 0)
+    top = most(x, y)
+    if x == 0 or y == 0 { return 0 }
+    if top < (top - least(x, y)) * 2 { return 0 }
+    return _shared(a, b) * WHOLE / top
+}
+# The pieces of a text: first its length, then for each different one its number << 32 | how many bytes, in order
+fn _pieces(b) {
+    n = 0
+    k = bytes(len(b) / 64 * 8 + count(b, '\n') * 8 + 16)
+    text = find(b[0 : least(len(b), 8000)], 0, 0) == least(len(b), 8000)
+    at = 0
+    while at < len(b) {
+        e = least(find(b, '\n', at) + 1, len(b))
+        # the \r before \n does not count
+        cut = 0
+        if text and e - at > 1 { if b[e - 1] == '\n' { cut = b[e - 2] == '\r' } }
+        while at < e {
+            m = least(at + 64, e)
+            if cut and m == e { if m - at == 1 { h = _number_of("\n") l = 1 } else { h = _number_of(join(b[at : m - 2], "\n")) l = m - at - 1 } } else { h = _number_of(b[at : m]) l = m - at }
+            set8(k, n * 8, h << 32 | l)
+            n += 1
+            at = m
+        }
+    }
+    sort8(k, n)
+    o = bytes(n * 8 + 8)
+    set8(o, 0, len(b))
+    m = 0
+    for i in 0 .. n {
+        v = get8(k, i * 8)
+        if m > 0 { w = get8(o, m * 8) if w >> 32 == v >> 32 { set8(o, m * 8, w + (v & 0xffffffff)) continue } }
+        m += 1
+        set8(o, m * 8, v)
+    }
+    return o[0 : m * 8 + 8]
+}
+fn _number_of(l) {
+    h = 7
+    i = 0
+    while i + 8 <= len(l) { h = mul64(h ^ get8(l, i), 0x9e3779b97f4a7c1) h = h ^ h >> 29 i += 8 }
+    while i < len(l) { h = mul64(h ^ l[i], 0x9e3779b97f4a7c1) h = h ^ h >> 29 i += 1 }
+    return (h ^ h >> 31) & 0x7fffffff
+}
+# How many bytes both have
+fn _shared(a, b) {
+    i = 8
+    j = 8
+    n = 0
+    while i < len(a) and j < len(b) {
+        x = get8(a, i)
+        y = get8(b, j)
+        if x >> 32 < y >> 32 { i += 8 continue }
+        if x >> 32 > y >> 32 { j += 8 continue }
+        n += least(x & 0xffffffff, y & 0xffffffff)
+        i += 8
+        j += 8
+    }
+    return n
+}
+fn _together(p) {
+    c = p[_C]
+    o = table(c[T_N] + 4)
+    x = 0
+    y = 0
+    for i in 0 .. c[T_N] {
+        w = what_at(c, i)
+        if w == 'D' { x += 1 if p[_USED][x - 1] { continue } }
+        k = row_copied(o, c, i)
+        if w != 'A' { continue }
+        v = get8(p[_PAIR], y * 8)
+        y += 1
+        if v == 0 { continue }
+        j = _of(p, _OLD, (v & 0xffffffff) - 1)
+        b = row(o, k)
+        set4(b, D_MODE, old_mode(c, j))
+        paste(row(o, k), D_ID, old_id(c, j))
+        set4(b, D_WHAT, 'R')
+        set4(b, D_LIKE, (v >> 32) * 100 / WHOLE)
+        n = name_at(c, j)
+        at = stored(o[T_NAMES], n)
+        b = row(o, k)
+        set4(b, D_FROM, at)
+        set4(b, D_LONG, len(n))
+    }
+    return o
+}

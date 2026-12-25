@@ -1,0 +1,207 @@
+# Names of commits: branches, tags, what was fetched, and HEAD. Each lies in a file of its own, or in a line of packed-refs. The file counts more.
+use base, packs, objects, config
+fn ref_file(r, name) { return join(r[R_GIT], "/", name) }
+fn packed_refs(r) {
+    if kind(r[R_REFS]) != 2 { t = p_read(r, ref_file(r, "packed-refs")) if kind(t) != 2 { t = "" } r[R_REFS] = t }
+    return r[R_REFS]
+}
+fn _in_packed(r, name) {
+    t = packed_refs(r)
+    n = join(" ", name)
+    i = 0
+    loop {
+        i = where(t, n, i)
+        if i < 0 { return nil }
+        e = i + len(n)
+        if i >= 40 and find(t, '\n', i) == e { return unhex(t[i - 40 : i]) }
+        i = e
+    }
+}
+# What name leads to in its own file or in packed-refs: an id, or with r[R_OTHER] the name of another one that it stands for, or nil
+fn _direct(r, name) {
+    r[R_OTHER] = 0
+    t = p_read(r, ref_file(r, name))
+    if kind(t) == 2 {
+        t = trim(t)
+        if starts(t, "ref:") { r[R_OTHER] = 1 return join(trim(t[4 : len(t)])) }
+        if len(t) >= 40 { x = unhex(t[0 : 40]) if kind(x) == 2 { return x } }
+        return quit(r, join("this file should hold an id, and does not: ", ref_file(r, name)))
+    }
+    if starts(name, "refs/") { return _in_packed(r, name) }
+    return nil
+}
+# The id that a name leads to, or nil
+fn ref_id(r, name) {
+    for i in 0 .. 6 {
+        x = _direct(r, name)
+        if kind(x) != 2 { return nil }
+        if not r[R_OTHER] { return x }
+        name = x
+    }
+    return nil
+}
+# What name stands for, if it is another name: "refs/heads/main" for HEAD. nil if it is an id itself, or nothing
+fn ref_to(r, name) {
+    x = _direct(r, name)
+    if kind(x) != 2 { return nil }
+    if not r[R_OTHER] { return nil }
+    return x
+}
+fn head_id(r) { return ref_id(r, "HEAD") }
+fn head_ref(r) { return ref_to(r, "HEAD") }
+# The branch we are on without refs/heads/, or nil
+fn branch_now(r) { h = head_ref(r) if kind(h) != 2 { return nil } if starts(h, "refs/heads/") { return h[11 : len(h)] } return h }
+
+# ---- All names below a folder like "refs/heads/", in order: lines of an id in 40 letters, a space, and the whole name
+fn refs_below(r, folder) {
+    o = store(4096)
+    _loose_refs(r, folder, o)
+    n = o[1]
+    t = packed_refs(r)
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        if e - at > 41 { if t[at] != '#' and t[at] != '^' { if starts(t[at + 41 : e], folder) { stored(o, t[at : e]) stored(o, "\n") } } }
+        at = e + 1
+    }
+    return sorted_lines(all_in(o), 41, 1)
+}
+fn _loose_refs(r, folder, o) {
+    l = p_list(r, ref_file(r, folder[0 : len(folder) - 1]))
+    if kind(l) != 2 { return 0 }
+    at = 0
+    while at < len(l) {
+        n = join(folder, listed(l, at))
+        if l[at + 2] == 2 { _loose_refs(r, join(n, "/"), o) } else if not ends(n, ".lock") { x = ref_id(r, n) if kind(x) == 2 { stored(o, hex(x)) stored(o, " ") stored(o, n) stored(o, "\n") } }
+        at = after(l, at)
+    }
+}
+
+# ---- Changing them
+# May a name look like this? Without refs/heads/ in front
+fn is_ref_name(n) {
+    if len(n) == 0 or len(n) > 200 { return 0 }
+    if n[0] == '/' or n[0] == '-' or n[len(n) - 1] == '/' or n[len(n) - 1] == '.' or n == "@" { return 0 }
+    if where(n, "..", 0) >= 0 or where(n, "//", 0) >= 0 or where(n, "@{", 0) >= 0 { return 0 }
+    at = 0
+    while at < len(n) { e = find(n, '/', at) if n[at] == '.' or ends(n[at : e], ".lock") { return 0 } at = e + 1 }
+    for i in 0 .. len(n) { c = n[i] if c <= ' ' or c == 127 or c == '~' or c == '^' or c == ':' or c == '?' or c == '*' or c == '[' or c == '\\' { return 0 } }
+    return 1
+}
+# A name cannot be a folder with other names in it, too. The one that is in the way, or nil
+fn ref_in_way(r, name) {
+    i = find(name, '/', 5)
+    while i < len(name) {
+        if starts(name, "refs/heads/") and i < 11 { i = find(name, '/', i + 1) continue }
+        if kind(_direct_file(r, name[0 : i])) == 2 { return name[0 : i] }
+        i = find(name, '/', i + 1)
+    }
+    l = refs_below(r, join(name, "/"))
+    if len(l) > 0 { return l[41 : find(l, '\n', 0)] }
+    return nil
+}
+fn _direct_file(r, name) { f = p_facts(r, ref_file(r, name)) if kind(f) == 2 { if f[0] == 1 { return _direct(r, name) } } return _in_packed(r, name) }
+# name leads to id from now on. was: what it led to when it was last looked at (20 zeros: it was not there), or nil if that does not matter. why: for the record
+# of what happened, or nil
+fn ref_set(r, name, id, w) {
+    was = w[0]
+    why = w[1]
+    old = ref_id(r, name)
+    if kind(old) != 2 { old = no_id() }
+    if kind(was) == 2 { if was != old { return quit(r, join(name, " was changed by somebody else in the meantime. Nothing of it was touched")) } }
+    if not is_id(old) { x = ref_in_way(r, name) if kind(x) == 2 { return quit(r, join("there is ", x, " already, so there cannot be ", name)) } _empty_folder(r, name) }
+    if old != id or not has(p_facts(r, ref_file(r, name))) { if not p_write(r, ref_file(r, name), join(hex(id), "\n")) { return quit(r, join("this file could not be written: ", ref_file(r, name))) } }
+    if kind(why) == 2 {
+        h = p_read(r, ref_file(r, "HEAD"))
+        note(r, name, join(old, id), why)
+        if kind(h) == 2 { if trim(h) == join("ref: ", name) { note(r, "HEAD", join(old, id), why) } }
+    }
+}
+fn told(was, why) { w = list(2) w[0] = was w[1] = why return w }
+# A folder without anything in it is in nobody's way
+fn _empty_folder(r, name) { f = p_facts(r, ref_file(r, name)) if kind(f) == 2 { if f[0] == 2 { p_remove(r, ref_file(r, name), 0) } } }
+fn ref_gone(r, name) {
+    t = packed_refs(r)
+    if kind(_in_packed(r, name)) == 2 {
+        i = where(t, join(" ", name, "\n"), 0)
+        if i < 0 { i = len(t) - len(name) - 1 }
+        a = i - 40
+        e = least(find(t, '\n', i) + 1, len(t))
+        # a line that begins with ^ belongs to the one before it
+        if e < len(t) { if t[e] == '^' { e = least(find(t, '\n', e) + 1, len(t)) } }
+        t = join(t[0 : a], t[e : len(t)])
+        if not p_write(r, ref_file(r, "packed-refs"), t) { return quit(r, "packed-refs could not be written") }
+        r[R_REFS] = t
+    }
+    p_remove(r, ref_file(r, name), 0)
+    p_remove(r, ref_file(r, join("logs/", name)), 0)
+    _tidy(r, name)
+    _tidy(r, join("logs/", name))
+}
+# Folders that are empty now go, too, down to refs/heads
+fn _tidy(r, name) {
+    i = len(name)
+    loop {
+        i -= 1
+        while i > 0 { if name[i] == '/' { break } i -= 1 }
+        k = count(name[0 : i], '/')
+        if k < 2 + starts(name, "logs/") { return 0 }
+        l = p_list(r, ref_file(r, name[0 : i]))
+        if kind(l) != 2 { return 0 }
+        if len(l) > 0 { return 0 }
+        p_remove(r, ref_file(r, name[0 : i]), 0)
+    }
+}
+# HEAD stands for this branch from now on, or for one commit
+fn head_set(r, name, id, why) {
+    old = head_id(r)
+    if kind(old) != 2 { old = no_id() }
+    if kind(name) == 2 { t = join("ref: ", name, "\n") } else { t = join(hex(id), "\n") }
+    if not p_write(r, ref_file(r, "HEAD"), t) { return quit(r, "HEAD could not be written") }
+    if kind(why) == 2 and kind(id) == 2 { note(r, "HEAD", join(old, id), why) }
+}
+# The record of what a name led to (reflog). both: the id before and the one after
+fn note(r, name, both, why) {
+    if not setting_on(r, "core.logallrefupdates", 1) { return 0 }
+    if name != "HEAD" and not starts(name, "refs/heads/") and not starts(name, "refs/remotes/") { return 0 }
+    f = ref_file(r, join("logs/", name))
+    t = p_read(r, f)
+    if kind(t) != 2 { t = "" }
+    if len(t) > 0 { if t[len(t) - 1] != '\n' { t = join(t, "\n") } }
+    p_write(r, f, join(t, hex(both[0 : 20]), " ", hex(both[20 : 40]), " ", join(who(r, 0), "\t", title_of(why), "\n")))
+}
+# Line n of that record from the end, or nil
+fn note_line(r, name, n) {
+    t = p_read(r, ref_file(r, join("logs/", name)))
+    if kind(t) != 2 { return nil }
+    e = len(t)
+    if e > 0 { if t[e - 1] == '\n' { e -= 1 } }
+    loop {
+        if e < 1 { return nil }
+        i = e
+        while i > 0 { if t[i - 1] == '\n' { break } i -= 1 }
+        if n == 0 { return t[i : e] }
+        n -= 1
+        e = i - 1
+    }
+}
+
+# ---- Who does it, and when: "Name <address> 1700000000 +0100". must: 1 a name and an address have to be known
+fn who(r, must) {
+    n = _clean(setting_or(r, "user.name", ""))
+    a = _clean(setting_or(r, "user.email", ""))
+    if len(n) == 0 or len(a) == 0 {
+        if must { return quit(r, "Who are you? A commit says who made it, and everybody who gets the repository can read that. Say it once:\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.org") }
+        if len(n) == 0 { n = "somebody" }
+        if len(a) == 0 { a = "nowhere" }
+    }
+    return join(n, " <", a, "> ", join(decimal(p_now(r)), " ", p_zone(r)))
+}
+fn _clean(b) {
+    o = bytes(len(b))
+    n = 0
+    for i in 0 .. len(b) { if b[i] != '<' and b[i] != '>' and b[i] >= ' ' { o[n] = b[i] n += 1 } }
+    o = trim(o[0 : n])
+    while len(o) > 0 { c = o[len(o) - 1] if c != '.' and c != ',' and c != ':' and c != ';' and c != '"' and c != 39 and c != '\\' { break } o = trim(o[0 : len(o) - 1]) }
+    return o
+}

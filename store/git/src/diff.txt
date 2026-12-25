@@ -1,0 +1,542 @@
+# What is different between two texts, line by line. After E. W. Myers, "An O(ND) Difference Algorithm and Its Variations" (1986), with the shortcuts for large
+# texts and the rules about where a change is shown that git has. This follows imara-diff 0.2 by Pascal Kuthe closely (Apache License 2.0,
+# https://github.com/pascalkuthe/imara-diff): src/myers.rs, preprocess.rs, postprocess.rs, slider_heuristic.rs. Rewritten in Humboldt, so it is changed throughout.
+use base
+const D_A = 0           # both texts
+const D_B = 1
+const D_AL = 2          # where their lines begin, 4 bytes each, and the end
+const D_BL = 3
+const D_AN = 4          # how many lines
+const D_BN = 5
+const D_AT = 6          # a number for each line: the same line has the same number
+const D_BT = 7
+const D_AX = 8          # 1: this line is not in the other text. One 0 more behind the last
+const D_BX = 9
+# compact: 1 changes are put where a person would expect them, by empty lines and indentation
+fn diff_of(a, b, compact) {
+    d = list(10)
+    d[D_A] = a
+    d[D_B] = b
+    d[D_AL] = line_starts(a)
+    d[D_BL] = line_starts(b)
+    d[D_AN] = len(d[D_AL]) / 4 - 1
+    d[D_BN] = len(d[D_BL]) / 4 - 1
+    d[D_AX] = bytes(d[D_AN] + 2)
+    d[D_BX] = bytes(d[D_BN] + 2)
+    n = _numbered(d)
+    _compare(d, n)
+    _placed(d, 0, compact)
+    _placed(d, 1, compact)
+    return d
+}
+fn line_starts(b) {
+    n = count(b, '\n')
+    if len(b) > 0 { if b[len(b) - 1] != '\n' { n += 1 } }
+    s = bytes(n * 4 + 4)
+    at = 0
+    for i in 1 .. n + 1 { at = least(find(b, '\n', at) + 1, len(b)) set4(s, i * 4, at) }
+    return s
+}
+fn a_line(d, i) { return d[D_A][get4(d[D_AL], i * 4) : get4(d[D_AL], i * 4 + 4)] }
+fn b_line(d, i) { return d[D_B][get4(d[D_BL], i * 4) : get4(d[D_BL], i * 4 + 4)] }
+
+# ---- Each line gets a number. Returns how often each number stands in both: 8 bytes, the first text in the lower half
+fn _numbered(d) {
+    n = d[D_AN] + d[D_BN]
+    k = 256
+    while k < n * 2 { k = k * 2 }
+    h = list(4)
+    h[0] = bytes(k * 4)
+    h[1] = bytes(n * 16 + 16)
+    h[2] = 0
+    h[3] = bytes(n * 8 + 8)
+    d[D_AT] = _numbers(h, d[D_A], d[D_AL], 0)
+    d[D_BT] = _numbers2(h, d)
+    return h[3]
+}
+fn _hash(l) {
+    h = len(l)
+    i = 0
+    while i + 8 <= len(l) { h = mul64(h ^ get8(l, i), 0x9e3779b97f4a7c1) h = h ^ h >> 29 i += 8 }
+    while i < len(l) { h = mul64(h ^ l[i], 0x9e3779b97f4a7c1) h = h ^ h >> 29 i += 1 }
+    return h ^ h >> 17
+}
+fn _numbers(h, b, s, other) {
+    n = len(s) / 4 - 1
+    o = bytes(n * 4 + 4)
+    for i in 0 .. n { set4(o, i * 4, _number(h, b, get4(s, i * 4) | get4(s, i * 4 + 4) << 32, b)) }
+    c = h[3]
+    for i in 0 .. n { v = get4(o, i * 4) set4(c, v * 8, get4(c, v * 8) + 1) }
+    return o
+}
+fn _numbers2(h, d) {
+    b = d[D_B]
+    s = d[D_BL]
+    n = len(s) / 4 - 1
+    o = bytes(n * 4 + 4)
+    for i in 0 .. n { set4(o, i * 4, _number(h, b, get4(s, i * 4) | get4(s, i * 4 + 4) << 32 | 1 << 62, d[D_A])) }
+    c = h[3]
+    for i in 0 .. n { v = get4(o, i * 4) set4(c, v * 8 + 4, get4(c, v * 8 + 4) + 1) }
+    return o
+}
+# w: where the line lies in b, from | to << 32, and 1 << 62 if b is the second text. a: the first one
+fn _number(h, b, w, a) {
+    from = w & 0xffffffff
+    to = w >> 32 & 0x3fffffff
+    l = b[from : to]
+    t = h[0]
+    mask = len(t) / 4 - 1
+    r = h[1]
+    i = _hash(l) & mask
+    loop {
+        v = get4(t, i * 4)
+        if v == 0 { break }
+        p = get8(r, v * 16)
+        q = get8(r, v * 16 + 8)
+        if q == to - from {
+            x = p & 0xffffffff
+            if p >> 62 { if b[x : x + q] == l { return v } } else { if a[x : x + q] == l { return v } }
+        }
+        i = i + 1 & mask
+    }
+    v = h[2] + 1
+    h[2] = v
+    set4(t, i * 4, v)
+    set8(r, v * 16, from | w >> 62 << 62)
+    set8(r, v * 16 + 8, to - from)
+    return v
+}
+
+# ---- Lines that only one text has are different, that is sure. Lines that the other one has very often say little: between others that are different they
+# count as different, too. What is left is compared
+const M_A = 0           # the numbers that are left, and which lines they are
+const M_AI = 1
+const M_B = 2
+const M_BI = 3
+const M_F = 4           # the search from the beginning: 8 bytes for each diagonal, and [lowest, highest, least, most]
+const M_G = 5           # the search from the end
+const M_FS = 6
+const M_GS = 7
+const M_BASE = 8        # where diagonal 0 is
+const M_COST = 9        # after so many rounds it is good enough
+const M_AX = 10
+const M_BX = 11
+fn _root(n) { k = 1 while n > 0 { n = n >> 2 k = k * 2 } return k }
+fn _compare(d, n) {
+    a = d[D_AT]
+    b = d[D_BT]
+    x = d[D_AN]
+    y = d[D_BN]
+    i = 0
+    while i < x and i < y { if get4(a, i * 4) != get4(b, i * 4) { break } i += 1 }
+    j = 0
+    while j < x - i and j < y - i { if get4(a, (x - 1 - j) * 4) != get4(b, (y - 1 - j) * 4) { break } j += 1 }
+    m = list(12)
+    m[M_AX] = d[D_AX]
+    m[M_BX] = d[D_BX]
+    _left(m, M_A, _pruned(a, n, i | x - j << 32, 4 | least(_root(x), 1024) << 8), i)
+    _left(m, M_B, _pruned(b, n, i | y - j << 32, 0 | least(_root(y), 1024) << 8), i)
+    _keep_left(m, M_A, a)
+    _keep_left(m, M_B, b)
+    x = len(m[M_A]) / 4
+    y = len(m[M_B]) / 4
+    m[M_BASE] = y + 2
+    m[M_F] = bytes((x + y + 6) * 8)
+    m[M_G] = bytes((x + y + 6) * 8)
+    m[M_COST] = most(_root(x + y + 3), 256)
+    _run(m, pair_(0, x), pair_(0, y), 0)
+}
+fn pair_(a, b) { return a | b << 32 }
+# For each line from i to e: 0 the other text does not have it, 1 it does, 2 very often. how: where its count for the other text lies | from when on it is often << 8
+fn _pruned(a, n, w, how) {
+    i = w & 0xffffffff
+    e = w >> 32
+    at = how & 255
+    often = how >> 8
+    s = bytes(e - i)
+    for k in i .. e { c = get4(n, get4(a, k * 4) * 8 + at) s[k - i] = (c > 0) + (c >= often and c > 0) }
+    return s
+}
+# Which of them stay, as line numbers. The others are marked
+fn _left(m, which, s, from) {
+    x = m[M_AX + which / 2]
+    o = bytes(len(s) * 4)
+    n = 0
+    for i in 0 .. len(s) {
+        gone = s[i] == 0
+        if s[i] == 2 { gone = _between(s, i) }
+        if gone { x[from + i] = 1 } else { set4(o, n * 4, from + i) n += 1 }
+    }
+    m[which + 1] = o[0 : n * 4]
+}
+fn _keep_left(m, which, a) {
+    i = m[which + 1]
+    o = bytes(len(i))
+    k = 0
+    while k < len(i) { set4(o, k, get4(a, get4(i, k) * 4)) k += 4 }
+    m[which] = o
+}
+fn _between(s, i) {
+    no = 0
+    often = 2
+    k = i - 1
+    while k >= 0 and k >= i - 100 { if s[k] == 1 { break } if s[k] { often += 1 } else { no += 1 } k -= 1 }
+    if no == 0 { return 0 }
+    before = no
+    k = i + 1
+    while k < len(s) and k <= i + 100 { if s[k] == 1 { break } if s[k] { often += 1 } else { no += 1 } k += 1 }
+    if no == before { return 0 }
+    return no > 3 * often
+}
+# Lines from | to << 32 of both sides. exact: 1 no shortcuts
+fn _run(m, p, q, exact) {
+    a = m[M_A]
+    b = m[M_B]
+    loop {
+        i = p & 0xffffffff
+        x = p >> 32
+        j = q & 0xffffffff
+        y = q >> 32
+        while i < x and j < y { if get4(a, i * 4) != get4(b, j * 4) { break } i += 1 j += 1 }
+        while i < x and j < y { if get4(a, x * 4 - 4) != get4(b, y * 4 - 4) { break } x -= 1 y -= 1 }
+        if i == x { _mark(m[M_BX], m[M_BI], j, y) return 0 }
+        if j == y { _mark(m[M_AX], m[M_AI], i, x) return 0 }
+        s = _split(m, a[i * 4 : x * 4], b[j * 4 : y * 4], exact)
+        u = i + (s & 0x3fffffff)
+        v = j + (s >> 30 & 0x3fffffff)
+        _run(m, i | u << 32, j | v << 32, s >> 60 & 1)
+        p = u | x << 32
+        q = v | y << 32
+        exact = s >> 61 & 1
+    }
+}
+fn _mark(x, index_, i, e) { while i < e { x[get4(index_, i * 4)] = 1 i += 1 } }
+# Where the way from the beginning and the way from the end meet: place in a | in b << 30 | 1 << 60 the first part has to be exact | 1 << 61 the second
+fn _split(m, a, b, exact) {
+    n = len(a) / 4
+    k = len(b) / 4
+    z = m[M_BASE]
+    m[M_FS] = _search(0, n, k)
+    m[M_GS] = _search(n - k, n, k)
+    set8(m[M_F], z * 8, 0)
+    set8(m[M_G], (z + n - k) * 8, n)
+    odd = n - k & 1
+    c = 0
+    ab = list(3)
+    ab[0] = a
+    ab[1] = b
+    while c <= m[M_COST] {
+        _wider(m[M_FS], m[M_F], z, -(1 << 40))
+        s = _forward(m, a, b, odd)
+        if s > 1 { return s | 3 << 60 }
+        _wider(m[M_GS], m[M_G], z, 1 << 40)
+        t = _backward(m, a, b, odd)
+        if t > 1 { return t | 3 << 60 }
+        if exact { continue }
+        if (s or t) and c > 256 {
+            s = _good_way(m, ab, c, 0)
+            if s > 0 { return s | 1 << 60 }
+            s = _good_way(m, ab, c, 1)
+            if s > 0 { return s | 1 << 61 }
+        }
+        c += 1
+    }
+    # it takes too long: the farthest that was reached
+    s = _farthest(m, n, k)
+    t = _farthest_back(m, n, k)
+    x = (s & 0x3fffffff) + (s >> 30)
+    y = (t & 0x3fffffff) + (t >> 30)
+    if x > n + k - y { return s | 1 << 60 }
+    return t | 1 << 61
+}
+fn _search(k, n, m) { s = list(4) s[0] = k s[1] = k s[2] = 0 - m s[3] = n return s }
+fn _wider(s, v, z, x) {
+    if s[0] > s[2] { s[0] = s[0] - 1 set8(v, (s[0] - 1 + z) * 8, x) } else { s[0] = s[0] + 1 }
+    if s[1] < s[3] { s[1] = s[1] + 1 set8(v, (s[1] + 1 + z) * 8, x) } else { s[1] = s[1] - 1 }
+}
+fn _forward(m, a, b, odd) {
+    v = m[M_F]
+    z = m[M_BASE]
+    g = m[M_GS]
+    r = 0
+    k = m[M_FS][1]
+    e = m[M_FS][0]
+    while k >= e {
+        at = (k + z) * 8
+        i = get8(v, at - 8) + 1
+        x = get8(v, at + 8)
+        if i <= x { i = x }
+        x = i
+        i = _on(a, b, i, i - k)
+        if i - x > 20 { r = 1 }
+        set8(v, at, i)
+        if odd { if k >= g[0] and k <= g[1] { if get8(m[M_G], at) <= i { return i | i - k << 30 | 1 << 60 } } }
+        k -= 2
+    }
+    return r
+}
+fn _on(a, b, i, j) {
+    i = i * 4
+    j = j * 4
+    while i < len(a) and j < len(b) { if get4(a, i) != get4(b, j) { break } i += 4 j += 4 }
+    return i / 4
+}
+fn _backward(m, a, b, odd) {
+    v = m[M_G]
+    z = m[M_BASE]
+    g = m[M_FS]
+    r = 0
+    k = m[M_GS][1]
+    e = m[M_GS][0]
+    while k >= e {
+        at = (k + z) * 8
+        i = get8(v, at - 8)
+        x = get8(v, at + 8) - 1
+        if i > x { i = x }
+        x = i
+        i = _off(a, b, i, i - k)
+        if x - i > 20 { r = 1 }
+        set8(v, at, i)
+        if not odd { if k >= g[0] and k <= g[1] { if i <= get8(m[M_F], at) { return i | i - k << 30 | 1 << 60 } } }
+        k -= 2
+    }
+    return r
+}
+fn _off(a, b, i, j) {
+    i = i * 4
+    j = j * 4
+    while i > 0 and j > 0 { if get4(a, i - 4) != get4(b, j - 4) { break } i -= 4 j -= 4 }
+    return i / 4
+}
+# Has one of the ways come far with little cost, and are there 20 equal lines at its end? Then it is taken
+fn _good_way(m, ab, c, back) {
+    v = m[M_F + back]
+    s = m[M_FS + back]
+    z = m[M_BASE]
+    n = len(ab[0]) / 4
+    e = len(ab[1]) / 4
+    best = 0
+    found = 0
+    k = s[1]
+    while k >= s[0] {
+        i = get8(v, (k + z) * 8)
+        j = i - k
+        k -= 2
+        if back { if i < 0 or i >= n - 20 or j < 0 or j >= e - 20 { continue } x = n - i + e - j } else { if i < 20 or i >= n or j < 20 or j >= e { continue } x = i + j }
+        if k + 2 < 0 { x -= k + 2 } else { x += k + 2 }
+        if x <= 4 * c or x <= best { continue }
+        if _twenty(ab, i - 20 * (1 - back), j - 20 * (1 - back)) { best = x found = i | j << 30 | 1 << 60 }
+    }
+    if found { return found & (1 << 60) - 1 }
+    return 0
+}
+fn _twenty(ab, i, j) { return ab[0][i * 4 : i * 4 + 80] == ab[1][j * 4 : j * 4 + 80] }
+fn _farthest(m, n, e) {
+    v = m[M_F]
+    z = m[M_BASE]
+    best = -1
+    r = 0
+    k = m[M_FS][1]
+    while k >= m[M_FS][0] {
+        i = least(get8(v, (k + z) * 8), n)
+        j = i - k
+        if j > e { i = e + k j = e }
+        if i + j > best and i >= 0 and j >= 0 { best = i + j r = i | j << 30 }
+        k -= 2
+    }
+    return r
+}
+fn _farthest_back(m, n, e) {
+    v = m[M_G]
+    z = m[M_BASE]
+    best = 1 << 40
+    r = n | e << 30
+    k = m[M_GS][1]
+    while k >= m[M_GS][0] {
+        i = most(get8(v, (k + z) * 8), 0)
+        j = i - k
+        if j < 0 { i = k j = 0 }
+        if i + j < best and i <= n and j <= e { best = i + j r = i | j << 30 }
+        k -= 2
+    }
+    return r
+}
+
+# ---- Where a change is shown. A group of lines that are new can often stand a line higher or lower and say the same. It is moved up and down as far as it goes
+# and joined with others on the way. If lines are gone at the same place it stands beside them. Otherwise empty lines and indentation decide
+const G_X = 0           # the marks of the text it is about, and of the other one
+const G_Y = 1
+const G_T = 2           # numbers of the lines
+const G_N = 3
+const G_A = 4           # the group: from, to. And the lines of the other text that belong to it
+const G_E = 5
+const G_C = 6
+const G_F = 7
+const G_M = 8
+fn _placed(d, second, compact) {
+    g = list(9)
+    g[G_X] = d[D_AX + second]
+    g[G_Y] = d[D_AX + 1 - second]
+    g[G_T] = d[D_AT + second]
+    g[G_N] = d[D_AN + second]
+    g[G_M] = d[D_AN + 1 - second]
+    for i in G_A .. G_F + 1 { g[i] = 0 }
+    while _next_group(g) { _place(d, g, second, compact) }
+}
+fn _next_group(g) {
+    x = g[G_X]
+    y = g[G_Y]
+    i = g[G_E]
+    c = g[G_F]
+    n = g[G_N]
+    while y[c] { c += 1 }
+    # both go on together over what is the same
+    while i < n {
+        if x[i] { break }
+        i += 1
+        c += 1
+        while y[c] { c += 1 }
+    }
+    if i >= n { return 0 }
+    g[G_A] = i
+    while x[i] { i += 1 }
+    g[G_E] = i
+    g[G_F] = c
+    while c > 0 { if not y[c - 1] { break } c -= 1 }
+    g[G_C] = c
+    return 1
+}
+fn _place(d, g, second, compact) {
+    loop {
+        while _up(g) { }
+        first = g[G_E]
+        both_ = g[G_C] != g[G_F]
+        size = g[G_E] - g[G_A]
+        while _down(g) { both_ = both_ or g[G_C] != g[G_F] }
+        if size == g[G_E] - g[G_A] { break }
+    }
+    if g[G_E] == first { return 0 }
+    if both_ { while g[G_C] == g[G_F] { if not _up(g) { return 0 } } return 0 }
+    if not compact { return 0 }
+    e = _best_end(d, g, first, second)
+    while g[G_E] > e { if not _up(g) { return 0 } }
+}
+fn _down(g) {
+    x = g[G_X]
+    y = g[G_Y]
+    a = g[G_A]
+    e = g[G_E]
+    if e >= g[G_N] { return 0 }
+    if get4(g[G_T], a * 4) != get4(g[G_T], e * 4) { return 0 }
+    x[a] = 0
+    x[e] = 1
+    g[G_A] = a + 1
+    while x[e] { e += 1 }
+    g[G_E] = e
+    c = g[G_F] + 1
+    g[G_C] = c
+    while y[c] { c += 1 }
+    g[G_F] = c
+    return 1
+}
+fn _up(g) {
+    x = g[G_X]
+    y = g[G_Y]
+    a = g[G_A]
+    e = g[G_E]
+    if a == 0 { return 0 }
+    if get4(g[G_T], a * 4 - 4) != get4(g[G_T], e * 4 - 4) { return 0 }
+    x[a - 1] = 1
+    x[e - 1] = 0
+    g[G_E] = e - 1
+    a -= 1
+    while a > 0 { if not x[a - 1] { break } a -= 1 }
+    g[G_A] = a
+    c = g[G_C] - 1
+    g[G_F] = c
+    while c > 0 { if not y[c - 1] { break } c -= 1 }
+    g[G_C] = c
+    return 1
+}
+fn _best_end(d, g, first, second) {
+    e = g[G_E]
+    size = e - g[G_A]
+    top = most(first, g[G_A] - 1)
+    if e > top + 100 { top = e - 100 }
+    best = top
+    s = _score(d, second, top - size) + _score(d, second, top)
+    for i in top + 1 .. e + 1 {
+        n = _score(d, second, i - size) + _score(d, second, i)
+        # indentation in the upper half, what speaks against it in the lower one
+        p = n >> 32
+        q = s >> 32
+        w = 0
+        if q < p { w = 60 }
+        if q > p { w = -60 }
+        if w + (n & 0xffffffff) - (s & 0xffffffff) <= 0 { best = i s = n }
+    }
+    return best
+}
+# How deep a line is indented, or 255 if there is nothing in it
+fn _indent(d, second, i) {
+    if i < 0 or i >= d[D_AN + second] { return 255 }
+    s = d[D_AL + second]
+    b = d[second][get4(s, i * 4) : get4(s, i * 4 + 4)]
+    n = 0
+    for k in 0 .. len(b) {
+        c = b[k]
+        if c == ' ' { n += 1 } else if c == 9 { n += 8 - n % 8 } else if c != 10 and c != 13 and c != 12 and c != 11 { return n }
+        if n >= 200 { return 200 }
+    }
+    return 255
+}
+# What speaks against a border before line i, plus 1000, and its indentation plus 1 << 32
+fn _score(d, second, i) {
+    n = d[D_AN + second]
+    before = 255
+    above = 0
+    while above < i { before = _indent(d, second, i - 1 - above) if before != 255 { break } above += 1 if above == 20 { before = 0 break } }
+    here = _indent(d, second, i)
+    behind = 255
+    below = 0
+    if i < n {
+        while i + 1 + below < n { behind = _indent(d, second, i + 1 + below) if behind != 255 { break } below += 1 if below == 20 { behind = 0 break } }
+    }
+    p = 1000
+    if before == 255 and above == 0 { p += 1 }
+    if i >= n { p += 21 }
+    under = 0
+    if here == 255 { under = below + 1 }
+    empty = under + above
+    p += under * 6 - 30 * empty
+    k = here
+    if k == 255 { k = behind }
+    if k != 255 and before != 255 {
+        if k > before { p += 14 * (empty != 0) - 4 }
+        if k < before { if behind != 255 and behind > k { p += 24 - 7 * (empty != 0) } else { p += 23 - 6 * (empty != 0) } }
+    }
+    if k == 255 { k = -1 }
+    return k + 1 << 32 | p
+}
+
+# ---- The changes, one after the other: 16 bytes each: where in the first text, how many lines, where in the second, how many
+fn changes_in(d) {
+    o = store(1024)
+    x = d[D_AX]
+    y = d[D_BX]
+    i = 0
+    j = 0
+    while i < d[D_AN] or j < d[D_BN] {
+        if not x[i] and not y[j] { i += 1 j += 1 continue }
+        a = i
+        b = j
+        while x[i] { i += 1 }
+        while y[j] { j += 1 }
+        at = room(o, 16)
+        set4(o[0], at, a)
+        set4(o[0], at + 4, i - a)
+        set4(o[0], at + 8, b)
+        set4(o[0], at + 12, j - b)
+    }
+    return all_in(o)
+}

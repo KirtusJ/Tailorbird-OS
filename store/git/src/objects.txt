@@ -1,0 +1,156 @@
+# Objects: commits, trees, blobs and tags, each with the id that its bytes give it. Loose ones lie in a file of their own, others in packs.
+use base, zip, packs
+fn loose_name(r, id) { h = hex(id) return join(r[R_GIT], "/objects/", h[0 : 2], "/", h[2 : 40]) }
+fn is_here(r, id) { if packed_at(r, id) >= 0 { return 1 } return kind(p_facts(r, loose_name(r, id))) == 2 }
+# The bytes of an object, or nil if there is none. r[R_KIND]: what it is
+fn object_or(r, id) {
+    w = packed_at(r, id)
+    if w >= 0 { return packed_object(r, w) }
+    d = p_read(r, loose_name(r, id))
+    if kind(d) != 2 { return nil }
+    b = _loose(r, d)
+    if kind(b) != 2 { return quit(r, join("this object is damaged: ", hex(id))) }
+    if id_of(r[R_KIND], b) != id { return quit(r, join("this object is damaged: ", hex(id))) }
+    return b
+}
+fn object(r, id) {
+    b = object_or(r, id)
+    if kind(b) == 2 { return b }
+    if has(p_read(r, join(r[R_GIT], "/objects/info/alternates"))) { return quit(r, join("the object ", hex(id), " is not in this repository. It borrows objects from another one (objects/info/alternates), and that is not supported")) }
+    return quit(r, join("an object is missing: ", hex(id), ". The repository is damaged, or it was not copied whole"))
+}
+# The object id, which has to be of this kind
+fn object_as(r, id, k) {
+    b = object(r, id)
+    if r[R_KIND] != k { return quit(r, join(hex(id), " is a ", kind_name(r[R_KIND]), " and not a ", kind_name(k))) }
+    return b
+}
+# A file with an object: "blob 12\0" and the bytes, all of it packed
+fn _loose(r, d) {
+    n = _loose_size(r, d)
+    if n < 0 { return nil }
+    k = n & 7
+    f = n >> 3 & 31
+    b = unpacked(r, d, f + (n >> 8))
+    if kind(b) != 2 { return nil }
+    r[R_KIND] = k
+    return b[f : len(b)]
+}
+# How long | how long its head is << 3 | its kind, or -1
+fn _loose_size(r, d) {
+    if len(d) < 8 { return -1 }
+    o = bytes(700)
+    k = unpacked_start(r, d, o)
+    if k < 8 { return -1 }
+    o = o[0 : least(k, 32)]
+    e = find(o, 0, 0)
+    s = find(o, ' ', 0)
+    if e == len(o) or s > e { return -1 }
+    k = kind_number(o[0 : s])
+    if k == 0 or not is_number(o[s + 1 : e]) { return -1 }
+    return number(o[s + 1 : e]) << 8 | e + 1 << 3 | k
+}
+# Stores an object if it is not there yet. Its id
+fn object_new(r, k, b) {
+    id = id_of(k, b)
+    if is_here(r, id) { return id }
+    d = packed(r, join(kind_name(k), " ", decimal(len(b)), "\0", b))
+    if not p_write(r, loose_name(r, id), d) { return quit(r, "the disk does not take it. Nothing of what was there has changed") }
+    return id
+}
+
+# ---- What is in them
+# Commits and tags are lines, then an empty line, then a text. The value of a line, or nil. n: the n-th of this name
+fn field(b, name, n) {
+    at = 0
+    while at < len(b) {
+        e = find(b, '\n', at)
+        if e == at { return nil }
+        if starts_at(b, at, name) { if b[at + len(name)] == ' ' { if n == 0 { return b[at + len(name) + 1 : e] } n -= 1 } }
+        at = e + 1
+    }
+    return nil
+}
+# Where the text begins
+fn text_from(b) {
+    at = 0
+    while at < len(b) { e = find(b, '\n', at) if e == at { return at + 1 } at = e + 1 }
+    return len(b)
+}
+fn tree_of(b) { return unhex(field(b, "tree", 0)) }
+# Parent n of the commit b, or nil
+fn parent_of(b, n) { v = field(b, "parent", n) if kind(v) != 2 { return nil } return unhex(v) }
+# "Name <address> 1700000000 +0100": the seconds
+fn time_in(v) { i = len(v) while i > 0 { if v[i - 1] == '>' { break } i -= 1 } return number(trim(v[i : len(v)])) }
+fn zone_in(v) { i = len(v) while i > 0 { if v[i - 1] == ' ' { break } i -= 1 } return v[i : len(v)] }
+fn person_in(v) { i = len(v) while i > 0 { if v[i - 1] == '>' { break } i -= 1 } return v[0 : i] }
+# The first line of a text, as a title: all lines up to an empty one are one
+fn title_of(t) {
+    i = 0
+    while i < len(t) { if t[i] != '\n' { break } i += 1 }
+    o = bytes(len(t) - i)
+    n = 0
+    while i < len(t) {
+        e = find(t, '\n', i)
+        l = t[i : e]
+        k = len(l)
+        while k > 0 { if l[k - 1] > ' ' { break } k -= 1 }
+        if k == 0 { break }
+        if n > 0 { o[n] = ' ' n += 1 }
+        paste(o, n, l[0 : k])
+        n += k
+        i = e + 1
+    }
+    return o[0 : n]
+}
+# The commit that id leads to, through tags. nil if it is none
+fn commit_at(r, id) {
+    for i in 0 .. 20 {
+        b = object_or(r, id)
+        if kind(b) != 2 { return nil }
+        if r[R_KIND] == COMMIT { return id }
+        if r[R_KIND] != TAG { return nil }
+        id = unhex(field(b, "object", 0))
+    }
+    return nil
+}
+# The tree of a commit, a tag or a tree
+fn tree_at(r, id) {
+    for i in 0 .. 20 {
+        b = object(r, id)
+        k = r[R_KIND]
+        if k == TREE { return id }
+        if k == COMMIT { return tree_of(b) }
+        if k == BLOB { return nil }
+        id = unhex(field(b, "object", 0))
+    }
+    return nil
+}
+# Trees: for each a mode as letters, a space, a name, 0 and 20 bytes of an id
+fn entry_mode(b, at) { v = 0 while b[at] != ' ' { v = v << 3 | b[at] - 48 at += 1 } return v }
+fn entry_name(b, at) { s = find(b, ' ', at) return b[s + 1 : find(b, 0, s)] }
+fn entry_id(b, at) { e = find(b, 0, at) return b[e + 1 : e + 21] }
+fn entry_next(b, at) { return find(b, 0, at) + 21 }
+# Can it be read without falling out of it?
+fn is_tree(b) {
+    at = 0
+    while at < len(b) {
+        i = at
+        while i < len(b) { if b[i] < '0' or b[i] > '7' { break } i += 1 }
+        if i == at or i - at > 7 or i >= len(b) { return 0 }
+        if b[i] != ' ' { return 0 }
+        e = find(b, 0, i)
+        if e == i + 1 or e + 21 > len(b) { return 0 }
+        at = e + 21
+    }
+    return 1
+}
+fn tree(r, id) {
+    if id == unhex("4b825dc642cb6eb9a060e54bf8d69288fbee4904") { return "" }
+    b = object_as(r, id, TREE)
+    if not is_tree(b) { return quit(r, join("this tree is damaged: ", hex(id))) }
+    return b
+}
+fn is_folder(mode) { return mode >> 12 == 4 }
+fn is_link(mode) { return mode >> 12 == 10 }
+fn is_module(mode) { return mode >> 12 == 14 }

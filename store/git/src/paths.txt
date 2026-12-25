@@ -1,0 +1,271 @@
+# Paths as a person writes them, patterns with * and ?, and what is ignored (.gitignore).
+use base
+
+# ---- Patterns. path 1: * and ? do not go over a /, and ** does
+fn wild(p, t, path) {
+    i = 0
+    j = 0
+    while i < len(p) {
+        c = p[i]
+        if c == '*' {
+            e = i
+            while e < len(p) { if p[e] != '*' { break } e += 1 }
+            if path and e - i > 1 {
+                front = i == 0
+                if i > 0 { front = p[i - 1] == '/' }
+                if front and e == len(p) { return j < len(t) }
+                if front { if p[e] == '/' { return _over(p[e + 1 : len(p)], t[j : len(t)]) } }
+            }
+            if e == len(p) { if path { return find(t, '/', j) == len(t) } return 1 }
+            return _some(p[e : len(p)], t[j : len(t)], path)
+        }
+        if j == len(t) { return 0 }
+        if c == '?' { if path and t[j] == '/' { return 0 } i += 1 j += 1 continue }
+        if c == '[' {
+            k = _class(p[i : len(p)], t[j])
+            if k < 0 or path and t[j] == '/' { return 0 }
+            if k & 1 == 0 { return 0 }
+            i += k >> 1
+            j += 1
+            continue
+        }
+        if c == '\\' and i + 1 < len(p) { i += 1 c = p[i] }
+        if c != t[j] { return 0 }
+        i += 1
+        j += 1
+    }
+    return j == len(t)
+}
+fn _some(p, t, path) {
+    for k in 0 .. len(t) + 1 {
+        if wild(p, t[k : len(t)], path) { return 1 }
+        if path and k < len(t) { if t[k] == '/' { return 0 } }
+    }
+    return 0
+}
+# **/ stands for any number of folders, none too
+fn _over(p, t) {
+    k = 0
+    loop {
+        if wild(p, t[k : len(t)], 1) { return 1 }
+        k = find(t, '/', k) + 1
+        if k > len(t) { return 0 }
+    }
+}
+# Is c one of [abc], [a-z], [!a-z], [[:digit:]]? 1 or 0 | how long the pattern is << 1. -1: it has no end
+fn _class(p, c) {
+    i = 1
+    if len(p) < 3 { return -1 }
+    not_ = p[1] == '!' or p[1] == '^'
+    i += not_
+    first = 1
+    yes = 0
+    loop {
+        if i >= len(p) { return -1 }
+        a = p[i]
+        if a == ']' and not first { break }
+        first = 0
+        if a == '[' and i + 1 < len(p) { if p[i + 1] == ':' {
+            e = where(p, ":]", i + 2)
+            if e < 0 { return -1 }
+            yes = yes or _kind_of(p[i + 2 : e], c)
+            i = e + 2
+            continue
+        } }
+        if a == '\\' and i + 1 < len(p) { i += 1 a = p[i] }
+        i += 1
+        b = a
+        if i + 1 < len(p) { if p[i] == '-' and p[i + 1] != ']' { b = p[i + 1] i += 2 if b == '\\' and i < len(p) { b = p[i] i += 1 } } }
+        if c >= a and c <= b { yes = 1 }
+    }
+    return yes != not_ | i + 1 << 1
+}
+fn _kind_of(n, c) {
+    d = c >= '0' and c <= '9'
+    u = c >= 'A' and c <= 'Z'
+    l = c >= 'a' and c <= 'z'
+    if n == "digit" { return d }
+    if n == "alpha" { return u or l }
+    if n == "alnum" { return u or l or d }
+    if n == "upper" { return u }
+    if n == "lower" { return l }
+    if n == "space" { return c == ' ' or c > 8 and c < 14 }
+    if n == "blank" { return c == ' ' or c == 9 }
+    if n == "punct" { return c > 32 and c < 127 and not (d or u or l) }
+    if n == "xdigit" { return nibble(c) >= 0 }
+    if n == "cntrl" { return c < 32 or c == 127 }
+    if n == "print" { return c > 31 and c < 127 }
+    if n == "graph" { return c > 32 and c < 127 }
+    return 0
+}
+fn _has_signs(p) { for i in 0 .. len(p) { c = p[i] if c == '*' or c == '?' or c == '[' or c == '\\' { return 1 } } return 0 }
+
+# ---- What the person writes, seen from the folder where they are. The name below R_ROOT without / at its end, "" for everything. nil: it lies outside
+fn path_named(r, a) {
+    if starts(a, ":/") { return path_plain(join("/", a[2 : len(a)])) }
+    if len(a) > 0 { if a[0] == '/' {
+        x = path_plain(a)
+        root = r[R_ROOT]
+        if x == root[least(1, len(root)) : len(root)] { return "" }
+        if len(root) > 1 { if not starts(x, join(root[1 : len(root)], "/")) { return nil } return join(x[len(root) : len(x)]) }
+        return x
+    } }
+    return path_plain(join("/", r[R_PRE], a))
+}
+# Without . and .. and // and the / at both ends. nil if it leads above the beginning
+fn path_plain(a) {
+    o = bytes(len(a) + 1)
+    n = 0
+    at = 0
+    while at < len(a) {
+        e = find(a, '/', at)
+        w = a[at : e]
+        at = e + 1
+        if len(w) == 0 or w == "." { continue }
+        if w == ".." { if n == 0 { return nil } while n > 0 { n -= 1 if o[n] == '/' { break } } continue }
+        if n > 0 { o[n] = '/' n += 1 }
+        paste(o, n, w)
+        n += len(w)
+    }
+    return join(o[0 : n])
+}
+# Words a to b of the command as a list of paths
+fn specs_from(r, a) {
+    n = r[R_WORDN] - a
+    if n < 0 { n = 0 }
+    l = list(n)
+    for i in 0 .. n {
+        p = path_named(r, r[R_WORDS][a + i])
+        if kind(p) != 2 { return quit(r, join("this lies outside of the repository: ", r[R_WORDS][a + i])) }
+        l[i] = p
+    }
+    return l
+}
+# Is this name meant? An empty list means everything. folder 1: it is a folder, and what is meant may lie in it
+fn in_specs(l, name, folder) {
+    if len(l) == 0 { return 1 }
+    for i in 0 .. len(l) { if spec_meets(l[i], name, folder) { return 1 } }
+    return 0
+}
+fn spec_meets(s, name, folder) {
+    if len(s) == 0 or s == name { return 1 }
+    if len(name) > len(s) { if name[len(s)] == '/' and name[0 : len(s)] == s { return 1 } }
+    if folder and len(s) > len(name) { if s[len(name)] == '/' and s[0 : len(name)] == name { return 1 } }
+    if _has_signs(s) { return folder or wild(s, name, 0) }
+    return 0
+}
+
+# ---- What is ignored. r[R_RULES] has for each depth of folders [the folder, the text of its .gitignore], or nil. 0 is .git/info/exclude
+const DEPTHS = 130
+fn rules(r) {
+    if kind(r[R_RULES]) == 3 { return r[R_RULES] }
+    l = list(DEPTHS)
+    t = p_read(r, join(r[R_GIT], "/info/exclude"))
+    if kind(t) == 2 { l[0] = _rules("", t) }
+    r[R_RULES] = l
+    return l
+}
+fn _rules(front, t) { l = list(2) l[0] = front l[1] = t return l }
+fn rules_for(r, depth, front, there) {
+    l = rules(r)
+    if depth + 1 >= DEPTHS { return quit(r, "folders lie too deep in each other here") }
+    if not there { l[depth + 1] = nil return 0 }
+    t = p_read(r, join(r[R_ROOT], "/", front, ".gitignore"))
+    if kind(t) != 2 { l[depth + 1] = nil return 0 }
+    l[depth + 1] = _rules(join(front), t)
+}
+# Is `name`, which lies at this depth, ignored? This looks only at the name itself and not at the folders it lies in. The deepest file counts first,
+# and in each the last rule that fits
+fn ignored(r, name, folder, depth) {
+    l = rules(r)
+    i = depth + 1
+    while i >= 0 {
+        if kind(l[i]) == 3 { x = _by_rules(l[i][1], name[len(l[i][0]) : len(name)], folder) if x >= 0 { return x } }
+        i -= 1
+    }
+    return 0
+}
+fn _by_rules(t, name, folder) {
+    e = len(t)
+    if e > 0 { if t[e - 1] == '\n' { e -= 1 } }
+    while e > 0 {
+        i = e
+        while i > 0 { if t[i - 1] == '\n' { break } i -= 1 }
+        if e > i { x = _rule(t[i : e], name, folder) if x >= 0 { return x } }
+        e = i - 1
+    }
+    return -1
+}
+# 1: it is ignored because of this rule, 0: it is not, because of this rule, -1: the rule is about something else
+fn _rule(p, name, folder) {
+    if p[0] == '#' { return -1 }
+    n = len(p)
+    if p[n - 1] == '\r' { n -= 1 }
+    while n > 0 { if p[n - 1] != ' ' { break } if n > 1 { if p[n - 2] == '\\' { break } } n -= 1 }
+    if n == 0 { return -1 }
+    i = 0
+    yes = 1
+    if p[0] == '!' { yes = 0 i = 1 }
+    if p[n - 1] == '/' and n > i { n -= 1 if not folder { return -1 } }
+    p = p[i : most(n, i)]
+    if len(p) == 0 { return -1 }
+    if find(p, '/', 0) < len(p) {
+        if p[0] == '/' { p = p[1 : len(p)] }
+        if wild(p, name, 1) { return yes }
+        return -1
+    }
+    i = len(name)
+    while i > 0 { if name[i - 1] == '/' { break } i -= 1 }
+    if wild(p, name[i : len(name)], 1) { return yes }
+    return -1
+}
+
+# ---- Names that must never come out of a repository into somebody's folder, whoever made it
+fn is_safe(name) {
+    if len(name) == 0 or len(name) > 1000 { return 0 }
+    at = 0
+    while at <= len(name) {
+        e = find(name, '/', at)
+        w = name[at : e]
+        if len(w) == 0 or w == "." or w == ".." { return 0 }
+        if is_git_folder(w) { return 0 }
+        at = e + 1
+    }
+    return 1
+}
+# .git, also as other systems and sticks may read it
+fn is_git_folder(w) {
+    if len(w) < 4 { return 0 }
+    n = len(w)
+    while n > 1 { if w[n - 1] != ' ' and w[n - 1] != '.' { break } n -= 1 }
+    w = lower(w[0 : n])
+    return w == ".git" or w == "git~1" or starts(w, ".git:")
+}
+# How the name is written where others read it: with letters outside of ASCII, quotes and control characters as git writes them
+fn shown_name(r, n) {
+    q = 0
+    all = 0
+    if setting_on(r, "core.quotepath", 1) { all = 1 }
+    for i in 0 .. len(n) { c = n[i] q += c < 32 or c == '"' or c == '\\' or c == 127 or c > 127 and all }
+    if q == 0 { return n }
+    o = bytes(len(n) * 4 + 2)
+    o[0] = '"'
+    k = 1
+    for i in 0 .. len(n) {
+        c = n[i]
+        if c == '"' or c == '\\' { o[k] = '\\' o[k + 1] = c k += 2 continue }
+        if c > 126 and (all or c == 127) or c < 32 {
+            o[k] = '\\'
+            if c > 6 and c < 14 { o[k + 1] = "abtnvfr"[c - 7] k += 2 continue }
+            o[k + 1] = '0' + (c >> 6)
+            o[k + 2] = '0' + (c >> 3 & 7)
+            o[k + 3] = '0' + (c & 7)
+            k += 4
+            continue
+        }
+        o[k] = c
+        k += 1
+    }
+    o[k] = '"'
+    return o[0 : k + 1]
+}

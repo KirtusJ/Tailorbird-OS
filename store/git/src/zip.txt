@@ -1,0 +1,344 @@
+# Unpacking and packing: zlib (RFC 1950) and deflate (RFC 1951). The slow part is done by the functions in Canary that Macaw brought (macaw/kernels/5_files.txt),
+# and the packer is the one of Macaw (core/packing.txt there) with a way to use it again and again.
+
+# ---- Unpacking. r[R_ZIP] is what the functions in Canary keep: 0 the next byte of the input, 4 how many bits wait, 8 the next byte of the output, 12 whether
+# this block is the last one, 16 what is left of a plain block
+# What is packed at the beginning of b has to become exactly n bytes. These, or nil. r[R_USED]: how much of b that took, or -1 if b ended too early
+fn unpacked(r, b, n) {
+    r[R_USED] = -1
+    if len(b) < 6 { return nil }
+    r[R_USED] = 0
+    # deflate, no dictionary, and the two bytes together a multiple of 31
+    if b[0] & 15 != 8 or b[1] & 32 or (b[0] << 8 | b[1]) % 31 { return nil }
+    # the longest repetition and 16 bytes have to have room behind the last one, so that one byte too many is noticed
+    o = bytes(n + 548)
+    k = _inflate(r[R_ZIP], b[2 : len(b)], o)
+    if k == 3 { r[R_USED] = -1 return nil }
+    if k { return nil }
+    z = r[R_ZIP]
+    if get4(z, 8) != n { return nil }
+    at = 2 + get4(z, 0) - get4(z, 4) / 8
+    if at + 4 > len(b) { r[R_USED] = -1 return nil }
+    if host(5, "mc_adler", o[0 : n], 1) != get4b(b, at) { return nil }
+    r[R_USED] = at + 4
+    return o[0 : n]
+}
+# Only the beginning, as much as o has room for. How many bytes that were, or -1
+fn unpacked_start(r, b, o) {
+    if len(b) < 6 { return -1 }
+    if b[0] & 15 != 8 or b[1] & 32 or (b[0] << 8 | b[1]) % 31 { return -1 }
+    k = _inflate(r[R_ZIP], b[2 : len(b)], o)
+    if k > 1 { return -1 }
+    n = get4(r[R_ZIP], 8)
+    if k == 1 and n == 0 { return _plain_start(r[R_ZIP], b[2 : len(b)], o) }
+    return n
+}
+# A plain block that is longer than o
+fn _plain_start(z, b, o) {
+    from = get4(z, 0) - get4(z, 4) / 8
+    n = least(least(get4(z, 16), len(b) - from), len(o))
+    paste(o, 0, b[from : from + n])
+    return n
+}
+# 0: all is well, 1: more came out than there is room for, 2: damaged, 3: the input ended
+fn _inflate(z, b, o) {
+    set8(z, 0, 0)
+    set8(z, 8, 0)
+    set8(z, 24, 0)
+    loop {
+        k = host(5, "mc_z_head", z, b)
+        if k == 0 { k = host(5, "mc_z_run", z, b, o) if k { return k } } else if k == 4 { k = _plain(z, b, o) if k { return k } } else { return k }
+        if get4(z, 12) { return 0 }
+    }
+}
+# What is not packed. Some of it may have been read ahead already
+fn _plain(z, b, o) {
+    from = get4(z, 0) - get4(z, 4) / 8
+    at = get4(z, 8)
+    n = get4(z, 16)
+    if from + n > len(b) { return 3 }
+    if at + n + 274 > len(o) { return 1 }
+    paste(o, at, b[from : from + n])
+    set4(z, 0, from + n)
+    set4(z, 4, 0)
+    set8(z, 24, 0)
+    set4(z, 8, at + n)
+    return 0
+}
+
+# ---- Packing: pieces that repeat, with codes made for each block. A packer is a list: what the kernels keep, the pieces, what came out so far, how many bytes that is
+const _D = 0
+const _T = 1
+const _CHAIN = 2        # the last part and what was before it, or nil
+const _SIZE = 3
+const _SLIDE = 32768
+fn new_packer() {
+    z = list(4)
+    d = bytes(64304 * 4)
+    z[_D] = d
+    z[_T] = bytes(131072)
+    z[_SIZE] = 0
+    # places that are tried, long enough, too long to try the next one
+    set4(d, 32, 24)
+    set4(d, 36, 128)
+    set4(d, 44, 32)
+    # lengths, less 3, and distances, less 1: letter | bits more << 8 | the shortest << 16
+    for i in 0 .. 255 { set4(d, (704 + i) * 4, _group(i, 2)) }
+    set4(d, 959 * 4, 28 | 255 << 16)
+    for i in 0 .. 256 { set4(d, (960 + i) * 4, _group(i, 1)) }
+    for i in 2 .. 256 { set4(d, (1216 + i) * 4, _group(i << 7, 1)) }
+    return z
+}
+# Numbers in groups that double: 1 << k groups of each size
+fn _group(v, k) {
+    e = 0
+    while v >> e >> k + 1 { e += 1 }
+    return (e << k) + (v >> e) | e << 8 | (v >> e << e) << 16
+}
+# n bits of v
+fn _bits(d, o, v, n) {
+    c = get4(d, 16)
+    v = get4(d, 8) | v << c
+    c += n
+    if c > 31 { at = get4(d, 24) set4(o, at, v & 0xffffffff) set4(d, 24, at + 4) v = v >> 32 c -= 32 }
+    set4(d, 8, v)
+    set4(d, 16, c)
+}
+# How many bits each of n letters gets, by how often it comes. f: 4 bytes for each, most: the most bits
+fn _lengths(f, n, most) {
+    o = bytes(n)
+    k = bytes(n * 8 + 16)
+    m = 0
+    for i in 0 .. n { v = get4(f, i * 4) if v { set8(k, m * 8, v << 16 | i) m += 1 } }
+    # others want at least two codes
+    i = 0
+    while m < 2 { if get4(f, i * 4) == 0 { set8(k, m * 8, 1 << 16 | i) m += 1 } i += 1 }
+    _sort(k, m)
+    c = _depths(k, m, most)
+    # the rarest ones get the longest codes
+    i = 0
+    l = most
+    while l > 0 { for j in 0 .. get4(c, l * 4) { o[get8(k, i * 8) & 0xffff] = l i += 1 } l -= 1 }
+    return o
+}
+fn _sort(k, m) {
+    gap = m
+    loop {
+        gap = gap * 10 / 13
+        if gap < 1 { gap = 1 }
+        moved = 0
+        for i in 0 .. m - gap {
+            a = get8(k, i * 8)
+            b = get8(k, (i + gap) * 8)
+            if a > b { set8(k, i * 8, b) set8(k, (i + gap) * 8, a) moved = 1 }
+        }
+        if gap == 1 and moved == 0 { break }
+    }
+}
+# How many codes of each length are best for m weights, smallest first (Huffman), and none longer than `most`
+fn _depths(k, m, most) {
+    # w: weights, first those of the letters, then of what was joined. p: to what each was joined
+    w = bytes(m * 16)
+    p = bytes(m * 8)
+    for i in 0 .. m { set8(w, i * 8, get8(k, i * 8) >> 16) }
+    a = 0
+    b = m
+    for i in m .. m * 2 - 1 {
+        v = 0
+        for j in 0 .. 2 {
+            if a < m and (b >= i or get8(w, a * 8) <= get8(w, b * 8)) { x = a a += 1 } else { x = b b += 1 }
+            v += get8(w, x * 8)
+            set4(p, x * 4, i)
+        }
+        set8(w, i * 8, v)
+    }
+    return _limited(p, m, most)
+}
+fn _limited(p, m, most) {
+    c = bytes(68)
+    i = m * 2 - 2
+    set4(p, i * 4, 0)
+    while i > 0 { i -= 1 v = get4(p, get4(p, i * 4) * 4) + 1 set4(p, i * 4, v) if i < m { if v > most { v = most } set4(c, v * 4, get4(c, v * 4) + 1) } }
+    # what is too long takes room from others
+    v = 0
+    for i in 1 .. most + 1 { v += get4(c, i * 4) << most - i }
+    while v > 1 << most {
+        set4(c, most * 4, get4(c, most * 4) - 1)
+        i = most - 1
+        while get4(c, i * 4) == 0 { i -= 1 }
+        set4(c, i * 4, get4(c, i * 4) - 1)
+        set4(c, i * 4 + 4, get4(c, i * 4 + 4) + 2)
+        v -= 1
+    }
+    return c
+}
+# Codes for the lengths l, into t: bits | how many << 16, the first bit lowest
+fn _codes_for(l, t) {
+    c = bytes(68)
+    for i in 0 .. len(l) { set4(c, l[i] * 4 + 4, get4(c, l[i] * 4 + 4) + 1) }
+    set4(c, 4, 0)
+    v = 0
+    for i in 1 .. 16 { v = v + get4(c, i * 4) << 1 set4(c, i * 4, v) }
+    for i in 0 .. len(l) {
+        n = l[i]
+        v = get4(c, n * 4)
+        r = 0
+        if n { set4(c, n * 4, v + 1) for j in 0 .. n { r = r << 1 | v >> j & 1 } }
+        set4(t, i * 4, r | n << 16)
+    }
+}
+fn _cost(f, l) { n = 0 for i in 0 .. len(l) { n += get4(f, i * 4) * l[i] } return n }
+fn _used(l, least) { n = len(l) while n > least { if l[n - 1] { break } n -= 1 } return n }
+fn _known_lengths() { l = bytes(288) for i in 0 .. 288 { l[i] = 8 + (i > 143) - (i > 255) * 2 + (i > 279) } return l }
+# The lengths of codes, one behind the other, as signs: 0 to 15, or 16 to 18 with what they repeat << 8. The first number is how many
+fn _short_form(l) {
+    o = bytes(len(l) * 4 + 4)
+    n = 0
+    i = 0
+    while i < len(l) {
+        v = l[i]
+        k = 1
+        while i + k < len(l) and k < 138 { if l[i + k] != v { break } k += 1 }
+        if v == 0 and k > 2 { if k < 11 { s = 17 | k - 3 << 8 } else { s = 18 | k - 11 << 8 } }
+        else if i > 0 and k > 2 and _same_before(l, i) { if k > 6 { k = 6 } s = 16 | k - 3 << 8 }
+        else { k = 1 s = v }
+        n += 1
+        set4(o, n * 4, s)
+        i += k
+    }
+    set4(o, 0, n)
+    return o
+}
+fn _same_before(l, i) { return l[i] == l[i - 1] }
+data _TURN = 10 11 12 00 08 07 09 06 0a 05 0b 04 0c 03 0d 02 0e 01 0f
+
+# The pieces so far become a block, as a part of whole numbers of 4 bytes
+fn _block(z, last) {
+    d = z[_D]
+    f = d[256 : 1408]
+    g = d[1408 : 1536]
+    set4(f, 1024, 1)
+    l = _lengths(f, 286, 15)
+    m = _lengths(g, 30, 15)
+    s = _short_form(join(l[0 : _used(l, 257)], m[0 : _used(m, 1)]))
+    c = bytes(76)
+    for i in 1 .. get4(s, 0) + 1 { k = get4(s, i * 4) & 255 set4(c, k * 4, get4(c, k * 4) + 1) }
+    q = _lengths(c, 19, 7)
+    k = 19
+    while k > 4 and q[_TURN[k - 1]] == 0 { k -= 1 }
+    n = 14 + k * 3 + _cost(c, q) + get4(c, 64) * 2 + get4(c, 68) * 3 + get4(c, 72) * 7
+    # the codes everybody knows need no list
+    if _cost(f, _known_lengths()[0 : 286]) + _count(g) * 5 <= n + _cost(f, l) + _cost(g, m) {
+        l = _known_lengths()
+        for i in 0 .. 30 { m[i] = 5 }
+        k = 0
+        n = 0
+    }
+    o = bytes((_cost(f, l[0 : 286]) + _cost(g, m) + _more_bits(d) + n) / 32 * 4 + 32)
+    set4(d, 24, 0)
+    if k {
+        _bits(d, o, last | 4, 3)
+        q = join(q, "    ")
+        set4(q, 19, k | _used(l, 257) << 8 | _used(m, 1) << 20)
+        _list(d, o, s, q)
+    } else { _bits(d, o, last | 2, 3) }
+    return _letters_out(z, o, l, m)
+}
+fn _count(g) { n = 0 for i in 0 .. 30 { n += get4(g, i * 4) } return n }
+fn _more_bits(d) {
+    n = 0
+    for i in 8 .. 28 { n += get4(d, (321 + i) * 4) * ((i >> 2) - 1) }
+    for i in 4 .. 30 { n += get4(d, (352 + i) * 4) * ((i >> 1) - 1) }
+    return n
+}
+# The list of codes in front of a block. q: 19 lengths, and how many there are of them | of letters << 8 | of distances << 20
+fn _list(d, o, s, q) {
+    n = get4(q, 19)
+    _bits(d, o, (n >> 8 & 0xfff) - 257 | (n >> 20) - 1 << 5 | (n & 255) - 4 << 10, 14)
+    for i in 0 .. n & 255 { _bits(d, o, q[_TURN[i]], 3) }
+    c = bytes(80)
+    _codes_for(q[0 : 19], c)
+    for i in 1 .. get4(s, 0) + 1 {
+        v = get4(s, i * 4)
+        k = get4(c, (v & 255) * 4)
+        _bits(d, o, k & 0xffff, k >> 16)
+        if v & 255 > 15 { k = 2 if v & 255 == 17 { k = 3 } if v & 255 == 18 { k = 7 } _bits(d, o, v >> 8, k) }
+    }
+}
+fn _letters_out(z, o, l, m) {
+    d = z[_D]
+    _codes_for(l, d[1536 : 2688])
+    _codes_for(m, d[2688 : 2816])
+    at = get4(d, 24)
+    set4(d, 24, at + host(5, "mc_lz_write", d, z[_T], o[at : len(o)]) * 4)
+    k = get4(d, 1536 + 1024)
+    _bits(d, o, k & 0xffff, k >> 16)
+    set4(d, 4, 0)
+    paste(d, 256, bytes(1280))
+    return o[0 : get4(d, 24)]
+}
+fn _keep(z, p) { c = list(2) c[0] = z[_CHAIN] c[1] = p z[_CHAIN] = c z[_SIZE] = z[_SIZE] + len(p) }
+# Packs b from where it stopped. last: nothing comes behind it. Without that, up to 262 bytes wait for the next call. Returns the first byte that waits
+fn _pack(z, b, last) {
+    d = z[_D]
+    set4(d, 40, last)
+    loop {
+        k = host(5, "mc_lz", d, b, z[_T])
+        if k == 0 and not last { break }
+        _keep(z, _block(z, last and k == 0))
+        if k == 0 { break }
+    }
+    return get4(d, 0)
+}
+# Byte k of the window becomes byte 0
+fn _pack_slide(z, k) {
+    d = z[_D]
+    set4(d, 0, get4(d, 0) - k)
+    set4(d, 20, get4(d, 20) - k)
+    host(5, "mc_lz_slide", d, k)
+}
+# Everything that came out, with `front` empty bytes before it and `behind` after it
+fn _pack_end(z, front, behind) {
+    d = z[_D]
+    n = (get4(d, 16) + 7) / 8
+    o = bytes(front + z[_SIZE] + n + behind)
+    at = front + z[_SIZE]
+    for i in 0 .. n { o[at + i] = get4(d, 8) >> i * 8 & 255 }
+    c = z[_CHAIN]
+    while kind(c) != 0 { at -= len(c[1]) paste(o, at, c[1]) c = c[0] }
+    return o
+}
+fn _deflated(z, b) {
+    at = 0
+    loop {
+        to = least(at + 1048576, len(b))
+        k = _pack(z, b[at : to], to == len(b))
+        if to == len(b) { break }
+        k -= _SLIDE
+        _pack_slide(z, k)
+        at += k
+    }
+    o = _pack_end(z, 2, 4)
+    o[0] = 0x78
+    o[1] = 0x01
+    set4b(o, len(o) - 4, host(5, "mc_adler", b, 1))
+    return o
+}
+
+# All of b, packed as git keeps it: with two bytes in front and the checksum behind. The packer in r lasts, and what it is told now is forgotten afterwards:
+# the chain of parts lies in a list of this call
+fn packed(r, b) {
+    old = r[R_PACKER]
+    z = list(4)
+    d = old[_D]
+    z[_D] = d
+    z[_T] = old[_T]
+    z[_SIZE] = 0
+    for i in 0 .. 8 { set4(d, i * 4, 0) }
+    set4(d, 32, 24)
+    set4(d, 40, 0)
+    paste(d, 256, bytes(1280))
+    # where sequences of bytes were last seen
+    paste(d, 6144, bytes(131072))
+    return _deflated(z, b)
+}

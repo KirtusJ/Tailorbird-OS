@@ -1,0 +1,249 @@
+# Settings: .git/config, and one file for all repositories. Read once and turned into a plain list: name, 0, value, 0, and so on. A name is
+# "section.key" or "section.what stands in quotes.key", small letters but for the middle. Changes are made in the text, so that all remarks stay.
+use base
+const C_AT = 0          # the next letter
+const C_SECTION = 1
+const C_KIND = 2        # 1 a section begins, 2 a value, 0 the end, -1 it makes no sense
+const C_NAME = 3
+const C_VALUE = 4
+const C_FROM = 5        # where its line begins
+fn config_file(r) { return join(r[R_GIT], "/config") }
+fn _begin() { c = list(6) c[C_AT] = 0 c[C_SECTION] = "" return c }
+# The next section or value in t
+fn _next(t, c) {
+    i = c[C_AT]
+    n = len(t)
+    loop {
+        while i < n { if t[i] > ' ' { break } i += 1 }
+        if i >= n { c[C_KIND] = 0 c[C_AT] = n c[C_FROM] = n return 0 }
+        if t[i] != '#' and t[i] != ';' { break }
+        i = find(t, '\n', i)
+    }
+    c[C_FROM] = i
+    if t[i] == '[' { return _section(t, c, i + 1) }
+    e = i
+    while e < n { if not _letter(t[e]) { break } e += 1 }
+    if e == i { c[C_KIND] = -1 return 0 }
+    c[C_NAME] = join(c[C_SECTION], ".", lower(t[i : e]))
+    c[C_KIND] = 2
+    while e < n { if t[e] != ' ' and t[e] != 9 { break } e += 1 }
+    # a name alone means yes
+    if e == n { c[C_VALUE] = "true" c[C_AT] = n return 0 }
+    if t[e] == '\n' or t[e] == '\r' or t[e] == '#' or t[e] == ';' { c[C_VALUE] = "true" c[C_AT] = find(t, '\n', e) return 0 }
+    if t[e] != '=' { c[C_KIND] = -1 return 0 }
+    return _value(t, c, e + 1)
+}
+fn _letter(c) { return c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c >= '0' and c <= '9' or c == '-' }
+fn _section(t, c, i) {
+    e = i
+    n = len(t)
+    while e < n { if not (_letter(t[e]) or t[e] == '.') { break } e += 1 }
+    c[C_KIND] = -1
+    if e == n { return 0 }
+    s = lower(t[i : e])
+    while e < n { if t[e] != ' ' { break } e += 1 }
+    if e == n { return 0 }
+    if t[e] == '"' {
+        o = bytes(find(t, '\n', e) - e)
+        k = 0
+        e += 1
+        loop {
+            if e >= n { return 0 }
+            if t[e] == '\n' { return 0 }
+            if t[e] == '"' { break }
+            if t[e] == '\\' { e += 1 if e == n { return 0 } }
+            o[k] = t[e]
+            k += 1
+            e += 1
+        }
+        s = join(s, ".", o[0 : k])
+        e += 1
+        if e == n { return 0 }
+    }
+    if t[e] != ']' { return 0 }
+    c[C_KIND] = 1
+    c[C_SECTION] = s
+    c[C_NAME] = s
+    c[C_AT] = e + 1
+}
+fn _value(t, c, i) {
+    n = len(t)
+    o = bytes(n - i + 1)
+    k = 0
+    # up to here spaces count
+    keep = 0
+    quoted = 0
+    while i < n { if t[i] != ' ' and t[i] != 9 { break } i += 1 }
+    while i < n {
+        b = t[i]
+        i += 1
+        if b == '\n' { if quoted { c[C_KIND] = -1 return 0 } break }
+        if b == '\r' and i < n { if t[i] == '\n' { continue } }
+        if b == '"' { quoted = 1 - quoted keep = k continue }
+        if not quoted and (b == '#' or b == ';') { i = find(t, '\n', i) break }
+        if b == '\\' {
+            if i == n { break }
+            b = t[i]
+            i += 1
+            if b == '\n' { continue }
+            if b == '\r' and i < n { if t[i] == '\n' { i += 1 continue } }
+            if b == 'n' { b = 10 } else if b == 't' { b = 9 } else if b == 'b' { b = 8 } else if b != '"' and b != '\\' { c[C_KIND] = -1 return 0 }
+            o[k] = b
+            k += 1
+            keep = k
+            continue
+        }
+        o[k] = b
+        k += 1
+        if quoted or b > ' ' { keep = k }
+    }
+    c[C_VALUE] = o[0 : keep]
+    c[C_AT] = i
+}
+# The text of a file of settings as a plain list, or nil if it makes no sense
+fn settings_in(t) {
+    s = store(len(t) * 2 + 64)
+    c = _begin()
+    loop {
+        _next(t, c)
+        if c[C_KIND] == 0 { return all_in(s) }
+        if c[C_KIND] < 0 { return nil }
+        if c[C_KIND] == 2 { stored(s, c[C_NAME]) stored(s, "\0") stored(s, c[C_VALUE]) stored(s, "\0") }
+    }
+}
+# The last value of this name in a plain list, or nil. n > 0: the n-th from the beginning
+fn _in(l, name, n) {
+    at = 0
+    v = nil
+    while at < len(l) {
+        e = find(l, 0, at)
+        f = find(l, 0, e + 1)
+        if l[at : e] == name { v = l[e + 1 : f] if n > 0 { n -= 1 if n == 0 { return v } } }
+        at = f + 1
+    }
+    if n > 0 { return nil }
+    return v
+}
+fn setting(r, name) {
+    v = nil
+    if has(r[R_CONF]) { v = _in(r[R_CONF], name, 0) }
+    if kind(v) != 2 { v = _in(r[R_GLOBAL], name, 0) }
+    return v
+}
+fn setting_or(r, name, other) { v = setting(r, name) if kind(v) != 2 { return other } return v }
+# Value n of this name, from 1, only in this repository
+fn setting_n(r, name, n) { return _in(r[R_CONF], name, n) }
+fn is_yes(v) { v = lower(v) return v == "true" or v == "yes" or v == "on" or v == "1" }
+fn setting_on(r, name, other) { v = setting(r, name) if kind(v) != 2 { return other } return is_yes(v) }
+fn read_settings(r) {
+    t = p_read(r, p_global(r))
+    r[R_GLOBAL] = ""
+    if kind(t) == 2 { s = settings_in(t) if kind(s) != 2 { return quit(r, join("this file makes no sense as settings: ", p_global(r))) } r[R_GLOBAL] = s }
+    if kind(r[R_GIT]) != 2 { return 0 }
+    t = p_read(r, config_file(r))
+    r[R_CONF] = ""
+    if kind(t) == 2 { s = settings_in(t) if kind(s) != 2 { return quit(r, join("this file makes no sense as settings: ", config_file(r))) } r[R_CONF] = s }
+}
+
+# ---- Changing. "remote.origin.url": the section is remote "origin"
+fn _head(section) {
+    i = find(section, '.', 0)
+    if i == len(section) { return join("[", section, "]\n") }
+    s = section[i + 1 : len(section)]
+    o = bytes(len(s) * 2)
+    k = 0
+    for j in 0 .. len(s) { if s[j] == '"' or s[j] == '\\' { o[k] = '\\' k += 1 } o[k] = s[j] k += 1 }
+    return join("[", section[0 : i], " \"", o[0 : k], "\"]\n")
+}
+fn _written(v) {
+    q = 0
+    if len(v) > 0 { q = v[0] == ' ' or v[len(v) - 1] == ' ' }
+    o = bytes(len(v) * 2)
+    k = 0
+    for i in 0 .. len(v) {
+        b = v[i]
+        q = q or b == ';' or b == '#'
+        if b == 10 or b == 9 or b == '"' or b == '\\' { o[k] = '\\' k += 1 if b == 10 { b = 'n' } if b == 9 { b = 't' } }
+        o[k] = b
+        k += 1
+    }
+    if q { return join("\"", o[0 : k], "\"") }
+    return o[0 : k]
+}
+fn section_of(name) { i = len(name) - 1 while i > 0 { if name[i] == '.' { break } i -= 1 } return name[0 : i] }
+fn key_of(name) { i = len(name) - 1 while i > 0 { if name[i] == '.' { break } i -= 1 } return name[i + 1 : len(name)] }
+# section.key with small letters where they do not matter. nil if it is no name of a setting
+fn setting_name(n) {
+    i = find(n, '.', 0)
+    s = section_of(n)
+    k = key_of(n)
+    if i == len(n) or i == 0 or len(k) == 0 { return nil }
+    for j in 0 .. len(k) { if not _letter(k[j]) { return nil } }
+    for j in 0 .. i { if not _letter(n[j]) { return nil } }
+    if find(n, '\n', 0) < len(n) { return nil }
+    if len(s) == i { return lower(n) }
+    return join(lower(n[0 : i]), s[i : len(s)], ".", lower(k))
+}
+# The text t with this setting. v: nil takes it away. more: 1 one more of this name, and the ones there are stay
+fn changed(t, name, v, more) {
+    s = section_of(name)
+    c = _begin()
+    from = -1
+    to = 0
+    end = -1
+    in = 0
+    loop {
+        before = c[C_AT]
+        _next(t, c)
+        if c[C_KIND] < 1 { if in { end = _line_end(t, before) } break }
+        if c[C_KIND] == 1 { if in { end = _line_end(t, before) } in = c[C_NAME] == s continue }
+        if in and c[C_NAME] == name { from = c[C_FROM] to = c[C_AT] while from > 0 { if t[from - 1] != ' ' and t[from - 1] != 9 { break } from -= 1 } }
+    }
+    if c[C_KIND] < 0 { return nil }
+    if kind(v) != 2 {
+        if from < 0 { return t }
+        if to < len(t) { if t[to - 1] != '\n' { to = least(find(t, '\n', to) + 1, len(t)) } }
+        return join(t[0 : from], t[to : len(t)])
+    }
+    l = join("\t", _name_as(t, from, key_of(name)), " = ", _written(v), "\n")
+    if from >= 0 and not more {
+        if to > from { if t[to - 1] != '\n' { to = least(find(t, '\n', to) + 1, len(t)) } }
+        return join(t[0 : from], l, t[to : len(t)])
+    }
+    if len(t) > 0 { if t[len(t) - 1] != '\n' { if end == len(t) { end += 1 } t = join(t, "\n") } }
+    if end >= 0 { return join(t[0 : end], l, t[end : len(t)]) }
+    return join(t, _head(s), l)
+}
+fn _name_as(t, from, key) { return key }
+fn _line_end(t, at) { if at > 0 { if t[at - 1] == '\n' { return at } } return least(find(t, '\n', at) + 1, len(t)) }
+# Takes a whole section away, or gives it another name if `to` is one
+fn section_changed(t, s, to) {
+    o = store(len(t) + 100)
+    c = _begin()
+    in = 0
+    last = 0
+    loop {
+        _next(t, c)
+        if c[C_KIND] < 0 { return nil }
+        if c[C_KIND] == 2 { continue }
+        from = c[C_FROM]
+        if in and kind(to) != 2 { last = from }
+        stored(o, t[last : from])
+        last = from
+        if c[C_KIND] == 0 { return all_in(o) }
+        in = c[C_NAME] == s
+        if in and kind(to) == 2 { stored(o, _head(to)) last = _line_end(t, c[C_AT]) }
+    }
+}
+# Writes a setting of this repository, or takes it away
+fn set(r, name, v) { return _set(r, name, v, 0) }
+fn set_more(r, name, v) { return _set(r, name, v, 1) }
+fn _set(r, name, v, more) {
+    f = config_file(r)
+    t = p_read(r, f)
+    if kind(t) != 2 { t = "" }
+    n = changed(t, name, v, more)
+    if kind(n) != 2 { return quit(r, join("this file makes no sense as settings, so it is not changed: ", f)) }
+    if n != t { if not p_write(r, f, n) { return quit(r, join("this file could not be written: ", f)) } }
+    r[R_CONF] = settings_in(n)
+}

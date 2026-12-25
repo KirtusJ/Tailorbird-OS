@@ -1,0 +1,126 @@
+# git of Tailorbird OS as a program for the humboldt command on Linux, so that the real git can look at the same folder. Everything but this file is the
+# same as in the system. Only for tests: files are looked at with stat and find, and the network is curl. See tests/git.py.
+# inputs: the words, each with a 0 behind it, the folder, and lines like "now 1700000000", "zone +0100", "global /tmp/x", "secret NAME TOKEN", "slow 1"
+const L_MORE = 0
+const L_REPLY = 1       # the head of the last answer of a server, and where its body goes on
+const L_AT = 2
+const L_SIZE = 3
+const L_BIG = 4         # a file that comes in pieces: its name, how much it will be, how much is there
+const L_BIGN = 5
+const L_BIGAT = 6
+const L_WRITES = 7      # so many writes until it falls over, for tests of what a power cut leaves, or -1
+fn main(words, folder, more) {
+    r = begun(words, folder)
+    p = list(8)
+    p[L_MORE] = more
+    p[L_WRITES] = -1
+    if kind(_more(p, "cut ")) == 2 { p[L_WRITES] = number(_more(p, "cut ")) }
+    r[R_PLACE] = p
+    r[R_COLOUR] = kind(_more(p, "colour ")) == 2
+    s = obey(r)
+    shown(r)
+    return s
+}
+fn _more(p, name) {
+    t = p[L_MORE]
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) if starts_at(t, at, name) { return t[at + len(name) : e] } at = e + 1 }
+    return nil
+}
+fn _run(words, input) {
+    o = command(words, input)
+    if kind(o) != 2 { stop("cannot start ", words[0 : find(words, 0, 0)]) }
+    n = len(o) - 1
+    if o[n] != 0 { return nil }
+    return o[0 : n]
+}
+fn p_say(r, b) { put(b) }
+fn p_quit(r, why) { stop(why) }
+fn p_now(r) { v = _more(r[R_PLACE], "now ") if kind(v) == 2 { return number(v) } return time() / 1000 }
+fn p_zone(r) { v = _more(r[R_PLACE], "zone ") if kind(v) == 2 { return v } return "+0000" }
+fn p_global(r) { v = _more(r[R_PLACE], "global ") if kind(v) == 2 { return v } return "/nothing" }
+fn p_read(r, name) {
+    f = p_facts(r, name)
+    if kind(f) != 2 { return nil }
+    if f[0] != 1 { return nil }
+    return read(name[1 : len(name)])
+}
+fn p_some(r, name, from, n) {
+    return _run(join("dd\0if=", name, "\0iflag=skip_bytes,count_bytes\0bs=1M\0status=none\0skip=", decimal(from), "\0count=", decimal(n)), "")
+}
+fn p_facts(r, name) {
+    if len(name) == 0 { name = "/" }
+    o = command(join("stat\0-c\0%F|%s|%.3Y\0", name), "")
+    if o[len(o) - 1] != 0 { return nil }
+    f = bytes(17)
+    f[0] = 1
+    if o[0] == 'd' { f[0] = 2 }
+    a = find(o, '|', 0)
+    b = find(o, '|', a + 1)
+    set8(f, 1, number(o[a + 1 : b]))
+    set8(f, 9, number(o[b + 1 : b + 11]) * 1000 + number(o[b + 12 : b + 15]))
+    return f
+}
+fn p_list(r, name) {
+    if len(name) == 0 { name = "/" }
+    o = command(join("find\0", name, "/\0-maxdepth\0001\0-mindepth\0001\0-printf\0%y|%s|%T@|%f\\0"), "")
+    if o[len(o) - 1] != 0 { return nil }
+    l = bytes(len(o) + count(o, 0) * 19)
+    n = 0
+    at = 0
+    while at < len(o) - 1 {
+        a = find(o, '|', at)
+        b = find(o, '|', a + 1)
+        c = find(o, '|', b + 1)
+        e = find(o, 0, c)
+        x = o[c + 1 : e]
+        set2(l, n, len(x))
+        l[n + 2] = 1 + (o[at] == 'd')
+        set8(l, n + 3, number(o[a + 1 : b]))
+        set8(l, n + 11, number(o[b + 1 : b + 11]) * 1000 + number(o[b + 12 : b + 15]))
+        paste(l, n + 19, x)
+        n += 19 + len(x)
+        at = e + 1
+    }
+    return l[0 : n]
+}
+# A write counts as whole, as in the system. After a certain number the lights go out
+fn _dark(r) { p = r[R_PLACE] n = p[L_WRITES] if n < 0 { return 0 } if n == 0 { stop("the lights went out") } p[L_WRITES] = n - 1 }
+fn p_write(r, name, b) {
+    _dark(r)
+    if kind(write(name[1 : len(name)], b)) == 1 { return 1 }
+    if kind(command(join("mkdir\0-p\0", name[0 : _last(name)]), "")) != 2 { return 0 }
+    return kind(write(name[1 : len(name)], b)) == 1
+}
+fn _last(n) { i = len(n) - 1 while i > 0 { if n[i] == '/' { break } i -= 1 } return i }
+# all 1: with everything in it. Without that a folder has to be empty
+fn p_remove(r, name, all) {
+    _dark(r)
+    if all { o = command(join("rm\0-rf\0", name), "") } else {
+        f = p_facts(r, name)
+        if kind(f) != 2 { return 0 }
+        if f[0] == 2 { o = command(join("rmdir\0", name), "") } else { o = command(join("rm\0-f\0", name), "") }
+    }
+    return o[len(o) - 1] == 0
+}
+fn p_folder(r, name) { _dark(r) o = command(join("mkdir\0-p\0", name), "") return o[len(o) - 1] == 0 }
+fn p_rename(r, a, b) { _dark(r) p_folder(r, b[0 : _last(b)]) o = command(join("mv\0-T\0", a, "\0", b), "") return o[len(o) - 1] == 0 }
+fn p_big(r, name, size) {
+    p = r[R_PLACE]
+    p[L_BIG] = join(name)
+    p[L_BIGN] = size
+    p[L_BIGAT] = 0
+    return p_write(r, join(name, ".coming"), "")
+}
+fn p_piece(r, b) {
+    p = r[R_PLACE]
+    if p[L_BIGAT] & 4095 != 0 { stop("pieces have to be a multiple of 4096 bytes") }
+    o = command(join("dd\0of=", p[L_BIG], ".coming\0oflag=append\0conv=notrunc\0status=none"), b)
+    p[L_BIGAT] = p[L_BIGAT] + len(b)
+    return o[len(o) - 1] == 0
+}
+fn p_big_end(r) {
+    p = r[R_PLACE]
+    if p[L_BIGAT] != p[L_BIGN] { stop("the file was said to have ", decimal(p[L_BIGN]), " bytes, and it has ", decimal(p[L_BIGAT])) }
+    return p_rename(r, join(p[L_BIG], ".coming"), p[L_BIG])
+}

@@ -1,0 +1,146 @@
+# Puts several texts in Humboldt together into one, for programs that lie in the system or in a package as one file, and because a program can have only 255
+# different texts in quotes: here all of them stand in one table. After tools/gather.txt of Macaw. usage:
+#   humboldt run tools/gather.txt =store/git/src/base.txt,store/git/src/zip.txt,... =git --read . --output store/git/git.txt
+# Remarks are left out. Names that these files define get the second word in front, so that they cannot be names of the system, too.
+# Names that begin with _ belong to one file, so each file gives them a number of its own. What they `use` and what is none of them stays named at the top.
+const O_TEXT = 0        # what was written, and how much
+const O_LONG = 1
+const O_TABLE = 2       # all texts one behind the other, and how long that is
+const O_WORDS = 3
+const O_USES = 4        # what is used and stands in none of the files, each with a comma behind it
+const O_FILES = 5
+const O_NAMES = 6       # what the files define, each between two spaces
+const O_FRONT = 7       # what is put in front of them
+fn main(names, front) {
+    o = list(8)
+    o[O_FRONT] = join(front, "_")
+    o[O_NAMES] = " "
+    o[O_TEXT] = bytes(8000000) o[O_LONG] = 0
+    o[O_TABLE] = bytes(250000) o[O_WORDS] = 0
+    o[O_USES] = ""
+    o[O_FILES] = join(names, ",")
+    at = 0
+    k = 1
+    while at < len(o[O_FILES]) { e = find(o[O_FILES], ',', at) t = read(o[O_FILES][at : e]) if kind(t) == 2 { defined(o, t) } at = e + 1 }
+    at = 0
+    while at < len(o[O_FILES]) {
+        e = find(o[O_FILES], ',', at)
+        t = read(o[O_FILES][at : e])
+        if kind(t) != 2 { stop("there is no file ", o[O_FILES][at : e], "\n") }
+        gathered(o, t, k)
+        at = e + 1
+        k += 1
+    }
+    put("# Made by tools/gather.txt out of these files. Change them and not this:\n# ", names, "\n")
+    u = o[O_USES]
+    if len(u) > 0 { put("use ", u[0 : len(u) - 1], "\n") }
+    if o[O_WORDS] > 0 { put("data ", o[O_FRONT], "texts = \"") written(o[O_TABLE][0 : o[O_WORDS]]) put("\"\n") }
+    put(o[O_TEXT][0 : o[O_LONG]])
+    return 0
+}
+fn say(o, s) { paste(o[O_TEXT], o[O_LONG], s) o[O_LONG] = o[O_LONG] + len(s) }
+fn letter(c) { return c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c >= '0' and c <= '9' or c == '_' }
+fn starts(t, i, s) { if i + len(s) > len(t) { return 0 } return t[i : i + len(s)] == s }
+fn gathered(o, t, k) {
+    i = 0
+    new = 1
+    data_ = 0
+    while i < len(t) {
+        if new {
+            new = 0
+            data_ = starts(t, i, "data ")
+            if starts(t, i, "use ") { e = find(t, 10, i) used(o, t[i + 4 : e]) i = least_of(e + 1, len(t)) new = 1 continue }
+        }
+        c = t[i]
+        if c == 10 { new = 1 i += 1 if o[O_LONG] > 0 { if o[O_TEXT][o[O_LONG] - 1] != 10 { say(o, "\n") } } continue }
+        if c == '#' { i = find(t, 10, i) while o[O_LONG] > 0 { if o[O_TEXT][o[O_LONG] - 1] != ' ' { break } o[O_LONG] = o[O_LONG] - 1 } continue }
+        e = i + 1
+        if c == 39 { if t[e] == 92 { e += 1 } e += 2 say(o, t[i : e]) i = e continue }
+        if c == '"' {
+            while t[e] != '"' { if t[e] == 92 { e += 1 } e += 1 }
+            e += 1
+            if data_ or e - i == 2 { say(o, t[i : e]) } else { worded(o, t[i + 1 : e - 1]) }
+            i = e
+            continue
+        }
+        if letter(c) { while e < len(t) { if not letter(t[e]) { break } e += 1 } if c == '_' { say(o, join(o[O_FRONT], decimal(k))) } else if own(o, t[i : e]) { say(o, o[O_FRONT]) } }
+        say(o, t[i : e])
+        i = e
+    }
+    if not new { say(o, "\n") }
+}
+fn defined(o, t) {
+    i = 0
+    while i < len(t) {
+        a = 0
+        if starts(t, i, "const ") { a = i + 6 }
+        if starts(t, i, "data ") { a = i + 5 }
+        if starts(t, i, "fn ") { a = i + 3 }
+        if a > 0 {
+            e = a
+            while letter(t[e]) { e += 1 }
+            w = t[a : e]
+            if t[a] != '_' and w != "main" { o[O_NAMES] = join(o[O_NAMES], w, " ") }
+        }
+        i = find(t, 10, i) + 1
+    }
+}
+fn own(o, w) { if len(w) < 2 { return 0 } return inside(o[O_NAMES], join(" ", w, " ")) }
+fn least_of(a, b) { if a < b { return a } return b }
+# The names behind `use`: those that are not among the files stay
+fn used(o, s) {
+    i = 0
+    s = join(s, " ")
+    while i < len(s) {
+        if not letter(s[i]) { i += 1 continue }
+        e = i
+        while letter(s[e]) { e += 1 }
+        w = s[i : e]
+        if not inside(o[O_FILES], join("/", w, ".txt,")) and not inside(join(",", o[O_USES]), join(",", w, ",")) { o[O_USES] = join(o[O_USES], w, ",") }
+        i = e
+    }
+}
+fn inside(t, s) { return place(t, s) >= 0 }
+fn place(t, s) {
+    i = 0
+    n = len(s)
+    loop {
+        i = find(t, s[0], i)
+        if i + n > len(t) { return -1 }
+        if t[i : i + n] == s { return i }
+        i += 1
+    }
+}
+# A text in quotes becomes a part of the table
+fn worded(o, s) {
+    s = plain(s)
+    t = o[O_TABLE][0 : o[O_WORDS]]
+    a = place(t, s)
+    if a < 0 { a = o[O_WORDS] paste(o[O_TABLE], a, s) o[O_WORDS] = a + len(s) }
+    say(o, join(o[O_FRONT], "texts[", decimal(a), " : ", decimal(a + len(s)), "]"))
+}
+fn plain(s) {
+    b = bytes(len(s))
+    n = 0
+    i = 0
+    while i < len(s) {
+        c = s[i]
+        if c == 92 {
+            i += 1
+            c = s[i]
+            if c == 'n' { c = 10 } else if c == 't' { c = 9 } else if c == 'r' { c = 13 } else if c == '0' { c = 0 } else if c == 'x' { c = digit(s[i + 1]) * 16 + digit(s[i + 2]) i += 2 }
+        }
+        b[n] = c
+        n += 1
+        i += 1
+    }
+    return b[0 : n]
+}
+fn digit(c) { if c <= '9' { return c - '0' } return (c | 32) - 'a' + 10 }
+fn written(b) {
+    h = "0123456789abcdef"
+    for i in 0 .. len(b) {
+        c = b[i]
+        if c == 10 { put("\\n") } else if c == 0 { put("\\0") } else if c == '"' or c == 92 { put("\\", c) } else if c < 32 or c > 126 { put("\\x", h[c >> 4], h[c & 15]) } else { put(c) }
+    }
+}

@@ -1,0 +1,29 @@
+# Times as people write them. Seconds since 1970 and a zone like +0130
+use base
+data MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec"
+data DAYS = "ThuFriSatSunMonTueWed"
+fn zone_minutes(z) { if len(z) < 5 { return 0 } v = number(z[1 : 3]) * 60 + number(z[3 : 5]) if z[0] == '-' { return 0 - v } return v }
+# Days since 1970 become year << 16 | month << 8 | day
+fn calendar(d) {
+    z = d + 719468
+    e = z / 146097
+    if z < 0 { e = (z - 146096) / 146097 }
+    o = z - e * 146097
+    y = (o - o / 1460 + o / 36524 - o / 146096) / 365
+    n = o - (365 * y + y / 4 - y / 100)
+    p = (5 * n + 2) / 153
+    m = p + 3
+    y += e * 400
+    if m > 12 { m -= 12 y += 1 }
+    return y << 16 | m << 8 | n - (153 * p + 2) / 5 + 1
+}
+fn date_text(s, zone) {
+    s += zone_minutes(zone) * 60
+    d = s / 86400
+    if s % 86400 < 0 { d -= 1 }
+    t = s - d * 86400
+    c = calendar(d)
+    w = (d % 7 + 7) % 7
+    m = c >> 8 & 255
+    return join(DAYS[w * 3 : w * 3 + 3], " ", MONTHS[m * 3 - 3 : m * 3], join(" ", decimal(c & 255), " ", join(digits(t / 3600, 2), ":", digits(t / 60 % 60, 2), join(":", digits(t % 60, 2), " ", join(decimal(c >> 16), " ", zone)))))
+}

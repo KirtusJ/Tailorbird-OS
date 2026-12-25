@@ -1,0 +1,123 @@
+# The index: what the next commit will hold (.git/index). A table of files, see table.txt. Forms 2, 3 and 4 are read, 2 and 3 are written.
+use base, table
+fn index_file(r) { return join(r[R_GIT], "/index") }
+fn index(r) { if kind(r[R_INDEX]) != 3 { index_read(r) } return r[R_INDEX] }
+fn index_read(r) {
+    f = p_facts(r, index_file(r))
+    d = p_read(r, index_file(r))
+    if kind(d) != 2 or kind(f) != 2 { r[R_STOOD] = nil r[R_INDEX] = table(256) return 0 }
+    r[R_STOOD] = f
+    if len(d) < 32 { return _bad(r, "it is too short") }
+    if d[0 : 4] != "DIRC" { return _bad(r, "it does not begin like one") }
+    v = get4b(d, 4)
+    if v < 2 or v > 4 { return _bad(r, join("its form is ", decimal(v), ", and only 2, 3 and 4 are known here")) }
+    if sha1(d[0 : len(d) - 20]) != d[len(d) - 20 : len(d)] { if is_id(d[len(d) - 20 : len(d)]) { return _bad(r, "its checksum is wrong") } }
+    n = get4b(d, 8)
+    if n > len(d) / 24 { return _bad(r, "it makes no sense") }
+    t = table(n + 256)
+    at = 12
+    last = store(4096)
+    for i in 0 .. n { at = _entry(t, d, at | v << 48, last) if at < 0 { return _bad(r, "it makes no sense") } }
+    # what follows can be left out if it begins with a capital letter
+    while at + 28 <= len(d) {
+        if d[at] < 'A' or d[at] > 'Z' { return _bad(r, join("it uses something that is not known here: ", d[at : at + 4])) }
+        at += 8 + get4b(d, at + 4)
+    }
+    for i in 1 .. n { if order(name_at(t, i - 1), name_at(t, i)) > 0 { return _bad(r, "it is not in order") } }
+    r[R_INDEX] = t
+}
+fn _bad(r, why) { return quit(r, join("the index of this repository cannot be used: ", why, " (", index_file(r), ")")) }
+# The entry at w & (1 << 48) - 1 of form w >> 48. Where the next one begins, or -1
+fn _entry(t, d, w, last) {
+    at = w & (1 << 48) - 1
+    form = w >> 48
+    if at + 62 > len(d) { return -1 }
+    f = get2b(d, at + 60)
+    more = 0
+    e = at + 62
+    if f & 0x4000 { more = get2b(d, e) e += 2 }
+    if form == 4 {
+        c = d[e]
+        k = c & 127
+        e += 1
+        while c > 127 { c = d[e] k = k + 1 << 7 | c & 127 e += 1 }
+        z = find(d, 0, e)
+        if k > last[1] or z >= len(d) { return -1 }
+        name = join(last[0][0 : last[1] - k], d[e : z])
+        next_ = z + 1
+        last[1] = 0
+        stored(last, name)
+    } else {
+        z = find(d, 0, e)
+        if z >= len(d) { return -1 }
+        name = d[e : z]
+        next_ = at + (z - at + 8 & -8)
+    }
+    if len(name) == 0 { return -1 }
+    i = row_new(t, name, get4b(d, at + 24), d[at + 40 : at + 60])
+    b = row(t, i)
+    set4(b, W_STAGE, f >> 12 & 3)
+    paste(b, W_STAT, d[at : at + 40])
+    set4(b, W_MORE, more | (f >> 15) << 16)
+    return next_
+}
+# Writes the index anew. Nobody else may have written it since it was read
+fn index_write(r) {
+    f = p_facts(r, index_file(r))
+    if not _same_file(f, r[R_STOOD]) { return quit(r, "somebody else changed the index of this repository in the meantime. Nothing of it was touched. Please try it again") }
+    t = in_order(r[R_INDEX])
+    r[R_INDEX] = t
+    form = 2
+    n = t[T_N]
+    for i in 0 .. n { if get4(row(t, i), W_MORE) & 0xffff { form = 3 } }
+    o = bytes(12 + n * 72 + t[T_NAMES][1] + 32)
+    paste(o, 0, "DIRC")
+    set4b(o, 4, form)
+    set4b(o, 8, n)
+    at = 12
+    for i in 0 .. n { at = _entry_written(t, i, o, at) }
+    paste(o, at, sha1(o[0 : at]))
+    if not p_write(r, index_file(r), o[0 : at + 20]) { return quit(r, "the index could not be written") }
+    r[R_STOOD] = p_facts(r, index_file(r))
+}
+fn _same_file(a, b) { if kind(a) != kind(b) { return 0 } if kind(a) != 2 { return 1 } return a == b }
+fn _entry_written(t, i, o, at) {
+    b = row(t, i)
+    name = name_at(t, i)
+    paste(o, at, b[W_STAT : W_STAT + 40])
+    set4b(o, at + 24, get4(b, W_MODE))
+    paste(o, at + 40, b[W_ID : W_ID + 20])
+    more = get4(b, W_MORE)
+    f = get4(b, W_STAGE) << 12 | least(len(name), 0xfff) | (more >> 16) << 15
+    e = at + 62
+    if more & 0xffff { f = f | 0x4000 set2b(o, e, more & 0xffff) e += 2 }
+    set2b(o, at + 60, f)
+    paste(o, e, name)
+    return at + (e + len(name) - at + 8 & -8)
+}
+fn conflicts(t) { n = 0 for i in 0 .. t[T_N] { if stage_at(t, i) > 0 and not flags_at(t, i) & GONE { n += 1 } } return n }
+
+# ---- Size and time of a file stand in the index, so that not every file has to be read each time
+# f: what p_facts says, or 17 bytes like it
+fn stat_put(b, f) {
+    ms = get8(f, 9)
+    s = b[W_STAT : W_STAT + 40]
+    paste(s, 0, bytes(24))
+    set4b(s, 0, ms / 1000 & 0xffffffff)
+    set4b(s, 4, ms % 1000 * 1000000)
+    set4b(s, 8, ms / 1000 & 0xffffffff)
+    set4b(s, 12, ms % 1000 * 1000000)
+    set4b(s, 36, get8(f, 1) & 0xffffffff)
+}
+# Does the file look as it did when the index was written? 1 yes, 0 it is another one, -1 it has to be read. The time of the index itself decides whether
+# a file can have changed afterwards without anybody seeing it
+fn stat_same(r, b, f) {
+    s = b[W_STAT : W_STAT + 40]
+    # git writes 0 for the length if a file may have changed in the same moment as the index: then it has to be read
+    if get4b(s, 36) != get8(f, 1) & 0xffffffff { if get4b(s, 36) == 0 { return -1 } return 0 }
+    ms = get8(f, 9)
+    if get4b(s, 8) != ms / 1000 & 0xffffffff or get4b(s, 12) / 1000000 != ms % 1000 { return -1 }
+    if kind(r[R_STOOD]) != 2 { return -1 }
+    if ms >= get8(r[R_STOOD], 9) { return -1 }
+    return 1
+}

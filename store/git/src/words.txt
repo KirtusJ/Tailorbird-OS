@@ -1,0 +1,66 @@
+# The words behind a command: options are taken out one after the other, and what is left over are names. Words behind -- are always names of files.
+use base
+# Where -- stands, or the end
+fn _end(r) { n = r[R_WORDN] for i in 1 .. n { if r[R_WORDS][i] == "--" { return i } } return n }
+fn _out(r, i) { w = r[R_WORDS] n = r[R_WORDN] while i + 1 < n { w[i] = w[i + 1] i += 1 } r[R_WORDN] = n - 1 }
+# Is this option there? How often. It is gone afterwards
+fn opt(r, name) {
+    k = 0
+    i = 1
+    while i < _end(r) { if r[R_WORDS][i] == name { _out(r, i) k += 1 } else { i += 1 } }
+    return k
+}
+fn opt2(r, a, b) { return opt(r, a) + opt(r, b) }
+# What stands behind an option: "-m text", or "--message=text". nil if it is not there. The first one, so that it can be asked again for the next
+fn value(r, name) {
+    i = 1
+    while i < _end(r) {
+        w = r[R_WORDS][i]
+        if w == name {
+            if i + 1 >= r[R_WORDN] { return quit(r, join("something is missing behind ", name)) }
+            v = r[R_WORDS][i + 1]
+            _out(r, i)
+            _out(r, i)
+            return v
+        }
+        if starts(name, "--") and starts(w, name) { if w[len(name) : least(len(name) + 1, len(w))] == "=" { _out(r, i) return w[len(name) + 1 : len(w)] } }
+        i += 1
+    }
+    return nil
+}
+fn value2(r, a, b) { v = value(r, a) if kind(v) == 2 { return v } return value(r, b) }
+# -am text is -a -m text, and -n5 is -n 5. flags: letters that stand alone, values: letters with something behind them
+fn spread(r, flags, values) {
+    i = 1
+    while i < _end(r) {
+        w = r[R_WORDS][i]
+        if len(w) > 2 { if w[0] == '-' and w[1] != '-' {
+            if find(flags, w[1], 0) < len(flags) { _split(r, i, w[0 : 2], join("-", w[2 : len(w)])) }
+            else if find(values, w[1], 0) < len(values) { _split(r, i, w[0 : 2], w[2 : len(w)]) i += 1 }
+        } }
+        i += 1
+    }
+}
+fn _split(r, i, a, b) {
+    n = r[R_WORDN]
+    l = list(n + 1)
+    for k in 0 .. n { l[k + (k > i)] = r[R_WORDS][k] }
+    l[i] = a
+    l[i + 1] = b
+    r[R_WORDS] = l
+    r[R_WORDN] = n + 1
+}
+# Nothing that looks like an option may be left. What it can do instead is said
+fn no_more_options(r) {
+    for i in 1 .. _end(r) {
+        w = r[R_WORDS][i]
+        if len(w) > 1 { if w[0] == '-' { return quit(r, join("git ", r[R_WORDS][0], " does not know ", w, " here. See: git help ", r[R_WORDS][0])) } }
+    }
+    return 0
+}
+# How many names there are before --, and which. word(r, 1) is the first
+fn names(r) { return _end(r) - 1 }
+fn word(r, i) { return r[R_WORDS][i] }
+# From which word on the files are named: behind --, or the end
+fn files_from(r) { return least(_end(r) + 1, r[R_WORDN]) }
+fn has_dash(r) { return _end(r) < r[R_WORDN] }

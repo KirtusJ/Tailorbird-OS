@@ -1,0 +1,192 @@
+# Tables of files. The index is one, and so is every tree when all its folders are laid out one behind the other. In the order of their names, byte for byte.
+# t is a list: rows, names, and how many rows. A row has 88 bytes.
+use base, objects
+const T_ROWS = 0
+const T_NAMES = 1
+const T_N = 2
+const WIDE = 88
+const W_NAME = 0        # where its name lies, and how long it is
+const W_LONG = 4
+const W_MODE = 8
+const W_STAGE = 12      # 0, or with a conflict 1 what both had, 2 ours, 3 theirs
+const W_ID = 16
+const W_FLAGS = 36
+const W_STAT = 40       # 40 bytes as they stand in the index: times, device, number, mode, owner, size. High byte first
+const W_MORE = 80       # what version 3 of the index has more
+const GONE = 1          # it is not in the table any more, as soon as it is put in order
+const MARKED = 2
+const FRESH = 4
+fn table(n) { t = list(3) t[T_ROWS] = store(n * WIDE) t[T_NAMES] = store(n * 32 + 64) t[T_N] = 0 return t }
+# One more row at the end. Its number
+fn row_new(t, name, mode, id) {
+    i = t[T_N]
+    at = room(t[T_ROWS], WIDE)
+    n = stored(t[T_NAMES], name)
+    b = t[T_ROWS][0]
+    paste(b, at, bytes(WIDE))
+    set4(b, at + W_NAME, n)
+    set4(b, at + W_LONG, len(name))
+    set4(b, at + W_MODE, mode)
+    paste(b, at + W_ID, id)
+    t[T_N] = i + 1
+    return i
+}
+fn row(t, i) { return t[T_ROWS][0][i * WIDE : i * WIDE + WIDE] }
+fn name_at(t, i) { b = t[T_ROWS][0] a = get4(b, i * WIDE) return t[T_NAMES][0][a : a + get4(b, i * WIDE + W_LONG)] }
+fn mode_at(t, i) { return get4(t[T_ROWS][0], i * WIDE + W_MODE) }
+fn stage_at(t, i) { return get4(t[T_ROWS][0], i * WIDE + W_STAGE) }
+fn id_at(t, i) { return t[T_ROWS][0][i * WIDE + W_ID : i * WIDE + W_ID + 20] }
+fn flags_at(t, i) { return get4(t[T_ROWS][0], i * WIDE + W_FLAGS) }
+fn flag_row(t, i, f) { b = t[T_ROWS][0] set4(b, i * WIDE + W_FLAGS, get4(b, i * WIDE + W_FLAGS) | f) }
+# A row of another table, with everything in it
+fn row_copied(t, u, i) {
+    x = u[T_ROWS][0][i * WIDE : i * WIDE + WIDE]
+    k = row_new(t, name_at(u, i), get4(x, W_MODE), x[W_ID : W_ID + 20])
+    paste(t[T_ROWS][0], k * WIDE + W_MODE, x[W_MODE : WIDE])
+    return k
+}
+# The first row that is not before `name`
+fn row_from(t, name) {
+    a = 0
+    b = t[T_N]
+    while a < b { m = a + b >> 1 if order(name_at(t, m), name) < 0 { a = m + 1 } else { b = m } }
+    return a
+}
+# The row with this name, or -1. The table has to be in order
+fn row_called(t, name) { i = row_from(t, name) if i < t[T_N] { if name_at(t, i) == name { return i } } return -1 }
+# Is there something in the folder `name`? The first row in it, or -1
+fn row_in(t, name) { n = join(name, "/") i = row_from(t, n) if i < t[T_N] { if starts(name_at(t, i), n) { return i } } return -1 }
+# Puts the rows in the order of their names and stages, and leaves out those that are gone. In a new table
+fn in_order(t) {
+    n = t[T_N]
+    k = bytes(n * 8 + 8)
+    s = store(t[T_NAMES][1] + n * 6 + 16)
+    m = 0
+    for i in 0 .. n {
+        if flags_at(t, i) & GONE { continue }
+        x = name_at(t, i)
+        at = room(s, len(x) + 6)
+        paste(s[0], at, x)
+        # behind the name a 0, so that a shorter name comes first, then the stage, and the row where nobody looks
+        s[0][at + len(x)] = 0
+        s[0][at + len(x) + 1] = stage_at(t, i)
+        set4(s[0], at + len(x) + 2, i)
+        set8(k, m * 8, at | len(x) + 2 << 32)
+        m += 1
+    }
+    sort_names(s[0], k, m)
+    o = table(m + 16)
+    for i in 0 .. m { v = get8(k, i * 8) row_copied(o, t, get4(s[0], (v & 0xffffffff) + (v >> 32))) }
+    return o
+}
+# All files below the tree id, with `front` before their names
+fn laid_out(r, id, front, t) {
+    b = tree(r, id)
+    at = 0
+    while at < len(b) {
+        m = entry_mode(b, at)
+        if is_folder(m) { laid_out(r, entry_id(b, at), join(front, entry_name(b, at), "/"), t) } else { row_new(t, join(front, entry_name(b, at)), m, entry_id(b, at)) }
+        at = entry_next(b, at)
+    }
+}
+fn table_of(r, id) { t = table(1024) if kind(id) == 2 { laid_out(r, id, "", t) } return t }
+
+# ---- What is different between two trees. A row has the name, and what was and what is. The parts of the tree that are the same are never looked at
+# In c, a table too: mode and id are the new ones, and in the place of what the index has: 40 the old mode, 44 the old id, 64 what happened: A, D, M, T, R, C or U,
+# 68 of 100 how much of a file with a new name stayed the same, 72 where its old name lies among the names, or -1, 76 how long that is (see renames.txt)
+const D_MODE = 40
+const D_ID = 44
+const D_WHAT = 64
+const D_LIKE = 68
+const D_FROM = 72
+const D_LONG = 76
+fn change(c, name, old, new) {
+    if kind(old) != 2 { what = 'A' old = bytes(24) } else if kind(new) != 2 { what = 'D' new = bytes(24) } else { what = 'M' if get4(old, 0) >> 12 != get4(new, 0) >> 12 { what = 'T' } }
+    i = row_new(c, name, get4(new, 0), new[4 : 24])
+    b = c[T_ROWS][0]
+    paste(b, i * WIDE + D_MODE, old[0 : 24])
+    set4(b, i * WIDE + D_WHAT, what)
+    set4(b, i * WIDE + D_FROM, 0xffffffff)
+    return i
+}
+fn what_at(c, i) { return get4(c[T_ROWS][0], i * WIDE + D_WHAT) }
+fn old_mode(c, i) { return get4(c[T_ROWS][0], i * WIDE + D_MODE) }
+fn old_id(c, i) { return c[T_ROWS][0][i * WIDE + D_ID : i * WIDE + D_ID + 20] }
+fn came_from(c, i) { return signed(get4(c[T_ROWS][0], i * WIDE + D_FROM), 32) }
+# Mode and id as 24 bytes
+fn both(mode, id) { o = bytes(24) set4(o, 0, mode) paste(o, 4, id) return o }
+# What is different between the trees a and b goes into c. nil stands for nothing. specs: only for these paths, or nil: see paths.txt
+fn tree_changes(r, ab, c, specs) { k = list(2) k[0] = c k[1] = specs _trees(r, k, ab, "") }
+fn pair(a, b) { l = list(2) l[0] = a l[1] = b return l }
+fn _trees(r, k, ab, front) {
+    if kind(ab[0]) == 2 and kind(ab[1]) == 2 { if ab[0] == ab[1] { return 0 } }
+    x = ""
+    y = ""
+    if kind(ab[0]) == 2 { x = tree(r, ab[0]) }
+    if kind(ab[1]) == 2 { y = tree(r, ab[1]) }
+    i = 0
+    j = 0
+    while i < len(x) or j < len(y) {
+        if i >= len(x) { d = 1 } else if j >= len(y) { d = -1 } else { d = _entries(x, i, y, j) }
+        old = nil
+        new = nil
+        n = ""
+        if d < 1 { old = both(entry_mode(x, i), entry_id(x, i)) n = join(front, entry_name(x, i)) i = entry_next(x, i) }
+        if d > -1 { new = both(entry_mode(y, j), entry_id(y, j)) n = join(front, entry_name(y, j)) j = entry_next(y, j) }
+        if d == 0 { if old == new { continue } }
+        _entry_pair(r, k, n, pair(old, new))
+    }
+}
+# Something called n is not the same on both sides. Folders are looked into
+fn _entry_pair(r, k, n, w) {
+    folder = 0
+    a = nil
+    b = nil
+    if kind(w[0]) == 2 { if is_folder(get4(w[0], 0)) { folder = 1 a = w[0][4 : 24] } }
+    if kind(w[1]) == 2 { if is_folder(get4(w[1], 0)) { folder = 1 b = w[1][4 : 24] } }
+    if kind(k[1]) == 3 { if not in_specs(k[1], n, folder) { return 0 } }
+    if folder { return _trees(r, k, pair(a, b), join(n, "/")) }
+    change(k[0], n, w[0], w[1])
+}
+# The order of entries in a tree: a folder counts as if / stood behind its name
+fn _entries(x, i, y, j) {
+    a = entry_name(x, i)
+    b = entry_name(y, j)
+    n = least(len(a), len(b))
+    d = order(a[0 : n], b[0 : n])
+    if d != 0 { return d }
+    return _behind(a, n, entry_mode(x, i)) - _behind(b, n, entry_mode(y, j))
+}
+fn _behind(a, n, mode) { if len(a) > n { return a[n] } if is_folder(mode) { return '/' } return 0 }
+
+# ---- The other way: a table in order becomes trees. The id of the uppermost one. Rows with a stage are not allowed here
+fn trees_from(r, t) { x = _tree_from(r, t, 0, 0) return x[0 : 20] }
+# The tree of all rows from i on whose names begin like that of row i up to letter `skip`: its id, and 8 bytes: the first row that is not in it
+fn _tree_from(r, t, i, skip) {
+    o = store(4096)
+    n = t[T_N]
+    front = ""
+    if n > 0 { front = join(name_at(t, i)[0 : skip]) }
+    while i < n {
+        x = name_at(t, i)
+        if skip > 0 { if not starts(x, front) { break } }
+        e = find(x, '/', skip)
+        if e < len(x) {
+            s = _tree_from(r, t, i, e + 1)
+            _entry_out(o, 0x4000, x[skip : e], s[0 : 20])
+            i = get8(s, 20)
+        } else { _entry_out(o, mode_at(t, i), x[skip : e], id_at(t, i)) i += 1 }
+    }
+    v = bytes(28)
+    paste(v, 0, object_new(r, TREE, all_in(o)))
+    set8(v, 20, i)
+    return v
+}
+fn _entry_out(o, mode, name, id) {
+    stored(o, octal(mode))
+    stored(o, " ")
+    stored(o, name)
+    stored(o, "\0")
+    stored(o, id)
+}
+fn octal(v) { o = bytes(8) n = 8 while v > 0 { n -= 1 o[n] = '0' + (v & 7) v = v >> 3 } return o[n : 8] }

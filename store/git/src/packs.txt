@@ -1,0 +1,360 @@
+# Packs: many objects in one file, most of them written as what is different from another one. Here they are read. sink.txt writes them.
+#
+# A pack is never in memory as a whole: pieces of it lie in eight windows. What was made of it lies in the arena, a ring in which the oldest is written over,
+# because the next object is probably built from it. Where an object is, is one number: which pack << 40 | where in it.
+use base, zip
+const P_NAME = 0        # the name of its file, without .pack
+const P_IDS = 1         # its index, or nil
+const P_N = 2           # how many objects it has
+const P_SIZE = 3
+const P_FAR = 40
+const ARENA_LEAST = 2097152
+const ARENA_MOST = 50331648
+const SLOTS = 4096      # 32 bytes each: where the object is and 1 more, its place on the ring (which only grows), how long, what it is
+
+# All packs that have an index
+fn packs_in(r) {
+    r[R_PACKN] = 0
+    f = join(r[R_GIT], "/objects/pack")
+    l = p_list(r, f)
+    if kind(l) != 2 { r[R_PACKS] = list(8) return 0 }
+    n = 0
+    at = 0
+    while at < len(l) { n += ends(listed(l, at), ".idx") at = after(l, at) }
+    r[R_PACKS] = list(n + 8)
+    at = 0
+    while at < len(l) {
+        x = listed(l, at)
+        if ends(x, ".idx") { _open(r, join(f, "/", x[0 : len(x) - 4])) }
+        at = after(l, at)
+    }
+}
+# What p_list gives: for each 2 bytes length of its name, 1 kind (1 file, 2 folder), 8 size, 8 time, its name
+fn after(l, at) { return at + 19 + get2(l, at) }
+fn listed(l, at) { return l[at + 19 : at + 19 + get2(l, at)] }
+fn _open(r, name) {
+    f = p_facts(r, join(name, ".pack"))
+    if kind(f) != 2 { return 0 }
+    x = p_read(r, join(name, ".idx"))
+    if kind(x) != 2 { return quit(r, join("this file cannot be read: ", name, ".idx")) }
+    p = list(4)
+    p[P_NAME] = name
+    p[P_IDS] = x
+    p[P_SIZE] = get8(f, 1)
+    if len(x) < 1072 { return quit(r, join("this index of a pack is damaged: ", name, ".idx")) }
+    if get4b(x, 0) != 0xff744f63 or get4b(x, 4) != 2 { return quit(r, join("this index of a pack has a form that is not known here: ", name, ".idx")) }
+    n = get4b(x, 8 + 255 * 4)
+    if len(x) < 1072 + n * 28 { return quit(r, join("this index of a pack is damaged: ", name, ".idx")) }
+    p[P_N] = n
+    pack_more(r, p)
+}
+# One more pack. Its number
+fn pack_more(r, p) {
+    n = r[R_PACKN]
+    if n == len(r[R_PACKS]) { l = list(n * 2 + 8) for i in 0 .. n { l[i] = r[R_PACKS][i] } r[R_PACKS] = l }
+    r[R_PACKS][n] = p
+    r[R_PACKN] = n + 1
+    return n
+}
+# Object i of an index, counted from 0
+fn index_id(x, i) { return x[1032 + i * 20 : 1052 + i * 20] }
+fn index_place(p, i) {
+    x = p[P_IDS]
+    n = p[P_N]
+    v = get4b(x, 1032 + n * 24 + i * 4)
+    if v >> 31 { v = 1032 + n * 28 + (v & 0x7fffffff) * 8 v = get4b(x, v) << 32 | get4b(x, v + 4) }
+    return v
+}
+# The first object in this index that is not before id. b: at least 8 bytes of an id are compared
+fn index_from(p, id) {
+    x = p[P_IDS]
+    a = 0
+    if id[0] > 0 { a = get4b(x, 4 + id[0] * 4) }
+    b = get4b(x, 8 + id[0] * 4)
+    # the first 7 bytes behind the one that the list at the beginning is about
+    v = get4b(id, 1) << 24 | get4b(id, 4) & 0xffffff
+    while a < b {
+        m = a + b >> 1
+        i = 1032 + m * 20
+        w = get4b(x, i + 1) << 24 | get4b(x, i + 4) & 0xffffff
+        if w < v { a = m + 1 continue }
+        if w == v { if order(x[i : i + 20], id) < 0 { a = m + 1 continue } }
+        b = m
+    }
+    return a
+}
+# Where object id is, or -1
+fn packed_at(r, id) {
+    for i in 0 .. r[R_PACKN] {
+        p = r[R_PACKS][i]
+        if kind(p[P_IDS]) != 2 { continue }
+        k = index_from(p, id)
+        if k < p[P_N] { if index_id(p[P_IDS], k) == id { return i << P_FAR | index_place(p, k) } }
+    }
+    return -1
+}
+
+# ---- Windows
+# Bytes of pack w >> 40 from w on: at least `need`, or all up to its end
+fn piece_at(r, w, need) {
+    k = w >> P_FAR
+    p = r[R_PACKS][k]
+    at = w & (1 << P_FAR) - 1
+    if at + need > p[P_SIZE] { need = p[P_SIZE] - at }
+    if need < 1 { return "" }
+    if kind(r[R_WINDOWS]) != 2 { _windows(r) }
+    size = len(r[R_WINDOWS]) / 8
+    if need > size - 65536 { return _large(r, p, w, need) }
+    t = r[R_WINDOW]
+    r[R_TICK] = r[R_TICK] + 1
+    old = 0
+    for i in 0 .. 8 {
+        if get8(t, i * 32) == k + 1 {
+            a = get8(t, i * 32 + 8)
+            e = get8(t, i * 32 + 16)
+            if at >= a and at + need <= e { set8(t, i * 32 + 24, r[R_TICK]) return r[R_WINDOWS][i * size + at - a : i * size + e - a] }
+        }
+        if get8(t, i * 32 + 24) < get8(t, old * 32 + 24) { old = i }
+    }
+    _window(r, p, old | k + 1 << 8, at)
+    a = get8(t, old * 32 + 8)
+    return r[R_WINDOWS][old * size + at - a : old * size + get8(t, old * 32 + 16) - a]
+}
+fn _windows(r) {
+    n = 0
+    for i in 0 .. r[R_PACKN] { n += r[R_PACKS][i][P_SIZE] }
+    k = 262144
+    if n > 8388608 { k = 1048576 }
+    r[R_WINDOWS] = bytes(k * 8)
+    r[R_WINDOW] = bytes(256)
+}
+fn _window(r, p, w, at) {
+    i = w & 255
+    size = len(r[R_WINDOWS]) / 8
+    a = at & -65536
+    b = p_some(r, join(p[P_NAME], ".pack"), a, least(size, p[P_SIZE] - a))
+    if kind(b) != 2 { return _lost(r, p) }
+    if a + len(b) <= at { return _lost(r, p) }
+    paste(r[R_WINDOWS], i * size, b)
+    t = r[R_WINDOW]
+    set8(t, i * 32, w >> 8)
+    set8(t, i * 32 + 8, a)
+    set8(t, i * 32 + 16, a + len(b))
+    set8(t, i * 32 + 24, r[R_TICK])
+}
+fn _lost(r, p) { return quit(r, join("this file cannot be read, or it is too short: ", p[P_NAME], ".pack")) }
+fn _large(r, p, w, need) {
+    b = p_some(r, join(p[P_NAME], ".pack"), w & (1 << P_FAR) - 1, need)
+    if kind(b) != 2 { return _lost(r, p) }
+    if len(b) != need { return _lost(r, p) }
+    return b
+}
+
+# ---- What stands in front of an object. In r[R_HEAD]: 0 what it is (6 and 7: something else, changed), 8 how long it is unpacked, 16 where its bytes begin,
+# 24 what it is built from, or -1, 32 to 51 the id of that, if it is named by it
+fn head_at(r, w) {
+    b = piece_at(r, w, 32)
+    h = r[R_HEAD]
+    if len(b) < 22 { return quit(r, "a pack ends in the middle of an object. It is damaged") }
+    c = b[0]
+    n = c & 15
+    at = 1
+    s = 4
+    while c > 127 and s < 60 { c = b[at] n = n | (c & 127) << s s += 7 at += 1 }
+    k = b[0] >> 4 & 7
+    set8(h, 0, k)
+    set8(h, 8, n)
+    set8(h, 24, -1)
+    if k == 6 {
+        c = b[at]
+        v = c & 127
+        i = at + 1
+        while c > 127 and i < 31 { c = b[i] v = v + 1 << 7 | c & 127 i += 1 }
+        at = i
+        if v < 1 or v > w & (1 << P_FAR) - 1 { return quit(r, "a pack makes no sense. It is damaged") }
+        set8(h, 24, w - v)
+    }
+    if k == 7 {
+        b = piece_at(r, w + at, 20)
+        if len(b) < 20 { return quit(r, "a pack ends in the middle of an object. It is damaged") }
+        paste(h, 32, b[0 : 20])
+        at += 20
+        set8(h, 24, _named(r, w, h[32 : 52]))
+    }
+    set8(h, 16, w + at)
+    if k == 0 or k == 5 { return quit(r, "a pack has an object of a kind that is not known. It is damaged") }
+    return k
+}
+# Where the object is that another one names by its id: in the same pack, if it is there
+fn _named(r, w, id) {
+    if kind(r[R_COMING]) == 3 { i = ids_get(r[R_COMING], id) if i >= 0 { return (w >> P_FAR << P_FAR) + i } }
+    p = r[R_PACKS][w >> P_FAR]
+    if kind(p[P_IDS]) == 2 { k = index_from(p, id) if k < p[P_N] { if index_id(p[P_IDS], k) == id { return (w >> P_FAR << P_FAR) + index_place(p, k) } } }
+    return packed_at(r, id)
+}
+# What lies packed at w and has n bytes when it is unpacked
+fn unpacked_at(r, w, n) {
+    need = n + n / 512 + 128
+    loop {
+        b = piece_at(r, w, need)
+        o = unpacked(r, b, n)
+        if kind(o) == 2 { return o }
+        # packed worse than anybody would think: once more with all there is
+        if r[R_USED] >= 0 or len(b) < need { return nil }
+        need = need * 4
+    }
+}
+
+# ---- The arena
+fn arena_new(r) {
+    n = 0
+    for i in 0 .. r[R_PACKN] { n += r[R_PACKS][i][P_SIZE] }
+    n = least(most(n * 4, ARENA_LEAST), ARENA_MOST) & -4096
+    r[R_ARENA] = bytes(n)
+    r[R_ARENAN] = 0
+    r[R_SLOTS] = bytes(SLOTS * 32)
+}
+fn _slot(w) { return ((w ^ w >> 13 ^ w >> 27) & SLOTS - 1) * 32 }
+# The place of what is known of object w, or -1
+fn _known(r, w) {
+    if kind(r[R_ARENA]) != 2 { return -1 }
+    s = _slot(w)
+    t = r[R_SLOTS]
+    if get8(t, s) != w + 1 { return -1 }
+    if get8(t, s + 8) < r[R_ARENAN] - len(r[R_ARENA]) { return -1 }
+    return s
+}
+# Room for object w, how: its length | its kind << 40. Where in the arena
+fn _arena_room(r, w, how) {
+    if kind(r[R_ARENA]) != 2 { arena_new(r) }
+    n = how & (1 << 40) - 1
+    all = len(r[R_ARENA])
+    at = r[R_ARENAN]
+    if at % all + n > all { at = (at / all + 1) * all }
+    r[R_ARENAN] = at + (n + 7 & -8)
+    s = _slot(w)
+    t = r[R_SLOTS]
+    set8(t, s, w + 1)
+    set8(t, s + 8, at)
+    set8(t, s + 16, n)
+    set8(t, s + 24, how >> 40)
+    return at % all
+}
+fn _in_arena(r, s) { t = r[R_SLOTS] at = get8(t, s + 8) % len(r[R_ARENA]) return r[R_ARENA][at : at + get8(t, s + 16)] }
+fn _fits(r, n) { if kind(r[R_ARENA]) != 2 { arena_new(r) } return n <= len(r[R_ARENA]) / 4 }
+
+# ---- An object
+# The object at w. r[R_KIND]: what it is
+fn packed_object(r, w) { b = packed_view(r, w) k = r[R_KIND] b = join(b) r[R_KIND] = k return b }
+# The same without a copy: it is good until the next object is read
+fn packed_view(r, w) {
+    # what is too large for the arena lies here, and is gone when this returns
+    big = list(1)
+    c = r[R_CHAIN]
+    n = 0
+    # down to something that is there, or whole
+    x = w
+    loop {
+        s = _known(r, x)
+        if s >= 0 { r[R_KIND] = get8(r[R_SLOTS], s + 24) break }
+        k = head_at(r, x)
+        if k < 5 { _whole(r, x, k, big) break }
+        if (n + 1) * 8 > len(c) { return quit(r, "a pack makes no sense: an object is built from others without end") }
+        set8(c, n * 8, x)
+        n += 1
+        x = get8(r[R_HEAD], 24)
+        if x < 0 { return quit(r, join("an object is missing that others are built from: ", hex(r[R_HEAD][32 : 52]))) }
+    }
+    # and up again
+    while n > 0 { n -= 1 y = get8(c, n * 8) _built(r, x, y, big) x = y }
+    if kind(big[0]) == 2 { return big[0] }
+    return _in_arena(r, _known(r, w))
+}
+fn _whole(r, w, k, big) {
+    h = r[R_HEAD]
+    n = get8(h, 8)
+    b = unpacked_at(r, get8(h, 16), n)
+    if kind(b) != 2 { return quit(r, "an object in a pack cannot be unpacked. The pack is damaged") }
+    r[R_KIND] = k
+    if not _fits(r, n) { big[0] = b return 0 }
+    at = _arena_room(r, w, n | k << 40)
+    paste(r[R_ARENA], at, b)
+}
+# Object y is built from x, which was used last
+fn _built(r, x, y, big) {
+    head_at(r, y)
+    h = r[R_HEAD]
+    d = unpacked_at(r, get8(h, 16), get8(h, 8))
+    if kind(d) != 2 { return quit(r, "an object in a pack cannot be unpacked. The pack is damaged") }
+    f = big[0]
+    old = -1
+    if kind(f) != 2 { s = _known(r, x) old = get8(r[R_SLOTS], s + 8) f = _in_arena(r, s) }
+    a = delta_size(d, 0)
+    if a < 0 { return _odd(r) }
+    b = delta_size(d, a >> 48)
+    if b < 0 { return _odd(r) }
+    n = b & (1 << 48) - 1
+    b = (a >> 48) + (b >> 48)
+    if a & (1 << 48) - 1 != len(f) { return _odd(r) }
+    if not _fits(r, n) {
+        o = bytes(n)
+        if not rebuilt(d, b, f, o) { return _odd(r) }
+        big[0] = o
+        return 0
+    }
+    # what it is built from must not be written over meanwhile
+    if old >= 0 and old < r[R_ARENAN] + 2 * n + 16 - len(r[R_ARENA]) { f = join(f) at = _arena_room(r, x, len(f) | r[R_KIND] << 40) paste(r[R_ARENA], at, f) f = r[R_ARENA][at : at + len(f)] }
+    at = _arena_room(r, y, n | r[R_KIND] << 40)
+    if not rebuilt(d, b, f, r[R_ARENA][at : at + n]) { return _odd(r) }
+    big[0] = nil
+}
+fn _odd(r) { return quit(r, "an object in a pack does not fit to the one it is built from. The pack is damaged") }
+
+# ---- What is different (a delta): the length of what was, the length of what will be, and then orders: copy so much from there, or: these bytes are new
+# The number at `at` | how many bytes it has << 48, or -1
+fn delta_size(d, at) {
+    v = 0
+    s = 0
+    i = at
+    loop {
+        if i >= len(d) or s > 42 { return -1 }
+        c = d[i]
+        i += 1
+        v = v | (c & 127) << s
+        s += 7
+        if c < 128 { return v | i - at << 48 }
+    }
+}
+# f and the orders in d from `at` on fill o. 0: they do not
+fn rebuilt(d, at, f, o) {
+    n = 0
+    e = len(d)
+    most_ = len(o)
+    while at < e {
+        c = d[at]
+        at += 1
+        if c < 128 {
+            if c == 0 or at + c > e or n + c > most_ { return 0 }
+            paste(o, n, d[at : at + c])
+            at += c
+            n += c
+            continue
+        }
+        if at + 7 > e { if at + _orders(c) > e { return 0 } }
+        p = 0
+        s = 0
+        if c & 1 { p = d[at] at += 1 }
+        if c & 2 { p = p | d[at] << 8 at += 1 }
+        if c & 4 { p = p | d[at] << 16 at += 1 }
+        if c & 8 { p = p | d[at] << 24 at += 1 }
+        if c & 16 { s = d[at] at += 1 }
+        if c & 32 { s = s | d[at] << 8 at += 1 }
+        if c & 64 { s = s | d[at] << 16 at += 1 }
+        if s == 0 { s = 65536 }
+        if p + s > len(f) or n + s > most_ { return 0 }
+        paste(o, n, f[p : p + s])
+        n += s
+    }
+    return n == most_
+}
+fn _orders(c) { n = 0 for i in 0 .. 7 { n += c >> i & 1 } return n }

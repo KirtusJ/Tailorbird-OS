@@ -1,0 +1,192 @@
+# Commits and their parents, as far as somebody asks. h is a list: where each commit is found by its id, a row of 64 bytes for each, the rows of their
+# parents, and a queue that always gives the newest one first.
+use base, objects, rev
+const H_IDS = 0
+const H_ROWS = 1
+const H_PARENTS = 2     # 4 bytes each
+const H_QUEUE = 3       # 16 bytes: the time, and which one came first << 32 | row
+const H_WAIT = 4        # how many wait there
+const H_SEQ = 5
+const H_LIVE = 6        # how many of them still matter
+const ROW = 64          # 0 id, 20 flags, 24 time, 32 where its parents are, 36 how many, 40 its tree, 60 how often it is in the queue
+const F_READ = 1
+const F_ONE = 2         # reached from the first side
+const F_TWO = 4         # from the second one
+const F_OLD = 8         # it does not matter any more: everything before it is known to belong to both
+const F_BASE = 16
+const F_SEEN = 32
+const F_NOT = 64        # it should not be shown, and nothing before it
+const F_GONE = 128      # it was taken from the queue
+fn history() {
+    h = list(7)
+    h[H_IDS] = ids(512)
+    h[H_ROWS] = store(512 * ROW)
+    h[H_PARENTS] = store(4096)
+    h[H_QUEUE] = store(512 * 16)
+    h[H_WAIT] = 0
+    h[H_SEQ] = 0
+    h[H_LIVE] = 0
+    return h
+}
+fn row_of(h, id) {
+    i = ids_get(h[H_IDS], id)
+    if i >= 0 { return i }
+    i = h[H_ROWS][1] / ROW
+    at = room(h[H_ROWS], ROW)
+    b = h[H_ROWS][0]
+    paste(b, at, bytes(ROW))
+    paste(b, at, id)
+    ids_put(h[H_IDS], id, i)
+    return i
+}
+fn row_id(h, i) { return h[H_ROWS][0][i * ROW : i * ROW + 20] }
+fn flags(h, i) { return get4(h[H_ROWS][0], i * ROW + 20) }
+fn flag(h, i, f) { b = h[H_ROWS][0] set4(b, i * ROW + 20, get4(b, i * ROW + 20) | f) }
+fn row_time(h, i) { return get8(h[H_ROWS][0], i * ROW + 24) }
+fn row_parents(h, i) { return get4(h[H_ROWS][0], i * ROW + 36) }
+fn row_parent(h, i, n) { return get4(h[H_PARENTS][0], (get4(h[H_ROWS][0], i * ROW + 32) + n) * 4) }
+fn row_tree(h, i) { return h[H_ROWS][0][i * ROW + 40 : i * ROW + 60] }
+# What the commit itself says goes into its row
+fn row_read(r, h, i) {
+    if flags(h, i) & F_READ { return 0 }
+    id = join(row_id(h, i))
+    b = object_as(r, id, COMMIT)
+    v = field(b, "committer", 0)
+    t = tree_of(b)
+    if kind(v) != 2 or kind(t) != 2 { return quit(r, join("this commit is damaged: ", hex(id))) }
+    n = 0
+    first = h[H_PARENTS][1] / 4
+    if not is_cut(r, id) {
+        loop {
+            p = parent_of(b, n)
+            if kind(p) != 2 { break }
+            k = row_of(h, p)
+            at = room(h[H_PARENTS], 4)
+            set4(h[H_PARENTS][0], at, k)
+            n += 1
+        }
+    }
+    b = h[H_ROWS][0]
+    set8(b, i * ROW + 24, time_in(v))
+    set4(b, i * ROW + 32, first)
+    set4(b, i * ROW + 36, n)
+    paste(b, i * ROW + 40, t)
+    flag(h, i, F_READ)
+}
+
+# ---- The queue is a heap
+fn _sooner(q, a, b) { x = get8(q, a * 16) y = get8(q, b * 16) if x != y { return x > y } return get8(q, a * 16 + 8) < get8(q, b * 16 + 8) }
+fn _swap(q, a, b) { x = get8(q, a * 16) y = get8(q, a * 16 + 8) set8(q, a * 16, get8(q, b * 16)) set8(q, a * 16 + 8, get8(q, b * 16 + 8)) set8(q, b * 16, x) set8(q, b * 16 + 8, y) }
+fn queue(r, h, i) {
+    row_read(r, h, i)
+    n = h[H_WAIT]
+    if n * 16 == h[H_QUEUE][1] { room(h[H_QUEUE], 16) }
+    q = h[H_QUEUE][0]
+    set8(q, n * 16, row_time(h, i))
+    set8(q, n * 16 + 8, h[H_SEQ] << 32 | i)
+    h[H_SEQ] = h[H_SEQ] + 1
+    h[H_WAIT] = n + 1
+    while n > 0 { p = (n - 1) / 2 if not _sooner(q, n, p) { break } _swap(q, n, p) n = p }
+    b = h[H_ROWS][0]
+    set4(b, i * ROW + 60, get4(b, i * ROW + 60) + 1)
+    if flags(h, i) & (F_OLD | F_NOT) == 0 { h[H_LIVE] = h[H_LIVE] + 1 }
+}
+# The newest one, or -1
+fn next(h) {
+    n = h[H_WAIT] - 1
+    if n < 0 { return -1 }
+    q = h[H_QUEUE][0]
+    i = get8(q, 8) & 0xffffffff
+    set8(q, 0, get8(q, n * 16))
+    set8(q, 8, get8(q, n * 16 + 8))
+    h[H_WAIT] = n
+    p = 0
+    loop {
+        a = p * 2 + 1
+        if a >= n { break }
+        if a + 1 < n { if _sooner(q, a + 1, a) { a += 1 } }
+        if not _sooner(q, a, p) { break }
+        _swap(q, a, p)
+        p = a
+    }
+    b = h[H_ROWS][0]
+    set4(b, i * ROW + 60, get4(b, i * ROW + 60) - 1)
+    if flags(h, i) & (F_OLD | F_NOT) == 0 { h[H_LIVE] = h[H_LIVE] - 1 }
+    return i
+}
+# From now on it does not matter any more
+fn aside(h, i, f) {
+    if flags(h, i) & (F_OLD | F_NOT) == 0 { h[H_LIVE] = h[H_LIVE] - get4(h[H_ROWS][0], i * ROW + 60) }
+    flag(h, i, f)
+}
+
+# ---- What two commits have in common. Both sides are followed back at once, always the newest commit first, until everything that is left was reached from both
+fn followed(r, h, a, b) {
+    i = row_of(h, a)
+    flag(h, i, F_ONE)
+    queue(r, h, i)
+    k = row_of(h, b)
+    flag(h, k, F_TWO)
+    if k != i { queue(r, h, k) }
+    while h[H_LIVE] > 0 { _follow(r, h, next(h)) }
+}
+fn _follow(r, h, i) {
+    f = flags(h, i) & (F_ONE | F_TWO | F_OLD)
+    if f == (F_ONE | F_TWO) { flag(h, i, F_BASE) f = f | F_OLD }
+    for n in 0 .. row_parents(h, i) {
+        p = row_parent(h, i, n)
+        g = flags(h, p)
+        if g & f == f { continue }
+        if f & F_OLD { aside(h, p, f) } else { flag(h, p, f) }
+        queue(r, h, p)
+    }
+}
+# The last commits that both have, one behind the other: usually one, none if they have nothing to do with each other
+fn bases(r, a, b) {
+    if a == b { return join(a) }
+    h = history()
+    followed(r, h, a, b)
+    o = store(200)
+    for i in 0 .. h[H_ROWS][1] / ROW { f = flags(h, i) if f & F_BASE and not f & F_OLD { stored(o, row_id(h, i)) } }
+    # clocks that go wrong can leave one that comes before another one
+    k = o[1] / 20
+    if k < 2 { return all_in(o) }
+    c = store(200)
+    for i in 0 .. k {
+        x = o[0][i * 20 : i * 20 + 20]
+        good = 1
+        for j in 0 .. k { if j != i { if is_before(r, x, o[0][j * 20 : j * 20 + 20]) { good = 0 } } }
+        if good { stored(c, x) }
+    }
+    return all_in(c)
+}
+# Is a the same as b, or among the commits that led to b?
+fn is_before(r, a, b) {
+    if a == b { return 1 }
+    h = history()
+    i = row_of(h, a)
+    row_read(r, h, i)
+    since = row_time(h, i)
+    k = row_of(h, b)
+    flag(h, k, F_SEEN)
+    queue(r, h, k)
+    late = 0
+    loop {
+        x = next(h)
+        if x < 0 { return 0 }
+        if x == i { return 1 }
+        # clocks go wrong, so a few that are older are looked at, too
+        if row_time(h, x) < since - 86400 { late += 1 if late > 200 { return 0 } }
+        for n in 0 .. row_parents(h, x) { p = row_parent(h, x, n) if flags(h, p) & F_SEEN == 0 { flag(h, p, F_SEEN) queue(r, h, p) } }
+    }
+}
+# How many commits only a has | how many only b has << 32
+fn apart(r, a, b) {
+    if a == b { return 0 }
+    h = history()
+    followed(r, h, a, b)
+    x = 0
+    y = 0
+    for i in 0 .. h[H_ROWS][1] / ROW { f = flags(h, i) & (F_ONE | F_TWO) if flags(h, i) & F_READ { x += f == F_ONE y += f == F_TWO } }
+    return x | y << 32
+}

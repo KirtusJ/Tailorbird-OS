@@ -1,0 +1,280 @@
+# For git (store/git): the checksum that names everything in a repository. It is SHA-1 (FIPS 180-4). Nobody should rely on it as a proof of anything any more, but
+# that is how git is made
+
+# The next block of 64 bytes goes into the 80 numbers of w
+fn git_words(w: write u32[80], a: read u8[64])
+    b: u32[] = a + 0
+    i = 0
+  link first
+    x: u32 = b[i]
+    x = swap x
+    w[i] = x
+    i += 1
+    if i < 16 -> first
+  link more
+    x = w[i - 3]
+    y: u32 = w[i - 8]
+    x ^= y
+    y = w[i - 14]
+    x ^= y
+    y = w[i - 16]
+    x ^= y
+    x = rotate x 31
+    w[i] = x
+    i += 1
+    if i < 80 -> more
+    return
+
+# 80 rounds, five in a row, because after five each letter is back in its place
+fn git_rounds(s: write u32[5], w: read u32[80])
+    a: u32 = s[0]
+    b: u32 = s[1]
+    c: u32 = s[2]
+    d: u32 = s[3]
+    e: u32 = s[4]
+    i = 0
+  link part1
+    x: u32 = w[i]
+    e += x
+    e += 0x5a827999
+    x = c ^ d
+    x &= b
+    x ^= d
+    e += x
+    x = rotate a 27
+    e += x
+    b = rotate b 2
+    x: u32 = w[i + 1]
+    d += x
+    d += 0x5a827999
+    x = b ^ c
+    x &= a
+    x ^= c
+    d += x
+    x = rotate e 27
+    d += x
+    a = rotate a 2
+    x: u32 = w[i + 2]
+    c += x
+    c += 0x5a827999
+    x = a ^ b
+    x &= e
+    x ^= b
+    c += x
+    x = rotate d 27
+    c += x
+    e = rotate e 2
+    x: u32 = w[i + 3]
+    b += x
+    b += 0x5a827999
+    x = e ^ a
+    x &= d
+    x ^= a
+    b += x
+    x = rotate c 27
+    b += x
+    d = rotate d 2
+    x: u32 = w[i + 4]
+    a += x
+    a += 0x5a827999
+    x = d ^ e
+    x &= c
+    x ^= e
+    a += x
+    x = rotate b 27
+    a += x
+    c = rotate c 2
+    i += 5
+    if i < 20 -> part1
+  link part2
+    x: u32 = w[i]
+    e += x
+    e += 0x6ed9eba1
+    x = b ^ c
+    x ^= d
+    e += x
+    x = rotate a 27
+    e += x
+    b = rotate b 2
+    x: u32 = w[i + 1]
+    d += x
+    d += 0x6ed9eba1
+    x = a ^ b
+    x ^= c
+    d += x
+    x = rotate e 27
+    d += x
+    a = rotate a 2
+    x: u32 = w[i + 2]
+    c += x
+    c += 0x6ed9eba1
+    x = e ^ a
+    x ^= b
+    c += x
+    x = rotate d 27
+    c += x
+    e = rotate e 2
+    x: u32 = w[i + 3]
+    b += x
+    b += 0x6ed9eba1
+    x = d ^ e
+    x ^= a
+    b += x
+    x = rotate c 27
+    b += x
+    d = rotate d 2
+    x: u32 = w[i + 4]
+    a += x
+    a += 0x6ed9eba1
+    x = c ^ d
+    x ^= e
+    a += x
+    x = rotate b 27
+    a += x
+    c = rotate c 2
+    i += 5
+    if i < 40 -> part2
+  link part3
+    x: u32 = w[i]
+    e += x
+    e += 0x8f1bbcdc
+    x = b | c
+    x &= d
+    y: u32 = b & c
+    x |= y
+    e += x
+    x = rotate a 27
+    e += x
+    b = rotate b 2
+    x: u32 = w[i + 1]
+    d += x
+    d += 0x8f1bbcdc
+    x = a | b
+    x &= c
+    y: u32 = a & b
+    x |= y
+    d += x
+    x = rotate e 27
+    d += x
+    a = rotate a 2
+    x: u32 = w[i + 2]
+    c += x
+    c += 0x8f1bbcdc
+    x = e | a
+    x &= b
+    y: u32 = e & a
+    x |= y
+    c += x
+    x = rotate d 27
+    c += x
+    e = rotate e 2
+    x: u32 = w[i + 3]
+    b += x
+    b += 0x8f1bbcdc
+    x = d | e
+    x &= a
+    y: u32 = d & e
+    x |= y
+    b += x
+    x = rotate c 27
+    b += x
+    d = rotate d 2
+    x: u32 = w[i + 4]
+    a += x
+    a += 0x8f1bbcdc
+    x = c | d
+    x &= e
+    y: u32 = c & d
+    x |= y
+    a += x
+    x = rotate b 27
+    a += x
+    c = rotate c 2
+    i += 5
+    if i < 60 -> part3
+  link part4
+    x: u32 = w[i]
+    e += x
+    e += 0xca62c1d6
+    x = b ^ c
+    x ^= d
+    e += x
+    x = rotate a 27
+    e += x
+    b = rotate b 2
+    x: u32 = w[i + 1]
+    d += x
+    d += 0xca62c1d6
+    x = a ^ b
+    x ^= c
+    d += x
+    x = rotate e 27
+    d += x
+    a = rotate a 2
+    x: u32 = w[i + 2]
+    c += x
+    c += 0xca62c1d6
+    x = e ^ a
+    x ^= b
+    c += x
+    x = rotate d 27
+    c += x
+    e = rotate e 2
+    x: u32 = w[i + 3]
+    b += x
+    b += 0xca62c1d6
+    x = d ^ e
+    x ^= a
+    b += x
+    x = rotate c 27
+    b += x
+    d = rotate d 2
+    x: u32 = w[i + 4]
+    a += x
+    a += 0xca62c1d6
+    x = c ^ d
+    x ^= e
+    a += x
+    x = rotate b 27
+    a += x
+    c = rotate c 2
+    i += 5
+    if i < 80 -> part4
+    x = s[0]
+    a += x
+    s[0] = a
+    x = s[1]
+    b += x
+    s[1] = b
+    x = s[2]
+    c += x
+    s[2] = c
+    x = s[3]
+    d += x
+    s[3] = d
+    x = s[4]
+    e += x
+    s[4] = e
+    return
+
+fn git_block(keep s: write u32[5], a: read u8[64])
+    own: local u32[80]
+    keep w = own
+    git_words(w, a)
+    git_rounds(s, w)
+    return
+
+# As many whole blocks of 64 bytes as b has go into the five numbers of s. How many bytes that were
+fn git_sha1(keep s: write u32[5], keep b: read u8[n], keep n) -> u64 gives result <= n
+    keep i = 0
+  link more
+    if i >= n -> done
+    x = n - i
+    if x < 64 -> done
+    a: u8[] = b + i
+    git_block(s, a)
+    i += 64
+    -> more
+  link done
+    i = i if i <= n else 0
+    return i

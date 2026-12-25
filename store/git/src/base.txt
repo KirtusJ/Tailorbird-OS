@@ -1,0 +1,302 @@
+# What all parts of git use: the list r that every function gets, words for the person, names of files, numbers, and two kinds of stores for much.
+#
+# Nothing here knows the system. Whatever has to do with files, the network, the time or the person goes through functions that begin with p_:
+# system.txt has them for Tailorbird OS, tests/git/linux.txt for the command on Linux, where the real git can look at the result.
+#
+#   p_read(r, name)  p_some(r, name, from, n)  p_facts(r, name)  p_list(r, folder)  p_write(r, name, bytes)  p_remove(r, name, all)
+#   p_folder(r, name)  p_big(r, name, size)  p_piece(r, bytes)  p_big_end(r)
+#   p_say(r, text)  p_quit(r, why)  p_now(r)  p_zone(r)  p_secret(r, address, name)  p_ask(r, request)  p_answer(r)  p_done(r)
+#
+# What a function makes is gone when it returns, except what it returns or puts into an older list, and that takes with it whatever lay beside it.
+# So nothing here puts things into r in a loop: large and lasting things lie in stores that are made once and grow by doubling.
+const R_CWD = 0         # the folder where the person is, a whole name
+const R_ROOT = 1        # the folder with the files, or nil: there are none here (a bare repository)
+const R_GIT = 2         # the folder .git
+const R_PRE = 3         # where R_CWD lies below R_ROOT: "", or a name with / behind it
+const R_OUT = 4         # what was said and is not shown yet
+const R_OUTN = 5
+const R_COLOUR = 6      # 1: a person looks at it, in a terminal with colours
+const R_CONF = 7        # what .git/config says
+const R_GLOBAL = 8      # the settings for all repositories
+const R_ZIP = 9         # what lasts while something is unpacked: see zip.txt
+const R_PACKER = 10
+const R_PACKS = 11      # see packs.txt
+const R_PACKN = 12
+const R_KIND = 13       # what the last object was: 1 commit, 2 tree, 3 blob, 4 tag
+const R_WINDOWS = 14    # pieces of packs that were read last, and 32 bytes about each: which pack and 1 more, where it begins, where it ends, when it was used
+const R_WINDOW = 15
+const R_TICK = 16
+const R_LOOSE = 17      # loose objects by the first byte of their ids: a store of ids, and for each byte where they are and how many
+const R_ARENA = 18      # objects that others may be built from
+const R_ARENAN = 19
+const R_SLOTS = 20
+const R_LOOSEAT = 21
+const R_CHAIN = 22
+const R_COMING = 23     # a pack that is being looked through and has no index yet
+const R_REFS = 24       # packed-refs, or nil: not read yet
+const R_INDEX = 25      # the index, or nil: see index.txt
+const R_STOOD = 26      # size and time of the index when it was read
+const R_SHALLOW = 27    # commits whose parents are not here
+const R_WORDS = 28      # the words of the command, and how many
+const R_WORDN = 29
+const R_RULES = 30      # what is ignored: see walk.txt
+const R_USED = 31       # how much of its input the last unpacking used
+const R_SINK = 32       # a pack that is being written: see sink.txt
+const R_SHORT = 33      # how many letters short ids have, 0: not known yet
+const R_WIDE = 34       # how many letters fit into a line
+const R_MOST = 35       # so many commits are shown if nobody says how many. 0: all
+const R_HEAD = 36       # what stands in front of an object in a pack: see packs.txt
+const R_OTHER = 37      # 1: the last name that was looked up stands for another name
+const R_PLACE = 38      # what the p_ functions keep
+const R_ALL = 39
+const COMMIT = 1
+const TREE = 2
+const BLOB = 3
+const TAG = 4
+
+# ---- What the person sees. Colours are bytes below 8, as the terminal has them: 1 plain, 2 faint, 3 blue, 4 red, 5 green
+const OUT = 32768
+fn say(r, b) {
+    n = r[R_OUTN]
+    if n + len(b) > OUT {
+        shown(r)
+        n = 0
+        while len(b) > OUT { p_say(r, b[0 : OUT]) b = b[OUT : len(b)] }
+    }
+    paste(r[R_OUT], n, b)
+    r[R_OUTN] = n + len(b)
+}
+fn shown(r) { n = r[R_OUTN] r[R_OUTN] = 0 if n > 0 { p_say(r, r[R_OUT][0 : n]) } }
+fn line(r, b) { say(r, b) say(r, "\n") }
+fn paint(r, c) { if r[R_COLOUR] { say(r, "\x01\x02\x03\x04\x05"[c - 1 : c]) } }
+# What comes from files may hold the bytes that are colours here
+fn say_raw(r, b) {
+    if r[R_COLOUR] {
+        k = 0
+        for i in 0 .. len(b) { k += b[i] < 9 }
+        if k > 0 { b = join(b) for i in 0 .. len(b) { if b[i] < 9 { b[i] = '?' } } }
+    }
+    say(r, b)
+}
+# It ends here. Nothing that was begun is left half done: whatever is written is written in an order in which any end is a good one
+fn quit(r, why) { shown(r) p_quit(r, why) }
+
+# ---- Bytes
+fn least(a, b) { if a < b { return a } return b }
+fn most(a, b) { if a > b { return a } return b }
+fn starts(a, b) { if len(a) < len(b) { return 0 } return a[0 : len(b)] == b }
+fn ends(a, b) { if len(a) < len(b) { return 0 } return a[len(a) - len(b) : len(a)] == b }
+fn starts_at(a, i, b) { if i + len(b) > len(a) { return 0 } return a[i : i + len(b)] == b }
+fn has(x) { return kind(x) == 2 }
+# Where w is in b, from i on, or -1
+fn where(b, w, i) {
+    end = len(b) - len(w)
+    while i <= end { i = find(b, w[0], i) if i > end { return -1 } if b[i : i + len(w)] == w { return i } i += 1 }
+    return -1
+}
+fn trim(b) {
+    i = 0
+    n = len(b)
+    while i < n { if b[i] > ' ' { break } i += 1 }
+    while n > i { if b[n - 1] > ' ' { break } n -= 1 }
+    return b[i : n]
+}
+fn small(c) { if c >= 'A' and c <= 'Z' { return c + 32 } return c }
+fn lower(b) { b = join(b) for i in 0 .. len(b) { b[i] = small(b[i]) } return b }
+# Which comes first, byte for byte? Below 0: a, 0: they are the same, above 0: b
+fn order(a, b) {
+    n = least(len(a), len(b))
+    i = 0
+    while i + 8 <= n { if get8(a, i) != get8(b, i) { break } i += 8 }
+    while i < n { if a[i] != b[i] { return a[i] - b[i] } i += 1 }
+    return len(a) - len(b)
+}
+fn is_number(b) { if len(b) == 0 or len(b) > 18 { return 0 } for i in 0 .. len(b) { if b[i] < '0' or b[i] > '9' { return 0 } } return 1 }
+# A number with zeros in front, n letters long
+fn digits(v, n) { o = bytes(n) while n > 0 { n -= 1 o[n] = '0' + v % 10 v = v / 10 } return o }
+fn padded(s, n) { o = bytes(most(n, len(s))) for i in 0 .. len(o) { o[i] = ' ' } paste(o, 0, s) return o }
+fn before_it(s, n) { o = bytes(most(n, len(s))) for i in 0 .. len(o) { o[i] = ' ' } paste(o, len(o) - len(s), s) return o }
+fn many(n, one, more) { if n == 1 { return join("1 ", one) } return join(decimal(n), " ", more) }
+# Part n of b, from 0, between bytes c. "" if there are not so many
+fn part(b, c, n) { at = 0 while n > 0 { at = find(b, c, at) + 1 if at > len(b) { return "" } n -= 1 } return b[at : find(b, c, at)] }
+
+# ---- Ids: 20 bytes, or 40 letters
+fn hex(b) {
+    o = bytes(len(b) * 2)
+    for i in 0 .. len(b) { h = b[i] >> 4 l = b[i] & 15 o[i * 2] = h + 48 + (h > 9) * 39 o[i * 2 + 1] = l + 48 + (l > 9) * 39 }
+    return o
+}
+fn nibble(c) { if c >= '0' and c <= '9' { return c - 48 } c = c | 32 if c >= 'a' and c <= 'f' { return c - 87 } return -1 }
+fn is_hex(b) { for i in 0 .. len(b) { if nibble(b[i]) < 0 { return 0 } } return 1 }
+# nil if t is no id
+fn unhex(t) {
+    if len(t) != 40 { return nil }
+    o = bytes(20)
+    for i in 0 .. 20 { a = nibble(t[i * 2]) b = nibble(t[i * 2 + 1]) if a < 0 or b < 0 { return nil } o[i] = a << 4 | b }
+    return o
+}
+fn no_id() { return bytes(20) }
+fn is_id(b) { return b != no_id() }
+
+# ---- SHA-1. h is 32 bytes: five numbers, then how many bytes went in. Only the last piece may have a length that is no multiple of 64
+fn sha_new() { h = bytes(32) set4(h, 0, 0x67452301) set4(h, 4, 0xefcdab89) set4(h, 8, 0x98badcfe) set4(h, 12, 0x10325476) set4(h, 16, 0xc3d2e1f0) return h }
+fn sha_more(h, b) { host(5, "git_sha1", h[0 : 20], b) set8(h, 24, get8(h, 24) + len(b)) }
+# rest: what did not fill 64 bytes yet
+fn sha_end(h, rest) {
+    n = get8(h, 24) + len(rest)
+    k = 64
+    if len(rest) > 55 { k = 128 }
+    t = bytes(k)
+    paste(t, 0, rest)
+    t[len(rest)] = 0x80
+    set4b(t, k - 8, n >> 29)
+    set4b(t, k - 4, n << 3 & 0xffffffff)
+    host(5, "git_sha1", h[0 : 20], t)
+    o = bytes(20)
+    for i in 0 .. 5 { set4b(o, i * 4, get4(h, i * 4)) }
+    return o
+}
+fn sha1(b) { h = sha_new() k = len(b) & -64 if k > 0 { sha_more(h, b[0 : k]) } return sha_end(h, b[k : len(b)]) }
+data KINDS = "commit\0tree\0blob\0tag\0"
+fn kind_name(k) { return part(KINDS, 0, k - 1) }
+fn kind_number(b) { for k in 1 .. 5 { if kind_name(k) == b { return k } } return 0 }
+# The id of an object
+fn id_of(k, b) {
+    h = join(kind_name(k), " ", decimal(len(b)), "\0")
+    n = 64 - len(h)
+    if len(b) < n { return sha_end(sha_new(), join(h, b)) }
+    s = sha_new()
+    sha_more(s, join(h, b[0 : n]))
+    e = n + (len(b) - n & -64)
+    if e > n { sha_more(s, b[n : e]) }
+    return sha_end(s, b[e : len(b)])
+}
+
+# ---- A store for bytes, one behind the other
+fn store(n) { a = list(2) a[0] = bytes(n) a[1] = 0 return a }
+fn stored(a, b) {
+    at = room(a, len(b))
+    paste(a[0], at, b)
+    return at
+}
+# Room for n bytes more. Where it is
+fn room(a, n) {
+    at = a[1]
+    if at + n > len(a[0]) { b = bytes(most(len(a[0]) * 2, at + n + 1024)) paste(b, 0, a[0][0 : at]) a[0] = b }
+    a[1] = at + n
+    return at
+}
+fn all_in(a) { return a[0][0 : a[1]] }
+
+# ---- A store that finds a number again by an id. Its rows have 28 bytes: the id, and the number plus 1
+const ID_ROW = 28
+fn ids(n) { k = 64 while k < n * 2 { k = k * 2 } h = list(3) h[0] = bytes(k * ID_ROW) h[1] = 0 h[2] = k - 1 return h }
+fn ids_row(t, mask, id) {
+    i = get4(id, 0) & mask
+    loop {
+        a = i * ID_ROW
+        if get8(t, a + 20) == 0 { return a }
+        if get8(t, a) == get8(id, 0) { if t[a + 8 : a + 20] == id[8 : 20] { return a } }
+        i = i + 1 & mask
+    }
+}
+# -1: it is not there
+fn ids_get(h, id) { return get8(h[0], ids_row(h[0], h[2], id) + 20) - 1 }
+fn ids_put(h, id, v) {
+    if h[1] * 2 > h[2] {
+        k = (h[2] + 1) * 4
+        t = bytes(k * ID_ROW)
+        o = h[0]
+        i = 0
+        while i < len(o) { if get8(o, i + 20) != 0 { a = ids_row(t, k - 1, o[i : i + 20]) paste(t, a, o[i : i + ID_ROW]) } i += ID_ROW }
+        h[0] = t
+        h[2] = k - 1
+    }
+    t = h[0]
+    a = ids_row(t, h[2], id)
+    if get8(t, a + 20) == 0 { h[1] = h[1] + 1 paste(t, a, id) }
+    set8(t, a + 20, v + 1)
+}
+fn ids_number(h, i) { return get8(h[0], i * ID_ROW + 20) - 1 }
+
+# ---- Sorting: n rows of 8 bytes in k, smallest first, by the numbers in them. They have to be 0 or more
+fn sort8(k, n) {
+    t = bytes(n * 8)
+    w = 1
+    while w < n {
+        i = 0
+        while i < n { merged8(k, t, i | w << 32, n) i += w * 2 }
+        paste(k, 0, t)
+        w = w * 2
+    }
+}
+fn merged8(k, t, v, n) {
+    a = v & 0xffffffff
+    w = v >> 32
+    b = least(a + w, n)
+    ae = b
+    be = least(b + w, n)
+    o = a
+    while a < ae and b < be {
+        x = get8(k, a * 8)
+        y = get8(k, b * 8)
+        if x <= y { set8(t, o * 8, x) a += 1 } else { set8(t, o * 8, y) b += 1 }
+        o += 1
+    }
+    if a < ae { paste(t, o * 8, k[a * 8 : ae * 8]) }
+    if b < be { paste(t, o * 8, k[b * 8 : be * 8]) }
+}
+
+# ---- Sorting names: k has n rows of 8 bytes, each where a name lies in t | how long it is << 32. In the order of their bytes. Equal ones stay as they were
+fn sort_names(t, k, n) {
+    m = list(4)
+    m[0] = t
+    m[1] = k
+    m[2] = bytes(n * 8)
+    m[3] = n
+    w = 1
+    while w < n {
+        i = 0
+        while i < n { _names_merged(m, i, w) i += w * 2 }
+        paste(k, 0, m[2])
+        w = w * 2
+    }
+}
+fn _names_merged(m, a, w) {
+    t = m[0]
+    k = m[1]
+    s = m[2]
+    b = least(a + w, m[3])
+    ae = b
+    be = least(b + w, m[3])
+    o = a * 8
+    while a < ae and b < be {
+        x = get8(k, a * 8)
+        y = get8(k, b * 8)
+        if order(t[x & 0xffffffff : (x & 0xffffffff) + (x >> 32)], t[y & 0xffffffff : (y & 0xffffffff) + (y >> 32)]) <= 0 { set8(s, o, x) a += 1 } else { set8(s, o, y) b += 1 }
+        o += 8
+    }
+    if a < ae { paste(s, o, k[a * 8 : ae * 8]) }
+    if b < be { paste(s, o, k[b * 8 : be * 8]) }
+}
+# The lines of t in the order of what stands behind their first `skip` letters. once: of several that are the same there, only the first
+fn sorted_lines(t, skip, once) {
+    n = count(t, '\n')
+    k = bytes(n * 8)
+    at = 0
+    for i in 0 .. n { e = find(t, '\n', at) set8(k, i * 8, at + skip | e - at - skip << 32) at = e + 1 }
+    sort_names(t, k, n)
+    o = bytes(len(t))
+    m = 0
+    last = -1
+    for i in 0 .. n {
+        x = get8(k, i * 8)
+        at = x & 0xffffffff
+        e = at + (x >> 32) + 1
+        if once and last >= 0 { if t[last : find(t, '\n', last)] == t[at : e - 1] { continue } }
+        paste(o, m, t[at - skip : e])
+        m += e - at + skip
+        last = at
+    }
+    return o[0 : m]
+}

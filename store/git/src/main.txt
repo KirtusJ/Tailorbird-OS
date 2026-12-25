@@ -1,0 +1,141 @@
+# The commands. The words of the person come in here, and each command is a function of its own in the files named cmd_*.txt.
+use base, zip, packs, objects, config, refs, rev, history, table, index, paths, walk
+# r for these words, each with a 0 behind it, in this folder. Then R_PLACE has to be set, and obey(r) does it
+fn begun(words, folder) {
+    r = list(R_ALL)
+    r[R_CWD] = folder
+    r[R_OUT] = bytes(OUT)
+    r[R_OUTN] = 0
+    r[R_COLOUR] = 0
+    r[R_ZIP] = bytes(32768)
+    r[R_PACKER] = new_packer()
+    r[R_PACKN] = 0
+    r[R_PACKS] = list(0)
+    r[R_KIND] = 0
+    r[R_TICK] = 0
+    r[R_USED] = 0
+    r[R_CHAIN] = bytes(8 * 4200)
+    r[R_HEAD] = bytes(56)
+    r[R_SHORT] = 0
+    r[R_WIDE] = 80
+    r[R_MOST] = 0
+    r[R_GLOBAL] = ""
+    n = count(words, 0)
+    l = list(n + 1)
+    at = 0
+    for i in 0 .. n { e = find(words, 0, at) l[i] = words[at : e] at = e + 1 }
+    r[R_WORDS] = l
+    r[R_WORDN] = n
+    return r
+}
+# Finds the repository this folder belongs to. 1, or 0: there is none
+fn find_repository(r) {
+    f = r[R_CWD]
+    n = len(f)
+    while n > 1 { if f[n - 1] != '/' { break } n -= 1 }
+    f = f[0 : n]
+    if f == "/" { f = "" }
+    at = len(f)
+    loop {
+        d = f[0 : at]
+        x = p_facts(r, join(d, "/.git"))
+        if kind(x) == 2 {
+            r[R_ROOT] = join(d)
+            r[R_GIT] = join(d, "/.git")
+            r[R_PRE] = ""
+            if at < len(f) { r[R_PRE] = join(f[at + 1 : len(f)], "/") }
+            if x[0] == 1 { _elsewhere(r, d) }
+            if has(p_facts(r, join(r[R_GIT], "/HEAD"))) { return _opened(r) }
+        }
+        if at == len(f) { if _is_bare(r, d) { r[R_ROOT] = nil r[R_GIT] = join(d) r[R_PRE] = "" return _opened(r) } }
+        if at == 0 { r[R_GIT] = nil r[R_ROOT] = nil return 0 }
+        at -= 1
+        while at > 0 { if f[at] == '/' { break } at -= 1 }
+    }
+}
+fn _is_bare(r, d) { return has(p_facts(r, join(d, "/HEAD"))) and has(p_facts(r, join(d, "/objects"))) and has(p_facts(r, join(d, "/refs"))) }
+# .git can be a file that says where the folder is
+fn _elsewhere(r, d) {
+    t = p_read(r, r[R_GIT])
+    if not starts(t, "gitdir:") { return quit(r, join("this file does not say where the repository is: ", r[R_GIT])) }
+    t = trim(t[7 : len(t)])
+    if t[0] != '/' { t = _straight(join(d, "/", t)) }
+    r[R_GIT] = join(t)
+    if has(p_facts(r, join(t, "/commondir"))) { return quit(r, "this folder is a second one for a repository that lies elsewhere (git worktree). That is not supported") }
+}
+fn _straight(a) { x = path_plain(a) return join("/", x) }
+fn _opened(r) {
+    read_settings(r)
+    v = setting_or(r, "core.repositoryformatversion", "0")
+    if v != "0" and v != "1" { return quit(r, join("this repository has form ", v, ", and only 0 and 1 are known here")) }
+    if v == "1" { _known_only(r) }
+    packs_in(r)
+    read_shallow(r)
+    return 1
+}
+# What a repository of form 1 needs has to be known, or it must not be touched
+fn _known_only(r) {
+    l = r[R_CONF]
+    at = 0
+    while at < len(l) {
+        e = find(l, 0, at)
+        f = find(l, 0, e + 1)
+        n = l[at : e]
+        v = l[e + 1 : f]
+        at = f + 1
+        if not starts(n, "extensions.") { continue }
+        if n == "extensions.noop" or n == "extensions.preciousobjects" { continue }
+        if n == "extensions.objectformat" { if v == "sha1" { continue } return quit(r, join("this repository names its objects with ", v, ". Only SHA-1 is supported")) }
+        if n == "extensions.refstorage" { if v == "files" { continue } }
+        if n == "extensions.worktreeconfig" { if not is_yes(v) { continue } }
+        if n == "extensions.compatobjectformat" { continue }
+        return quit(r, join("this repository uses something that is not supported here: ", n, " = ", v))
+    }
+}
+fn needs_repository(r) { if not find_repository(r) { return quit(r, join("this folder is in no repository: ", r[R_CWD], "\nMake one with: git init   or fetch one with: git clone ADDRESS")) } return 1 }
+fn needs_files(r) { needs_repository(r) if kind(r[R_ROOT]) != 2 { return quit(r, "this repository has no files of its own (it is bare), so this cannot be done here") } return 1 }
+fn obey(r) {
+    c = ""
+    if r[R_WORDN] > 0 { c = r[R_WORDS][0] }
+    if c == "try" { return try_(r) }
+    if c == "status" { return cmd_status(r) }
+    if c == "log" { return cmd_log(r) }
+    if c == "show" { return cmd_show(r) }
+    if c == "diff" { return cmd_diff(r) }
+    return quit(r, join("there is no command ", c))
+}
+fn try_(r) {
+    needs_repository(r)
+    w = r[R_WORDS]
+    if w[1] == "show" { id = rev(r, w[2]) if kind(id) != 2 { line(r, "none") return 1 } b = object(r, id) line(r, join(kind_name(r[R_KIND]), " ", short(r, id))) say(r, b) return 0 }
+    if w[1] == "all" { return all_(r) }
+    if w[1] == "files" { t = table_of(r, tree_at(r, commit_called(r, w[2]))) for i in 0 .. t[T_N] { line(r, join(octal(mode_at(t, i)), " ", hex(id_at(t, i)), " ", name_at(t, i))) } return 0 }
+    if w[1] == "tree" { t = table_of(r, tree_at(r, commit_called(r, w[2]))) line(r, hex(trees_from(r, t))) return 0 }
+    if w[1] == "index" { t = index(r) for i in 0 .. t[T_N] { line(r, join(octal(mode_at(t, i)), " ", hex(id_at(t, i)), " ", decimal(stage_at(t, i)), "\t", name_at(t, i))) } return 0 }
+    if w[1] == "again" { index(r) index_write(r) return 0 }
+    if w[1] == "bases" { b = bases(r, commit_called(r, w[2]), commit_called(r, w[3])) i = 0 while i < len(b) { line(r, hex(b[i : i + 20])) i += 20 } return 0 }
+    if w[1] == "apart" { b = apart(r, commit_called(r, w[2]), commit_called(r, w[3])) line(r, join(decimal(b & 0xffffffff), "\t", decimal(b >> 32))) return 0 }
+    if w[1] == "changes" { c = table(64) tree_changes(r, pair(tree_at(r, commit_called(r, w[2])), tree_at(r, commit_called(r, w[3]))), c, nil) for i in 0 .. c[T_N] { line(r, join(":", mode_text(old_mode(c, i)), " ", mode_text(mode_at(c, i)), " ", join(hex(old_id(c, i)), " ", hex(id_at(c, i)), " ", join("?"[0 : 0], letter(what_at(c, i)), "\t", name_at(c, i))))) } return 0 }
+    if w[1] == "diff" { c = table(64) tree_changes(r, pair(tree_at(r, commit_called(r, w[2])), tree_at(r, commit_called(r, w[3]))), c, nil) show_changes(r, renamed(r, in_order(c)), number(w[4])) return 0 }
+    if w[1] == "look" {
+        c = table(64) u = table(64)
+        k = look_through(r, c, u, list(0))
+        look_now(r, k)
+        c = in_order(c)
+        for i in 0 .. c[T_N] { line(r, join(" ", letter(what_at(c, i)), " ", name_at(c, i))) }
+        for i in 0 .. u[T_N] { line(r, join("?? ", name_at(u, i))) }
+        return 0
+    }
+}
+# Every object of every pack, once
+fn all_(r) {
+    n = 0
+    bad = 0
+    for i in 0 .. r[R_PACKN] {
+        p = r[R_PACKS][i]
+        for k in 0 .. p[P_N] { bad += one_(r, i, k) n += 1 }
+    }
+    line(r, join(decimal(n), " objects, ", decimal(bad), " bad"))
+    return bad
+}
+fn one_(r, i, k) { p = r[R_PACKS][i] b = packed_view(r, i << P_FAR | index_place(p, k)) return id_of(r[R_KIND], b) != index_id(p[P_IDS], k) }

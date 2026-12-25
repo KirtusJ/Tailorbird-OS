@@ -1,0 +1,261 @@
+# From what a person writes to an object: main, v1.0, HEAD~2, a1b2c3d, origin/main^2, main@{1}. And from an id to the short form of it.
+use base, packs, objects, refs, config
+
+# ---- Short ids: as many letters as nothing else begins with, and at least so many as this repository seems to need
+fn _loose_of(r, b) {
+    if kind(r[R_LOOSE]) != 3 { r[R_LOOSE] = store(4096) r[R_LOOSEAT] = bytes(256 * 8) }
+    t = r[R_LOOSEAT]
+    v = get8(t, b * 8)
+    if v == 0 {
+        at = r[R_LOOSE][1]
+        n = _loose_in(r, b)
+        v = at | n << 40 | 1 << 62
+        set8(t, b * 8, v)
+    }
+    at = v & (1 << 40) - 1
+    return r[R_LOOSE][0][at : at + (v >> 40 & 0x3fffff) * 20]
+}
+fn _loose_in(r, b) {
+    d = bytes(1)
+    d[0] = b
+    h = hex(d)
+    l = p_list(r, join(r[R_GIT], "/objects/", h))
+    if kind(l) != 2 { return 0 }
+    at = 0
+    n = 0
+    while at < len(l) { x = listed(l, at) if len(x) == 38 { x = unhex(join(h, x)) if kind(x) == 2 { stored(r[R_LOOSE], x) n += 1 } } at = after(l, at) }
+    return n
+}
+# Do the first n letters of these two ids fit?
+fn _alike(a, b, n) {
+    k = n / 2
+    if a[0 : k] != b[0 : k] { return 0 }
+    if n & 1 { return a[k] >> 4 == b[k] >> 4 }
+    return 1
+}
+# Is there another object that begins with the same n letters?
+fn _another(r, id, n) {
+    for i in 0 .. r[R_PACKN] {
+        p = r[R_PACKS][i]
+        if kind(p[P_IDS]) != 2 { continue }
+        k = index_from(p, id)
+        if k > 0 { if _alike(index_id(p[P_IDS], k - 1), id, n) { return 1 } }
+        while k < p[P_N] { x = index_id(p[P_IDS], k) if not _alike(x, id, n) { break } if x != id { return 1 } k += 1 }
+    }
+    l = _loose_of(r, id[0])
+    i = 0
+    while i < len(l) { x = l[i : i + 20] if x != id { if _alike(x, id, n) { return 1 } } i += 20 }
+    return 0
+}
+fn short_length(r) {
+    n = r[R_SHORT]
+    if n > 0 { return n }
+    v = setting(r, "core.abbrev")
+    if kind(v) == 2 { if is_number(v) { n = least(most(number(v), 4), 40) r[R_SHORT] = n return n } }
+    c = 0
+    for i in 0 .. r[R_PACKN] { c += r[R_PACKS][i][P_N] }
+    n = 1
+    while c > 1 { c = c >> 1 n += 1 }
+    n = most((n + 1) / 2, 7)
+    r[R_SHORT] = n
+    return n
+}
+fn short(r, id) {
+    n = short_length(r)
+    if not is_id(id) { return hex(id)[0 : n] }
+    while n < 40 { if not _another(r, id, n) { break } n += 1 }
+    return hex(id)[0 : n]
+}
+# The object that begins with these letters. nil: there is none, or t is no beginning of an id. With `commits`, if there are several, the one that is a commit
+fn _begins(r, t) {
+    if len(t) < 4 or len(t) > 40 or not is_hex(t) { return nil }
+    if len(t) == 40 { x = unhex(t) if is_here(r, x) { return x } return nil }
+    a = unhex(join(t, "0000000000000000000000000000000000000000"[0 : 40 - len(t)]))
+    f = store(2048)
+    for i in 0 .. r[R_PACKN] {
+        p = r[R_PACKS][i]
+        if kind(p[P_IDS]) != 2 { continue }
+        k = index_from(p, a)
+        while k < p[P_N] and f[1] < 2000 { x = index_id(p[P_IDS], k) if not _alike(x, a, len(t)) { break } _once(f, x) k += 1 }
+    }
+    l = _loose_of(r, a[0])
+    i = 0
+    while i < len(l) and f[1] < 2000 { if _alike(l[i : i + 20], a, len(t)) { _once(f, l[i : i + 20]) } i += 20 }
+    if f[1] == 0 { return nil }
+    if f[1] == 20 { return all_in(f) }
+    # several: commits are meant more often than anything else
+    n = 0
+    i = 0
+    while i < f[1] { x = f[0][i : i + 20] b = object(r, x) if r[R_KIND] == COMMIT { n += 1 c = join(x) if n == 1 { first_ = c } } i += 20 }
+    if n == 1 { return _only_commit(r, all_in(f)) }
+    return quit(r, join("several objects begin with ", t, ". Write more letters of the one you mean"))
+}
+fn _only_commit(r, l) { i = 0 while i < len(l) { object(r, l[i : i + 20]) if r[R_KIND] == COMMIT { return join(l[i : i + 20]) } i += 20 } return nil }
+fn _once(f, x) { i = 0 while i < f[1] { if f[0][i : i + 20] == x { return 0 } i += 20 } stored(f, x) }
+
+# ---- Names
+data PLACES = "refs/\0refs/tags/\0refs/heads/\0refs/remotes/\0"
+fn _capitals(n) { for i in 0 .. len(n) { if n[i] != '_' and (n[i] < 'A' or n[i] > 'Z') { return 0 } } return len(n) > 0 }
+# The whole name of a branch, a tag and so on: "main" becomes "refs/heads/main". nil if there is none
+fn ref_called(r, n) {
+    if n == "@" { return "HEAD" }
+    if len(n) == 0 or len(n) > 220 { return nil }
+    for i in 0 .. len(n) { if n[i] < 32 or n[i] == '\\' { return nil } }
+    if where(n, "..", 0) >= 0 or n[0] == '/' or n[len(n) - 1] == '/' { return nil }
+    if _capitals(n) { if kind(ref_id_safe(r, n)) == 2 { return n } }
+    for i in 0 .. 4 { x = join(part(PLACES, 0, i), n) if kind(ref_id_safe(r, x)) == 2 { return x } }
+    x = join("refs/remotes/", n, "/HEAD")
+    if kind(ref_id_safe(r, x)) == 2 { return x }
+    return nil
+}
+# As ref_id, but a folder of that name is no mistake
+fn ref_id_safe(r, n) {
+    f = p_facts(r, ref_file(r, n))
+    if kind(f) == 2 { if f[0] == 2 { return nil } }
+    return ref_id(r, n)
+}
+# Where a branch goes to and comes from: "refs/remotes/origin/main", or nil
+fn upstream(r, branch) {
+    o = setting(r, join("branch.", branch, ".remote"))
+    m = setting(r, join("branch.", branch, ".merge"))
+    if kind(o) != 2 or kind(m) != 2 { return nil }
+    if o == "." { return m }
+    return tracking(r, o, m)
+}
+# Under which name what is called n at the remote o is kept here, or nil
+fn tracking(r, o, n) {
+    k = 1
+    loop {
+        s = setting_n(r, join("remote.", o, ".fetch"), k)
+        if kind(s) != 2 { return nil }
+        x = mapped(s, n)
+        if kind(x) == 2 { return x }
+        k += 1
+    }
+}
+# What a rule like "+refs/heads/*:refs/remotes/origin/*" makes of n, or nil if it is not about n
+fn mapped(s, n) {
+    if len(s) == 0 { return nil }
+    if s[0] == '+' { s = s[1 : len(s)] }
+    i = find(s, ':', 0)
+    a = s[0 : i]
+    b = s[least(i + 1, len(s)) : len(s)]
+    k = find(a, '*', 0)
+    if k == len(a) { if a == n and len(b) > 0 { return join(b) } return nil }
+    if len(n) < len(a) - 1 { return nil }
+    if not starts(n, a[0 : k]) or not ends(n, a[k + 1 : len(a)]) { return nil }
+    m = n[k : len(n) - (len(a) - k - 1)]
+    j = find(b, '*', 0)
+    if j == len(b) { return nil }
+    return join(b[0 : j], m, b[j + 1 : len(b)])
+}
+# The id that t means, or nil
+fn rev(r, t) {
+    e = 0
+    while e < len(t) { c = t[e] if c == '~' or c == '^' or c == ':' { break } if c == '@' and e + 1 < len(t) { if t[e + 1] == '{' { break } } e += 1 }
+    n = t[0 : e]
+    id = nil
+    if len(n) == 0 { if e < len(t) { if t[e] == '@' { n = "HEAD" } } if len(n) == 0 { return nil } }
+    if len(n) == 40 { id = unhex(n) }
+    name = nil
+    if kind(id) != 2 {
+        name = ref_called(r, n)
+        if kind(name) == 2 { id = ref_id(r, name) } else { id = _begins(r, n) }
+    }
+    if kind(id) != 2 { return nil }
+    while e < len(t) {
+        c = t[e]
+        if c == '@' { k = find(t, '}', e) if k == len(t) or kind(name) != 2 { return nil } id = _record(r, name, t[e + 2 : k]) e = k + 1 }
+        else if c == '~' or c == '^' {
+            if c == '^' and starts_at(t, e + 1, "{") { k = find(t, '}', e) if k == len(t) { return nil } id = _as(r, id, t[e + 2 : k]) e = k + 1 }
+            else {
+                k = e + 1
+                while k < len(t) { if t[k] < '0' or t[k] > '9' { break } k += 1 }
+                v = 1
+                if k > e + 1 { v = number(t[e + 1 : least(k, e + 10)]) }
+                id = _back(r, id, v, c)
+                e = k
+            }
+        } else { return nil }
+        if kind(id) != 2 { return nil }
+    }
+    return id
+}
+fn _back(r, id, v, c) {
+    id = commit_at(r, id)
+    if kind(id) != 2 or v == 0 { return id }
+    if c == '^' { return parent(r, id, v - 1) }
+    while v > 0 { id = parent(r, id, 0) if kind(id) != 2 { return nil } v -= 1 }
+    return id
+}
+fn parent(r, id, n) { if is_cut(r, id) { return nil } return parent_of(object_as(r, id, COMMIT), n) }
+# Were the parents of this commit left out when it was fetched?
+fn is_cut(r, id) {
+    s = r[R_SHALLOW]
+    if kind(s) != 2 { return 0 }
+    i = 0
+    while i < len(s) { if s[i : i + 20] == id { return 1 } i += 20 }
+    return 0
+}
+fn read_shallow(r) {
+    t = p_read(r, join(r[R_GIT], "/shallow"))
+    r[R_SHALLOW] = nil
+    if kind(t) != 2 { return 0 }
+    o = bytes(len(t))
+    n = 0
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) x = unhex(t[at : e]) if kind(x) == 2 { paste(o, n, x) n += 20 } at = e + 1 }
+    if n > 0 { r[R_SHALLOW] = join(o[0 : n]) }
+}
+fn _as(r, id, w) {
+    if w == "commit" or w == "" and 0 { return commit_at(r, id) }
+    if w == "tree" { return tree_at(r, id) }
+    if w == "" { loop { b = object(r, id) if r[R_KIND] != TAG { return id } id = unhex(field(b, "object", 0)) } }
+    return nil
+}
+fn _record(r, name, w) {
+    if w == "u" or w == "upstream" {
+        if name == "HEAD" { name = head_ref(r) if kind(name) != 2 { return nil } }
+        if not starts(name, "refs/heads/") { return nil }
+        u = upstream(r, name[11 : len(name)])
+        if kind(u) != 2 { return nil }
+        return ref_id(r, u)
+    }
+    if not is_number(w) { return nil }
+    n = number(w)
+    if n == 0 { l = note_line(r, name, 0) if kind(l) != 2 { return ref_id(r, name) } return unhex(l[41 : 81]) }
+    l = note_line(r, name, n - 1)
+    if kind(l) != 2 { return nil }
+    return unhex(l[0 : 40])
+}
+# The same, and it has to be a commit
+fn commit_called(r, t) {
+    id = rev(r, t)
+    if kind(id) != 2 {
+        if (t == "HEAD" or t == "@") and kind(head_ref(r)) == 2 { return quit(r, "there is no commit here yet") }
+        return quit(r, join("there is no commit, branch or tag called ", t))
+    }
+    c = commit_at(r, id)
+    if kind(c) != 2 { return quit(r, join(t, " is no commit")) }
+    return c
+}
+# What lies at a path in a tree: 4 bytes mode and the id, or nil
+fn in_tree(r, id, path) {
+    o = bytes(24)
+    set4(o, 0, 0x4000)
+    paste(o, 4, id)
+    at = 0
+    while at < len(path) {
+        e = find(path, '/', at)
+        if not is_folder(get4(o, 0)) { return nil }
+        if e > at { if not _step(r, o, path[at : e]) { return nil } }
+        at = e + 1
+    }
+    return o
+}
+fn _step(r, o, name) {
+    b = tree(r, o[4 : 24])
+    at = 0
+    while at < len(b) { if entry_name(b, at) == name { set4(o, 0, entry_mode(b, at)) paste(o, 4, entry_id(b, at)) return 1 } at = entry_next(b, at) }
+    return 0
+}

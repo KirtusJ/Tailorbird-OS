@@ -1,0 +1,744 @@
+# Commands that only look: status, log, show, diff.
+use base, objects, refs, rev, history, table, index, paths, walk, diff, show, renames, words, dates
+
+# ---- What is meant: trees, or what lies in the index or in the folder
+fn head_tree(r) { id = head_id(r) if kind(id) != 2 { return nil } return tree_at(r, id) }
+# The index beside a tree: what the next commit will change
+fn staged(r, tree_, specs) {
+    c = table(64)
+    t = index(r)
+    h = table_of(r, tree_)
+    i = 0
+    j = 0
+    while i < h[T_N] or j < t[T_N] {
+        if i == h[T_N] { d = 1 } else if j == t[T_N] { d = -1 } else { d = order(name_at(h, i), name_at(t, j)) }
+        if d < 0 { if in_specs(specs, name_at(h, i), 0) { change(c, name_at(h, i), both(mode_at(h, i), id_at(h, i)), nil) } i += 1 continue }
+        if in_specs(specs, name_at(t, j), 0) { _staged_one(c, h, t, pair(i * (d == 0) - (d > 0), j)) }
+        if d == 0 { i += 1 }
+        n = name_at(t, j)
+        while j < t[T_N] { if name_at(t, j) != n { break } j += 1 }
+    }
+    return c
+}
+fn _staged_one(c, h, t, w) {
+    i = w[0]
+    j = w[1]
+    n = name_at(t, j)
+    if stage_at(t, j) > 0 { k = row_new(c, n, mode_at(t, j), id_at(t, j)) set4(row(c, k), D_WHAT, 'U') set4(row(c, k), D_FROM, 0xffffffff) return 0 }
+    # git add -N: only the name is known so far
+    if get4(row(t, j), W_MORE) & 0x2000 { return 0 }
+    new = both(mode_at(t, j), id_at(t, j))
+    if i < 0 { change(c, n, nil, new) return 0 }
+    old = both(mode_at(h, i), id_at(h, i))
+    if old != new { change(c, n, old, new) }
+}
+
+# ---- status
+fn cmd_status(r) {
+    needs_files(r)
+    spread(r, "sbvu", "")
+    short_ = opt2(r, "-s", "--short")
+    plain = opt2(r, "--porcelain", "--porcelain=v1")
+    branch = opt2(r, "-b", "--branch")
+    all = opt(r, "-uall") + opt(r, "--untracked-files=all")
+    none = opt(r, "-uno") + opt(r, "--untracked-files=no")
+    no_more_options(r)
+    specs = specs_from(r, 1 + has_dash(r) * names(r) + has_dash(r))
+    if names(r) > 0 and not has_dash(r) { specs = specs_from(r, 1) }
+    s = renamed(r, staged(r, head_tree(r), specs))
+    c = table(64)
+    u = table(64)
+    if none { u = nil }
+    k = look_through(r, c, u, specs)
+    k[K_ALL] = all
+    look_now(r, k)
+    c = in_order(c)
+    if k[K_NEWER] > 0 { index_write(r) }
+    if none { u = table(1) }
+    if short_ or plain { if plain { r[R_COLOUR] = 0 } if branch { _branch_line(r) } return _short_status(r, s, c, u) }
+    return _long_status(r, s, c, u)
+}
+fn _branch_line(r) {
+    b = branch_now(r)
+    if kind(b) != 2 { return line(r, "## HEAD (no branch)") }
+    if kind(head_id(r)) != 2 { return line(r, join("## No commits yet on ", b)) }
+    u = upstream(r, b)
+    if kind(u) != 2 { return line(r, join("## ", b)) }
+    x = join("## ", b, "...", ref_short(u))
+    i = ref_id(r, u)
+    if kind(i) != 2 { return line(r, join(x, " [gone]")) }
+    v = apart(r, head_id(r), i)
+    a = v & 0xffffffff
+    z = v >> 32
+    if a and z { x = join(x, " [ahead ", decimal(a), join(", behind ", decimal(z), "]")) } else if a { x = join(x, " [ahead ", decimal(a), "]") } else if z { x = join(x, " [behind ", decimal(z), "]") }
+    return line(r, x)
+}
+fn ref_short(n) {
+    if starts(n, "refs/heads/") { return n[11 : len(n)] }
+    if starts(n, "refs/remotes/") { return n[13 : len(n)] }
+    if starts(n, "refs/tags/") { return n[10 : len(n)] }
+    return n
+}
+# Names with a space are in quotes here, unlike elsewhere
+fn _status_name(r, n) { x = shown_name(r, n) if x[0] != '"' and find(x, ' ', 0) < len(x) { return join("\"", x, "\"") } return x }
+fn _short_status(r, s, c, u) {
+    i = 0
+    j = 0
+    while i < s[T_N] or j < c[T_N] {
+        if i == s[T_N] { d = 1 } else if j == c[T_N] { d = -1 } else { d = order(name_at(s, i), name_at(c, j)) }
+        x = ' '
+        y = ' '
+        if d <= 0 { x = what_at(s, i) }
+        if d >= 0 { y = what_at(c, j) }
+        if d <= 0 { if x == 'U' { say(r, conflict_letters(r, name_at(s, i))) } else { paint(r, 5) say(r, letter(x)) paint(r, 4) say(r, letter(y)) } } else { paint(r, 4) say(r, join(" ", letter(y))) }
+        paint(r, 1)
+        say(r, " ")
+        if d <= 0 { if came_from(s, i) >= 0 { say(r, join(_status_name(r, old_name(s, i)), " -> ")) } line(r, _status_name(r, name_at(s, i))) } else { line(r, _status_name(r, name_at(c, j))) }
+        i += d <= 0
+        j += d >= 0
+    }
+    for k in 0 .. u[T_N] { say(r, "?? ") line(r, _status_name(r, name_at(u, k))) }
+    return 0
+}
+# Which of the three sides of a conflict are there
+fn conflict_sides(t, name) { i = row_from(t, name) v = 0 while i < t[T_N] { if name_at(t, i) != name { break } v = v | 1 << stage_at(t, i) i += 1 } return v >> 1 }
+data SIDES = "DDAUUDUAAADUUDAAUU"
+fn conflict_letters(r, name) {
+    v = conflict_sides(index(r), name)
+    # 1 what both had, 2 ours, 4 theirs
+    if v == 1 { return "DD" } if v == 2 { return "AU" } if v == 3 { return "UD" } if v == 4 { return "UA" } if v == 5 { return "DU" } if v == 6 { return "AA" }
+    return "UU"
+}
+fn _long_status(r, s, c, u) {
+    b = branch_now(r)
+    if kind(b) == 2 { line(r, join("On branch ", b)) } else { line(r, join("On no branch, at ", short(r, head_id(r)), ". What is committed here belongs to no branch until you make one: git switch -c NAME")) }
+    if kind(head_id(r)) != 2 { line(r, "No commits yet") } else if kind(b) == 2 { _how_far(r, b) }
+    _in_the_middle(r)
+    n = 0
+    m = 0
+    for i in 0 .. s[T_N] { if what_at(s, i) == 'U' { m += 1 } else { n += 1 } }
+    if n > 0 {
+        line(r, "\nIn the next commit (take one out again with git restore --staged FILE):")
+        for i in 0 .. s[T_N] { if what_at(s, i) != 'U' { _status_line(r, s, i, 5) } }
+    }
+    if m > 0 {
+        line(r, "\nBoth sides changed these. Put them right, and then say so with git add FILE:")
+        for i in 0 .. s[T_N] { if what_at(s, i) == 'U' { paint(r, 4) line(r, join("  ", _sides_text(conflict_sides(index(r), name_at(s, i))), shown_name(r, name_at(s, i)))) paint(r, 1) } }
+    }
+    if c[T_N] > 0 {
+        line(r, "\nChanged, but not in the next commit yet (git add FILE puts it in, git restore FILE throws the change away):")
+        for i in 0 .. c[T_N] { _status_line(r, c, i, 4) }
+    }
+    if u[T_N] > 0 {
+        line(r, "\nNot known to git (git add FILE):")
+        paint(r, 4)
+        for i in 0 .. u[T_N] { line(r, join("  ", shown_name(r, name_at(u, i)))) }
+        paint(r, 1)
+    }
+    if n + m + c[T_N] + u[T_N] == 0 { line(r, "Nothing to commit. Every file is as in the last commit.") }
+    return 0
+}
+fn _sides_text(v) {
+    if v == 1 { return "both removed it:       " }
+    if v == 2 { return "only we have it:       " }
+    if v == 4 { return "only they have it:     " }
+    if v == 3 { return "they removed it:       " }
+    if v == 5 { return "we removed it:         " }
+    if v == 6 { return "both made it new:      " }
+    return "both changed it:       "
+}
+fn _status_line(r, c, i, colour) {
+    w = what_at(c, i)
+    t = "changed:   "
+    if w == 'A' { t = "new:       " }
+    if w == 'D' { t = "removed:   " }
+    if w == 'R' { t = "renamed:   " }
+    if w == 'T' { t = "other kind:" }
+    paint(r, colour)
+    say(r, join("  ", t, " "))
+    if w == 'R' { say(r, join(shown_name(r, old_name(c, i)), " -> ")) }
+    line(r, shown_name(r, name_at(c, i)))
+    paint(r, 1)
+}
+fn _how_far(r, b) {
+    u = upstream(r, b)
+    if kind(u) != 2 { return 0 }
+    n = ref_short(u)
+    i = ref_id(r, u)
+    if kind(i) != 2 { return line(r, join("It belongs to ", n, ", which is not there any more.")) }
+    v = apart(r, head_id(r), i)
+    a = v & 0xffffffff
+    z = v >> 32
+    if a == 0 and z == 0 { return line(r, join("The same as ", n, " when it was last fetched.")) }
+    if z == 0 { return line(r, join(many(a, "commit", "commits"), " ahead of ", n, ". Send with: git push")) }
+    if a == 0 { return line(r, join(many(z, "commit", "commits"), " behind ", n, ". Bring them with: git pull")) }
+    return line(r, join(many(a, "commit", "commits"), " here that ", n, " does not have, and ", join(decimal(z), " there that are not here. Join them with: git pull")))
+}
+# Something was begun and not finished, here or by another git
+fn _in_the_middle(r) {
+    if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) {
+        if conflicts(index(r)) > 0 { return line(r, "A merge is not finished. Put the files below right, git add them, then git commit. Or give it up: git merge --abort") }
+        return line(r, "A merge is not finished: git commit ends it. Or give it up: git merge --abort")
+    }
+    x = foreign_work(r)
+    if kind(x) == 2 { line(r, join(x, " was begun with another git and is not finished.")) }
+}
+fn foreign_work(r) {
+    if has(p_facts(r, ref_file(r, "rebase-merge"))) or has(p_facts(r, ref_file(r, "rebase-apply"))) { return "A rebase" }
+    if has(p_facts(r, ref_file(r, "CHERRY_PICK_HEAD"))) { return "A cherry-pick" }
+    if has(p_facts(r, ref_file(r, "REVERT_HEAD"))) { return "A revert" }
+    return nil
+}
+
+# ---- diff
+fn _how_shown(r) {
+    how = 0
+    if opt(r, "--stat") { how = how | X_STAT }
+    if opt(r, "--shortstat") { how = how | X_SHORT }
+    if opt(r, "--name-only") { how = how | X_NAMES }
+    if opt(r, "--name-status") { how = how | X_LETTERS }
+    if opt(r, "--raw") { how = how | X_RAW }
+    if opt(r, "-p") + opt(r, "--patch") + opt(r, "-u") { how = how | X_PATCH }
+    if opt(r, "--patch-with-stat") { how = how | X_PATCH | X_STAT }
+    if opt2(r, "-s", "--no-patch") { how = how | 1 << 20 }
+    if opt(r, "--no-renames") { how = how | 1 << 21 }
+    return how
+}
+fn _renamed(r, c, how) { c = in_order(c) if how >> 21 & 1 { return c } return renamed(r, c) }
+fn cmd_diff(r) {
+    needs_repository(r)
+    how = _how_shown(r)
+    cached = opt2(r, "--cached", "--staged")
+    code = opt(r, "--exit-code") + opt2(r, "--quiet", "-q")
+    no_more_options(r)
+    if how & 0xffff == 0 { how = how | X_PATCH }
+    # names of commits first, then of files
+    w = _revs_and_files(r)
+    n = w[0]
+    specs = w[1]
+    a = nil
+    b = nil
+    if n == 1 {
+        t = word(r, 1)
+        i = where(t, "..", 0)
+        if i >= 0 {
+            three = starts_at(t, i, "...")
+            x = t[0 : i]
+            y = t[i + 2 + three : len(t)]
+            if len(x) == 0 { x = "HEAD" }
+            if len(y) == 0 { y = "HEAD" }
+            b = commit_called(r, y)
+            a = commit_called(r, x)
+            if three { c = bases(r, a, b) if len(c) == 0 { return quit(r, join(x, " and ", y, " have nothing in common")) } a = c[0 : 20] }
+        } else { a = rev(r, t) }
+    } else if n == 2 { a = rev(r, word(r, 1)) b = rev(r, word(r, 2)) }
+    else if n > 2 { return quit(r, "git diff compares two commits at most") }
+    if kind(a) == 2 { a = tree_at(r, a) if kind(a) != 2 { return quit(r, join(word(r, 1), " has no files in it")) } }
+    if kind(b) == 2 { b = tree_at(r, b) if kind(b) != 2 { return quit(r, "this has no files in it") } }
+    c = _to_compare(r, pair(a, b), specs, cached)
+    if kind(b) != 2 and not cached { how = how | X_WORK }
+    if kind(a) == 2 or cached { c = _renamed(r, c, how) } else { c = in_order(c) }
+    if code { shown_ = c[T_N] > 0 if not opt(r, "-q") { show_changes(r, c, how) } return shown_ }
+    show_changes(r, c, how)
+    return 0
+}
+fn _to_compare(r, ab, specs, cached) {
+    if kind(ab[1]) == 2 { c = table(64) tree_changes(r, ab, c, specs) return c }
+    needs_files(r)
+    if cached { t = ab[0] if kind(t) != 2 { t = head_tree(r) } return staged(r, t, specs) }
+    c = table(64)
+    k = look_through(r, c, nil, specs)
+    look_now(r, k)
+    if kind(ab[0]) != 2 { _with_conflicts(r, c, specs) return c }
+    return _tree_and_work(r, staged(r, ab[0], specs), c)
+}
+fn _with_conflicts(r, c, specs) {
+    t = index(r)
+    last = -1
+    for i in 0 .. t[T_N] {
+        if stage_at(t, i) == 0 or not in_specs(specs, name_at(t, i), 0) { continue }
+        if last >= 0 { if name_at(t, last) == name_at(t, i) { continue } }
+        last = i
+        k = row_new(c, name_at(t, i), 0, no_id())
+        set4(row(c, k), D_WHAT, 'U')
+        set4(row(c, k), D_FROM, 0xffffffff)
+    }
+}
+# From a tree to the index and from the index to the folder: together from the tree to the folder
+fn _tree_and_work(r, s, c) {
+    c = in_order(c)
+    o = table(s[T_N] + c[T_N] + 8)
+    i = 0
+    j = 0
+    while i < s[T_N] or j < c[T_N] {
+        if i == s[T_N] { d = 1 } else if j == c[T_N] { d = -1 } else { d = order(name_at(s, i), name_at(c, j)) }
+        if d < 0 { row_copied(o, s, i) i += 1 continue }
+        if d > 0 { row_copied(o, c, j) j += 1 continue }
+        old = nil
+        new = nil
+        if what_at(s, i) != 'A' { old = both(old_mode(s, i), join(old_id(s, i))) }
+        if what_at(c, j) != 'D' { new = both(mode_at(c, j), join(id_at(c, j))) }
+        if kind(old) == 2 or kind(new) == 2 { change(o, name_at(s, i), old, new) }
+        i += 1
+        j += 1
+    }
+    return o
+}
+# How many of the first names are commits, and the list of files that follows
+fn _revs_and_files(r) {
+    n = names(r)
+    if has_dash(r) { return pair(n, specs_from(r, files_from(r))) }
+    k = 0
+    while k < n {
+        t = word(r, k + 1)
+        i = where(t, "..", 0)
+        ok = 0
+        if i >= 0 { x = t[0 : i] y = t[i + 2 + starts_at(t, i, "...") : len(t)] ok = (len(x) == 0 or kind(rev(r, x)) == 2) and (len(y) == 0 or kind(rev(r, y)) == 2) and len(t) > 3 }
+        else { if starts(t, "^") { t = t[1 : len(t)] } ok = kind(rev(r, t)) == 2 }
+        if not ok { break }
+        k += 1
+    }
+    # what is no commit has to be a file, or there is a mistake in it
+    for i in k .. n {
+        p = path_named(r, word(r, i + 1))
+        if kind(p) != 2 { return quit(r, join("this lies outside of the repository: ", word(r, i + 1))) }
+        if kind(r[R_ROOT]) == 2 { if not has(p_facts(r, work_name(r, p))) and row_called(index(r), p) < 0 and row_in(index(r), p) < 0 and find(p, '*', 0) == len(p) {
+            return quit(r, join("there is no commit and no file called ", word(r, i + 1), ". For a file that is not there any more write -- in front of it"))
+        } }
+    }
+    return pair(k, _specs_only(r, k + 1, n + 1))
+}
+fn _specs_only(r, a, b) { l = list(b - a) for i in a .. b { l[i - a] = path_named(r, word(r, i)) } return l }
+
+# ---- log
+const L_H = 0           # the history: see history.txt
+const L_HOW = 1         # what to show of changes
+const L_ONE = 2         # 1: a line for each commit
+const L_FORM = 3        # or this form, or nil
+const L_MOST = 4        # so many commits, or -1
+const L_SPECS = 5
+const L_SHOWN = 6
+const L_AUTHOR = 7
+const L_GREP = 8
+const L_NAMES = 9       # names of commits, as refs_below gives them, or nil: they are not shown
+const L_SKIP = 10
+const L_NOMERGES = 11
+const L_LIMITED = 12    # something is left out, so all commits have to be known before the first is shown
+fn cmd_log(r) {
+    needs_repository(r)
+    spread(r, "", "n")
+    l = list(13)
+    l[L_H] = history()
+    l[L_HOW] = _how_shown(r)
+    l[L_ONE] = opt(r, "--oneline")
+    l[L_FORM] = value2(r, "--format", "--pretty")
+    if kind(l[L_FORM]) == 2 { f = l[L_FORM] if starts(f, "format:") or starts(f, "tformat:") { l[L_FORM] = f[find(f, ':', 0) + 1 : len(f)] } if f == "oneline" { l[L_ONE] = 2 l[L_FORM] = nil } if f == "medium" { l[L_FORM] = nil } }
+    l[L_MOST] = -1
+    v = value2(r, "-n", "--max-count")
+    if kind(v) == 2 { if not is_number(v) { return quit(r, "a number is missing behind -n") } l[L_MOST] = number(v) }
+    l[L_SKIP] = 0
+    v = value(r, "--skip")
+    if kind(v) == 2 { l[L_SKIP] = number(v) }
+    _short_number(r, l)
+    l[L_AUTHOR] = value(r, "--author")
+    l[L_GREP] = value(r, "--grep")
+    l[L_NOMERGES] = opt(r, "--no-merges") + 2 * opt(r, "--merges")
+    l[L_SHOWN] = 0
+    l[L_LIMITED] = 0
+    names_ = opt(r, "--decorate") or r[R_COLOUR]
+    if opt(r, "--no-decorate") { names_ = 0 }
+    l[L_NAMES] = nil
+    if names_ { l[L_NAMES] = refs_below(r, "refs/") }
+    all = opt(r, "--all")
+    some_ = opt(r, "--branches") + opt(r, "--tags") * 2 + opt(r, "--remotes") * 4
+    turned = opt(r, "--reverse")
+    no_more_options(r)
+    w = _revs_and_files(r)
+    l[L_SPECS] = w[1]
+    k = 0
+    for i in 1 .. w[0] + 1 { k += _begin_at(r, l, word(r, i)) }
+    if all { _begin_all(r, l, "refs/") if kind(head_id(r)) == 2 { _wanted(r, l, head_id(r), 0) } k += 1 }
+    if some_ & 1 { _begin_all(r, l, "refs/heads/") k += 1 }
+    if some_ & 2 { _begin_all(r, l, "refs/tags/") k += 1 }
+    if some_ & 4 { _begin_all(r, l, "refs/remotes/") k += 1 }
+    if k == 0 { _wanted(r, l, commit_called(r, "HEAD"), 0) }
+    if l[L_MOST] < 0 and r[R_MOST] > 0 { l[L_MOST] = r[R_MOST] + 1 }
+    if l[L_LIMITED] or turned { return _log_limited(r, l, turned) }
+    loop {
+        i = next(l[L_H])
+        if i < 0 { break }
+        if not _log_step(r, l, i) { break }
+    }
+    return 0
+}
+# -5 is -n 5
+fn _short_number(r, l) {
+    for i in 1 .. names(r) + 1 { w = word(r, i) if len(w) > 1 { if w[0] == '-' { if is_number(w[1 : len(w)]) { l[L_MOST] = number(w[1 : len(w)]) opt(r, w) return 0 } } } }
+}
+fn _wanted(r, l, id, not_) {
+    h = l[L_H]
+    i = row_of(h, id)
+    if not_ { l[L_LIMITED] = 1 flag(h, i, F_NOT) }
+    if flags(h, i) & F_SEEN { return 0 }
+    flag(h, i, F_SEEN)
+    queue(r, h, i)
+}
+# main, ^main, main..other, main...other. How many of them are wanted
+fn _begin_at(r, l, t) {
+    i = where(t, "..", 0)
+    if i < 0 {
+        if t[0] == '^' { _wanted(r, l, commit_called(r, t[1 : len(t)]), 1) return 0 }
+        _wanted(r, l, commit_called(r, t), 0)
+        return 1
+    }
+    three = starts_at(t, i, "...")
+    x = t[0 : i]
+    y = t[i + 2 + three : len(t)]
+    if len(x) == 0 { x = "HEAD" }
+    if len(y) == 0 { y = "HEAD" }
+    a = commit_called(r, x)
+    b = commit_called(r, y)
+    if three {
+        c = bases(r, a, b)
+        k = 0
+        while k < len(c) { _wanted(r, l, c[k : k + 20], 1) k += 20 }
+        _wanted(r, l, a, 0)
+    } else { _wanted(r, l, a, 1) }
+    _wanted(r, l, b, 0)
+    return 1
+}
+fn _begin_all(r, l, folder) {
+    t = refs_below(r, folder)
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) id = commit_at(r, unhex(t[at : at + 40])) if kind(id) == 2 { _wanted(r, l, id, 0) } at = e + 1 }
+}
+# Commit i is shown, and its parents come into the queue. 0: it was the last one
+fn _log_step(r, l, i) {
+    follow = _parents(r, l, i)
+    if follow & 1 { if not _log_one(r, l, i) { return 0 } }
+    _go_on(r, l, i, follow >> 1)
+    return 1
+}
+# 1 it is worth showing | the parents to follow << 1: 0 all, or number of the only one and 1 more. Whoever asks for some files does not want to see commits that
+# did not touch them, and where a merge brought them just as one of its parents had them, only that one is followed
+fn _parents(r, l, i) {
+    if len(l[L_SPECS]) == 0 { return 1 }
+    h = l[L_H]
+    n = row_parents(h, i)
+    t = join(row_tree(h, i))
+    if n == 0 { return _untouched(r, nil, t, l[L_SPECS]) == 0 }
+    for k in 0 .. n {
+        p = row_parent(h, i, k)
+        row_read(r, h, p)
+        if _untouched(r, join(row_tree(h, p)), t, l[L_SPECS]) { return k + 1 << 1 }
+    }
+    return 1
+}
+fn _untouched(r, a, b, specs) {
+    if kind(a) == 2 { if a == b { return 1 } }
+    plain = 1
+    for i in 0 .. len(specs) { if find(specs[i], '*', 0) < len(specs[i]) or find(specs[i], '?', 0) < len(specs[i]) or find(specs[i], '[', 0) < len(specs[i]) { plain = 0 } }
+    if not plain { c = table(16) tree_changes(r, pair(a, b), c, specs) return c[T_N] == 0 }
+    for i in 0 .. len(specs) {
+        x = nil
+        if kind(a) == 2 { x = in_tree(r, a, specs[i]) }
+        y = in_tree(r, b, specs[i])
+        if kind(x) != kind(y) { return 0 }
+        if kind(x) == 2 { if x != y { return 0 } }
+    }
+    return 1
+}
+fn _go_on(r, l, i, only) {
+    h = l[L_H]
+    for n in 0 .. row_parents(h, i) {
+        if only > 0 and n != only - 1 { continue }
+        p = row_parent(h, i, n)
+        if flags(h, i) & F_NOT { _not_before(h, p) }
+        if flags(h, p) & F_SEEN { continue }
+        flag(h, p, F_SEEN)
+        queue(r, h, p)
+    }
+}
+# p is not wanted, and nothing that led to it, as far as that is known already
+fn _not_before(h, p) {
+    s = store(64)
+    at = room(s, 4)
+    set4(s[0], at, p)
+    while s[1] > 0 {
+        s[1] = s[1] - 4
+        p = get4(s[0], s[1])
+        if flags(h, p) & F_NOT { continue }
+        aside(h, p, F_NOT)
+        if flags(h, p) & F_READ { for n in 0 .. row_parents(h, p) { at = room(s, 4) set4(s[0], at, row_parent(h, p, n)) } }
+    }
+}
+# With something left out everything is followed first and shown afterwards
+fn _log_limited(r, l, turned) {
+    h = l[L_H]
+    o = store(4096)
+    last = 0
+    more = 5
+    loop {
+        i = next(h)
+        if i < 0 { break }
+        w = flags(h, i) & F_NOT
+        follow = _parents(r, l, i)
+        if w == 0 { last = row_time(h, i) if follow & 1 { at = room(o, 4) set4(o[0], at, i) } }
+        _go_on(r, l, i, follow >> 1)
+        # only commits are left that nobody wants. A few more are looked at, because clocks go wrong
+        if h[H_LIVE] == 0 { if row_time(h, i) <= last { more -= 1 if more == 0 { break } } }
+    }
+    n = o[1] / 4
+    if turned {
+        # the first ones that would be shown, the other way round
+        k = 0
+        s = bytes(o[1] + 4)
+        for i in 0 .. n { x = get4(o[0], i * 4) if flags(h, x) & F_NOT == 0 { if l[L_MOST] < 0 or k < l[L_MOST] { set4(s, k * 4, x) k += 1 } } }
+        while k > 0 { k -= 1 if not _log_one(r, l, get4(s, k * 4)) { break } }
+        return 0
+    }
+    for i in 0 .. n { x = get4(o[0], i * 4) if flags(h, x) & F_NOT == 0 { if not _log_one(r, l, x) { break } } }
+    return 0
+}
+fn _log_one(r, l, i) {
+    h = l[L_H]
+    if l[L_NOMERGES] & 1 and row_parents(h, i) > 1 or l[L_NOMERGES] & 2 and row_parents(h, i) < 2 { return 1 }
+    id = join(row_id(h, i))
+    b = nil
+    if kind(l[L_AUTHOR]) == 2 or kind(l[L_GREP]) == 2 {
+        b = object_as(r, id, COMMIT)
+        if kind(l[L_AUTHOR]) == 2 { if where(field(b, "author", 0), l[L_AUTHOR], 0) < 0 { return 1 } }
+        if kind(l[L_GREP]) == 2 { if where(b[text_from(b) : len(b)], l[L_GREP], 0) < 0 { return 1 } }
+    }
+    if l[L_SKIP] > 0 { l[L_SKIP] = l[L_SKIP] - 1 return 1 }
+    if l[L_MOST] == 0 { return 0 }
+    if l[L_MOST] == 1 and r[R_MOST] > 0 and l[L_SHOWN] == r[R_MOST] { paint(r, 2) line(r, join("\nThere are more. git log -n 1000 shows a thousand.")) return 0 }
+    if l[L_MOST] > 0 { l[L_MOST] = l[L_MOST] - 1 }
+    if kind(b) != 2 { b = object_as(r, id, COMMIT) }
+    show_commit(r, l, id, b)
+    l[L_SHOWN] = l[L_SHOWN] + 1
+    return l[L_MOST] != 0
+}
+# One commit with its text and, if they are wanted, its changes
+fn show_commit(r, l, id, b) {
+    if kind(l[L_FORM]) == 2 { _formed(r, l[L_FORM], id, b) say(r, "\n") }
+    else if l[L_ONE] {
+        paint(r, 3)
+        if l[L_ONE] == 2 { say(r, hex(id)) } else { say(r, short(r, id)) }
+        paint(r, 1)
+        _names_of(r, l, id)
+        say(r, " ")
+        t = b[text_from(b) : len(b)]
+        say_raw(r, title_of(t))
+        say(r, "\n")
+    } else {
+        if l[L_SHOWN] > 0 { say(r, "\n") }
+        paint(r, 3)
+        say(r, join("commit ", hex(id)))
+        paint(r, 1)
+        _names_of(r, l, id)
+        say(r, "\n")
+        _header(r, id, b)
+        _text(r, b[text_from(b) : len(b)])
+    }
+    how = l[L_HOW]
+    if how & 0xffff == 0 or how >> 20 & 1 { return 0 }
+    n = 0
+    while kind(field(b, "parent", n)) == 2 { n += 1 }
+    if n > 1 { return 0 }
+    p = nil
+    if n == 1 and not is_cut(r, id) { p = tree_at(r, parent_of(b, 0)) }
+    c = table(64)
+    tree_changes(r, pair(p, tree_of(b)), c, l[L_SPECS])
+    c = _renamed(r, c, how)
+    if c[T_N] == 0 { return 0 }
+    if not l[L_ONE] { say(r, "\n") }
+    show_changes(r, c, how)
+}
+fn _header(r, id, b) {
+    if kind(field(b, "parent", 1)) == 2 {
+        say(r, "Merge:")
+        n = 0
+        loop { p = parent_of(b, n) if kind(p) != 2 { break } say(r, " ") say(r, short(r, p)) n += 1 }
+        say(r, "\n")
+    }
+    a = field(b, "author", 0)
+    say(r, "Author: ")
+    say_raw(r, person_in(a))
+    say(r, "\nDate:   ")
+    line(r, date_text(time_in(a), zone_in(a)))
+    say(r, "\n")
+}
+# The text of a commit, four spaces further in. Empty lines at its beginning and its end do not count, and tabs become spaces
+fn _text(r, t) {
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) if len(trim(t[at : e])) > 0 { break } at = e + 1 }
+    n = len(t)
+    while n > at { if t[n - 1] > ' ' { break } n -= 1 }
+    while at < n {
+        e = least(find(t, '\n', at), n)
+        say(r, "    ")
+        l = t[at : e]
+        if len(trim(l)) == 0 { l = "" }
+        if find(l, 9, 0) < len(l) { l = _spaces(l) }
+        say_raw(r, l)
+        say(r, "\n")
+        at = e + 1
+    }
+}
+fn _spaces(l) {
+    o = bytes(len(l) * 8)
+    n = 0
+    k = 0
+    for i in 0 .. len(l) {
+        if l[i] == 9 { loop { o[n] = ' ' n += 1 k += 1 if k % 8 == 0 { break } } continue }
+        o[n] = l[i]
+        n += 1
+        k += l[i] & 0xc0 != 0x80
+    }
+    return o[0 : n]
+}
+# (HEAD -> main, origin/main, tag: v1.0)
+fn _names_of(r, l, id) {
+    t = l[L_NAMES]
+    if kind(t) != 2 { return 0 }
+    n = 0
+    here = nil
+    x = head_id(r)
+    if kind(x) == 2 { if x == id { paint(r, 5) n = 1 b = head_ref(r) if kind(b) == 2 { here = b say(r, join(" (HEAD -> ", ref_short(b))) } else { say(r, " (HEAD") } } }
+    for which in 0 .. 3 {
+        at = 0
+        while at < len(t) {
+            e = find(t, '\n', at)
+            m = t[at + 41 : e]
+            k = unhex(t[at : at + 40])
+            at = e + 1
+            if starts(m, "refs/tags/") { if which != 0 { continue } k = _tagged(r, k) } else if starts(m, "refs/remotes/") { if which != 1 { continue } } else if starts(m, "refs/heads/") { if which != 2 { continue } } else { continue }
+            if k != id { continue }
+            if kind(here) == 2 { if here == m { continue } }
+            if n == 0 { paint(r, 5) say(r, " (") } else { say(r, ", ") }
+            n += 1
+            if which == 0 { say(r, "tag: ") }
+            say(r, ref_short(m))
+        }
+    }
+    if n > 0 { say(r, ")") paint(r, 1) }
+}
+# What a tag leads to. An object that is no tag leads to itself
+fn _tagged(r, id) { b = object_or(r, id) if kind(b) == 2 { if r[R_KIND] == TAG { return unhex(field(b, "object", 0)) } } return id }
+# %H and so on
+fn _formed(r, f, id, b) {
+    i = 0
+    while i < len(f) {
+        e = find(f, '%', i)
+        say(r, f[i : e])
+        if e + 1 >= len(f) { return 0 }
+        c = f[e + 1]
+        i = e + 2
+        d = 0
+        if (c == 'a' or c == 'c') and i < len(f) { d = f[i] i += 1 }
+        if c == 'n' { say(r, "\n") }
+        else if c == '%' { say(r, "%") }
+        else if c == 'H' { say(r, hex(id)) }
+        else if c == 'h' { say(r, short(r, id)) }
+        else if c == 'T' { say(r, hex(tree_of(b))) }
+        else if c == 'P' or c == 'p' { n = 0 loop { p = parent_of(b, n) if kind(p) != 2 { break } if n > 0 { say(r, " ") } if c == 'P' { say(r, hex(p)) } else { say(r, short(r, p)) } n += 1 } }
+        else if c == 's' { say_raw(r, title_of(b[text_from(b) : len(b)])) }
+        else if c == 'B' { say_raw(r, b[text_from(b) : len(b)]) }
+        else if c == 'b' { t = b[text_from(b) : len(b)] say_raw(r, t[_body_from(t) : len(t)]) }
+        else if d { _formed_who(r, b, c, d) }
+        else { return quit(r, join("this is not known here in --format: %", letter(c))) }
+    }
+}
+fn _body_from(t) {
+    i = 0
+    while i < len(t) { if t[i] != '\n' { break } i += 1 }
+    while i < len(t) { e = find(t, '\n', i) if len(trim(t[i : e])) == 0 { break } i = least(e + 1, len(t)) }
+    while i < len(t) { if t[i] != '\n' { break } i += 1 }
+    return i
+}
+fn _formed_who(r, b, c, d) {
+    v = "author"
+    if c == 'c' { v = "committer" }
+    v = field(b, v, 0)
+    p = person_in(v)
+    k = find(p, '<', 0)
+    if d == 'n' { return say_raw(r, trim(p[0 : k])) }
+    if d == 'e' { return say_raw(r, p[least(k + 1, len(p)) : most(len(p) - 1, 0)]) }
+    if d == 't' { return say(r, decimal(time_in(v))) }
+    if d == 'd' { return say(r, date_text(time_in(v), zone_in(v))) }
+    return quit(r, "this is not known here in --format")
+}
+
+# ---- show
+fn cmd_show(r) {
+    needs_repository(r)
+    l = list(13)
+    l[L_HOW] = _how_shown(r)
+    l[L_ONE] = opt(r, "--oneline")
+    l[L_FORM] = value2(r, "--format", "--pretty")
+    l[L_SHOWN] = 0
+    l[L_NAMES] = nil
+    if r[R_COLOUR] { l[L_NAMES] = refs_below(r, "refs/") }
+    no_more_options(r)
+    if l[L_HOW] & 0xffff == 0 { l[L_HOW] = l[L_HOW] | X_PATCH }
+    n = names(r)
+    l[L_SPECS] = list(0)
+    if has_dash(r) { l[L_SPECS] = specs_from(r, files_from(r)) }
+    if n == 0 { return _show_one_thing(r, l, "HEAD") }
+    for i in 1 .. n + 1 { _show_one_thing(r, l, word(r, i)) }
+    return 0
+}
+fn _show_one_thing(r, l, t) {
+    # HEAD:folder/file
+    e = find(t, ':', 0)
+    if e < len(t) and e > 0 {
+        id = rev(r, t[0 : e])
+        if kind(id) != 2 { return quit(r, join("there is no commit, branch or tag called ", t[0 : e])) }
+        p = t[e + 1 : len(t)]
+        if starts(p, "./") { p = path_named(r, p) }
+        x = in_tree(r, tree_at(r, id), p)
+        if kind(x) != 2 { return quit(r, join("there is no ", p, " in ", t[0 : e])) }
+        id = x[4 : 24]
+    } else {
+        id = rev(r, t)
+        if kind(id) != 2 { return quit(r, join("there is no commit, branch or tag called ", t)) }
+    }
+    b = object(r, id)
+    k = r[R_KIND]
+    if k == BLOB { return say_raw(r, b) }
+    if k == TREE {
+        line(r, join("tree ", t, "\n"))
+        at = 0
+        while at < len(b) { say(r, entry_name(b, at)) if is_folder(entry_mode(b, at)) { say(r, "/") } say(r, "\n") at = entry_next(b, at) }
+        return 0
+    }
+    if k == TAG {
+        if l[L_SHOWN] > 0 { say(r, "\n") }
+        paint(r, 3)
+        line(r, join("tag ", field(b, "tag", 0)))
+        paint(r, 1)
+        w = field(b, "tagger", 0)
+        if kind(w) == 2 { say(r, "Tagger: ") say_raw(r, person_in(w)) line(r, join("\nDate:   ", date_text(time_in(w), zone_in(w)))) }
+        say(r, "\n")
+        x = b[text_from(b) : len(b)]
+        say_raw(r, x)
+        l[L_SHOWN] = 1
+        return _show_one_thing(r, l, hex(unhex(field(b, "object", 0))))
+    }
+    show_commit(r, l, id, b)
+    l[L_SHOWN] = l[L_SHOWN] + 1
+    if kind(field(b, "parent", 1)) == 2 { _merge_note(r, id, b) }
+}
+# A merge that did more than put two sides together
+fn _merge_note(r, id, b) {
+    c = table(64)
+    tree_changes(r, pair(tree_at(r, parent_of(b, 0)), tree_of(b)), c, nil)
+    d = table(64)
+    tree_changes(r, pair(tree_at(r, parent_of(b, 1)), tree_of(b)), d, nil)
+    c = in_order(c)
+    d = in_order(d)
+    n = 0
+    for i in 0 .. c[T_N] { if row_called(d, name_at(c, i)) >= 0 { if n == 0 { paint(r, 2) line(r, "\nIn this merge these files are neither as in the one parent nor as in the other one:") } n += 1 line(r, join("  ", shown_name(r, name_at(c, i)))) } }
+    if n > 0 { h = short(r, id) line(r, join("See what the merge changed with: git diff ", h, "^1 ", h)) paint(r, 1) }
+}

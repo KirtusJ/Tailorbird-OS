@@ -1,0 +1,289 @@
+# What a person sees of a change: the lines of it, how much it is, or only the names.
+use base, objects, rev, table, paths, diff
+const X_STAT = 1        # how many lines in each file
+const X_PATCH = 2
+const X_NAMES = 4
+const X_LETTERS = 8     # names with a letter in front that says what happened
+const X_SHORT = 16      # only the last line of X_STAT
+const X_WORK = 32       # what is new lies in the files of the person and not in the repository
+const X_RAW = 64
+const X_ROOT = 128      # a commit without parents is shown against nothing
+# c: a table of changes, see table.txt. how: what to show
+fn show_changes(r, c, how) {
+    if how & X_RAW { for i in 0 .. c[T_N] { _raw(r, c, i) } }
+    if how & (X_NAMES | X_LETTERS) { for i in 0 .. c[T_N] { _name_only(r, c, i, how) } }
+    if how & (X_STAT | X_SHORT) { _stat(r, c, how) }
+    if how & X_STAT and how & X_PATCH and c[T_N] > 0 { say(r, "\n") }
+    if how & X_PATCH { for i in 0 .. c[T_N] { show_one(r, c, i, how) } }
+}
+fn letter(c) { b = bytes(1) b[0] = c return b }
+fn mode_text(m) { x = octal(m) return join("000000"[0 : most(6 - len(x), 0)], x) }
+fn _raw(r, c, i) {
+    w = what_at(c, i)
+    say(r, join(":", mode_text(old_mode(c, i)), " ", mode_text(mode_at(c, i)), " ", join(short(r, old_id(c, i)), " ", short(r, id_at(c, i)), " ", letter(w))))
+    _names_after(r, c, i)
+}
+fn _names_after(r, c, i) {
+    w = what_at(c, i)
+    if w == 'R' or w == 'C' { say(r, join(digits(get4(row(c, i), D_LIKE), 3), "\t", shown_name(r, old_name(c, i)))) }
+    say(r, "\t")
+    line(r, shown_name(r, name_at(c, i)))
+}
+fn _name_only(r, c, i, how) {
+    if how & X_LETTERS { say(r, letter(what_at(c, i))) return _names_after(r, c, i) }
+    line(r, shown_name(r, name_at(c, i)))
+}
+fn old_name(c, i) { k = came_from(c, i) if k < 0 { return name_at(c, i) } return c[T_NAMES][0][k : k + get4(row(c, i), D_LONG)] }
+# The bytes of a file before and after
+fn old_bytes(r, c, i) { m = old_mode(c, i) if m == 0 { return "" } if is_module(m) { return join("Subproject commit ", hex(old_id(c, i)), "\n") } return object_as(r, old_id(c, i), BLOB) }
+fn new_bytes(r, c, i, how) {
+    m = mode_at(c, i)
+    if m == 0 { return "" }
+    if is_module(m) { return join("Subproject commit ", hex(id_at(c, i)), "\n") }
+    if how & X_WORK { d = p_read(r, join(r[R_ROOT], "/", name_at(c, i))) if kind(d) != 2 { return quit(r, join("this file cannot be read: ", name_at(c, i))) } return d }
+    return object_as(r, id_at(c, i), BLOB)
+}
+# No text: there is a 0 in the first 8000 bytes
+fn is_binary(b) { n = least(len(b), 8000) return find(b[0 : n], 0, 0) < n }
+
+# ---- One file
+fn show_one(r, c, i, how) {
+    w = what_at(c, i)
+    a = shown_name(r, join("a/", old_name(c, i)))
+    b = shown_name(r, join("b/", name_at(c, i)))
+    if w == 'U' { return line(r, join("* Unmerged path ", shown_name(r, name_at(c, i)))) }
+    if w == 'T' { return _two_kinds(r, c, i, how) }
+    paint(r, 2)
+    line(r, join("diff --git ", a, " ", b))
+    m = mode_at(c, i)
+    o = old_mode(c, i)
+    if w == 'A' { line(r, join("new file mode ", mode_text(m))) }
+    if w == 'D' { line(r, join("deleted file mode ", mode_text(o))) }
+    if w != 'A' and w != 'D' and m != o { line(r, join("old mode ", mode_text(o), "\nnew mode ", mode_text(m))) }
+    if w == 'R' or w == 'C' {
+        line(r, join("similarity index ", decimal(get4(row(c, i), D_LIKE)), "%"))
+        t = "rename"
+        if w == 'C' { t = "copy" }
+        line(r, join(t, " from ", shown_name(r, old_name(c, i)), "\n", t, " to ", shown_name(r, name_at(c, i))))
+    }
+    _both_sides(r, c, i, how)
+}
+# A file that was a link before, or the other way round: one is gone, the other one is new
+fn _two_kinds(r, c, i, how) {
+    n = name_at(c, i)
+    x = row(c, i)
+    t = table(4)
+    change(t, n, x[D_MODE : D_MODE + 24], nil)
+    change(t, n, nil, both(mode_at(c, i), id_at(c, i)))
+    show_one(r, t, 0, how)
+    show_one(r, t, 1, how)
+}
+fn _both_sides(r, c, i, how) {
+    x = old_bytes(r, c, i)
+    y = new_bytes(r, c, i, how)
+    w = what_at(c, i)
+    p = old_id(c, i)
+    q = id_at(c, i)
+    if how & X_WORK and mode_at(c, i) != 0 and not is_module(mode_at(c, i)) { q = id_of(BLOB, y) }
+    if x == y and w != 'A' and w != 'D' { paint(r, 1) return 0 }
+    t = join("index ", short(r, p), "..", short(r, q))
+    if mode_at(c, i) == old_mode(c, i) { t = join(t, " ", mode_text(mode_at(c, i))) }
+    line(r, t)
+    a = "/dev/null"
+    b = "/dev/null"
+    if w != 'A' { a = _named_so(shown_name(r, join("a/", old_name(c, i)))) }
+    if w != 'D' { b = _named_so(shown_name(r, join("b/", name_at(c, i)))) }
+    if is_binary(x) or is_binary(y) {
+        if w != 'A' { a = shown_name(r, join("a/", old_name(c, i))) }
+        if w != 'D' { b = shown_name(r, join("b/", name_at(c, i))) }
+        line(r, join("Binary files ", a, " and ", b, " differ"))
+        paint(r, 1)
+        return 0
+    }
+    if x == y { paint(r, 1) return 0 }
+    line(r, join("--- ", a, "\n+++ ", b))
+    paint(r, 1)
+    hunks(r, diff_of(x, y, 1), 3)
+}
+# A name with a space in it ends with a tab here, so that others know where it ends
+fn _named_so(n) { if find(n, ' ', 0) < len(n) and n[0] != '"' { return join(n, "\t") } return n }
+
+# ---- Lines that changed, with some around them that did not
+fn hunks(r, d, around) {
+    s = changes_in(d)
+    i = 0
+    while i < len(s) {
+        # as many changes as lie close together
+        j = i + 16
+        while j < len(s) { if get4(s, j) - get4(s, j - 16) - get4(s, j - 12) > around * 2 { break } j += 16 }
+        _hunk(r, d, s[i : j], around)
+        i = j
+    }
+}
+fn _hunk(r, d, s, around) {
+    e = len(s) - 16
+    a = get4(s, 0)
+    b = get4(s, 8)
+    x = least(least(a, b), around)
+    a -= x
+    b -= x
+    ae = get4(s, e) + get4(s, e + 4)
+    be = get4(s, e + 8) + get4(s, e + 12)
+    x = least(least(d[D_AN] - ae, d[D_BN] - be), around)
+    ae += x
+    be += x
+    paint(r, 3)
+    say(r, join("@@ -", _span(a, ae - a), " +", _span(b, be - b), " @@"))
+    t = _heading(d, a)
+    if len(t) > 0 { say(r, " ") say_raw(r, t) }
+    say(r, "\n")
+    i = 0
+    while i < len(s) {
+        y = get4(s, i)
+        _lines(r, d, 0, pair(a, y))
+        a = y + get4(s, i + 4)
+        _lines(r, d, 1, pair(y, a))
+        y = get4(s, i + 8)
+        _lines(r, d, 2, pair(y, y + get4(s, i + 12)))
+        i += 16
+    }
+    _lines(r, d, 0, pair(a, ae))
+}
+fn _span(a, n) { if n == 0 { return join(decimal(a), ",0") } if n == 1 { return decimal(a + 1) } return join(decimal(a + 1), ",", decimal(n)) }
+# which: 0 lines that both have, 1 that are gone, 2 that are new
+fn _lines(r, d, which, w) {
+    if w[0] >= w[1] { return 0 }
+    paint(r, "\x01\x04\x05"[which])
+    for i in w[0] .. w[1] {
+        if which == 2 { l = b_line(d, i) } else { l = a_line(d, i) }
+        say(r, " -+"[which : which + 1])
+        say_raw(r, l)
+        if l[len(l) - 1] != '\n' { say(r, "\n\\ No newline at end of file\n") }
+    }
+    paint(r, 1)
+}
+# The last line before a group that begins with a letter: often the name of the function
+fn _heading(d, i) {
+    while i > 0 {
+        i -= 1
+        l = a_line(d, i)
+        c = l[0]
+        if c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c == '_' or c == '$' {
+            n = least(len(l), 80)
+            while n > 0 { if l[n - 1] > ' ' { break } n -= 1 }
+            return l[0 : n]
+        }
+    }
+    return ""
+}
+
+# ---- How much changed: lines that are new | lines that are gone << 32, or -1 for bytes that are no text
+fn _counts(r, c, i, how) {
+    if what_at(c, i) == 'U' { return 0 }
+    x = old_bytes(r, c, i)
+    y = new_bytes(r, c, i, how)
+    if is_binary(x) or is_binary(y) { if x == y { return -1 } return -1 - (len(x) | len(y) << 31) }
+    if x == y { return 0 }
+    return _sums(diff_of(x, y, 1))
+}
+fn _sums(d) { s = changes_in(d) p = 0 q = 0 i = 0 while i < len(s) { q += get4(s, i + 4) p += get4(s, i + 12) i += 16 } return p | q << 32 }
+# The name in this list: for a new name what both have in common stands only once
+fn _stat_name(r, c, i) {
+    if came_from(c, i) < 0 { return shown_name(r, name_at(c, i)) }
+    a = old_name(c, i)
+    b = name_at(c, i)
+    if shown_name(r, a) != a or shown_name(r, b) != b { return join(shown_name(r, a), " => ", shown_name(r, b)) }
+    p = 0
+    k = 0
+    while k < len(a) and k < len(b) { if a[k] != b[k] { break } k += 1 if a[k - 1] == '/' { p = k } }
+    q = 0
+    k = 1
+    while k <= len(a) - p + (p > 0) and k <= len(b) - p + (p > 0) { if a[len(a) - k] != b[len(b) - k] { break } if a[len(a) - k] == '/' { q = k } k += 1 }
+    if p + q == 0 { return join(a, " => ", b) }
+    x = a[p : most(len(a) - q, p)]
+    y = b[p : most(len(b) - q, p)]
+    return join(a[0 : p], "{", x, " => ", y, join("}", a[len(a) - q : len(a)]))
+}
+fn _stat(r, c, how) {
+    n = c[T_N]
+    if n == 0 { return 0 }
+    s = bytes(n * 8)
+    plus = 0
+    minus = 0
+    for i in 0 .. n { v = _counts(r, c, i, how) set8(s, i * 8, v) if v > 0 { plus += v & 0xffffffff minus += v >> 32 } }
+    if how & X_STAT { _stat_lines(r, c, s) }
+    files = 0
+    for i in 0 .. n { files += what_at(c, i) != 'U' }
+    if files == 0 { return line(r, " 0 files changed") }
+    say(r, join(" ", many(files, "file changed", "files changed")))
+    if plus > 0 or minus == 0 { say(r, join(", ", many(plus, "insertion(+)", "insertions(+)"))) }
+    if minus > 0 or plus == 0 { say(r, join(", ", many(minus, "deletion(-)", "deletions(-)"))) }
+    say(r, "\n")
+}
+# The columns: the names get as much as they need, the bars the rest, up to a width of R_WIDE
+fn _stat_lines(r, c, s) {
+    n = c[T_N]
+    name = 0
+    top = 0
+    bin = 0
+    for i in 0 .. n {
+        name = most(name, letters(_stat_name(r, c, i)))
+        v = get8(s, i * 8)
+        if v < 0 { v = -1 - v bin = most(bin, 14 + len(decimal(v & 0x7fffffff)) + len(decimal(v >> 31))) continue }
+        top = most(top, (v & 0xffffffff) + (v >> 32))
+    }
+    num = len(decimal(top))
+    if bin > 0 and num < 3 { num = 3 }
+    wide = r[R_WIDE]
+    graph = top
+    if top + 4 <= bin { graph = bin - 4 }
+    if wide < 16 + 6 + num { wide = 16 + 6 + num }
+    if name + num + 6 + graph > wide {
+        if graph > wide * 3 / 8 - num - 6 { graph = most(wide * 3 / 8 - num - 6, 6) }
+        if name > wide - num - 6 - graph { name = wide - num - 6 - graph } else { graph = wide - num - 6 - name }
+    }
+    w = pair(name, num | graph << 32)
+    for i in 0 .. n { _stat_line(r, c, i, pair(get8(s, i * 8) , pair(w, top))) }
+}
+# Letters and not bytes: a letter outside of ASCII has several
+fn letters(b) { n = 0 for i in 0 .. len(b) { n += b[i] & 0xc0 != 0x80 } return n }
+fn _stat_line(r, c, i, w) {
+    v = w[0]
+    top = w[1][1]
+    name = w[1][0][0]
+    num = w[1][0][1] & 0xffffffff
+    graph = w[1][0][1] >> 32
+    x = _stat_name(r, c, i)
+    if letters(x) > name {
+        k = len(x) - (name - 3)
+        y = find(x, '/', most(k, 0))
+        if y < len(x) { x = join("...", x[y : len(x)]) } else { x = join("...", x[most(k, 0) : len(x)]) }
+    }
+    say(r, " ")
+    say(r, x)
+    for k in letters(x) .. name { say(r, " ") }
+    say(r, " | ")
+    if what_at(c, i) == 'U' { return line(r, "Unmerged") }
+    if v < 0 {
+        v = -1 - v
+        say(r, before_it("Bin", num))
+        if v == 0 { return say(r, "\n") }
+        return line(r, join(" ", decimal(v & 0x7fffffff), " -> ", decimal(v >> 31), " bytes"))
+    }
+    a = v & 0xffffffff
+    b = v >> 32
+    say(r, before_it(decimal(a + b), num))
+    if a + b > 0 { say(r, " ") }
+    if graph < top {
+        t = _scaled(a + b, graph, top)
+        if t < 2 and a > 0 and b > 0 { t = 2 }
+        if a < b { a = _scaled(a, graph, top) b = t - a } else { b = _scaled(b, graph, top) a = t - b }
+    }
+    paint(r, 5)
+    for k in 0 .. a { say(r, "+") }
+    paint(r, 4)
+    for k in 0 .. b { say(r, "-") }
+    paint(r, 1)
+    say(r, "\n")
+}
+fn _scaled(v, graph, top) { if v == 0 { return 0 } return 1 + v * (graph - 1) / top }
