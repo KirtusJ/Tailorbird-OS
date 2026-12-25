@@ -16,7 +16,10 @@ const WINDOWS = 14      # all windows, 64 bytes each: number, flags, state, from
 const POINTER = 15      # how the pointer looks over window a: b
 const LAYOUT = 16       # which keyboard: a
 const COPYOF = 17       # what is on the screen: its sheet
-const WIDTH = 18        # width | height << 16 of the screen
+const WIDTH = 18        # width | height << 16 of the screen | how many of its points are 4 of a program << 32: see lib/draw.txt. All boxes and
+                        # places in what is asked and told here are counted in points of the screen. lib/gui.txt does it for programs
+
+const SCALE = 19        # everything is a quarters of its size at 100 % from now on, 0: as it suits this screen. What it is now. Only for the system
 
 # Flags of a window
 const BARE = 1          # no frame

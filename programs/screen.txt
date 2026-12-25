@@ -30,8 +30,10 @@ const W_OLD = 40        # its box before that
 const W_POINTER = 48
 const W_STALL = 56      # the stall its program works in, 0 for the system
 const W_ROWS = 64        # how many rows of its sheet have paper on them. The rest is touched when it is needed
-const BAR = 34          # height of a title
-const ROUND = 9
+# Everything here is counted in points of the screen. How large it looks to a person is `u`: n points at 100 %
+fn u(s, n) { return n * num(s, N_SCALE) + 2 >> 2 }
+fn bar(s) { return u(s, 34) }           # height of a title
+fn curve(s) { return u(s, 9) }
 const FRAME = 16000000   # nanoseconds
 
 const N_X = 0           # the pointer
@@ -61,7 +63,9 @@ const N_CAPS = 184
 const N_DREW = 208      # when the canvas was put together last
 const N_CHORD = 192     # when Ctrl with C, X or V was pressed last, and in which window
 const N_CHORDIN = 200
-const N_HAD = 216       # one bit for each process: it had a window already
+const N_HAD = 216       # two numbers, one bit for each process: it had a window already
+const N_SCALE = 232     # how large everything is, in quarters: see lib/draw.txt
+const N_TITLES = 240    # the font of titles
 
 data LIGHT = f0 f7 fa 00 dc e9 ef 00 b8 ca d3 00 2f 2b 1d 00 62 5f 50 00 7a 61 17 00 ff ff ff 00 e6 e2 cc 00 ff ff ff 00 4a 7a 4f 00 24 7f b9 00 35 4b b3 00 2c 26 14 00 ea f2 f5 00 00 00 00 00 00 00 00 00
 data DARK = 20 1d 15 00 2b 27 1d 00 46 40 32 00 d8 e4 e9 00 bb b9 ac 00 be a6 4f 00 18 15 0c 00 4f 45 23 00 19 16 0f 00 80 b5 8d 00 51 a6 dd 00 5f 7a e0 00 18 15 0e 00 ea f2 f5 00 00 00 00 00 00 00 00 00
@@ -113,15 +117,59 @@ fn begin_screen(s) {
     put_num(s, N_FOCUS, -1)
     put_num(s, N_HELD, -1)
     put_num(s, N_OVER, -1)
+    put_num(s, N_SCALE, fitting_scale(w, h))
     layout(s, 0)
     f = list(4)
     for i in 0 .. 4 { f[i] = host(5, 12, face(i), 0) }
     s[S_FACES] = f
-    shadow(s)
-    shapes(s)
-    use_font(s, 1 | 14 << 8, 30)
+    looks_of(s)
     fill(c, c[C_SIZE], 0x14262c)
     spoil(s, c[C_SIZE])
+}
+# What depends on how large everything is
+fn looks_of(s) {
+    shadow(s)
+    shapes(s)
+    put_num(s, N_TITLES, use_font(s, 1 | u(s, 14) << 8, 30))
+}
+# The size that suits this screen, until somebody chooses another one: letters about as high as on a good printed page. What the screen says about
+# its own size in centimetres counts if it makes sense, otherwise the number of its points does. A small screen gets less than 100 %, so that windows fit
+fn fitting_scale(w, h) {
+    cm = fact(8) & 255
+    k = 4
+    if cm > 14 and cm < 200 {
+        # points in an inch. 118 of them are 100 %, up to 125 it stays so
+        d = w * 254 / (cm * 100)
+        k = (d * 4 + 59) / 118
+        if d < 125 { k = 4 }
+    } else { if w >= 2400 { k = 6 } if w >= 3200 { k = 8 } if w >= 5000 { k = 12 } }
+    k = larger(4, smaller(k, 12))
+    return largest_scale(w, h, k)
+}
+# Windows need 1000 x 640 points of their own, and nothing is smaller than 75 %
+fn largest_scale(w, h, k) { while k > 3 and (w * 4 / k < 1000 or h * 4 / k < 640) { k -= 1 } return k }
+# Everything gets another size, also what is open
+fn scale(s, k) {
+    w = num(s, N_WIDE)
+    h = num(s, N_HIGH)
+    if k == 0 { k = fitting_scale(w, h) }
+    k = largest_scale(w, h, larger(3, smaller(k, 12)))
+    o = num(s, N_SCALE)
+    if k == o { return 0 }
+    put_num(s, N_SCALE, k)
+    looks_of(s)
+    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { rescaled(s, i, o, k) } }
+    spoil(s, s[S_CANVAS][C_SIZE])
+}
+# Window i, from o quarters to k. What reaches an edge of the screen reaches it afterwards
+fn rescaled(s, i, o, k) {
+    b = wbox(s, i)
+    n = box(bx(b) * k / o, by(b) * k / o, bw(b) * k / o, bh(b) * k / o)
+    if bx(b) == 0 and bw(b) == num(s, N_WIDE) { n = box(0, by(n), bw(b), bh(n)) }
+    if by(b) == 0 and bh(b) == num(s, N_HIGH) { n = box(bx(n), 0, bw(n), bh(b)) }
+    post(s, i, E_THEME)
+    r = i * WIN + W_STATE
+    if get8(s[S_WIN], r) & 2 { set8(s[S_WIN], r, get8(s[S_WIN], r) & -3) enlarge(s, i) } else { resize(s, i, n) }
 }
 fn face(i) {
     if i == 0 { return "sans" }
@@ -205,7 +253,8 @@ fn answer(s, m, w) {
     }
     if w == THEME { if not boss or kind(a) != 1 { a = nil } return theme(s, m, a) }
     if w == WINDOWS { if not boss { return reply(m, nil) } return reply(m, windows(s)) }
-    if w == WIDTH { return reply(m, num(s, N_WIDE) | num(s, N_HIGH) << 16) }
+    if w == WIDTH { return reply(m, num(s, N_WIDE) | num(s, N_HIGH) << 16 | num(s, N_SCALE) << 32) }
+    if w == SCALE { if boss and kind(a) == 1 { scale(s, a) } return reply(m, num(s, N_SCALE)) }
     if w == LAYOUT { if boss and kind(a) == 1 { layout(s, a) } return reply(m, 1) }
     if w == COPYOF { if boss { return lend_to_read(m, s[S_CANVAS][C_BUF]) } return reply(m, nil) }
     # The rest is about a window of whoever asks, or of anybody for those who see all.
@@ -232,13 +281,14 @@ fn body(s, i) {
     b = wbox(s, i)
     if flags(s, i) & ROUND_ { return inner(b, -1) }
     if flags(s, i) & BARE { return b }
-    return box(bx(b) - 1, by(b) - BAR, bw(b) + 2, bh(b) + BAR + 1)
+    return box(bx(b) - 1, by(b) - bar(s), bw(b) + 2, bh(b) + bar(s) + 1)
 }
 # With its shadow
 fn outer(s, i) {
     b = body(s, i)
     if flags(s, i) & (BARE | ROUND_) == BARE { return b }
-    return box(bx(b) - 24, by(b) - 18, bw(b) + 48, bh(b) + 48)
+    n = u(s, 24)
+    return box(bx(b) - n, by(b) - u(s, 18), bw(b) + 2 * n, bh(b) + 2 * n)
 }
 fn open(s, m) {
     v = arg(m, 0)
@@ -268,8 +318,8 @@ fn open(s, m) {
     n = colour(s, T_PAPER)
     if v >> 32 & BELOW { n = 0x14262c }
     if v >> 32 & GHOST { n = 0 }
-    w = smaller(larger(v & 0xffff, 40), wide)
-    h = smaller(larger(v >> 16 & 0xffff, 24), high)
+    w = smaller(larger(v & 0xffff, u(s, 40)), wide)
+    h = smaller(larger(v >> 16 & 0xffff, u(s, 24)), high)
     set8(b, 0, n | n << 32)
     paper_on(b, 8, h * wide * 4)
     s[S_SHEETS][i] = b
@@ -313,11 +363,11 @@ fn may_have_keys(s, i, first) {
 fn somewhere(s, w, h) {
     k = num(s, N_FLASH) >> 8 & 0
     for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if flags(s, i) & BARE == 0 { k += 1 } } }
-    x = (num(s, N_WIDE) - w) / 2 + k % 5 * 36 - 60
-    y = (num(s, N_HIGH) - h) / 2 + k % 4 * 32 - 20
+    x = (num(s, N_WIDE) - w) / 2 + u(s, k % 5 * 36) - u(s, 60)
+    y = (num(s, N_HIGH) - h) / 2 + u(s, k % 4 * 32) - u(s, 20)
     if x + w > num(s, N_WIDE) - 8 { x = num(s, N_WIDE) - 8 - w }
     if y + h > num(s, N_HIGH) - 8 { y = num(s, N_HIGH) - 8 - h }
-    return box(larger(x, 4), larger(y, BAR + 34), 0, 0)
+    return box(larger(x, 4), larger(y, bar(s) + u(s, 34)), 0, 0)
 }
 fn name(s, i, b) {
     if kind(b) != 2 { b = "" }
@@ -428,11 +478,11 @@ fn place_window(s, i, b, w) {
 fn on_screen(s, b, f) {
     least = 1
     # round corners need some height
-    if f & (BARE | ROUND_) != BARE { least = 24 }
-    w = smaller(larger(bw(b), 40), num(s, N_WIDE))
+    if f & (BARE | ROUND_) != BARE { least = u(s, 24) }
+    w = smaller(larger(bw(b), u(s, 40)), num(s, N_WIDE))
     h = smaller(larger(bh(b), least), num(s, N_HIGH))
     top = 0
-    if f & BARE == 0 { top = by(usable(s)) + BAR }
+    if f & BARE == 0 { top = by(usable(s)) + bar(s) }
     return box(larger(50 - w, smaller(bx(b), num(s, N_WIDE) - 50)), larger(top, smaller(by(b), num(s, N_HIGH) - 10)), w, h)
 }
 fn resize(s, i, b) {
@@ -471,7 +521,7 @@ fn enlarge(s, i) {
     set8(t, r + W_OLD, wbox(s, i))
     set8(t, r + W_STATE, get8(t, r + W_STATE) | 2)
     b = usable(s)
-    resize(s, i, box(0, by(b) + BAR, bw(b), bh(b) - BAR))
+    resize(s, i, box(0, by(b) + bar(s), bw(b), bh(b) - bar(s)))
 }
 fn windows(s) {
     o = bytes(32 * 64)
@@ -534,7 +584,7 @@ fn use_font(s, a, most) {
     l = s[S_FONTS]
     size = a >> 8 & 255
     if size < 6 { size = 6 }
-    if size > 120 { size = 120 }
+    if size > 180 { size = 180 }
     which = a & 3
     for i in 0 .. 32 {
         if kind(l[i]) == 0 { break }
@@ -542,7 +592,8 @@ fn use_font(s, a, most) {
     }
     # There is no place for all sizes of all fonts. What works in a stall leaves some for the others. Then it is the nearest size there is
     if i > most { return nearest(s, which, size) }
-    b = sheet(F_SIZE)
+    # letters twice as high need four times the room
+    b = sheet(F_SIZE * larger(1, smaller(size * size / 900, 8)))
     if kind(b) == 0 { return nearest(s, which, size) }
     l[i] = font(s[S_FACES][which], size, b)
     set4(b, 16, i)
@@ -644,7 +695,7 @@ fn at_pointer(s, i, e) {
     b = wbox(s, i)
     return e | (num(s, N_X) - bx(b) & 0xffff) << 8 | (num(s, N_Y) - by(b) & 0xffff) << 24 | num(s, N_KEYS) << 48
 }
-fn pointer_box(s) { return box(num(s, N_X) - 12, num(s, N_Y) - 12, 32, 32) }
+fn pointer_box(s) { return box(num(s, N_X) - u(s, 12), num(s, N_Y) - u(s, 12), u(s, 32), u(s, 32)) }
 fn move_pointer(s, x, y) {
     a = pointer_box(s)
     put_num(s, N_X, x)
@@ -691,17 +742,19 @@ fn part_at(s, i) {
     if within(w, x, y) and (flags(s, i) & FIXED or within(inner(w, 3), x, y)) { return 0 }
     e = 0
     if flags(s, i) & FIXED == 0 and get8(s[S_WIN], i * WIN + W_STATE) & 2 == 0 {
-        if x < bx(b) + 5 { e = 2 }
-        if x >= bx(b) + bw(b) - 5 { e = 4 }
-        if y < by(b) + 4 { e = e | 8 }
-        if y >= by(b) + bh(b) - 5 { e = e | 16 }
+        n = u(s, 5)
+        if x < bx(b) + n { e = 2 }
+        if x >= bx(b) + bw(b) - n { e = 4 }
+        if y < by(b) + n - 1 { e = e | 8 }
+        if y >= by(b) + bh(b) - n { e = e | 16 }
         # corners are larger than edges
-        if e & 24 { if x < bx(b) + 16 { e = e | 2 } if x >= bx(b) + bw(b) - 16 { e = e | 4 } }
-        if e & 6 { if y >= by(b) + bh(b) - 16 { e = e | 16 } }
+        n = u(s, 16)
+        if e & 24 { if x < bx(b) + n { e = e | 2 } if x >= bx(b) + bw(b) - n { e = e | 4 } }
+        if e & 6 { if y >= by(b) + bh(b) - n { e = e | 16 } }
     }
     if e != 0 { return e }
-    k = (bx(b) + bw(b) - 6 - x) / 30
-    if y < by(b) + BAR and x < bx(b) + bw(b) - 6 and k < 3 { return 32 * (k + 1) }
+    k = (bx(b) + bw(b) - u(s, 6) - x) / u(s, 30)
+    if y < by(b) + bar(s) and x < bx(b) + bw(b) - u(s, 6) and k < 3 { return 32 * (k + 1) }
     return 1
 }
 fn hot(s, i) {
@@ -711,7 +764,7 @@ fn hot(s, i) {
     if h == o { return 0 }
     put_num(s, N_HOT, h)
     for k in 0 .. 2 {
-        if o != 0 { if get8(s[S_WIN], (o >> 8) * WIN) != 0 { b = body(s, o >> 8) spoil(s, box(bx(b) + bw(b) - 100, by(b), 98, BAR)) } }
+        if o != 0 { if get8(s[S_WIN], (o >> 8) * WIN) != 0 { b = body(s, o >> 8) spoil(s, box(bx(b) + bw(b) - u(s, 100), by(b), u(s, 98), bar(s))) } }
         o = h
     }
 }
@@ -778,16 +831,17 @@ fn drag(s) {
             put_num(s, N_DRAGX, num(s, N_X))
             dx = 0
         }
-        return resize(s, i, box(bx(b) + dx, larger(by(b) + dy, by(usable(s)) + BAR), bw(b), bh(b)))
+        return resize(s, i, box(bx(b) + dx, larger(by(b) + dy, by(usable(s)) + bar(s)), bw(b), bh(b)))
     }
-    resize(s, i, stretched(b, d, dx, dy))
+    resize(s, i, stretched(b, d | u(s, 80) << 8, dx, dy))
 }
 fn stretched(b, d, dx, dy) {
     x = bx(b) y = by(b) w = bw(b) h = bh(b)
-    if d & 2 { dx = smaller(dx, w - 160) x += dx w -= dx }
-    if d & 4 { w = larger(w + dx, 160) }
-    if d & 8 { dy = smaller(dy, h - 80) y += dy h -= dy }
-    if d & 16 { h = larger(h + dy, 80) }
+    n = d >> 8
+    if d & 2 { dx = smaller(dx, w - 2 * n) x += dx w -= dx }
+    if d & 4 { w = larger(w + dx, 2 * n) }
+    if d & 8 { dy = smaller(dy, h - n) y += dy h -= dy }
+    if d & 16 { h = larger(h + dy, n) }
     return box(x, y, w, h)
 }
 fn snap(s, i) {
@@ -805,7 +859,7 @@ fn half(s, i, side) {
     b = usable(s)
     if get8(t, i * WIN + W_STATE) & 2 == 0 { set8(t, i * WIN + W_OLD, wbox(s, i)) }
     set8(t, i * WIN + W_STATE, get8(t, i * WIN + W_STATE) | 2)
-    resize(s, i, box(side * (bw(b) / 2) + 1, by(b) + BAR, bw(b) / 2 - 2, bh(b) - BAR - 1))
+    resize(s, i, box(side * (bw(b) / 2) + 1, by(b) + bar(s), bw(b) / 2 - 2, bh(b) - bar(s) - 1))
 }
 
 # ---- Keys
@@ -926,8 +980,8 @@ fn compose(s, b) {
         i = o[first]
         if hidden(s, i) or flags(s, i) & GHOST { continue }
         w = wbox(s, i)
-        if flags(s, i) & BARE == 0 { w = box(bx(w), by(w), bw(w), bh(w) - ROUND) }
-        if flags(s, i) & ROUND_ { w = inner(w, ROUND) }
+        if flags(s, i) & BARE == 0 { w = box(bx(w), by(w), bw(w), bh(w) - curve(s)) }
+        if flags(s, i) & ROUND_ { w = inner(w, curve(s)) }
         if common(w, b) == b { break }
     }
     c = s[S_CANVAS]
@@ -937,33 +991,34 @@ fn compose(s, b) {
 }
 fn draw_window(s, c, i) {
     b = wbox(s, i)
-    d = list(2)
+    d = list(11)
     d[C_BUF] = s[S_SHEETS][i]
     d[C_WIDE] = num(s, N_WIDE)
+    d[C_SCALE] = 4
     if flags(s, i) & GHOST { return seen(c, d[C_BUF], d[C_WIDE], b) }
     if flags(s, i) & (BARE | ROUND_) == BARE { return copy(c, d, box(0, 0, bw(b), bh(b)), xy(bx(b), by(b))) }
     f = body(s, i)
     shade(s, c, f)
     if flags(s, i) & ROUND_ { return draw_round(s, c, d, b) }
     # its lower corners are round
-    h = bh(b) - ROUND + 1
+    h = bh(b) - curve(s) + 1
     copy(c, d, box(0, 0, bw(b), h), xy(bx(b), by(b)))
-    copy(c, d, box(ROUND - 1, h, bw(b) - 2 * ROUND + 2, ROUND - 1), xy(bx(b) + ROUND - 1, by(b) + h))
+    copy(c, d, box(curve(s) - 1, h, bw(b) - 2 * curve(s) + 2, curve(s) - 1), xy(bx(b) + curve(s) - 1, by(b) + h))
     l = colour(s, T_LINE)
-    if common(box(bx(f), by(b) + h, bw(f), ROUND), c[C_CLIP]) != 0 { for y in 0 .. ROUND { for x in 0 .. ROUND { low(c, d, b, x | y << 8 | l << 16) } } }
-    fill(c, box(bx(f) + ROUND, by(b) + bh(b), bw(f) - 2 * ROUND, 1), l)
+    if common(box(bx(f), by(b) + h, bw(f), curve(s)), c[C_CLIP]) != 0 { for y in 0 .. curve(s) { for x in 0 .. curve(s) { low(c, d, b, x | y << 8 | l << 16 | curve(s) << 40) } } }
+    fill(c, box(bx(f) + curve(s), by(b) + bh(b), bw(f) - 2 * curve(s), 1), l)
     fill(c, box(bx(f), by(b), 1, h), l)
     fill(c, box(bx(f) + bw(f) - 1, by(b), 1, h), l)
-    if common(box(bx(f), by(f), bw(f), BAR), c[C_CLIP]) != 0 { draw_title(s, c, i, f) }
+    if common(box(bx(f), by(f), bw(f), bar(s)), c[C_CLIP]) != 0 { draw_title(s, c, i, f) }
 }
 # A window without a title, round at all corners
 fn draw_round(s, c, d, b) {
-    n = ROUND - 1
+    n = curve(s) - 1
     copy(c, d, box(n, 0, bw(b) - 2 * n, bh(b)), xy(bx(b) + n, by(b)))
     copy(c, d, box(0, n, n, bh(b) - 2 * n), xy(bx(b), by(b) + n))
     copy(c, d, box(bw(b) - n, n, n, bh(b) - 2 * n), xy(bx(b) + bw(b) - n, by(b) + n))
     l = colour(s, T_LINE)
-    for y in 0 .. ROUND { for x in 0 .. ROUND { low(c, d, b, x | y << 8 | l << 16) low(c, d, b, x | y + 128 << 8 | l << 16) } }
+    for y in 0 .. curve(s) { for x in 0 .. curve(s) { low(c, d, b, x | y << 8 | l << 16 | curve(s) << 40) low(c, d, b, x | y + 128 << 8 | l << 16 | curve(s) << 40) } }
     fill(c, box(bx(b) + n, by(b) - 1, bw(b) - 2 * n, 1), l)
     fill(c, box(bx(b) + n, by(b) + bh(b), bw(b) - 2 * n, 1), l)
     fill(c, box(bx(b) - 1, by(b) + n, 1, bh(b) - 2 * n), l)
@@ -973,11 +1028,13 @@ fn draw_round(s, c, d, b) {
 fn low(c, d, b, w) {
     x = w & 255
     y = w >> 8 & 127
-    out_ = cover_disc(2 * (ROUND - x) - 1, 2 * y + 1, 2 * ROUND)
-    in_ = cover_disc(2 * (ROUND - x) - 1, 2 * y + 1, 2 * ROUND - 2)
+    r = w >> 40
+    w = w & 0xffffffffff
+    out_ = cover_disc(2 * (r - x) - 1, 2 * y + 1, 2 * r)
+    in_ = cover_disc(2 * (r - x) - 1, 2 * y + 1, 2 * r - 2)
     if out_ == 0 { return 0 }
-    row = by(b) + bh(b) + 1 - ROUND + y
-    if w >> 15 & 1 { row = by(b) + ROUND - 2 - y }
+    row = by(b) + bh(b) + 1 - r + y
+    if w >> 15 & 1 { row = by(b) + r - 2 - y }
     p = d[C_BUF]
     for k in 0 .. 2 {
         at = bx(b) - 1 + x
@@ -992,61 +1049,68 @@ fn draw_title(s, c, i, f) {
     back = colour(s, T_SHADE)
     if not front { back = colour(s, T_PAPER) }
     k = c[C_CLIP]
-    t = box(bx(f), by(f), bw(f), BAR - 1)
+    t = box(bx(f), by(f), bw(f), bar(s) - 1)
     c[C_CLIP] = common(k, t)
-    if c[C_CLIP] != 0 { plate(c, box(bx(f), by(f), bw(f), BAR + 20), line | back << 32, ROUND) }
+    if c[C_CLIP] != 0 { plate(c, box(bx(f), by(f), bw(f), bar(s) + 2 * curve(s)), line | back << 32, curve(s)) }
     c[C_CLIP] = k
-    fill(c, box(bx(f), by(f) + BAR - 1, bw(f), 1), line)
+    fill(c, box(bx(f), by(f) + bar(s) - 1, bw(f), 1), line)
     ink_ = colour(s, T_INK)
     if not front { ink_ = colour(s, T_FAINT) }
-    c[C_FONT] = 0
-    x = bx(f) + 14
+    c[C_FONT] = num(s, N_TITLES)
+    x = bx(f) + u(s, 14)
     n = get8(s[S_WIN], i * WIN + W_STALL)
     if n != 0 {
         # the yellow of a miner's lamp, which nothing else has: this one works in a stall
-        fill(c, box(bx(f), by(f) + BAR - 4, bw(f), 3), 0xf2c230)
-        w = width(c, "stall 00") + 14
-        pill(c, box(x - 4, by(f) + 6, w, 19), 0xf2c230, 6)
-        centred(c, box(x - 4, by(f) + 6, w, 19), join("stall ", decimal(n)), 0x2f2b1d)
-        x += w + 4
+        fill(c, box(bx(f), by(f) + bar(s) - u(s, 4), bw(f), u(s, 3)), 0xf2c230)
+        w = width(c, "stall 00") + u(s, 14)
+        t = box(x - u(s, 4), by(f) + u(s, 6), w, u(s, 19))
+        pill(c, t, 0xf2c230, u(s, 6))
+        centred(c, t, join("stall ", decimal(n)), 0x2f2b1d)
+        x += w + u(s, 4)
     }
-    left(c, box(x, by(f), 10, BAR - 1), fitting(c, title(s, i), bw(f) - 106 - x + bx(f)), ink_)
+    left(c, box(x, by(f), 10, bar(s) - 1), fitting(c, title(s, i), bw(f) - u(s, 106) - x + bx(f)), ink_)
     for n in 1 .. 4 { button(s, c, i << 8 | n, f) }
 }
 # The three signs in a title: 1 a cross, 2 a square, 3 a line
 fn button(s, c, w, f) {
     n = w & 255
     i = w >> 8
-    x = bx(f) + bw(f) - 6 - n * 30
+    x = bx(f) + bw(f) - u(s, 6) - n * u(s, 30)
     y = by(f)
     k = colour(s, T_FAINT)
+    if n == 2 and flags(s, i) & FIXED { return 0 }
     if num(s, N_HOT) == w {
         h = colour(s, T_LINE)
         k = colour(s, T_INK)
         if n == 1 { h = colour(s, T_CORAL) k = 0xffffff }
-        pill(c, box(x + 3, y + 5, 24, 24), h, 6)
+        pill(c, box(x + u(s, 3), y + u(s, 5), u(s, 24), u(s, 24)), h, u(s, 6))
     }
-    if n == 2 and flags(s, i) & FIXED { return 0 }
-    x = (x + 10) * 16 + 8
-    y = (y + 12) * 16 + 8
-    w = k | 18 << 32
-    if n == 1 { stroke(c, at16(x, y), at16(x + 144, y + 144), w) stroke(c, at16(x + 144, y), at16(x, y + 144), w) return 0 }
-    if n == 3 { return stroke(c, at16(x, y + 80), at16(x + 144, y + 80), w) }
-    frame(c, box(x >> 4, y >> 4, 10, 10), k)
+    x = (x + u(s, 10)) * 16 + 8
+    y = (y + u(s, 12)) * 16 + 8
+    w = k | u(s, 18) << 32
+    e = u(s, 144)
+    if n == 1 { stroke(c, at16(x, y), at16(x + e, y + e), w) stroke(c, at16(x + e, y), at16(x, y + e), w) return 0 }
+    if n == 3 { return stroke(c, at16(x, y + u(s, 80)), at16(x + e, y + u(s, 80)), w) }
+    b = box(x >> 4, y >> 4, u(s, 10), u(s, 10))
+    for i in 0 .. larger(1, num(s, N_SCALE) + 1 >> 2) { frame(c, inner(b, i), k) }
 }
 # ---- Shadows. How dark a point is depends on how far from the window it is.
 fn shadow(s) {
+    # (the function in Canary knows distances up to 40 points, so on a fine screen the shadow is a little narrower than it would be)
     t = bytes(1100)
-    for i in 0 .. 1100 { d = root(i * 64) if d < 192 { t[i] = (192 - d) * (192 - d) * 60 / (192 * 192) } }
+    e = smaller(u(s, 192), 262)
+    for i in 0 .. 1100 { d = root(i * 64) if d < e { t[i] = (e - d) * (e - d) * 60 / (e * e) } }
     s[S_SHADOW] = t
 }
 fn shade(s, c, f) {
     k = c[C_CLIP]
     # the shadow belongs to a box a little lower and smaller
-    b = box(bx(f) + 6, by(f) + 12, bw(f) - 12, bh(f) - 10)
-    o = common(k, box(bx(b) - 24, by(b) - 24, bw(b) + 48, bh(b) + 48))
-    if o == 0 or common(o, inner(f, ROUND)) == o { return 0 }
-    i = inner(f, ROUND)
+    n = u(s, 6)
+    b = box(bx(f) + n, by(f) + 2 * n, bw(f) - 2 * n, bh(f) - 2 * n + u(s, 2))
+    n = smaller(u(s, 24), 33)
+    o = common(k, box(bx(b) - n, by(b) - n, bw(b) + 2 * n, bh(b) + 2 * n))
+    if o == 0 or common(o, inner(f, curve(s))) == o { return 0 }
+    i = inner(f, curve(s))
     for y in by(o) .. by(o) + bh(o) {
         if y >= by(i) and y < by(i) + bh(i) {
             dark(s, c, y | bx(o) << 16 | larger(0, smaller(bx(o) + bw(o), bx(f))) << 32, b)
@@ -1090,8 +1154,9 @@ fn draw_pointer(s, b, p) {
     f = s[S_FRONT]
     b = common(b, common(p, s[S_CANVAS][C_SIZE]))
     back = s[S_CANVAS][C_BUF]
+    n = u(s, 32)
     for y in by(b) .. by(b) + bh(b) {
-        i = ((y - by(p)) * 32 + bx(b) - bx(p)) * 2
+        i = ((y - by(p)) * n + bx(b) - bx(p)) * 2
         for x in bx(b) .. bx(b) + bw(b) {
             v = get2(m, i)
             i += 2
@@ -1130,39 +1195,51 @@ data BEAM = 24 18 3c 18 3c 1c 32 1c 32 44 3c 44 3c 48 24 48 24 44 2e 44 2e 1c 24
 data ACROSS = 0c 30 20 1c 20 2c 40 2c 40 1c 54 30 40 44 40 34 20 34 20 44
 fn shapes(s) {
     l = list(7)
-    l[0] = shape(ARROW, 0)
-    l[1] = shape(HAND, 0)
-    l[2] = shape(BEAM, 0)
-    l[3] = shape(ACROSS, 0)
-    l[4] = shape(ACROSS, 1)
-    l[5] = shape(ACROSS, 2)
-    l[6] = shape(ACROSS, 3)
+    k = num(s, N_SCALE)
+    l[0] = shape(ARROW, 0, k)
+    l[1] = shape(HAND, 0, k)
+    l[2] = shape(BEAM, 0, k)
+    l[3] = shape(ACROSS, 0, k)
+    l[4] = shape(ACROSS, 1, k)
+    l[5] = shape(ACROSS, 2, k)
+    l[6] = shape(ACROSS, 3, k)
     s[S_POINTERS] = l
 }
-# turn_: 0 as it is, 1 upright, 2 and 3 slanted
-fn shape(d, turn_) {
+# turn_: 0 as it is, 1 upright, 2 and 3 slanted. z: how large, in quarters
+fn shape(d, turn_, z) {
+    w = 32 * z + 2 >> 2
     f = list(15)
-    f[F_COVER] = bytes(34 * 32 * 4)
-    f[F_ROW] = 34
+    f[F_COVER] = bytes((w + 2) * w * 4)
+    f[F_ROW] = w + 2
     n = len(d) / 2
-    for i in 0 .. n { edge(f, corner_of(d, i, turn_), corner_of(d, (i + 1) % n, turn_)) }
-    m = bytes(2048)
-    for y in 0 .. 32 {
+    for i in 0 .. n { edge(f, larger_corner(corner_of(d, i, turn_), z), larger_corner(corner_of(d, (i + 1) % n, turn_), z)) }
+    m = bytes(w * w * 2)
+    for y in 0 .. w {
         a = 0
-        for x in 0 .. 32 {
-            a += signed_at(f[F_COVER], (y * 34 + x) * 4)
+        for x in 0 .. w {
+            a += signed_at(f[F_COVER], (y * (w + 2) + x) * 4)
             k = a
             if k < 0 { k = 0 - k }
-            m[(y * 32 + x) * 2 + 1] = smaller(k >> 8, 255)
+            m[(y * w + x) * 2 + 1] = smaller(k >> 8, 255)
         }
     }
     # a light line around it
-    for y in 1 .. 31 { for x in 1 .. 31 {
-        a = 0
-        for j in 0 .. 9 { a = larger(a, m[((y + j / 3 - 1) * 32 + x + j % 3 - 1) * 2 + 1] * (4 - (j & 1 == 0) * (j != 4)) / 4) }
-        m[(y * 32 + x) * 2] = a
-    } }
+    r = larger(1, z + 1 >> 2)
+    for y in r .. w - r { for x in r .. w - r { m[(y * w + x) * 2] = rim(m, w, x | y << 32, r) } }
     return m
+}
+fn larger_corner(p, z) { return (p & 0xffffffff) * z / 4 | (p >> 32) * z / 4 << 32 }
+# How much of the darkest point in reach is seen at this one
+fn rim(m, w, at, r) {
+    x = at & 0xffffffff
+    y = at >> 32
+    a = 0
+    for j in 0 - r .. r + 1 { for i in 0 - r .. r + 1 {
+        k = 4
+        if i * i + j * j > r * r { k = 3 }
+        a = larger(a, m[((y + j) * w + x + i) * 2 + 1] * k / 4)
+    } }
+    return a
 }
 fn corner_of(d, i, turn_) {
     x = d[i * 2] * 64

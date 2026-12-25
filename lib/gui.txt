@@ -33,31 +33,51 @@ const G_FACES = 18      # numbers of the fonts in use
 const G_FOCUS = 19      # keys come to this window
 const G_ROW = 20        # points in a row of the picture
 const G_GRAB = 21       # where a scroll bar was taken
+const G_REAL = 22       # the size of its window in points of the screen
+const G_FINEX = 23      # where the pointer is in points of the screen, for who paints or moves pictures
+const G_FINEY = 24
 
 const SANS = 0
 const BOLD = 1
 const MONO = 2
 const SERIF = 3
 
+# How large the screen is for programs: width | height << 16 | quarters << 32, see lib/draw.txt
+fn screen_size() { w = ask(SCREEN | WIDTH << 8, nil, nil, nil) k = w >> 32 & 255 return (w & 0xffff) * 4 / k | (w >> 16 & 0xffff) * 4 / k << 16 | k << 32 }
+# A number of points of the program, and a box of them, in points of the screen of k quarters
+fn finer(v, k) { return sar(v * k + 2, 2) }
+fn finer_box(b, k) { return box(finer(bx(b), k), finer(by(b), k), finer(bw(b), k), finer(bh(b), k)) }
+# The other way: for programs that look at the windows of others
+fn coarser_box(b, k) { return box(nearer(bx(b), k), nearer(by(b), k), (bw(b) * 4 + k / 2) / k, (bh(b) * 4 + k / 2) / k) }
 fn ui(title, w, h, flags) {
-    n = ask(SCREEN | OPEN << 8, w | h << 16 | flags << 32, title, nil)
-    return ui_of(n, w, h)
+    z = screen_size()
+    k = z >> 32
+    # no larger than there is room below the bar and the title
+    if flags & BARE == 0 { w = smaller(w, (z & 0xffff) - 8) h = smaller(h, (z >> 16 & 0xffff) - 72) }
+    n = ask(SCREEN | OPEN << 8, finer(w, k) | finer(h, k) << 16 | flags << 32, title, nil)
+    return ui_of(n, finer(w, k), finer(h, k))
 }
 fn ui_at(title, b, flags) {
+    b = finer_box(b, screen_size() >> 32)
     n = ask(SCREEN | OPEN << 8, bw(b) | bh(b) << 16 | flags << 32, title, b)
     return ui_of(n, bw(b), bh(b))
 }
+# w and h in points of the screen
 fn ui_of(n, w, h) {
     # There can be 32 windows. The desk says it, and this program ends.
     if kind(n) == 0 { ask(DESK | 4 << 8, "There is no room for another window", nil, nil) host(5, 8, 0) }
-    g = list(24)
+    g = list(25)
     size = ask(SCREEN | WIDTH << 8, nil, nil, nil)
     w = smaller(w, size & 0xffff)
-    h = smaller(h, size >> 16)
+    h = smaller(h, size >> 16 & 0xffff)
     g[G_WINDOW] = n
     g[G_PICTURE] = ask(SCREEN | PICTURE << 8, n, nil, nil)
     g[G_ROW] = size & 0xffff
-    g[G_C] = canvas(sheet((size & 0xffff) * (size >> 16) * 4), w, w, h)
+    g[G_REAL] = box(0, 0, w, h)
+    g[G_C] = canvas(sheet((size & 0xffff) * (size >> 16 & 0xffff) * 4), w, w, h)
+    sized(g[G_C], g[G_REAL], size >> 32 & 255)
+    w = bw(g[G_C][C_SIZE])
+    h = bh(g[G_C][C_SIZE])
     g[G_COLOURS] = bytes(64)
     g[G_WIDE] = w
     g[G_HIGH] = h
@@ -76,6 +96,21 @@ fn ui_of(n, w, h) {
     return g
 }
 fn colours(g) { paste(g[G_COLOURS], 0, ask(SCREEN | THEME << 8, nil, nil, nil)) }
+# The colours have changed, or how large everything is. Letters are needed in other sizes then
+fn looks(g) {
+    colours(g)
+    c = g[G_C]
+    k = ask(SCREEN | WIDTH << 8, nil, nil, nil) >> 32 & 255
+    if k == c[C_SCALE] { return 0 }
+    sized(c, g[G_REAL], k)
+    g[G_WIDE] = bw(c[C_SIZE])
+    g[G_HIGH] = bh(c[C_SIZE])
+    f = copied(g[G_FACES])
+    paste(g[G_FACES], 0, bytes(len(f)))
+    # programs know their letters by numbers, so each gets its place again
+    for i in 0 .. 32 { if kind(c[C_FONTS][i]) != 2 { break } c[C_FONTS][i] = letters_of(c, get4(f, i * 4)) set4(g[G_FACES], i * 4, get4(f, i * 4)) }
+}
+fn letters_of(c, a) { return ask(SCREEN | FONT << 8, a & 255 | finer(a >> 8, c[C_SCALE]) << 8, nil, nil) }
 fn tint(g, i) { return get4(g[G_COLOURS], i * 4) }
 fn missing(c, i, v) { return ask(SCREEN | LETTER << 8, get4(c[C_FONTS][i], 16), v, nil) }
 # From now on text has this font: which | size << 8
@@ -85,7 +120,7 @@ fn face(g, a) {
     l = c[C_FONTS]
     i = 0
     while i < 31 { if kind(l[i]) == 0 { break } if get4(f, i * 4) == a { break } i += 1 }
-    if kind(l[i]) == 0 { l[i] = ask(SCREEN | FONT << 8, a, nil, nil) set4(f, i * 4, a) }
+    if kind(l[i]) == 0 { l[i] = letters_of(c, a) set4(f, i * 4, a) }
     c[C_FONT] = i
 }
 # Waits for something that changes how the window looks, at most until `until`. 0 if the window was closed.
@@ -124,27 +159,32 @@ fn take(g, e) {
         return 1
     }
     if k == E_CLOSE { return 0 }
-    if k == E_THEME { colours(g) return 1 }
+    if k == E_THEME { looks(g) return 1 }
     if k == E_FOCUS { g[G_FOCUS] = e >> 40 & 1 return 1 }
     if k == E_SIZE {
-        g[G_WIDE] = e >> 8 & 0xffff
-        g[G_HIGH] = e >> 24 & 0xffff
+        g[G_REAL] = box(0, 0, e >> 8 & 0xffff, e >> 24 & 0xffff)
         c = g[G_C]
-        c[C_WIDE] = g[G_WIDE]
-        c[C_SIZE] = box(0, 0, g[G_WIDE], g[G_HIGH])
-        c[C_CLIP] = c[C_SIZE]
+        c[C_WIDE] = bw(g[G_REAL])
+        sized(c, g[G_REAL], c[C_SCALE])
+        g[G_WIDE] = bw(c[C_SIZE])
+        g[G_HIGH] = bh(c[C_SIZE])
         return 1
     }
     if k == E_LEAVE { g[G_X] = -1 g[G_Y] = -1 return hovers(g) }
     if k > E_WHEEL { return 1 }
-    g[G_X] = sar(e << 40, 48)
-    g[G_Y] = sar(e << 24, 48)
+    n = g[G_C][C_SCALE]
+    g[G_FINEX] = sar(e << 40, 48)
+    g[G_FINEY] = sar(e << 24, 48)
+    g[G_X] = nearer(g[G_FINEX], n)
+    g[G_Y] = nearer(g[G_FINEY], n)
     g[G_BUTTON] = e >> 40 & 255
     g[G_KEYS] = e >> 48 & 15
     if k == E_MOVE { if g[G_ACTIVE] != 0 { return 1 } return hovers(g) }
     if k == E_DOWN { g[G_ACTIVE] = box(g[G_X], g[G_Y], 1, 1) }
     return 1
 }
+# Points of the screen in points of the program: the one that lies there
+fn nearer(v, k) { v = v * 4 if v < 0 { return 0 - (k - 1 - v) / k } return v / k }
 # Is another box under the pointer now? Then 1, otherwise -1: nothing to draw.
 fn hovers(g) {
     b = g[G_HOTS]
@@ -170,10 +210,11 @@ fn show_box(g, b, w) {
     c = g[G_C]
     b = common(b, c[C_SIZE])
     if b != 0 {
+        b = common(real(c, b), g[G_REAL])
         s = c[C_BUF]
         n = bw(b) * 4
         for y in by(b) .. by(b) + bh(b) {
-            i = (y * g[G_WIDE] + bx(b)) * 4
+            i = (y * c[C_WIDE] + bx(b)) * 4
             paste(g[G_PICTURE], (y * g[G_ROW] + bx(b)) * 4, s[i : i + n])
         }
         ask(SCREEN | SHOW << 8, g[G_WINDOW], b, w)

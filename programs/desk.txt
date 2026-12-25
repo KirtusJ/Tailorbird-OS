@@ -54,9 +54,9 @@ fn main() {
     s[D_ROLL] = 0
     s[D_NIGHT] = 0
     set_(s, "zone", "-420")
-    size = ask(SCREEN | WIDTH << 8, nil, nil, nil)
-    s[D_BACK] = ui_at("", box(0, 0, size & 0xffff, size >> 16), BARE | BELOW)
-    s[D_BAR] = ui_at("", box(0, 0, size & 0xffff, HIGH), BARE | ABOVE)
+    size = screen_size()
+    s[D_BACK] = ui_at("", box(0, 0, (size & 0xffff) + 1, (size >> 16 & 0xffff) + 1), BARE | BELOW)
+    s[D_BAR] = ui_at("", box(0, 0, (size & 0xffff) + 1, HIGH), BARE | ABOVE)
     s[D_BIRD] = sprite(host(5, 12, "taylor/mark24.sprite", 0))
     s[D_WINDOWS] = bytes(2048)
     s[D_FIND] = line_of("", 60)
@@ -356,6 +356,8 @@ fn changed(s, name) {
     v = get_(s, name)
     if name == "theme" { ask(SCREEN | THEME << 8, v == "dark", nil, nil) }
     if name == "keyboard" { ask(SCREEN | LAYOUT << 8, number(v), nil, nil) }
+    # "0": as it suits the screen
+    if name == "size" { ask(SCREEN | SCALE << 8, number(v), nil, nil) }
     if name == "zone" or name == "clock" { paint_bar(s) }
 }
 
@@ -439,7 +441,7 @@ fn pictures(s) {
     for i in 0 .. N_APPS {
         a = app(s, i)
         if kind(a) == 0 { break }
-        c = canvas(bytes(52 * 52 * 4), 52, 52, 52)
+        c = like(g[G_C], 52, 52)
         fill(c, c[C_SIZE], tint(g, T_PAPER))
         l[i] = c
         paint_icon(c, piece_of(a, 0))
@@ -447,12 +449,20 @@ fn pictures(s) {
     s[D_ICONS] = l
 }
 fn new_colours(s) {
-    colours(s[D_BACK])
-    colours(s[D_BAR])
+    k = s[D_BAR][G_C][C_SCALE]
+    looks(s[D_BACK])
+    looks(s[D_BAR])
+    if k != s[D_BAR][G_C][C_SCALE] { new_size(s) }
     s[D_NIGHT] = get4(s[D_BACK][G_COLOURS], 0) == 0x151d20
     for i in 0 .. N_APPS { if kind(s[D_ICONS][i]) == 0 { break } repaint(s, i) }
     paint_back(s)
     paint_bar(s)
+}
+# Everything is larger or smaller now, the pictures of the programs too. What is open closes. The screen says the new size of the bar by itself
+fn new_size(s) {
+    if kind(s[D_MENU]) == 3 { menu_off(s) }
+    if kind(s[D_NOTE]) == 3 { note_off(s) }
+    pictures(s)
 }
 fn repaint(s, i) {
     c = s[D_ICONS][i]
@@ -479,7 +489,7 @@ fn paint_back(s) {
     g = s[D_BACK]
     c = g[G_C]
     c[C_CLIP] = c[C_SIZE]
-    wallpaper(c, s[D_NIGHT])
+    wallpaper(plain(c), s[D_NIGHT])
     show(g)
 }
 

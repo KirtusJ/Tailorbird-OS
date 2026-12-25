@@ -5940,10 +5940,15 @@ fn ma_icon_button(s, b, i, on) {
     ma_icon(s, i, bx(b) + (bw(b) - 24) / 2, by(b) + (bh(b) - 24) / 2)
     return clicked(g, b)
 }
-fn ma_px(s, x) { return s[mc_W_SX] + mc_quot((x - mc_LEFT) * 16777216 + 8388608, s[mc_W_ZOOM]) }
-fn ma_py(s, y) { return s[mc_W_SY] + mc_quot((y - mc_TOP - mc_OPTIONS) * 16777216 + 8388608, s[mc_W_ZOOM]) }
-fn ma_qx(s, x) { return mc_LEFT + sar((x - s[mc_W_SX]) * s[mc_W_ZOOM] + 8388608, 24) }
-fn ma_qy(s, y) { return mc_TOP + mc_OPTIONS + sar((y - s[mc_W_SY]) * s[mc_W_ZOOM] + 8388608, 24) }
+fn ma_px(s, x) { return s[mc_W_SX] + mc_quot((x - mc_LEFT) * 16777216 + 8388608, ma_zoom(s)) }
+fn ma_py(s, y) { return s[mc_W_SY] + mc_quot((y - mc_TOP - mc_OPTIONS) * 16777216 + 8388608, ma_zoom(s)) }
+fn ma_qx(s, x) { return mc_LEFT + sar((x - s[mc_W_SX]) * ma_zoom(s) + 8388608, 24) }
+fn ma_qy(s, y) { return mc_TOP + mc_OPTIONS + sar((y - s[mc_W_SY]) * ma_zoom(s) + 8388608, 24) }
+fn ma_zoom(s) { return mc_most(1, s[mc_W_ZOOM] * 4 / s[mc_W_G][G_C][C_SCALE]) }
+fn ma_fx(s, x) { return s[mc_W_SX] + mc_quot((x - on(s[mc_W_G][G_C], mc_LEFT)) * 16777216 + 8388608, s[mc_W_ZOOM]) }
+fn ma_fy(s, y) { return s[mc_W_SY] + mc_quot((y - on(s[mc_W_G][G_C], mc_TOP + mc_OPTIONS)) * 16777216 + 8388608, s[mc_W_ZOOM]) }
+fn ma_gx(s, x) { return on(s[mc_W_G][G_C], mc_LEFT) + sar((x - s[mc_W_SX]) * s[mc_W_ZOOM] + 8388608, 24) }
+fn ma_gy(s, y) { return on(s[mc_W_G][G_C], mc_TOP + mc_OPTIONS) + sar((y - s[mc_W_SY]) * s[mc_W_ZOOM] + 8388608, 24) }
 fn ma_zoom_to(s, z, x, y) {
     z = mc_within(z, 1024, 65536 * 40)
     px = ma_px(s, x)
@@ -5971,6 +5976,7 @@ fn ma_fit(s) {
     w = mc_width(m)
     h = mc_height(m)
     if w == 0 { return 0 }
+    v = real(s[mc_W_G][G_C], v)
     z = mc_least((bw(v) - 40) * 65536 / w, (bh(v) - 40) * 65536 / h)
     if z > 65536 { z = mc_least(z / 65536, 8) * 65536 }
     s[mc_W_ZOOM] = mc_most(z, 1024)
@@ -5978,14 +5984,15 @@ fn ma_fit(s) {
 }
 fn ma_middle(s) {
     v = ma_view(s)
+    v = real(s[mc_W_G][G_C], v)
     s[mc_W_SX] = mc_width(s[mc_W_M]) * 128 - bw(v) * 8388608 / s[mc_W_ZOOM]
     s[mc_W_SY] = mc_height(s[mc_W_M]) * 128 - bh(v) * 8388608 / s[mc_W_ZOOM]
     s[mc_W_ALL] = 1
 }
 fn ma_edges(s) {
     e = list(4)
-    e[0] = ma_qx(s, 0) e[1] = ma_qy(s, 0)
-    e[2] = ma_qx(s, mc_width(s[mc_W_M]) * 256) e[3] = ma_qy(s, mc_height(s[mc_W_M]) * 256)
+    e[0] = ma_gx(s, 0) e[1] = ma_gy(s, 0)
+    e[2] = ma_gx(s, mc_width(s[mc_W_M]) * 256) e[3] = ma_gy(s, mc_height(s[mc_W_M]) * 256)
     return e
 }
 fn ma_draw_view(s, b) {
@@ -6003,7 +6010,8 @@ fn ma_draw_view(s, b) {
 fn ma_draw_picture(s, b) {
     mc_show(s[mc_W_M])
     e = ma_edges(s)
-    c = s[mc_W_G][G_C]
+    c = plain(s[mc_W_G][G_C])
+    b = real(s[mc_W_G][G_C], b)
     if e[2] > e[0] and e[3] > e[1] { veil(c, ma_box_of(e[0] + 4, e[1] + 4, e[2] + 4, e[3] + 4), 0, 120) }
     x0 = mc_most(bx(b), e[0]) x1 = mc_least(bx(b) + bw(b), e[2])
     y0 = mc_most(by(b), e[1]) y1 = mc_least(by(b) + bh(b), e[3])
@@ -6024,8 +6032,8 @@ fn ma_view_row(s, d, xy, n) {
     m = s[mc_W_M]
     p = mc_piece(m[mc_M_S], m[mc_M_SEEN])
     z = s[mc_W_ZOOM]
-    x = ma_px(s, xy & 0xffffffff)
-    y = ma_py(s, xy >> 32)
+    x = ma_fx(s, xy & 0xffffffff)
+    y = ma_fy(s, xy >> 32)
     set8(n, 0, mc_width(m)) set8(n, 8, mc_height(m))
     if z >= 65536 {
         set8(n, 16, x * 256) set8(n, 24, mc_within(y, 0, mc_height(m) * 256 - 1) * 256) set8(n, 32, 4294967296 / z) set8(n, 40, 0) set8(n, 48, 0)
@@ -6042,7 +6050,7 @@ fn ma_view_row(s, d, xy, n) {
     while x < end {
         k = x & -32
         e = mc_least(k + 32, end)
-        set8(n, 32, mc_most(ma_px(s, k) - wide / 2 + (x - k) * wide, 0))
+        set8(n, 32, mc_most(ma_fx(s, k) - wide / 2 + (x - k) * wide, 0))
         host(5, "mc_smaller", d[i * 4 : (i + e - x) * 4], p, n)
         i += e - x
         x = e
@@ -6052,10 +6060,10 @@ fn ma_ants_row(s, d, xy, n) {
     m = s[mc_W_M]
     y = xy >> 32
     set8(n, 0, mc_width(m))
-    set8(n, 8, mc_most(ma_px(s, xy & 0xffffffff), 0) * 256)
+    set8(n, 8, mc_most(ma_fx(s, xy & 0xffffffff), 0) * 256)
     set8(n, 16, 4294967296 / s[mc_W_ZOOM])
-    set8(n, 24, mc_within(sar(ma_py(s, y), 8), 0, mc_height(m) - 1))
-    set8(n, 32, mc_within(sar(ma_py(s, y - 1), 8), 0, mc_height(m) - 1))
+    set8(n, 24, mc_within(sar(ma_fy(s, y), 8), 0, mc_height(m) - 1))
+    set8(n, 32, mc_within(sar(ma_fy(s, y - 1), 8), 0, mc_height(m) - 1))
     set8(n, 40, (xy & 0xffffffff) + y)
     host(5, "mc_ants", d, mc_piece(m[mc_M_S], mc_d(m, mc_D_SEL)), n)
 }
@@ -6068,7 +6076,7 @@ fn ma_draw_marks(s) {
         b = mc_place_of(s[mc_W_M], mc_now(s[mc_W_M]))
         if mc_l(s[mc_W_M], mc_now(s[mc_W_M]), mc_L_KIND) == mc_K_TEXT { ma_dashes(c, ma_box_of(ma_qx(s, mc_x(b) * 256), ma_qy(s, mc_y(b) * 256), ma_qx(s, (mc_x(b) + mc_w(b)) * 256), ma_qy(s, (mc_y(b) + mc_h(b)) * 256))) }
     }
-    if t >= mc_U_BRUSH and t <= mc_U_CLONE and s[mc_W_OLDX] >= 0 and s[mc_W_HAND] != mc_J_PAN { ma_ring(c, s[mc_W_OLDX], s[mc_W_OLDY], s[mc_W_M][mc_M_TOOL][mc_T_SIZE] * s[mc_W_ZOOM] / 65536) }
+    if t >= mc_U_BRUSH and t <= mc_U_CLONE and s[mc_W_OLDX] >= 0 and s[mc_W_HAND] != mc_J_PAN { ma_ring(c, s[mc_W_OLDX], s[mc_W_OLDY], s[mc_W_M][mc_M_TOOL][mc_T_SIZE] * ma_zoom(s) / 65536) }
     if t == mc_U_CLONE and s[mc_W_FROM] != -1 { x = ma_qx(s, sar(s[mc_W_FROM] << 32, 32)) y = ma_qy(s, sar(s[mc_W_FROM], 32)) fill(c, box(x - 6, y, 13, 1), mc_Z_GOLD) fill(c, box(x, y - 6, 1, 13), mc_Z_GOLD) }
 }
 fn ma_dashes(c, b) {
@@ -6952,7 +6960,7 @@ fn ma_part_shown(s, r) {
 fn ma_ring_box(s, x, y) {
     t = s[mc_W_TOOL]
     if x < 0 or t < mc_U_BRUSH or t > mc_U_CLONE { return 0 }
-    r = s[mc_W_M][mc_M_TOOL][mc_T_SIZE] * s[mc_W_ZOOM] / 65536 / 32 + 8
+    r = s[mc_W_M][mc_M_TOOL][mc_T_SIZE] * ma_zoom(s) / 65536 / 32 + 8
     if r > 4000 { return 0 }
     return ma_box_of(x - r, y - r, x + r, y + r)
 }
@@ -6972,8 +6980,8 @@ fn ma_drag(s, x, y) {
         return 0
     }
     if h == mc_J_PAN {
-        s[mc_W_SX] = s[mc_W_SX] - mc_quot((x - s[mc_W_OLDX]) * 16777216, s[mc_W_ZOOM])
-        s[mc_W_SY] = s[mc_W_SY] - mc_quot((y - s[mc_W_OLDY]) * 16777216, s[mc_W_ZOOM])
+        s[mc_W_SX] = s[mc_W_SX] - mc_quot((x - s[mc_W_OLDX]) * 16777216, ma_zoom(s))
+        s[mc_W_SY] = s[mc_W_SY] - mc_quot((y - s[mc_W_OLDY]) * 16777216, ma_zoom(s))
         s[mc_W_OLDX] = x
         s[mc_W_OLDY] = y
         ma_part_shown(s, ma_view(s))
@@ -7555,8 +7563,8 @@ fn ma_copy_back(s, t, e) {
 }
 fn mc_guest_back(m, l) { r = mc_line(l) k = mc_verb(mc_word(r)) if k == mc_V_UNDO or k == mc_V_REDO or k == mc_V_NEW { return mc_do(m, l) } return mc_guest(m, l) }
 fn main(name) {
-    size = ask(SCREEN | WIDTH << 8, nil, nil, nil)
-    g = ui(MC_T[5541 : 5546], mc_least((size & 0xffff) - 40, 1500), mc_least((size >> 16) - 70, 960), 0)
+    size = screen_size()
+    g = ui(MC_T[5541 : 5546], mc_least((size & 0xffff) - 40, 1500), mc_least((size >> 16 & 0xffff) - 70, 960), 0)
     s = ma_begin(g)
     if not ma_copy_there(s) and kind(name) == 2 { ma_open(s, name) }
     while s[mc_W_GO] { ma_turn(s) }
