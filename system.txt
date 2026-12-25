@@ -143,10 +143,12 @@ file lib/kept.txt lib/kept.txt
 file lib/journal.txt lib/journal.txt
 file lib/tools.txt lib/tools.txt
 file lib/voice.txt lib/voice.txt
+file lib/texts.txt lib/texts.txt
 file lib/talk.txt lib/talk.txt
 file lamp.txt assets/lamp.txt
 file gallery.txt assets/gallery.txt
 file voice.txt assets/voice.txt
+file texts.txt assets/texts.txt
 file journal.txt assets/journal.txt
 file starters.txt assets/starters.txt
 file macaw/rodrick.png macaw/rodrick.png

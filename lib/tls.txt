@@ -50,7 +50,7 @@ fn secure(name, port, until) {
     t[T_UNTIL] = until
     t[T_NAME] = name
     t[T_C] = connect(name, port, until)
-    if kind(t[T_C]) != 1 { t[T_WHY] = "there is no answer from this address" return t }
+    if kind(t[T_C]) != 1 { t[T_WHY] = "the server does not answer" return t }
     shake(t)
     if kind(t[T_WHY]) == 2 { hang_up(t[T_C]) }
     return t
@@ -92,7 +92,7 @@ fn record_in(t) {
         n = t[T_GOT]
         if n >= 5 {
             l = get2b(b, 3)
-            if l > 16640 { return fail_(t, "the answer makes no sense") }
+            if l > 16640 { return fail_(t, "the server sent something that cannot be understood") }
             if n >= 5 + l {
                 k = b[0]
                 d = bytes(l)
@@ -106,14 +106,14 @@ fn record_in(t) {
                 paste(b, 0, b[5 + l : n])
                 t[T_GOT] = n - 5 - l
                 # this one means nothing, but some boxes on the way expect it. Only during the beginning, and only like this
-                if k == 20 { if t[T_DONE] or d != "\x01" { return fail_(t, "the answer makes no sense") } continue }
-                if k < 21 or k > 23 or len(d) > 16384 or len(d) == 0 and k != 23 or k == 21 and len(d) != 2 { return fail_(t, "the answer makes no sense") }
+                if k == 20 { if t[T_DONE] or d != "\x01" { return fail_(t, "the server sent something that cannot be understood") } continue }
+                if k < 21 or k > 23 or len(d) > 16384 or len(d) == 0 and k != 23 or k == 21 and len(d) != 2 { return fail_(t, "the server sent something that cannot be understood") }
                 return two(k, d)
             }
         }
         p = receive(t[T_C], t[T_UNTIL])
-        if kind(p) == 0 { return fail_(t, "there is no answer in time") }
-        if len(p) == 0 { return fail_(t, "the other side ended the connection") }
+        if kind(p) == 0 { return fail_(t, "the server took too long to answer") }
+        if len(p) == 0 { return fail_(t, "the server ended the connection") }
         if n + len(p) > len(b) { o = bytes(n + len(p) + 40000) paste(o, 0, b[0 : n]) t[T_IN] = o b = o }
         paste(b, n, p)
         t[T_GOT] = n + len(p)
@@ -121,23 +121,23 @@ fn record_in(t) {
 }
 # From the moment there are keys nothing comes in the open any more: whoever sends something like that is somebody else. h: the head of the record
 fn record_opened(t, k, h, d) {
-    if k != 23 { return fail_(t, "the answer was changed on its way") }
+    if k != 23 { return fail_(t, "the answer was changed on its way, by an error or by somebody") }
     if t[T_AES] { d = gcm_opened(t[T_KIN], nonce_(t[T_NIN], t[T_SIN]), h, d) } else { d = opened(t[T_KIN], nonce_(t[T_NIN], t[T_SIN]), h, d) }
-    if kind(d) == 0 { return fail_(t, "the answer was changed on its way") }
+    if kind(d) == 0 { return fail_(t, "the answer was changed on its way, by an error or by somebody") }
     t[T_SIN] = t[T_SIN] + 1
     # the kind stands at the end, before zeros
     i = len(d)
-    if i > 16385 { return fail_(t, "the answer makes no sense") }
+    if i > 16385 { return fail_(t, "the server sent something that cannot be understood") }
     while i > 0 { i -= 1 if d[i] != 0 { break } }
-    if len(d) == 0 { return fail_(t, "the answer makes no sense") }
+    if len(d) == 0 { return fail_(t, "the server sent something that cannot be understood") }
     # 20 is never sent like this
-    if d[i] < 21 { return fail_(t, "the answer makes no sense") }
+    if d[i] < 21 { return fail_(t, "the server sent something that cannot be understood") }
     return two(d[i], d[0 : i])
 }
 
 # ---- Messages of the beginning: 1 kind, 3 length
 fn told(t, m) {
-    if t[T_TALKED] + len(m) > len(t[T_TALK]) { fail_(t, "the answer makes no sense") return 0 }
+    if t[T_TALKED] + len(m) > len(t[T_TALK]) { fail_(t, "the server sent something that cannot be understood") return 0 }
     paste(t[T_TALK], t[T_TALKED], m)
     t[T_TALKED] = t[T_TALKED] + len(m)
     return 1
@@ -147,7 +147,7 @@ fn talk(t) { return sha256(t[T_TALK][0 : t[T_TALKED]]) }
 fn message_part(t, d) {
     if t[T_READ] == t[T_MORES] { t[T_READ] = 0 t[T_MORES] = 0 }
     n = t[T_MORES]
-    if n + len(d) > len(t[T_MORE]) { fail_(t, "the answer makes no sense") return 0 }
+    if n + len(d) > len(t[T_MORE]) { fail_(t, "the server sent something that cannot be understood") return 0 }
     paste(t[T_MORE], n, d)
     t[T_MORES] = n + len(d)
     return 1
@@ -159,7 +159,7 @@ fn message_here(t) {
     n = t[T_MORES]
     if n - a < 4 or kind(t[T_WHY]) == 2 { return nil }
     l = get4b(b, a) & 0xffffff
-    if l > 120000 { return fail_(t, "the answer makes no sense") }
+    if l > 120000 { return fail_(t, "the server sent something that cannot be understood") }
     if n - a < 4 + l { return nil }
     t[T_READ] = a + 4 + l
     return b[a : a + 4 + l]
@@ -171,14 +171,14 @@ fn message(t) {
         r = record_in(t)
         if kind(r) == 0 { return nil }
         if r[0] == 21 { return fail_(t, alert_text(r[1])) }
-        if r[0] != 22 { return fail_(t, "the answer makes no sense") }
+        if r[0] != 22 { return fail_(t, "the server sent something that cannot be understood") }
         if not message_part(t, r[1]) { return nil }
     }
 }
 fn alert_text(d) {
-    if d[1] == 40 or d[1] == 70 or d[1] == 71 { return "the other side only knows other ways to keep a secret" }
-    if d[1] == 112 { return "the other side does not know this name" }
-    return join3("the other side refused, reason ", decimal(d[1]), "")
+    if d[1] == 40 or d[1] == 70 or d[1] == 71 { return "the server only knows kinds of encryption that this system does not have" }
+    if d[1] == 112 { return "the server does not know this name" }
+    return join3("the server refused the connection, reason ", decimal(d[1]), "")
 }
 # The first message. show: our half of the secret
 fn hello(t, show) {
@@ -227,18 +227,18 @@ fn shared_secret(t) {
     for i in 0 .. 2 {
         k = random(32)
         if t[T_GROUP] == 29 { show = x25519(k, NINE) } else { k[0] = k[0] & 127 show = p256(k, nil) }
-        if kind(show) == 0 { return fail_(t, "something went wrong with the curve") }
+        if kind(show) == 0 { return fail_(t, "the encryption could not be set up, because of an error in this system") }
         m = hello(t, show)
         told(t, m)
-        if not record_out(t, 22, m) { return fail_(t, "the connection broke") }
+        if not record_out(t, 22, m) { return fail_(t, "the connection was lost") }
         m = message(t)
         if kind(m) == 0 { return nil }
         was = t[T_AES]
         p = their_share(t, m)
         if kind(p) == 0 { return nil }
-        if i and was != t[T_AES] { return fail_(t, "the answer makes no sense") }
+        if i and was != t[T_AES] { return fail_(t, "the server sent something that cannot be understood") }
         if kind(p) == 1 {
-            if i { return fail_(t, "the answer makes no sense") }
+            if i { return fail_(t, "the server sent something that cannot be understood") }
             # what was said so far counts as its checksum
             h = talk(t)
             t[T_TALKED] = 0
@@ -250,7 +250,7 @@ fn shared_secret(t) {
         }
         if not told(t, m) { return nil }
         if t[T_GROUP] == 29 { s = x25519(k, p) if count(s, 0) == 32 { s = nil } } else { s = p256(k, p) if kind(s) == 2 { s = s[1 : 33] } }
-        if kind(s) == 0 { return fail_(t, "the answer makes no sense") }
+        if kind(s) == 0 { return fail_(t, "the server sent something that cannot be understood") }
         return s
     }
 }
@@ -276,7 +276,7 @@ fn shake(t) {
     f[0] = 20
     f[3] = 32
     paste(f, 4, hmac(expand(c, "finished", "", 32), h))
-    if not record_out(t, 22, f) { return fail_(t, "the connection broke") }
+    if not record_out(t, 22, f) { return fail_(t, "the connection was lost") }
     keys_in(t, expand(e, "s ap traffic", h, 32))
     keys_out(t, expand(e, "c ap traffic", h, 32))
     return 1
@@ -285,7 +285,7 @@ data NINE = 09 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 fn key_of(t, v) { if t[T_AES] { return gcm_key(expand(v, "key", "", 16)) } return expand(v, "key", "", 32) }
 fn keys_in(t, v) {
     # what was said with the old keys ends here, and not in the middle of a record
-    if t[T_READ] != t[T_MORES] { fail_(t, "the answer makes no sense") }
+    if t[T_READ] != t[T_MORES] { fail_(t, "the server sent something that cannot be understood") }
     t[T_SECRET] = v
     t[T_KIN] = key_of(t, v)
     t[T_NIN] = expand(v, "iv", "", 12)
@@ -300,42 +300,42 @@ fn keys_out(t, v) {
 data ONCEMORE = "\xcf\x21\xad\x74\xe5\x9a\x61\x11\xbe\x1d\x8c\x02\x1e\x65\xb8\x91\xc2\xa2\x11\x16\x7a\xbb\x8c\x5e\x07\x9e\x09\xe2\xc8\xa8\x33\x9c"
 # What the first answer shows of their secret, or 1 if we have to begin again in another way
 fn their_share(t, m) {
-    if m[0] != 2 or len(m) < 44 { return fail_(t, "the answer makes no sense") }
+    if m[0] != 2 or len(m) < 44 { return fail_(t, "the server sent something that cannot be understood") }
     again_ = m[6 : 38] == ONCEMORE
     at = 39 + m[38]
-    if at + 5 > len(m) { return fail_(t, "the answer makes no sense") }
+    if at + 5 > len(m) { return fail_(t, "the server sent something that cannot be understood") }
     # our number comes back, and nothing is packed
-    if get2b(m, 4) != 0x0303 or m[38] != 32 or m[at + 2] != 0 or m[39 : at] != t[T_FIRST][32 : 64] { return fail_(t, "the answer makes no sense") }
+    if get2b(m, 4) != 0x0303 or m[38] != 32 or m[at + 2] != 0 or m[39 : at] != t[T_FIRST][32 : 64] { return fail_(t, "the server sent something that cannot be understood") }
     k = get2b(m, at)
-    if k != 0x1303 and k != 0x1301 { return fail_(t, "the other side only knows older ways to keep a secret") }
+    if k != 0x1303 and k != 0x1301 { return fail_(t, "the server only knows kinds of encryption that this system does not have") }
     t[T_AES] = k == 0x1301
     d = extension(m, at + 3, 43)
-    if kind(d) == 0 { return fail_(t, "the other side only knows an older TLS") }
-    if d != "\x03\x04" { return fail_(t, "the other side only knows an older TLS") }
+    if kind(d) == 0 { return fail_(t, "the server only knows an older version of the encryption, before TLS 1.3") }
+    if d != "\x03\x04" { return fail_(t, "the server only knows an older version of the encryption, before TLS 1.3") }
     k = "\0\x2b\0\x33"
     if again_ { k = "\0\x2b\0\x33\0\x2c" }
-    if not only_these(m, at + 3, k) { return fail_(t, "the answer makes no sense") }
+    if not only_these(m, at + 3, k) { return fail_(t, "the server sent something that cannot be understood") }
     p = extension(m, at + 3, 51)
     if again_ { return other_way(t, p, extension(m, at + 3, 44)) }
     n = 32 + (t[T_GROUP] == 23) * 33
-    if kind(p) == 0 { return fail_(t, "the answer makes no sense") }
-    if len(p) != 4 + n { return fail_(t, "the answer makes no sense") }
-    if get2b(p, 0) != t[T_GROUP] or get2b(p, 2) != n { return fail_(t, "the answer makes no sense") }
+    if kind(p) == 0 { return fail_(t, "the server sent something that cannot be understood") }
+    if len(p) != 4 + n { return fail_(t, "the server sent something that cannot be understood") }
+    if get2b(p, 0) != t[T_GROUP] or get2b(p, 2) != n { return fail_(t, "the server sent something that cannot be understood") }
     return p[4 : 4 + n]
 }
 # p: the curve they want. c: something that has to be repeated. One of both, or there would be no reason to begin again
 fn other_way(t, p, c) {
     if kind(p) == 2 {
-        if len(p) != 2 { return fail_(t, "the answer makes no sense") }
-        if get2b(p, 0) != 23 or t[T_GROUP] == 23 { return fail_(t, "the other side only knows other ways to keep a secret") }
+        if len(p) != 2 { return fail_(t, "the server sent something that cannot be understood") }
+        if get2b(p, 0) != 23 or t[T_GROUP] == 23 { return fail_(t, "the server only knows kinds of encryption that this system does not have") }
         t[T_GROUP] = 23
     }
     if kind(c) == 2 {
-        if len(c) < 3 or len(c) > 16000 { return fail_(t, "the answer makes no sense") }
-        if get2b(c, 0) != len(c) - 2 { return fail_(t, "the answer makes no sense") }
+        if len(c) < 3 or len(c) > 16000 { return fail_(t, "the server sent something that cannot be understood") }
+        if get2b(c, 0) != len(c) - 2 { return fail_(t, "the server sent something that cannot be understood") }
         t[T_COOKIE] = copied(c)
     }
-    if kind(p) == 0 and kind(c) == 0 { return fail_(t, "the answer makes no sense") }
+    if kind(p) == 0 and kind(c) == 0 { return fail_(t, "the server sent something that cannot be understood") }
     return 1
 }
 # ---- Lists of extensions, which reach from `at` to the end of m: 2 length of all, then for each 2 kind, 2 length, its bytes
@@ -371,9 +371,9 @@ fn proof(t, v) {
     m = message_of(t, 8)
     if kind(m) == 0 { return 0 }
     # the name was understood, curves for another time, and what is spoken
-    if not only_these(m, 4, "\0\0\0\x0a\0\x10") { fail_(t, "the answer makes no sense") return 0 }
+    if not only_these(m, 4, "\0\0\0\x0a\0\x10") { fail_(t, "the server sent something that cannot be understood") return 0 }
     p = extension(m, 4, 16)
-    if kind(p) == 2 { if p != "\0\x09\x08http/1.1" { fail_(t, "the answer makes no sense") return 0 } }
+    if kind(p) == 2 { if p != "\0\x09\x08http/1.1" { fail_(t, "the server sent something that cannot be understood") return 0 } }
     if not told(t, m) { return 0 }
     m = message_of(t, 11)
     if kind(m) == 0 { return 0 }
@@ -381,19 +381,19 @@ fn proof(t, v) {
     if kind(key) == 0 or not told(t, m) { return 0 }
     m = message_of(t, 15)
     if kind(m) == 0 { return 0 }
-    if not proven(m, key, talk(t)) { fail_(t, "the certificate is not theirs") return 0 }
+    if not proven(m, key, talk(t)) { fail_(t, "the server could not prove that its certificate belongs to it") return 0 }
     if not told(t, m) { return 0 }
     m = message_of(t, 20)
     if kind(m) == 0 { return 0 }
-    if not same_bytes(m[4 : len(m)], hmac(expand(v, "finished", "", 32), talk(t))) { fail_(t, "the answer was changed on its way") return 0 }
+    if not same_bytes(m[4 : len(m)], hmac(expand(v, "finished", "", 32), talk(t))) { fail_(t, "the answer was changed on its way, by an error or by somebody") return 0 }
     return told(t, m)
 }
 # The next message, which has to be of kind k
 fn message_of(t, k) {
     m = message(t)
     if kind(m) == 0 { return nil }
-    if m[0] == 13 and k == 11 { return fail_(t, "it wants to know who you are") }
-    if m[0] != k { return fail_(t, "the answer makes no sense") }
+    if m[0] == 13 and k == 11 { return fail_(t, "the server wants a certificate from you, and this system has none") }
+    if m[0] != k { return fail_(t, "the server sent something that cannot be understood") }
     return m
 }
 fn proven(m, key, h) {
@@ -423,7 +423,7 @@ fn hear_(t) {
         if kind(r) == 0 { return nil }
         if r[0] == 22 { if not later(t, r[1]) { return nil } continue }
         # nothing may come in the middle of a message
-        if t[T_READ] != t[T_MORES] { return fail_(t, "the answer makes no sense") }
+        if t[T_READ] != t[T_MORES] { return fail_(t, "the server sent something that cannot be understood") }
         if r[0] == 23 { if len(r[1]) > 0 { return r[1] } continue }
         # 90: somebody there does not want any more. The end comes behind it
         if r[1][1] == 0 { return "" }
@@ -437,8 +437,8 @@ fn later(t, d) {
         m = message_here(t)
         if kind(m) == 0 { return kind(t[T_WHY]) == 0 }
         if m[0] == 4 { continue }
-        if m[0] != 24 or len(m) != 5 { fail_(t, "the answer makes no sense") return 0 }
-        if m[4] > 1 { fail_(t, "the answer makes no sense") return 0 }
+        if m[0] != 24 or len(m) != 5 { fail_(t, "the server sent something that cannot be understood") return 0 }
+        if m[4] > 1 { fail_(t, "the server sent something that cannot be understood") return 0 }
         ours = m[4]
         keys_in(t, expand(t[T_SECRET], "traffic upd", "", 32))
         # and ours, if they ask for it
@@ -449,17 +449,17 @@ fn later(t, d) {
 # ---- The certificates that they show
 # The key of whoever showed those in m, if they lead to a root. Otherwise nil, and T_WHY says why.
 fn trusted(t, m) {
-    if len(m) < 8 { return fail_(t, "the answer makes no sense") }
-    if m[4] != 0 or 8 + (m[5] << 16 | get2b(m, 6)) != len(m) { return fail_(t, "the answer makes no sense") }
+    if len(m) < 8 { return fail_(t, "the server sent something that cannot be understood") }
+    if m[4] != 0 or 8 + (m[5] << 16 | get2b(m, 6)) != len(m) { return fail_(t, "the server sent something that cannot be understood") }
     at = 8
     l = list(10)
     n = 0
     while at < len(m) {
-        if at + 3 > len(m) { return fail_(t, "the answer makes no sense") }
+        if at + 3 > len(m) { return fail_(t, "the server sent something that cannot be understood") }
         k = m[at] << 16 | get2b(m, at + 1)
         # nothing was asked for that could stand beside it
-        if at + 5 + k > len(m) { return fail_(t, "the answer makes no sense") }
-        if get2b(m, at + 3 + k) != 0 { return fail_(t, "the answer makes no sense") }
+        if at + 5 + k > len(m) { return fail_(t, "the server sent something that cannot be understood") }
+        if get2b(m, at + 3 + k) != 0 { return fail_(t, "the server sent something that cannot be understood") }
         x = certificate(m[at + 3 : at + 3 + k])
         # the first has to be readable. Others may be there for somebody else
         if kind(x) == 3 and n < 10 { l[n] = x n += 1 }

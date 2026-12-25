@@ -16,7 +16,7 @@ fn fetch(url, way, form, jar) {
         o[H_STATUS] = 0
         o[H_URL] = url
         u = parts_of(url)
-        if kind(u) == 0 { o[H_TYPE] = "this is no address of the web" return o }
+        if kind(u) == 0 { o[H_TYPE] = "this is not a web address" return o }
         r = one_fetch(o, u, way, form)
         if kind(r) != 2 { return o }
         url = whole_url(url, r)
@@ -24,7 +24,7 @@ fn fetch(url, way, form, jar) {
         if o[H_STATUS] < 307 { way = "GET" form = "" }
     }
     o[H_STATUS] = 0
-    o[H_TYPE] = "it points from one address to the next without end"
+    o[H_TYPE] = "the address leads to other addresses again and again, without an end"
     return o
 }
 # One question and its answer. Returns where to look instead, or nil when it is over.
@@ -38,7 +38,7 @@ fn one_fetch(o, u, way, form) {
         c[1] = t
     } else {
         c[1] = connect(u[1], u[2], until)
-        if kind(c[1]) != 1 { o[H_TYPE] = "there is no answer from this address" return nil }
+        if kind(c[1]) != 1 { o[H_TYPE] = "the server does not answer" return nil }
     }
     host_ = u[1]
     if u[2] != 80 and u[2] != 443 { host_ = join3(host_, ":", decimal(u[2])) }
@@ -47,7 +47,7 @@ fn one_fetch(o, u, way, form) {
     if kind(o[H_JAR]) == 2 { k = cookies_for(o[H_JAR], u[1], u[0]) if len(k) > 0 { q = join4(q, "Cookie: ", k, "\r\n") } }
     q = join3(q, "\r\n", form)
     if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
-    if not ok { o[H_TYPE] = "the connection broke" return nil }
+    if not ok { o[H_TYPE] = "the connection was lost" return nil }
     b = all_of(c, o)
     if u[0] { hang_up(c[1][T_C]) } else { hang_up(c[1]) }
     if kind(b) != 2 { return nil }
@@ -67,12 +67,12 @@ fn all_of(c, o) {
     loop {
         p = some_from(c, now() + 30 * SECOND)
         if kind(p) == 0 {
-            o[H_TYPE] = "the answer did not come to its end"
+            o[H_TYPE] = "the connection was lost before everything had arrived"
             if c[0] { if kind(c[1][T_WHY]) == 2 { o[H_TYPE] = join3(o[H_TYPE], ": ", c[1][T_WHY]) } }
             return nil
         }
         if len(p) == 0 { break }
-        if n + len(p) > MOST { o[H_TYPE] = "the answer is too large" return nil }
+        if n + len(p) > MOST { o[H_TYPE] = "the answer is too large for this system" return nil }
         if n + len(p) > len(b) { x = bytes(len(b) * 2 + len(p)) paste(x, 0, b[0 : n]) b = x }
         paste(b, n, p)
         n += len(p)
@@ -84,14 +84,14 @@ fn all_of(c, o) {
                 if s == 204 or s == 304 { return b[0 : head] }
                 want = length_said(b[0 : head], head)
                 if want == -2 { next = head want = -1 }
-                if want == -3 { o[H_TYPE] = "the answer makes no sense" return nil }
+                if want == -3 { o[H_TYPE] = "the server sent something that cannot be understood" return nil }
             }
         }
-        if next >= 0 { next = behind(b[0 : n], next) if next == -1 { return b[0 : n] } if next == -2 { o[H_TYPE] = "the answer makes no sense" return nil } }
+        if next >= 0 { next = behind(b[0 : n], next) if next == -1 { return b[0 : n] } if next == -2 { o[H_TYPE] = "the server sent something that cannot be understood" return nil } }
         if want >= 0 and n >= want { return b[0 : want] }
     }
-    if head < 0 { o[H_TYPE] = "the answer makes no sense" return nil }
-    if want >= 0 or next >= 0 { o[H_TYPE] = "the answer did not come to its end" return nil }
+    if head < 0 { o[H_TYPE] = "the server sent something that cannot be understood" return nil }
+    if want >= 0 or next >= 0 { o[H_TYPE] = "the connection was lost before everything had arrived" return nil }
     return b[0 : n]
 }
 # Where the answer ends. -1 the head does not say it, -2 it comes in pieces, -3 it makes no sense. Pieces count more than a length
@@ -152,7 +152,7 @@ fn understood(o, b) {
     v = header(h, "content-encoding")
     if kind(v) == 2 { if where_is(v, "gzip", 0, 1) >= 0 {
         d = gunzip(d)
-        if kind(d) == 0 { o[H_STATUS] = 0 o[H_TYPE] = "what came is damaged" return nil }
+        if kind(d) == 0 { o[H_STATUS] = 0 o[H_TYPE] = "what arrived is damaged" return nil }
     } }
     v = header(h, "content-type")
     if kind(v) != 2 { v = "text/html" }

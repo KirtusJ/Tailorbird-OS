@@ -1,7 +1,7 @@
 # Brings a model from the gallery (assets/gallery.txt) into /models. Started by models.txt, because a person said so. It knows one address and one
 # checksum. What comes is written as it comes, and only if the checksum of all of it is the one in the gallery there is a file at the end.
 # If the connection breaks it goes on where it was.
-use os, words, files, stall, url, http, crypto
+use os, words, files, stall, url, http, crypto, texts, version
 const D_HASH = 0        # SHA-256 so far, and bytes that did not fill 64 yet
 const D_REST = 1
 const D_GOT = 2
@@ -24,7 +24,11 @@ fn main(line) {
     d[D_FULL] = 0
     d[D_TOLD] = 0
     f = join("/models/", field_(line, 0), ".gguf")
-    if kind(ask(FILES | COMING << 8, f, d[D_SIZE], nil)) != 1 { return over("there is not enough room on this disk") }
+    if kind(ask(FILES | COMING << 8, f, d[D_SIZE], nil)) != 1 {
+        a = ask(FILES | SPACE << 8, nil, nil, nil)
+        if kind(a) == 2 { if get8(a, 8) > d[D_SIZE] { return over(worded("get_busy", nil, nil)) } return over(worded("get_no_room", size_text(d[D_SIZE]), size_text(get8(a, 8)))) }
+        return over(worded("get_disk", nil, nil))
+    }
     tries = 0
     loop {
         before = d[D_GOT]
@@ -33,12 +37,12 @@ fn main(line) {
         if starts(why, "!") { return over(why[1 : len(why)]) }
         if d[D_GOT] > before { tries = 0 }
         tries += 1
-        if tries > 8 { return over(join("the connection broke: ", why)) }
+        if tries > 8 { return over(worded("get_no_connection", why, nil)) }
         sleep(tries * SECOND)
     }
-    if not written(d) { return over("the disk does not take it") }
-    if digest(d) != field_(line, 4) { return over("what came is not what the gallery names: its checksum is another one. Nothing was kept") }
-    if kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) != 1 { return over("the disk does not take it") }
+    if not written(d) { return over(worded("get_disk", nil, nil)) }
+    if digest(d) != field_(line, 4) { return over(worded("get_wrong_sum", nil, nil)) }
+    if kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) != 1 { return over(worded("get_disk", nil, nil)) }
     over("")
 }
 fn field_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } return copied(l[at : find(l, '|', at)]) }
@@ -47,22 +51,22 @@ fn over(why) { ask(MODELS | M_GOT << 8, why, nil, nil) return 0 }
 fn one_go(d) {
     for hops in 0 .. 6 {
         u = parts_of(d[D_WHERE])
-        if kind(u) == 0 { return "!its address makes no sense" }
+        if kind(u) == 0 { return join("!", worded("get_no_address", d[D_WHERE], nil)) }
         until = now() + 30 * SECOND
         c = list(2)
         c[0] = u[0]
         if u[0] { c[1] = secure(u[1], u[2], until) if kind(c[1][T_WHY]) == 2 { return c[1][T_WHY] } }
-        else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return "there is no answer from its address" } }
+        else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return join(u[1], " does not answer") } }
         at = u[1]
         if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
-        q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9.2\r\nAccept: */*\r\nConnection: close\r\nRange: bytes=", decimal(d[D_GOT]), "-\r\n\r\n")
+        q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/", VERSION, "\r\nAccept: */*\r\nConnection: close\r\nRange: bytes=", decimal(d[D_GOT]), "-\r\n\r\n")
         if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
-        if not ok { return "the connection broke" }
+        if not ok { return "the connection was lost" }
         r = taken(d, c)
         if u[0] { hang_up(c[1][T_C]) } else { hang_up(c[1]) }
         if r != "again" { return r }
     }
-    return "!its address leads in circles"
+    return join("!", worded("get_no_address", d[D_WHERE], nil))
 }
 fn taken(d, c) {
     b = bytes(65536)
@@ -70,8 +74,8 @@ fn taken(d, c) {
     head = -1
     while head < 0 {
         p = some_from(c, now() + 60 * SECOND)
-        if kind(p) != 2 { return "nothing came" }
-        if len(p) == 0 or n + len(p) > len(b) { return "the answer broke off" }
+        if kind(p) != 2 { return "nothing arrived for a minute" }
+        if len(p) == 0 or n + len(p) > len(b) { return "the connection was lost" }
         paste(b, n, p)
         n += len(p)
         head = where_is(b[0 : n], "\r\n\r\n", 0, 0)
@@ -81,19 +85,19 @@ fn taken(d, c) {
     if n > 12 { code = number(b[9 : 12]) }
     if code >= 301 and code <= 308 and code != 304 {
         l = header(h, "location")
-        if kind(l) != 2 { return "!its address leads nowhere" }
-        if len(l) == 0 { return "!its address leads nowhere" }
+        if kind(l) != 2 { return join("!", worded("get_no_address", d[D_WHERE], nil)) }
+        if len(l) == 0 { return join("!", worded("get_no_address", d[D_WHERE], nil)) }
         if l[0] == '/' { k = where_is(d[D_WHERE], "/", 8, 0) if k < 0 { k = len(d[D_WHERE]) } l = join(d[D_WHERE][0 : k], l) }
         d[D_WHERE] = copied(l)
         return "again"
     }
-    if code != 206 and not (code == 200 and d[D_GOT] == 0) { return join("the other side says ", decimal(code)) }
-    if not comes(d, b[head + 4 : n]) { return "!the disk does not take it" }
+    if code != 206 and not (code == 200 and d[D_GOT] == 0) { return join("the server answered with error ", decimal(code)) }
+    if not comes(d, b[head + 4 : n]) { return join("!", worded("get_disk", nil, nil)) }
     while d[D_GOT] < d[D_SIZE] {
         p = some_from(c, now() + 60 * SECOND)
-        if kind(p) != 2 { return "nothing came for a minute" }
-        if len(p) == 0 { return "it broke off" }
-        if not comes(d, p) { return "!the disk does not take it" }
+        if kind(p) != 2 { return "nothing arrived for a minute" }
+        if len(p) == 0 { return "the connection was lost" }
+        if not comes(d, p) { return join("!", worded("get_disk", nil, nil)) }
     }
     return ""
 }

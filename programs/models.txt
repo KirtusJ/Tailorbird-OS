@@ -13,7 +13,7 @@
 # ask(MODELS | M_HOW << 8, number)              how it ended: "" as it should, or why; and the words of the question and of the answer
 # ask(MODELS | M_LIST << 8)                     the lines of the list, for the system also whether there is a key
 # ask(MODELS | M_KEY << 8, name, key)           only for programs of the system with the right to change settings
-use os, stall, files, words, json, http, crypto, stream, texts
+use os, stall, files, words, json, http, crypto, stream, texts, version
 const J_WHO = 0         # who asked
 const J_WORKER = 1      # the process that does it, or 0
 const J_TEXT = 2        # what came
@@ -311,7 +311,7 @@ fn work(line, talk, words, key) {
     else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return over(worded("model_silent", u[1], nil), 0, 0) } }
     at = u[1]
     if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
-    q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9.2\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
+    q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/", VERSION, "\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
     if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
     if not ok { return over(worded("model_broke", u[1], nil), 0, 0) }
     return hear_all(c, how == "anthropic", u[1])

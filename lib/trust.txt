@@ -405,9 +405,9 @@ const FARTHEST = 8
 # 0 if the first of these n certificates is good for the name, or why it is not
 fn believed(l, n, name) {
     x = l[0]
-    if not named(x, name) { return "the certificate is for another name" }
+    if not named(x, name) { return "the certificate of the server was made for another name" }
     roots = host(5, 12, "roots", 0)
-    if kind(roots) != 2 { return "the system has no roots" }
+    if kind(roots) != 2 { return "the list of trusted certificate issuers is missing in this system" }
     w = list(7)
     w[W_ALL] = l
     w[W_MANY] = n
@@ -416,16 +416,16 @@ fn believed(l, n, name) {
     w[W_TIME] = time_now()
     w[W_LEFT] = 40
     w[W_WHY] = nil
-    if x[X_ODD] or kind(x[X_LIMITS]) != 0 { return "the certificate has something in it that is not known here" }
-    if x[X_FOR] & 3 == 1 or x[X_KEYUSE] & 128 == 0 { return "the certificate is not for servers" }
+    if x[X_ODD] or kind(x[X_LIMITS]) != 0 { return "the certificate has something in it that this system does not know" }
+    if x[X_FOR] & 3 == 1 or x[X_KEYUSE] & 128 == 0 { return "the certificate was not made for servers" }
     if in_time(w, x) and leads(w, 0) { return 0 }
     if kind(w[W_WHY]) == 2 { return w[W_WHY] }
-    return "the certificate does not lead to anybody this system trusts"
+    return "the certificate was not issued by anybody this system trusts"
 }
 fn because(w, why) { if kind(w[W_WHY]) == 0 { w[W_WHY] = why } return 0 }
 fn in_time(w, x) {
-    if w[W_TIME] < x[X_FROM] { return because(w, "the certificate is not valid yet. Is the clock right?") }
-    if w[W_TIME] > x[X_TO] { return because(w, "the certificate is not valid any more") }
+    if w[W_TIME] < x[X_FROM] { return because(w, "the certificate is not valid yet. Check the date and time of this computer") }
+    if w[W_TIME] > x[X_TO] { return because(w, "the certificate has expired. Check the date and time of this computer as well") }
     return 1
 }
 # d: how far the way goes already
@@ -433,7 +433,7 @@ fn leads(w, d) {
     l = w[W_ALL]
     x = l[w[W_PATH][d]]
     k = kind_of(x[X_HOW])
-    if k == 0 { return because(w, "the certificate is signed in a way not known here") }
+    if k == 0 { return because(w, "the certificate is signed in a way that this system does not know") }
     if by_root(w, x, k) { if limits_kept(w, d) { return 1 } }
     if d == FARTHEST { return 0 }
     for j in 1 .. w[W_MANY] {
@@ -451,7 +451,7 @@ fn on_the_way(w, d, j) { for i in 0 .. d + 1 { if w[W_PATH][i] == j { return 1 }
 fn signs_others(w, y) {
     if not y[X_CA] or y[X_KEYUSE] & 4 == 0 { return 0 }
     if y[X_FOR] == 1 { return because(w, "one of its certificates is not for servers") }
-    if y[X_ODD] or y[X_SUBJECT] == "\x30\0" { return because(w, "one of its certificates has something in it that is not known here") }
+    if y[X_ODD] or y[X_SUBJECT] == "\x30\0" { return because(w, "one of its certificates has something in it that this system does not know") }
     return in_time(w, y)
 }
 fn looked_at(w, key, x, k) {

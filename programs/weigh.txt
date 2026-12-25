@@ -868,7 +868,7 @@ fn weighed_app(g, a, y) {
 # Something that is there would become something else: every line that would be different
 fn weighed_change(g, a, y) {
     c = g[G_C]
-    y = fact_(g, y, wording("check_change_facts", 0, nil, nil), wording("check_change_facts", 1, counted(a[A_NEW], "line"), counted(a[A_GONE], "line")))
+    y = fact_(g, y, wording("check_change_facts", 0, nil, nil), wording("check_change_facts", 1, so_many(a[A_NEW], "line"), so_many(a[A_GONE], "line")))
     y = fact_(g, y, wording("check_change_facts", 2, nil, nil), wording("check_change_facts", 3, nil, nil))
     y = fact_(g, y, wording("check_facts", 2, nil, nil), can_do(a, 1)) + 8
     b = box(20, y, BROAD - 40, g[G_HIGH] - y - 88)
@@ -934,7 +934,7 @@ fn changed_line(g, y, l) {
 # What it is, and how long: "A text: 5 lines, 109 bytes"
 fn text_fact(a) {
     n = count(a[A_TEXT], '\n') + (a[A_TEXT][len(a[A_TEXT]) - 1] != '\n')
-    return join(worded(join("kind_", a[A_KIND]), nil, nil), ": ", counted(n, "line"), ", ", much(len(a[A_TEXT])))
+    return join(worded(join("kind_", a[A_KIND]), nil, nil), ": ", so_many(n, "line"), ", ", much(len(a[A_TEXT])))
 }
 # What it can do once it is there. how: 1 it is there already, and changes
 fn can_do(a, how) {

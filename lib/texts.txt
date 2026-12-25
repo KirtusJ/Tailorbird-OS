@@ -34,5 +34,5 @@ fn one_wording(name, n) {
     if i >= end { return name }
     return copied(d[i : smaller_(find(d, '|', i), end)])
 }
-# "1 line", "2 lines": few is how one of them is called, and all others get an s
-fn counted(n, few) { if n == 1 { return join("1 ", few) } return join(decimal(n), " ", few, "s") }
+# "1 line", "2 lines": one_ is how one of them is called, and all others get an s
+fn so_many(n, one_) { if n == 1 { return join("1 ", one_) } return join(decimal(n), " ", one_, "s") }
