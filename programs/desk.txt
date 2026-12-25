@@ -194,6 +194,7 @@ fn rights_of(words) {
     if has(words, "start") { r = r | STARTS }
     if has(words, "space") { r = r | 1 << 8 + FILES }
     if has(words, "programs") { r = r | 1 << 6 | 1 << 8 + MAKER }
+    if has(words, "models") { r = r | 1 << 8 + MODELS }
     if has(words, "manages") { r = r | MANAGES }
     if has(words, "mcp") { r = r | 1 << 8 + 13 }
     if has(words, "stalls") { r = r | SERVES | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + 14 }
@@ -347,6 +348,8 @@ fn changed(s, name) {
 
 fn opens(s, f) {
     k = sort_of(f, A_FILE)
+    # pictures that are made of layers or of commands
+    if ends(f, ".ora") or ends(f, ".macaw") or ends(f, ".shapes") { return launch(s, "macaw", f) }
     if k == 2 or k == 5 { return launch(s, "text", f) }
     if k == 3 { return launch(s, "pictures", f) }
     if k == 4 { return launch(s, "terminal", join3("run ", f, "")) }

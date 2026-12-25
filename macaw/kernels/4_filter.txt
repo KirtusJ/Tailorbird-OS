@@ -1,0 +1,1092 @@
+# Filters, turning and stretching. Between steps a point has four numbers of 16 bits: each colour times its opacity, and 255 times the opacity.
+# Nothing is lost that way, and points that are not there do not bring their colour along
+
+fn mc_wide(d: write u64[n], n, s: read u32[m], m)
+    n = n if n < m else m
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    t = a >> 24
+    x = a & 255
+    x *= t
+    y = a >> 8
+    y &= 255
+    y *= t
+    y = y << 16
+    x |= y
+    y = a >> 16
+    y &= 255
+    y *= t
+    y = y << 32
+    x |= y
+    y = t * 255
+    y = y << 48
+    x |= y
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+fn mc_narrow(d: write u32[n], n, s: read u64[m], m)
+    n = n if n < m else m
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = s[i]
+    w = a >> 48
+    if w == 0 -> none
+    h = w >> 1
+    x = a & 0xffff
+    x *= 255
+    x += h
+    x = x / w
+    x = x if x < 255 else 255
+    y = a >> 16
+    y &= 0xffff
+    y *= 255
+    y += h
+    y = y / w
+    y = y if y < 255 else 255
+    y = y << 8
+    x |= y
+    y = a >> 32
+    y &= 0xffff
+    y *= 255
+    y += h
+    y = y / w
+    y = y if y < 255 else 255
+    y = y << 16
+    x |= y
+    w += 127
+    h = 255
+    w = w / h
+    w = w << 24
+    x |= w
+    d[i] = x
+    -> next
+  link none
+    d[i] = 0
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- One row, blurred: each point becomes the middle of the r before it and the r behind it. What lies outside is like the last point
+# The sums for the point before the first: r + 1 times the first, and the first r of those behind it. Two numbers of 32 bits in each of p[2] and p[3]
+fn mc_box_start(s: read u64[m], m, r, p: write u64[4])
+    if m == 0 -> done
+    e = m - 1
+    k = 0x0000ffff0000ffff
+    x: u64 = s[0]
+    w = r + 1
+    y = x >> 16
+    y &= k
+    x &= k
+    lo = x * w
+    hi = y * w
+    j = 0
+  link fill
+    if j >= r -> filled
+    i = j if j < e else e
+    x: u64 = s[i]
+    y = x >> 16
+    y &= k
+    x &= k
+    lo += x
+    hi += y
+    j += 1
+    -> fill
+  link filled
+    p[2] = lo
+    p[3] = hi
+    w += r
+    if w == 0 -> done
+    x = w >> 1
+    y = x << 32
+    x |= y
+    p[0] = x
+    x = 0x100000000
+    x += w
+    x -= 1
+    x = x / w
+    p[1] = x
+  link done
+    return
+# Both halves of x times w, and of that the upper halves
+fn mc_shares(x, w) -> u64
+    y = x >> 32
+    x &= 0xffffffff
+    x *= w
+    x = x >> 32
+    y *= w
+    y = y >> 32
+    y = y << 32
+    x |= y
+    return x
+fn mc_box_out(p: read u64[4]) -> u64
+    x = p[2]
+    h = p[0]
+    x += h
+    w = p[1]
+    x = mc_shares(x, w)
+    y = p[3]
+    h = p[0]
+    y += h
+    w = p[1]
+    y = mc_shares(y, w)
+    y = y << 16
+    y |= x
+    return y
+fn mc_box(d: write u64[n], n, s: read u64[m], m, r)
+    p: local u64[4]
+    if m == 0 -> done
+    if n != m -> done
+    if r > 5000 -> done
+    mc_box_start(s, m, r, p)
+    i = 0
+  link more
+    if i >= m -> done
+    # one more behind, one less before
+    e = m - 1
+    j = i + r
+    j = j if j < e else e
+    a: u64 = s[j]
+    j = i - r
+    j -= 1
+    j = 0 if i <= r else j
+    if j >= m -> done
+    b: u64 = s[j]
+    k = 0x0000ffff0000ffff
+    x = p[2]
+    y = a & k
+    x += y
+    y = b & k
+    x -= y
+    p[2] = x
+    a = a >> 16
+    a &= k
+    b = b >> 16
+    b &= k
+    y = p[3]
+    y += a
+    y -= b
+    p[3] = y
+    y = mc_box_out(p)
+    d[i] = y
+    i += 1
+    -> more
+  link done
+    return
+# One row with its own weights: k[0] how many on each side, at most 30, then the weight of the point itself and of those farther and farther away.
+# All of them together have to be 32768
+fn mc_weigh(s: read u64[m], m, i, k: read u32[32]) -> u64
+    if i >= m -> done
+    f = 0x0000ffff0000ffff
+    x: u64 = s[i]
+    w: u64 = k[1]
+    y = x >> 16
+    y &= f
+    x &= f
+    lo = x * w
+    hi = y * w
+    j = 1
+  link side
+    w: u64 = k[0]
+    if j > w -> put
+    if j > 30 -> put
+    a = i + j
+    if a < m -> near
+    a = m - 1
+  link near
+    x: u64 = s[a]
+    a = i - j
+    a = 0 if i < j else a
+    if a >= m -> done
+    y: u64 = s[a]
+    w: u64 = k[j + 1]
+    a = x >> 16
+    a &= f
+    x &= f
+    x *= w
+    lo += x
+    a *= w
+    hi += a
+    a = y >> 16
+    a &= f
+    y &= f
+    y *= w
+    lo += y
+    a *= w
+    hi += a
+    j += 1
+    -> side
+  link put
+    y = 0x0000400000004000
+    lo += y
+    hi += y
+    lo = lo >> 15
+    lo &= f
+    hi = hi >> 15
+    hi &= f
+    hi = hi << 16
+    lo |= hi
+    return lo
+  link done
+    return 0
+fn mc_weighted(d: write u64[n], n, s: read u64[m], m, k: read u32[32])
+    if n != m -> done
+    i = 0
+  link more
+    if i >= m -> done
+    x = mc_weigh(s, m, i, k)
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+# Rows become columns: s has h rows of w points. how: w | h << 32
+fn mc_turned(d: write u64[n], n, s: read u64[m], m, how) -> u64
+    w = how & 0xffffffff
+    h = how >> 32
+    if w == 0 -> out
+    if h == 0 -> out
+    y = 0
+  link band
+    # eight rows at a time, because of how memory is read
+    if y >= h -> done
+    x = 0
+  link column
+    if x >= w -> behind
+    a = w * y
+    a += x
+    b = h * x
+    b += y
+    j = 0
+  link eight
+    z = y + j
+    if z >= h -> next
+    if a >= m -> out
+    if b >= n -> out
+    v: u64 = s[a]
+    d[b] = v
+    a += w
+    b += 1
+    j += 1
+    if j < 8 -> eight
+  link next
+    x += 1
+    -> column
+  link behind
+    y += 8
+    -> band
+  link done
+    return 1
+  link out
+    return 0
+
+# z times g hundredths
+fn mc_part_of(z, g) -> u64
+    z *= g
+    z += 50
+    c = 100
+    z = z / c
+    return z
+# ---- Sharper: a moves away from what it is when blurred, b. how: how much in 1/100 | from which difference on << 32
+fn mc_sharp_one(a, b, how) -> u64
+    o = a & 0xff000000
+    e = 0
+  link part
+    x = a >> e
+    x &= 255
+    y = b >> e
+    y &= 255
+    g = how & 0xffffffff
+    t = how >> 32
+    if x < y -> less
+    z = x - y
+    if z < t -> put
+    z = mc_part_of(z, g)
+    x += z
+    x = x if x < 255 else 255
+    -> put
+  link less
+    z = y - x
+    if z < t -> put
+    z = mc_part_of(z, g)
+    if z > x -> black
+    x -= z
+    -> put
+  link black
+    x = 0
+  link put
+    x = x << e
+    o |= x
+    e += 8
+    if e < 24 -> part
+    return o
+fn mc_sharper(d: write u32[n], n, s: read u32[m], m, how)
+    n = n if n < m else m
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    b: u64 = s[i]
+    a = mc_sharp_one(a, b, how)
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- Turned, stretched, slanted: one row of the result. s: a picture of p[0] points in a row and p[1] rows. p[2] and p[3]: where the middle of the first point comes
+# from, p[4] and p[5]: how far that moves from point to point, all in 1/65536 points and with a sign. p[6]: 0 the nearest point, 1 between four of them.
+# What comes from outside is not there
+fn mc_corner(s: read u32[m], m, p: read i64[8], x: i64, y: i64) -> u64
+    if x < 0 -> none
+    if y < 0 -> none
+    w: i64 = p[0]
+    if x >= w -> none
+    h: i64 = p[1]
+    if y >= h -> none
+    a: u64 = w
+    b: u64 = y
+    a *= b
+    b: u64 = x
+    a += b
+    if a >= m -> none
+    r: u64 = s[a]
+    return r
+  link none
+    return 0
+# Adds point c with weight w of 65536: q[0] to q[2] colours times opacity, q[3] opacity
+fn mc_weigh_in(q: write u64[8], c, w)
+    a = c >> 24
+    a *= w
+    x = q[3]
+    x += a
+    q[3] = x
+    x = c & 255
+    x *= a
+    y = q[0]
+    y += x
+    q[0] = y
+    x = c >> 8
+    x &= 255
+    x *= a
+    y = q[1]
+    y += x
+    q[1] = y
+    x = c >> 16
+    x &= 255
+    x *= a
+    y = q[2]
+    y += x
+    q[2] = y
+    return
+# What came together, as a point. all: the sum of the weights
+fn mc_weighed(q: read u64[8], all) -> u64
+    w = q[3]
+    if all == 0 -> none
+    x = all >> 1
+    x += w
+    o = x / all
+    o &= 255
+    o = o << 24
+    if w == 0 -> none
+    h = w >> 1
+    x = q[0]
+    x += h
+    x = x / w
+    o |= x
+    x = q[1]
+    x += h
+    x = x / w
+    x = x << 8
+    o |= x
+    x = q[2]
+    x += h
+    x = x / w
+    x = x << 16
+    o |= x
+    return o
+  link none
+    return 0
+fn mc_between(s: read u32[m], m, p: read i64[8], u: i64, v: i64) -> u64
+    q: local u64[8]
+    q[0] = 0
+    q[1] = 0
+    q[2] = 0
+    q[3] = 0
+    # between the middles of four points
+    u -= 32768
+    v -= 32768
+    q[4] = u
+    q[5] = v
+    j = 0
+  link more
+    x: i64 = q[4]
+    y: i64 = q[5]
+    e = j & 1
+    a: u64 = x
+    a &= 0xffff
+    x = x >> 16
+    if e == 0 -> left
+    x += 1
+    -> across
+  link left
+    a = 65536 - a
+  link across
+    b: u64 = y
+    b &= 0xffff
+    y = y >> 16
+    if j >= 2 -> low
+    b = 65536 - b
+    -> down
+  link low
+    y += 1
+  link down
+    a *= b
+    a += 32768
+    a = a >> 16
+    if a == 0 -> next
+    q[6] = a
+    c = mc_corner(s, m, p, x, y)
+    a = q[6]
+    mc_weigh_in(q, c, a)
+  link next
+    j += 1
+    if j < 4 -> more
+    c = mc_weighed(q, 65536)
+    return c
+fn mc_moved(d: write u32[n], n, s: read u32[m], m, p: read i64[8])
+    i = 0
+  link more
+    if i >= n -> done
+    k: i64 = i
+    u: i64 = p[4]
+    u *= k
+    x: i64 = p[2]
+    u += x
+    v: i64 = p[5]
+    v *= k
+    x: i64 = p[3]
+    v += x
+    x: i64 = p[6]
+    if x == 0 -> near
+    c = mc_between(s, m, p, u, v)
+    -> put
+  link near
+    u = u >> 16
+    v = v >> 16
+    c = mc_corner(s, m, p, u, v)
+  link put
+    d[i] = c
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- Smaller: one row of the result, each point the middle of all that it covers. p[0]: points in a row of s, p[1]: rows, p[2] to p[3]: from where to where down,
+# p[4]: from where across, p[5]: how much each point covers across. In 1/256 points
+# One row of them. q[4]: weights so far, q[5]: how high this row counts, q[7]: which one it is, q[8] to q[9]: from where to where across
+fn mc_covered_row(s: read u32[m], m, wide, q: write u64[16])
+    x = q[8]
+    k = 0
+  link across
+    x1 = q[9]
+    if x >= x1 -> done
+    e = x | 255
+    e += 1
+    e = e if e < x1 else x1
+    w = e - x
+    h = q[5]
+    w *= h
+    h = q[4]
+    h += w
+    q[4] = h
+    x = x >> 8
+    if x >= wide -> done
+    a = q[7]
+    a *= wide
+    a += x
+    x = e
+    if a >= m -> next
+    c: u64 = s[a]
+    mc_weigh_in(q, c, w)
+  link next
+    k += 1
+    if k < 65536 -> across
+  link done
+    return
+fn mc_covered(s: read u32[m], m, p: read u64[8], x0, x1) -> u64
+    q: local u64[16]
+    q[0] = 0
+    q[1] = 0
+    q[2] = 0
+    q[3] = 0
+    q[4] = 0
+    q[8] = x0
+    q[9] = x1
+    y = p[2]
+    q[6] = y
+    k = 0
+  link row
+    y = q[6]
+    y1 = p[3]
+    if y >= y1 -> done
+    # as much of this row as there is
+    e = y | 255
+    e += 1
+    e = e if e < y1 else y1
+    h = e - y
+    q[5] = h
+    q[6] = e
+    y = y >> 8
+    q[7] = y
+    h = p[1]
+    if y >= h -> done
+    h = p[0]
+    mc_covered_row(s, m, h, q)
+    k += 1
+    if k < 65536 -> row
+  link done
+    x = q[4]
+    c = mc_weighed(q, x)
+    return c
+fn mc_smaller(d: write u32[n], n, s: read u32[m], m, p: read u64[8])
+    i = 0
+  link more
+    if i >= n -> done
+    w = p[5]
+    x = w * i
+    y = p[4]
+    x += y
+    w += x
+    c = mc_covered(s, m, p, x, w)
+    d[i] = c
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- Hue, saturation and light of a colour. how: how far the hue turns, 0 to 1535 | how strong the colour stays, 0 to 400 (100 as it is) << 16
+# | how much lighter, 0 to 200 (100 as it is) << 32
+# The hue of a colour: 256 steps from each of red, yellow, green, cyan, blue and magenta to the next
+fn mc_hue_of(r, g, b, lo, wide) -> u64
+    if wide == 0 -> grey
+    m = lo + wide
+    h = wide >> 1
+    if r == m -> red
+    if g == m -> green
+    x = r - lo
+    y = g - lo
+    k = 1024
+    -> have
+  link red
+    x = g - lo
+    y = b - lo
+    k = 1536
+    -> have
+  link green
+    x = b - lo
+    y = r - lo
+    k = 512
+  link have
+    # x turns it on, y back
+    x = x << 8
+    x += h
+    x = x / wide
+    y = y << 8
+    y += h
+    y = y / wide
+    k += x
+    k -= y
+    six = 1536
+    k = k % six
+    return k
+  link grey
+    return 0
+# How much of the way from the smallest to the largest part a colour of hue h has of red. Green is the same a third of the way back, blue two thirds
+fn mc_wave(h, wide) -> u64
+    six = 1536
+    h = h % six
+    if h <= 256 -> all
+    if h >= 1280 -> all
+    if h < 512 -> falls
+    if h > 1024 -> rises
+    return 0
+  link falls
+    h = 512 - h
+    -> part
+  link rises
+    h -= 1024
+  link part
+    h *= wide
+    h += 128
+    h = h >> 8
+    return h
+  link all
+    return wide
+# One part of the colour, x, moved away from the middle or towards it, and lighter or darker
+fn mc_lit(x, middle2, how) -> u64
+    s = how >> 16
+    s &= 0xffff
+    v: i64 = x
+    v += v
+    m: i64 = middle2
+    v -= m
+    t: i64 = s
+    v *= t
+    c: i64 = 100
+    m *= c
+    v += m
+    if v <= 0 -> black
+    y: u64 = v
+    y += 100
+    d = 200
+    y = y / d
+    y = y if y < 255 else 255
+    l = how >> 32
+    l &= 0xff
+    d = 100
+    if l < 100 -> darker
+    l -= 100
+    l = l if l < 100 else 100
+    z = 255 - y
+    z *= l
+    z += 50
+    z = z / d
+    y += z
+    return y
+  link darker
+    y *= l
+    y += 50
+    y = y / d
+    return y
+  link black
+    l = how >> 32
+    l &= 0xff
+    if l <= 100 -> none
+    l -= 100
+    l = l if l < 100 else 100
+    l *= 255
+    l += 50
+    d = 100
+    l = l / d
+    return l
+  link none
+    return 0
+fn mc_hsl_one(a, how) -> u64
+    q: local u64[8]
+    q[0] = a
+    q[1] = how
+    x = mc_span(a)
+    lo = x & 255
+    hi = x >> 8
+    wide = hi - lo
+    q[2] = lo
+    q[3] = wide
+    hi += lo
+    q[4] = hi
+    b = a & 255
+    g = a >> 8
+    g &= 255
+    r = a >> 16
+    r &= 255
+    h = mc_hue_of(r, g, b, lo, wide)
+    x = q[1]
+    x &= 0xffff
+    h += x
+    q[5] = h
+    o = q[0]
+    o &= 0xff000000
+    q[6] = o
+    j = 0
+  link part
+    h = q[5]
+    h += 1024
+    k = j * 512
+    h -= k
+    # j = 0 is red with nothing added, 1 green, 2 blue
+    h += 512
+    w = q[3]
+    x = mc_wave(h, w)
+    y = q[2]
+    x += y
+    m = q[4]
+    k = q[1]
+    x = mc_lit(x, m, k)
+    o = q[6]
+    if j == 0 -> red
+    if j == 1 -> green
+    -> blue
+  link red
+    x = x << 16
+    -> blue
+  link green
+    x = x << 8
+  link blue
+    o |= x
+    q[6] = o
+    j += 1
+    if j < 3 -> part
+    return o
+fn mc_hsl(d: write u32[n], n, how)
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    a = mc_hsl_one(a, how)
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- What is seen through: squares of two greys behind what is not there. p: x and y of the first point, the two colours
+fn mc_checker(d: write u32[n], n, p: read u32[4])
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    t = a >> 24
+    if t == 255 -> next
+    x: u64 = p[0]
+    x += i
+    y: u64 = p[1]
+    x ^= y
+    x = x >> 3
+    x &= 1
+    if x == 0 -> even
+    b: u64 = p[2]
+    -> have
+  link even
+    b: u64 = p[3]
+  link have
+    b |= 0xff000000
+    a = mc_over_one(b, a)
+    d[i] = a
+  link next
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- One row of a gradient. t: 256 colours. p: 0 straight, 1 round, 2 there and back; u and how it changes, v and how it changes, 1/2^32 of the way;
+# what comes behind the end: 0 the last colour, 1 again, 2 back; and a number that spreads the rounding
+fn mc_way(p: read i64[8], i: i64) -> u64
+    u: i64 = p[2]
+    u *= i
+    x: i64 = p[1]
+    u += x
+    u = u >> 16
+    k: i64 = p[0]
+    if k != 1 -> straight
+    v: i64 = p[4]
+    v *= i
+    x: i64 = p[3]
+    v += x
+    v = v >> 16
+    a: f64 = u
+    b: f64 = v
+    a = a * a
+    b = b * b
+    a = a + b
+    a = sqrt a
+    if a >= 1000000000.0 -> far
+    u = whole a
+  link straight
+    if k != 2 -> once
+    if u >= 0 -> once
+    u = 0 - u
+  link once
+    e: i64 = p[5]
+    if e != 0 -> on
+    if u < 0 -> before
+    if u > 65535 -> far
+    -> have
+  link on
+    if e == 1 -> again
+    u &= 0x1ffff
+    if u < 65536 -> have
+    c: i64 = 131071
+    u = c - u
+    -> have
+  link again
+    u &= 0xffff
+  link have
+    w: u64 = u
+    w &= 0xffff
+    return w
+  link before
+    return 0
+  link far
+    return 65535
+# Between two points, w of 65536 on the way. e: 0 to 255, where to round
+fn mc_middle(a, b, w, e) -> u64
+    o = 0
+    j = 0
+    e = e << 8
+    v = 65536 - w
+  link part
+    x = a >> j
+    x &= 255
+    x *= v
+    y = b >> j
+    y &= 255
+    y *= w
+    x += y
+    x += e
+    x = x >> 16
+    x = x if x < 255 else 255
+    x = x << j
+    o |= x
+    j += 8
+    if j < 32 -> part
+    return o
+fn mc_gradient(d: write u32[n], n, t: read u32[256], p: read i64[8])
+    i = 0
+  link more
+    if i >= n -> done
+    k: i64 = i
+    w = mc_way(p, k)
+    # between two of the 256
+    w *= 255
+    x = w >> 16
+    w &= 0xffff
+    if x > 254 -> last
+    a: u64 = t[x]
+    b: u64 = t[x + 1]
+    # the rest of the rounding is spread, so that there are no stripes
+    e: u64 = p[6]
+    e += i
+    e *= 0x9e3779b1
+    y = e >> 15
+    e ^= y
+    e &= 0xff
+    a = mc_middle(a, b, w, e)
+    -> put
+  link last
+    a: u64 = t[255]
+  link put
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- Each point from its neighbours: 3 x 3 or 5 x 5 weights, p[8] on, row by row. p[0] and p[1]: size of the picture s, p[2]: which row, p[3]: 1 or 2 on each side,
+# p[4]: what the sum is divided by, p[5]: what is added, p[6]: 1 below 0 counts as above. What lies outside is like the last point. The opacity stays
+fn mc_near(s: read u32[m], m, p: read i64[40], x: i64, y: i64) -> u64
+    z: i64 = 0
+    x = z if x < z else x
+    y = z if y < z else y
+    w: i64 = p[0]
+    e: i64 = w
+    e -= 1
+    x = x if x < e else e
+    h: i64 = p[1]
+    e: i64 = h
+    e -= 1
+    y = y if y < e else e
+    a: u64 = y
+    b: u64 = w
+    a *= b
+    b: u64 = x
+    a += b
+    if a >= m -> none
+    c: u64 = s[a]
+    return c
+  link none
+    return 0
+fn mc_felt_one(s: read u32[m], m, p: read i64[40], x) -> u64
+    q: local i64[8]
+    z: i64 = 0
+    q[0] = z
+    q[1] = z
+    q[2] = z
+    j = 0
+  link more
+    r: u64 = p[3]
+    r = r if r < 2 else 2
+    w = r + r
+    w += 1
+    n = w * w
+    if j >= n -> done
+    yy = j / w
+    xx = j % w
+    u: i64 = xx
+    v: i64 = yy
+    t: i64 = r
+    u -= t
+    v -= t
+    t: i64 = x
+    u += t
+    t: i64 = p[2]
+    v += t
+    c = mc_near(s, m, p, u, v)
+    if j > 24 -> done
+    k: i64 = p[j + 8]
+    b = c & 255
+    t: i64 = b
+    t *= k
+    g: i64 = q[0]
+    g += t
+    q[0] = g
+    b = c >> 8
+    b &= 255
+    t: i64 = b
+    t *= k
+    g: i64 = q[1]
+    g += t
+    q[1] = g
+    b = c >> 16
+    b &= 255
+    t: i64 = b
+    t *= k
+    g: i64 = q[2]
+    g += t
+    q[2] = g
+    j += 1
+    if j < 26 -> more
+  link done
+    o = 0
+    j = 0
+  link part
+    t: i64 = q[j]
+    z: i64 = 0
+    if t >= z -> up
+    f: u64 = p[6]
+    if f == 0 -> add
+    t = z - t
+    -> up
+  link add
+    # below 0: what is added may bring it back
+    a: u64 = t
+    a = 0 - a
+    d: u64 = p[4]
+    if d == 0 -> done2
+    h = d >> 1
+    a += h
+    a = a / d
+    g: i64 = a
+    t: i64 = p[5]
+    t -= g
+    -> cut
+  link up
+    a: u64 = t
+    d: u64 = p[4]
+    if d == 0 -> done2
+    h = d >> 1
+    a += h
+    a = a / d
+    g: i64 = a
+    t: i64 = p[5]
+    t += g
+  link cut
+    z: i64 = 0
+    t = z if t < z else t
+    z = 255
+    t = t if t < z else z
+    a: u64 = t
+    b = j << 3
+    a = a << b
+    o |= a
+    j += 1
+    if j < 3 -> part
+  link done2
+    return o
+fn mc_felt(d: write u32[n], n, s: read u32[m], m, p: read i64[40])
+    i = 0
+  link more
+    if i >= n -> done
+    c = mc_felt_one(s, m, p, i)
+    a: u64 = d[i]
+    a &= 0xff000000
+    a |= c
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- Grain: each point a little lighter or darker by chance, always the same for the same place. p: x and y of the first point, a number to begin with,
+# how much, 0 to 255, and 1 if all three parts change alike
+fn mc_chance(x, y, k) -> u64
+    x *= 0x9e3779b1
+    y *= 0x85ebca77
+    x += y
+    y = k * 0xc2b2ae3d
+    x += y
+    y = x >> 15
+    x ^= y
+    x *= 0x27d4eb2f
+    x &= 0xffffffff
+    y = x >> 13
+    x ^= y
+    x *= 0x165667b1
+    x &= 0xffffffff
+    y = x >> 16
+    x ^= y
+    x &= 0xffff
+    return x
+fn mc_grain_one(a, x, p: read u32[8]) -> u64
+    q: local u64[4]
+    o = a & 0xff000000
+    q[0] = o
+    j = 0
+  link part
+    k: u64 = p[2]
+    e: u64 = p[4]
+    if e == 1 -> alike
+    k += j
+  link alike
+    k *= 3
+    y: u64 = p[1]
+    c = mc_chance(x, y, k)
+    # two of them make the middle more likely
+    k += 1
+    q[1] = c
+    y: u64 = p[1]
+    c = mc_chance(x, y, k)
+    e = q[1]
+    c += e
+    e: u64 = p[3]
+    c *= e
+    c += 32768
+    c = c >> 16
+    y = j << 3
+    b = a >> y
+    b &= 255
+    b += c
+    e: u64 = p[3]
+    if b < e -> none
+    b -= e
+    b = b if b < 255 else 255
+    -> put
+  link none
+    b = 0
+  link put
+    y = j << 3
+    b = b << y
+    o = q[0]
+    o |= b
+    q[0] = o
+    j += 1
+    if j < 3 -> part
+    return o
+fn mc_grain(d: write u32[n], n, p: read u32[8])
+    i = 0
+  link more
+    if i >= n -> done
+    a: u64 = d[i]
+    x: u64 = p[0]
+    x += i
+    a = mc_grain_one(a, x, p)
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return

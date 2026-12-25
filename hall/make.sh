@@ -3,5 +3,5 @@
 cd "$(dirname "$0")"
 # an old one must not stay if this fails
 rm -f "$3"
-F=""; for f in *.txt ../engine/*.txt; do F="$F $f"; done
+F=""; for f in *.txt ../engine/*.txt ../macaw/kernels/*.txt; do F="$F $f"; done
 "$1" make $F -o "$3.canary" && "$1" humboldt "$3.canary" "$2" -o "$3" && chmod +x "$3" && "$3" functions

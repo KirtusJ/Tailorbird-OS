@@ -1,0 +1,3590 @@
+# What is slow about files: checksums, packing and unpacking, rows of PNG, waves of JPEG. core/pixels_in.txt, core/pixels_out.txt and core/zip.txt call these.
+# Nothing here trusts what comes from a file: each length and each place is compared before it is used
+
+# ---- Checksums
+
+# 8 tables of 256, for eight bytes at once (crc32 of PNG and zip)
+fn mc_crc_table(t: write u32[2048])
+    i = 0
+  link more
+    c = i
+    k = 0
+  link bit
+    x = c & 1
+    x *= 0xedb88320
+    c = c >> 1
+    c ^= x
+    k += 1
+    if k < 8 -> bit
+    t[i] = c
+    i += 1
+    if i < 256 -> more
+    i = 0
+  link rest
+    c = t[i]
+    x = c & 255
+    c = c >> 8
+    x = t[x]
+    c ^= x
+    t[i + 256] = c
+    i += 1
+    if i < 1792 -> rest
+    return
+
+# c: the sum of what was before, 0 at the beginning
+fn mc_crc(t: read u32[2048], b: read u8[n], n, c) -> u64
+    c &= 0xffffffff
+    c ^= 0xffffffff
+    i = 0
+  link eight
+    e = i + 8
+    if e > n -> one
+    q: u64[] = b + i
+    x = q[0]
+    x ^= c
+    y = x & 255
+    c = t[y + 1792]
+    y = x >> 8
+    y &= 255
+    y = t[y + 1536]
+    c ^= y
+    y = x >> 16
+    y &= 255
+    y = t[y + 1280]
+    c ^= y
+    y = x >> 24
+    y &= 255
+    y = t[y + 1024]
+    c ^= y
+    y = x >> 32
+    y &= 255
+    y = t[y + 768]
+    c ^= y
+    y = x >> 40
+    y &= 255
+    y = t[y + 512]
+    c ^= y
+    y = x >> 48
+    y &= 255
+    y = t[y + 256]
+    c ^= y
+    y = x >> 56
+    y = t[y]
+    c ^= y
+    i = e
+    -> eight
+  link one
+    if i >= n -> done
+    x = b[i]
+    x ^= c
+    x &= 255
+    x = t[x]
+    c = c >> 8
+    c ^= x
+    i += 1
+    -> one
+  link done
+    c ^= 0xffffffff
+    return c
+
+# The checksum of zlib. a: the sum of what was before, 1 at the beginning
+fn mc_adler(b: read u8[n], n, a) -> u64
+    s = a >> 16
+    s &= 0xffff
+    a &= 0xffff
+    m = 65521
+    i = 0
+    k = 0
+  link more
+    if i >= n -> done
+    x = b[i]
+    a += x
+    s += a
+    i += 1
+    k += 1
+    if k < 4096 -> more
+    a = a % m
+    s = s % m
+    k = 0
+    -> more
+  link done
+    a = a % m
+    s = s % m
+    s = s << 16
+    a |= s
+    return a
+
+# ---- Unpacking (RFC 1951). z is all that lasts from call to call:
+# 0 the next byte of the input, 1 how many bits wait, 2 the next byte of the output, 3 whether this block is the last, 4 what is left of a plain block,
+# 6 and 7 the bits that wait. 16: lengths of codes, up to 320. 512: table for 10 bits of a letter. 1536: for 9 bits of a distance.
+# 2048: tables for the 5 bits behind the 10, 32 each. 6656: for the 6 bits behind the 9, 64 each
+# An element of a table: 0 to 4 how many bits the code has, 5 to 7 what it is (0 a byte, 1 a length or distance, 2 the end, 3 another table, 4 never allowed),
+# 8 to 12 how many bits more belong to it, 16 to 31 its value. 0: no code
+
+table mc_z_base: u16 = 3 4 5 6 7 8 9 10 11 13 15 17 19 23 27 31 35 43 51 59 67 83 99 115 131 163 195 227 258 0 0 0
+  1 2 3 4 5 7 9 13 17 25 33 49 65 97 129 193 257 385 513 769 1025 1537 2049 3073 4097 6145 8193 12289 16385 24577 0 0
+table mc_z_more: u8 = 0 0 0 0 0 0 0 0 1 1 1 1 2 2 2 2 3 3 3 3 4 4 4 4 5 5 5 5 0 0 0 0
+  0 0 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 10 10 11 11 12 12 13 13 0 0
+
+# What letter i stands for. kind: 0 plain numbers, 1 letters, 2 distances
+fn mc_z_mean(i, kind) -> u64
+    if kind == 0 -> plain
+    if kind == 2 -> far
+    if i < 256 -> plain
+    if i == 256 -> end
+    i -= 257
+    if i >= 29 -> none
+    -> both
+  link far
+    if i >= 30 -> none
+    i += 32
+  link both
+    t = mc_z_base
+    x: u64 = t[i]
+    x = x << 16
+    u = mc_z_more
+    y: u64 = u[i]
+    y = y << 8
+    x |= y
+    x |= 0x20
+    return x
+  link end
+    return 0x40
+  link plain
+    i = i << 16
+    return i
+  link none
+    return 0x80
+
+# How many codes of each length there are, and whether they fit: 1, or 0
+fn mc_z_count(z: read u32[8192], c: write u64[16], from, n, kind) -> u64
+    i = 0
+  link zero
+    c[i] = 0
+    i += 1
+    if i < 16 -> zero
+    i = 0
+  link more
+    if i >= n -> counted
+    x = from + i
+    x &= 8191
+    y: u64 = z[x]
+    y &= 15
+    x = c[y]
+    x += 1
+    c[y] = x
+    i += 1
+    -> more
+  link counted
+    c[0] = 0
+    # room: how many codes of this length are still free
+    room = 1
+    most = 0
+    i = 1
+  link level
+    room = room << 1
+    x = c[i]
+    if x > room -> no
+    room -= x
+    most = most if x == 0 else i
+    i += 1
+    if i < 16 -> level
+    if room == 0 -> yes
+    if most == 0 -> yes
+    if kind == 0 -> no
+    if most == 1 -> yes
+  link no
+    return 0
+  link yes
+    return 1
+
+# The codes in the order of their length, then of their letters, as elements for the table: into l
+fn mc_z_order(z: read u32[8192], c: write u64[16], l: write u32[320], from, n, kind)
+    # where each length begins
+    s = 0
+    i = 0
+  link more
+    x = c[i]
+    c[i] = s
+    s += x
+    i += 1
+    if i < 16 -> more
+    keep l2 = l
+    keep j = from
+    keep c2 = c
+    keep z2 = z
+    p: local u64[4]
+    n += from
+    p[0] = n
+    p[1] = from
+    p[2] = kind
+  link each
+    x = p[0]
+    if j >= x -> done
+    if j >= 8192 -> done
+    x = p[1]
+    x = j - x
+    y = p[2]
+    a = mc_z_mean(x, y)
+    x = j & 8191
+    y: u64 = z2[x]
+    y &= 15
+    if y == 0 -> next
+    a |= y
+    x = c2[y]
+    if x >= 320 -> done
+    l2[x] = a
+    x += 1
+    c2[y] = x
+  link next
+    j += 1
+    -> each
+  link done
+    return
+
+# Writes e to z from at + x on, s apart, before at + y
+fn mc_z_same(z: write u32[8192], at, x, s, y, e)
+    if s == 0 -> done
+    if s > 32768 -> done
+    if y > 32768 -> done
+  link more
+    if x >= y -> done
+    a = at + x
+    a &= 8191
+    z[a] = e
+    x += s
+    -> more
+  link done
+    return
+
+# The next code with k bits: one more, counted from the other end
+fn mc_z_next(code, k) -> u64
+  link carry
+    if k == 0 -> all
+    k -= 1
+    s = 1 << k
+    x = code & s
+    code ^= s
+    if x != 0 -> carry
+  link all
+    return code
+
+# The tables. l: elements in order, n of them
+fn mc_z_fill(z: write u32[8192], l: read u32[320], n, kind) -> u64
+    p: local u64[4]
+    p[0] = n
+    keep z2 = z
+    keep l2 = l
+    keep root = 10
+    at = 512
+    x = 2048
+    if kind == 1 -> clear
+    root = 9
+    at = 1536
+    x = 6656
+  link clear
+    p[1] = at
+    p[2] = x
+    y = 1 << root
+    mc_z_same(z2, at, 0, 1, y, 0)
+    # code: the bits of the code, the first one lowest
+    keep code = 0
+    keep i = 0
+  link each
+    n = p[0]
+    if i >= n -> good
+    if i >= 320 -> bad
+    e: u64 = l2[i]
+    i += 1
+    k = e & 31
+    if k > 15 -> bad
+    if k > root -> deep
+    y = 1 << root
+    s = 1 << k
+    at = p[1]
+    mc_z_same(z2, at, code, s, y, e)
+    -> turn
+  link deep
+    y = 1 << root
+    y -= 1
+    y &= code
+    at = p[1]
+    at += y
+    at &= 8191
+    y: u64 = z2[at]
+    if y != 0 -> linked
+    # a new table behind this one
+    y = p[2]
+    if y > 8128 -> bad
+    x = 15 - root
+    x = 1 << x
+    x += y
+    p[2] = x
+    p[3] = y
+    y = y << 16
+    y |= 0x60
+    y |= root
+    z2[at] = y
+    # it is empty
+    at = p[3]
+    mc_z_same(z2, at, 0, 1, 64, 0)
+    y = p[3]
+    y = y << 16
+  link linked
+    at = y >> 16
+    x = code >> root
+    j = i - 1
+    if j >= 320 -> bad
+    e = l2[j]
+    k = e & 31
+    s = k - root
+    s = 1 << s
+    y = 15 - root
+    y = 1 << y
+    mc_z_same(z2, at, x, s, y, e)
+  link turn
+    j = i - 1
+    if j >= 320 -> bad
+    e = l2[j]
+    k = e & 31
+    code = mc_z_next(code, k)
+    -> each
+  link good
+    return 1
+  link bad
+    return 0
+
+# The tables for the n lengths from `from` on. 0 if they are no code
+fn mc_z_table(z: write u32[8192], from, n, kind) -> u64
+    keep z2 = z
+    keep f = from
+    keep m = n
+    keep kind2 = kind
+    c: local u64[16]
+    l: local u32[320]
+    ok = mc_z_count(z2, c, f, m, kind2)
+    if ok == 0 -> no
+    mc_z_order(z2, c, l, f, m, kind2)
+    # after this the last place of c is how many there are
+    n = c[15]
+    ok = mc_z_fill(z2, l, n, kind2)
+    return ok
+  link no
+    return 0
+
+# The next k bits, at most 32. 1 << 40 if there are not so many
+fn mc_z_bits(z: write u32[8192], b: read u8[n], n, k) -> u64
+    q: u64[] = z + 24
+    v = q[0]
+    c: u64 = z[1]
+    at: u64 = z[0]
+    c &= 63
+  link more
+    if c >= k -> enough
+    if at >= n -> short
+    x = b[at]
+    x = x << c
+    v |= x
+    at += 1
+    c += 8
+    if c < 57 -> more
+  link enough
+    x = 1 << k
+    x -= 1
+    x &= v
+    v = v >> k
+    c -= k
+    q[0] = v
+    z[0] = at
+    z[1] = c
+    return x
+  link short
+    x = 1 << 40
+    return x
+
+table mc_z_turn: u8 = 16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15 0 0 0 0 0 0 0 0 0 0 0 0 0
+
+# The next length of a code, or what stands for several. 1 << 40 if it is none
+fn mc_z_length(z: write u32[8192], b: read u8[n], n) -> u64
+    q: u64[] = z + 24
+    v = q[0]
+    c: u64 = z[1]
+    at: u64 = z[0]
+    c &= 63
+  link more
+    if c >= 7 -> enough
+    if at >= n -> enough
+    x = b[at]
+    x = x << c
+    v |= x
+    at += 1
+    c += 8
+    -> more
+  link enough
+    x = v & 511
+    e: u64 = z[x + 1536]
+    k = e & 31
+    if k == 0 -> bad
+    if k > c -> bad
+    v = v >> k
+    c -= k
+    q[0] = v
+    z[0] = at
+    z[1] = c
+    e = e >> 16
+    return e
+  link bad
+    x = 1 << 40
+    return x
+
+# All lengths of a block that brings its own codes. 0, or 2 if they are damaged, 3 if the input ends
+fn mc_z_own(z: write u32[8192], b: read u8[n], n) -> u64
+    keep z2 = z
+    keep b2 = b
+    keep n2 = n
+    x = mc_z_bits(z2, b2, n2, 14)
+    if x > 0xffff -> short
+    p: local u64[4]
+    y = x & 31
+    y += 257
+    if y > 286 -> bad
+    p[0] = y
+    y = x >> 5
+    y &= 31
+    y += 1
+    if y > 30 -> bad
+    p[1] = y
+    keep m = x >> 10
+    m += 4
+    keep i = 0
+  link three
+    x = 0
+    if i >= m -> none
+    x = mc_z_bits(z2, b2, n2, 3)
+    if x > 7 -> short
+  link none
+    t = mc_z_turn
+    y: u64 = t[i]
+    z2[y + 16] = x
+    i += 1
+    if i < 19 -> three
+    ok = mc_z_table(z2, 16, 19, 0)
+    if ok == 0 -> bad
+    i = 0
+    x = p[0]
+    y = p[1]
+    m = x + y
+  link more
+    if i >= m -> all
+    x = mc_z_length(z2, b2, n2)
+    if x > 18 -> bad
+    if x >= 16 -> several
+    if i >= 320 -> bad
+    z2[i + 16] = x
+    i += 1
+    -> more
+  link several
+    if x > 16 -> zeros
+    if i == 0 -> bad
+    y = i - 1
+    if y >= 320 -> bad
+    y: u64 = z2[y + 16]
+    p[2] = y
+    x = mc_z_bits(z2, b2, n2, 2)
+    x += 3
+    -> put
+  link zeros
+    p[2] = 0
+    if x == 18 -> long
+    x = mc_z_bits(z2, b2, n2, 3)
+    x += 3
+    -> put
+  link long
+    x = mc_z_bits(z2, b2, n2, 7)
+    x += 11
+  link put
+    if x > 200 -> short
+    y = i + x
+    if y > m -> bad
+    y = p[2]
+  link same
+    if i >= 320 -> bad
+    z2[i + 16] = y
+    i += 1
+    x -= 1
+    if x != 0 -> same
+    -> more
+  link all
+    x: u64 = z2[272]
+    if x == 0 -> bad
+    x = p[0]
+    ok = mc_z_table(z2, 16, x, 1)
+    if ok == 0 -> bad
+    x = p[0]
+    y = p[1]
+    x += 16
+    ok = mc_z_table(z2, x, y, 2)
+    if ok == 0 -> bad
+    return 0
+  link bad
+    return 2
+  link short
+    return 3
+
+# The codes everybody knows
+fn mc_z_known(z: write u32[8192])
+    i = 0
+  link more
+    x = 8
+    if i < 144 -> put
+    x = 9
+    if i < 256 -> put
+    x = 7
+    if i < 280 -> put
+    x = 8
+    if i < 288 -> put
+    x = 5
+  link put
+    z[i + 16] = x
+    i += 1
+    if i < 320 -> more
+    keep z2 = z
+    ok = mc_z_table(z2, 16, 288, 1)
+    ok = mc_z_table(z2, 304, 32, 2)
+    return
+
+# A new block begins. 0: letters follow, 4: a plain block, 2: damaged, 3: the input ends
+fn mc_z_head(z: write u32[8192], b: read u8[n], n) -> u64
+    keep z2 = z
+    keep b2 = b
+    keep n2 = n
+    x = mc_z_bits(z2, b2, n2, 3)
+    if x > 7 -> short
+    y = x & 1
+    z2[3] = y
+    x = x >> 1
+    if x == 0 -> plain
+    if x == 1 -> known
+    if x == 3 -> bad
+    x = mc_z_own(z2, b2, n2)
+    return x
+  link known
+    mc_z_known(z2)
+    return 0
+  link plain
+    # from a whole byte on
+    c: u64 = z2[1]
+    c &= 7
+    x = mc_z_bits(z2, b2, n2, c)
+    x = mc_z_bits(z2, b2, n2, 32)
+    y = 1 << 32
+    if x >= y -> short
+    y = x >> 16
+    y ^= 0xffff
+    x &= 0xffff
+    if x != y -> bad
+    z2[4] = x
+    return 4
+  link bad
+    return 2
+  link short
+    return 3
+
+# l bytes at i again, from e bytes before. It may write 15 bytes more. m: the last place where 274 bytes have room
+fn mc_z_again(o: write u8[n], n, i, l, e)
+    if n < 274 -> done
+    n -= 274
+    if i > n -> done
+    if l > 258 -> done
+    if l == 0 -> done
+    if e > i -> done
+    c = i - e
+    r: u8[] = o + c
+    w: u8[] = o + i
+    c = 0
+    if e < 16 -> near
+  link wide
+    v: u8x16 = r[c]
+    w[c] = v
+    c += 16
+    if c < l -> wide
+    return
+  link near
+    if e == 0 -> done
+  link each
+    x: u64 = r[c]
+    w[c] = x
+    c += 1
+    if c < l -> each
+  link done
+    return
+
+# Letters of a block until it ends (0), o has no room for one more repetition (1), it is damaged (2) or the input ends (3)
+fn mc_z_run(z: write u32[8192], b: read u8[n], n, o: write u8[m], m) -> u64
+    at: u64 = z[0]
+    c: u64 = z[1]
+    i: u64 = z[2]
+    v: u64 = z[6]
+    x: u64 = z[7]
+    x = x << 32
+    v |= x
+    if at > n -> bad
+    # m: the last place where the longest repetition and 16 bytes have room
+    if m < 274 -> full
+    m -= 274
+  link more
+    if i > m -> full
+    c &= 63
+    if c > 47 -> go
+    x = at + 8
+    if x > n -> slow
+    q: u64[] = b + at
+    x = q[0]
+    x = x << c
+    v |= x
+    x = 63 - c
+    x = x >> 3
+    x &= 7
+    at += x
+    c |= 56
+    -> go
+  link slow
+    if at >= n -> go
+    if c > 55 -> go
+    x = b[at]
+    x = x << c
+    v |= x
+    at += 1
+    c += 8
+    -> slow
+  link go
+    x = v & 1023
+    e: u64 = z[x + 512]
+    x = e & 0x60
+    if x != 0x60 -> known
+    x = v >> 10
+    x &= 31
+    e = e >> 16
+    x += e
+    x &= 8191
+    e = z[x]
+  link known
+    k = e & 31
+    if k > c -> short
+    x = e >> 5
+    x &= 7
+    if x != 0 -> other
+    if k == 0 -> bad
+    v = v >> k
+    c -= k
+    x = e >> 16
+    o[i] = x
+    i += 1
+    -> more
+  link other
+    if x == 1 -> length
+    if x != 2 -> bad
+    v = v >> k
+    c -= k
+    e = 0
+    -> out
+  link length
+    v = v >> k
+    c -= k
+    l = e >> 16
+    k = e >> 8
+    k &= 31
+    if k > c -> short
+    x = 1 << k
+    x -= 1
+    x &= v
+    l += x
+    v = v >> k
+    c -= k
+    x = v & 511
+    e = z[x + 1536]
+    x = e & 0x60
+    if x != 0x60 -> far
+    x = v >> 9
+    x &= 63
+    e = e >> 16
+    x += e
+    x &= 8191
+    e = z[x]
+  link far
+    x = e & 0xe0
+    if x != 0x20 -> bad
+    k = e & 31
+    if k > c -> short
+    v = v >> k
+    c -= k
+    k = e >> 8
+    k &= 31
+    e = e >> 16
+    if k > c -> short
+    x = 1 << k
+    x -= 1
+    x &= v
+    e += x
+    v = v >> k
+    c -= k
+    if l > 258 -> bad
+    if l == 0 -> bad
+    if e > i -> bad
+    # the call needs registers: these wait in z
+    z[0] = at
+    z[1] = c
+    z[6] = v
+    v = v >> 32
+    z[7] = v
+    z[5] = l
+    x = m + 274
+    mc_z_again(o, x, i, l, e)
+    at = z[0]
+    c = z[1]
+    v = z[6]
+    x = z[7]
+    x = x << 32
+    v |= x
+    l = z[5]
+    if l > 258 -> bad
+    if l == 0 -> bad
+    if i > m -> bad
+    i += l
+    if at > n -> bad
+    -> more
+  link full
+    e = 1
+    -> out
+  link bad
+    e = 2
+    -> out
+  link short
+    e = 3
+  link out
+    z[0] = at
+    z[1] = c
+    z[2] = i
+    z[6] = v
+    v = v >> 32
+    z[7] = v
+    return e
+
+# ---- Rows of PNG
+
+# Takes back the filter of a row. d: the row without its first byte, up: the row above, how: the filter 0 to 4 | bytes for each point << 8
+fn mc_unfilter(d: write u8[n], n, up: read u8[m], m, how)
+    if m < n -> done
+    k = how >> 8
+    k &= 15
+    how &= 255
+    if how == 2 -> above
+    if k == 0 -> done
+    if k > n -> done
+    if how == 1 -> left
+    if how == 3 -> half
+    if how == 4 -> guess
+    return
+  link above
+    i = 0
+  link wide
+    e = i + 16
+    if e > n -> last
+    v: u8x16 = d[i]
+    w: u8x16 = up[i]
+    v = v + w
+    d[i] = v
+    i = e
+    -> wide
+  link last
+    if i >= n -> done
+    x: u64 = d[i]
+    y: u64 = up[i]
+    x += y
+    d[i] = x
+    i += 1
+    -> last
+  link left
+    # r: the same row, k bytes further
+    r: u8[] = d + k
+    n -= k
+    i = 0
+  link more1
+    if i >= n -> done
+    x = d[i]
+    y = r[i]
+    x += y
+    r[i] = x
+    i += 1
+    -> more1
+  link half
+    i = 0
+  link first3
+    x = up[i]
+    x = x >> 1
+    y = d[i]
+    x += y
+    d[i] = x
+    i += 1
+    if i < k -> first3
+    r = d + k
+    u: u8[] = up + k
+    n -= k
+    i = 0
+  link more3
+    if i >= n -> done
+    x = d[i]
+    y = u[i]
+    x += y
+    x = x >> 1
+    y = r[i]
+    x += y
+    r[i] = x
+    i += 1
+    -> more3
+  link guess
+    i = 0
+  link first4
+    x = up[i]
+    y = d[i]
+    x += y
+    d[i] = x
+    i += 1
+    if i < k -> first4
+    r = d + k
+    u = up + k
+    n -= k
+    i = 0
+  link more4
+    if i >= n -> done
+    a: i64 = d[i]
+    b: i64 = u[i]
+    c: i64 = up[i]
+    # how far the guess a + b - c is from a, from b and from c: x2, y2, z
+    x2: i64 = b - c
+    y2: i64 = a - c
+    z: i64 = x2 + y2
+    s: i64 = x2 >> 63
+    x2 = x2 ^ s
+    x2 -= s
+    s = y2 >> 63
+    y2 = y2 ^ s
+    y2 -= s
+    s = z >> 63
+    z = z ^ s
+    z -= s
+    # the nearest one, and of equal ones the first
+    b = b if y2 <= z else c
+    y2 = y2 if y2 <= z else z
+    a = a if x2 <= y2 else b
+    b = r[i]
+    a += b
+    r[i] = a
+    i += 1
+    -> more4
+  link done
+    return
+
+# Points from red, green, blue. key: a colour that is clear, or 1 << 24
+fn mc_png_rgb(d: write u32[n], n, s: read u8[m], m, key)
+    i = 0
+    k = 0
+  link more
+    if i >= n -> done
+    e = k + 3
+    if e > m -> done
+    x: u64 = s[k]
+    x = x << 16
+    y: u64 = s[k + 1]
+    y = y << 8
+    x |= y
+    y = s[k + 2]
+    x |= y
+    y = 0 if x == key else 255
+    y = y << 24
+    x |= y
+    d[i] = x
+    i += 1
+    k = e
+    -> more
+  link done
+    return
+
+# Points from red, green, blue, opacity
+fn mc_png_rgba(d: write u32[n], n, s: read u8[m], m)
+    m = m >> 2
+    q: u32[] = s + 0
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    x: u32 = q[i]
+    x = swap x
+    x = rotate x 8
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# Points from brightness, opacity
+fn mc_png_ga(d: write u32[n], n, s: read u8[m], m)
+    m = m >> 1
+    q: u16[] = s + 0
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    x: u64 = q[i]
+    y = x >> 8
+    x &= 255
+    x *= 0x10101
+    y = y << 24
+    x |= y
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# Points from a table t. t[256]: how many bits each number has: 1, 2, 4 or 8, the first one highest
+fn mc_look(d: write u32[n], n, s: read u8[m], m, t: read u32[257])
+    b: u64 = t[256]
+    i = 0
+    if b == 8 -> whole
+    if b == 0 -> done
+    if b > 4 -> done
+    mask = 1 << b
+    mask -= 1
+    mask &= 15
+    at = 0
+  link more
+    if i >= n -> done
+    k = at >> 3
+    if k >= m -> done
+    x: u64 = s[k]
+    y = at & 7
+    y += b
+    y = 8 - y
+    x = x >> y
+    x &= mask
+    x = t[x]
+    d[i] = x
+    i += 1
+    at += b
+    -> more
+  link whole
+    n = n if n < m else m
+  link each
+    if i >= n -> done
+    x = s[i]
+    x = t[x]
+    d[i] = x
+    i += 1
+    -> each
+  link done
+    return
+
+# Numbers of 16 bits, high byte first, become the nearest ones of 0 to 255
+fn mc_png_16(d: write u8[n], n, s: read u8[m], m)
+    m = m >> 1
+    q: u16[] = s + 0
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    x: u64 = q[i]
+    y = x >> 8
+    x &= 255
+    x = x << 8
+    x |= y
+    # x * 255 / 65535
+    y = x << 8
+    x = y - x
+    x += 32895
+    x = x >> 16
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# Makes the points clear whose numbers of 16 bits are the key. key: these bytes as one number, and 1 << 48 if there are three for each point and not one
+fn mc_png_key(d: write u32[n], n, s: read u8[m], m, key)
+    k = 2
+    e = key >> 48
+    key = key << 16
+    key = key >> 16
+    if e == 0 -> go
+    k = 6
+  link go
+    i = 0
+    at = 0
+  link more
+    if i >= n -> done
+    e = at + k
+    if e > m -> done
+    q: u16[] = s + at
+    x: u64 = q[0]
+    if k == 2 -> known
+    if k != 6 -> done
+    y: u64 = q[1]
+    y = y << 16
+    x |= y
+    y = q[2]
+    y = y << 32
+    x |= y
+  link known
+    if x != key -> next
+    y = d[i]
+    y &= 0xffffff
+    d[i] = y
+  link next
+    at = e
+    i += 1
+    -> more
+  link done
+    return
+
+# Writes the points of s to d, `step` apart, from `from` on. how: from | step << 32
+fn mc_spread(d: write u32[n], n, s: read u32[m], m, how)
+    i = how & 0xffffffff
+    how = how >> 32
+    if how == 0 -> done
+    k = 0
+  link more
+    if k >= m -> done
+    if i >= n -> done
+    x = s[k]
+    d[i] = x
+    i += how
+    k += 1
+    -> more
+  link done
+    return
+
+# ---- Rows of BMP and PPM
+
+# Points from blue, green, red
+fn mc_bgr(d: write u32[n], n, s: read u8[m], m)
+    i = 0
+    k = 0
+  link more
+    if i >= n -> done
+    e = k + 3
+    if e > m -> done
+    x: u64 = s[k + 2]
+    x = x << 16
+    y: u64 = s[k + 1]
+    y = y << 8
+    x |= y
+    y = s[k]
+    x |= y
+    x |= 0xff000000
+    d[i] = x
+    i += 1
+    k = e
+    -> more
+  link done
+    return
+
+# The bits of x that m says, as the nearest number from 0 to 255. If there are none: 255
+fn mc_mask_one(x, m) -> u64
+    if m == 0 -> none
+    k = first m
+    k &= 63
+    m = m >> k
+    x = x >> k
+    if m == 0 -> none
+    x &= m
+    if m == 255 -> done
+    x *= 255
+    y = m >> 1
+    x += y
+    x = x / m
+    x &= 255
+  link done
+    return x
+  link none
+    return 255
+
+# A point from a number. t: which bits are red, green, blue and opacity
+fn mc_masked_one(x, t: read u32[4]) -> u64
+    keep x2 = x
+    keep t2 = t
+    y: u64 = t2[3]
+    keep o = mc_mask_one(x2, y)
+    y = t2[0]
+    y = mc_mask_one(x2, y)
+    o = o << 8
+    o |= y
+    y = t2[1]
+    y = mc_mask_one(x2, y)
+    o = o << 8
+    o |= y
+    y = t2[2]
+    y = mc_mask_one(x2, y)
+    o = o << 8
+    o |= y
+    return o
+
+# Points from numbers of 32 bits, and from numbers of 16
+fn mc_masked(d: write u32[n], n, s: read u8[m], m, t: read u32[4])
+    keep d2 = d
+    keep t2 = t
+    keep n2 = n
+    keep m2 = m >> 2
+    keep q: u32[] = s + 0
+    keep i = 0
+  link more
+    if i >= n2 -> done
+    if i >= m2 -> done
+    x: u64 = q[i]
+    x = mc_masked_one(x, t2)
+    d2[i] = x
+    i += 1
+    -> more
+  link done
+    return
+fn mc_masked2(d: write u32[n], n, s: read u8[m], m, t: read u32[4])
+    keep d2 = d
+    keep t2 = t
+    keep n2 = n
+    keep m2 = m >> 1
+    keep q: u16[] = s + 0
+    keep i = 0
+  link more
+    if i >= n2 -> done
+    if i >= m2 -> done
+    x: u64 = q[i]
+    x = mc_masked_one(x, t2)
+    d2[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# Numbers from 0 to `most` become the nearest ones of 0 to 255. Above 255 they have two bytes, the high one first
+fn mc_scaled(d: write u8[n], n, s: read u8[m], m, most)
+    if most == 0 -> done
+    half = most >> 1
+    i = 0
+    if most > 255 -> two
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    x: u64 = s[i]
+    x *= 255
+    x += half
+    x = x / most
+    x = x if x < 255 else 255
+    d[i] = x
+    i += 1
+    -> more
+  link two
+    m = m >> 1
+    q: u16[] = s + 0
+  link more2
+    if i >= n -> done
+    if i >= m -> done
+    x: u64 = q[i]
+    y = x >> 8
+    x &= 255
+    x = x << 8
+    x |= y
+    x *= 255
+    x += half
+    x = x / most
+    x = x if x < 255 else 255
+    d[i] = x
+    i += 1
+    -> more2
+  link done
+    return
+
+# ---- GIF. z is what lasts: 0 the code that begins anew, 1 the next byte of o, 2 how many bits a code has at first, 3 how many codes there are,
+# 4 how many bits one has now, 5 how long the last piece was, 6 the next bit of b. 4096: where in o the piece of each code stands, 8192: how long it is
+
+# What code x stands for. 0: all is well, 2: the end, 3: damage, 4: o is full
+fn mc_gif_code(z: write u32[12288], o: write u8[m], m, x) -> u64
+    i: u64 = z[1]
+    if i >= m -> full
+    y: u64 = z[0]
+    y += 1
+    if x == y -> end
+    # a new code: the last piece and one byte more, whatever that will be
+    l: u64 = z[5]
+    next: u64 = z[3]
+    if l == 0 -> look
+    if next >= 4096 -> look
+    if l > i -> bad
+    k = i - l
+    z[next + 4096] = k
+    l += 1
+    z[next + 8192] = l
+    next += 1
+    z[3] = next
+    w: u64 = z[4]
+    k = 1 << w
+    if next != k -> look
+    if w >= 12 -> look
+    w += 1
+    z[4] = w
+  link look
+    if x >= y -> piece
+    o[i] = x
+    z[5] = 1
+    i += 1
+    z[1] = i
+    return 0
+  link piece
+    if x >= next -> bad
+    if x >= 4096 -> bad
+    l = z[x + 8192]
+    k = z[x + 4096]
+    if l == 0 -> bad
+    x = m - i
+    l = l if l < x else x
+    z[5] = l
+  link each
+    if k >= m -> bad
+    if i >= m -> stop
+    x = o[k]
+    o[i] = x
+    k += 1
+    i += 1
+    l -= 1
+    if l != 0 -> each
+  link stop
+    z[1] = i
+    return 0
+  link full
+    return 4
+  link end
+    return 2
+  link bad
+    return 3
+
+# All codes. 2: the end came, 3: damage, 4: o is full, 5: b ends. The last 4 bytes of b are not used
+fn mc_gif(z: write u32[12288], b: read u8[n], n, o: write u8[m], m) -> u64
+    keep z2 = z
+    keep b2 = b
+    keep n2 = n
+    keep o2 = o
+    keep m2 = m
+    # it ends anyway, because each code takes bits away. This only shows it to the checker
+    keep left = 1 << 40
+    x = 0
+    z2[6] = x
+  link more
+    if left == 0 -> bad
+    left -= 1
+    bit: u64 = z2[6]
+    k = bit >> 3
+    e = k + 4
+    if e > n2 -> short
+    q: u32[] = b2 + k
+    x: u64 = q[0]
+    y = bit & 7
+    x = x >> y
+    w: u64 = z2[4]
+    if w == 0 -> bad
+    if w > 12 -> bad
+    y = 1 << w
+    y -= 1
+    x &= y
+    bit += w
+    z2[6] = bit
+    y: u64 = z2[0]
+    if x == y -> anew
+    r = mc_gif_code(z2, o2, m2, x)
+    if r == 0 -> more
+    return r
+  link anew
+    y += 2
+    z2[3] = y
+    y = z2[2]
+    z2[4] = y
+    z2[5] = 0
+    -> more
+  link bad
+    return 3
+  link short
+    x: u64 = z2[1]
+    if x >= m2 -> full
+    return 5
+  link full
+    return 4
+
+# ---- JPEG, reading. j is all that lasts from call to call:
+# 0 the next byte, 1 how many bits wait, 2 and 3 these bits, the first one highest, 4 blocks in a row that are empty (EOBRUN), 5 to 7 Ss, Se and Al of the scan,
+# 8 and 9 where the tables for means and for waves begin, 10 the last mean. From 1024 on 8 tables of 1024:
+# 0: for 9 bits, what begins there: its bits | what it means << 8. 512: for each length up to 16 where its codes end, 544: what to add to a code. 576: meanings
+# A block has 64 numbers in rows of 8. A wave is one of them
+
+table mc_zigzag: u8 = 0 1 8 16 9 2 3 10 17 24 32 25 18 11 4 5 12 19 26 33 40 48 41 34 27 20 13 6 7 14 21 28 35 42 49 56 57 50 43 36 29 22 15 23 30 37 44 51 58 59 52
+  45 38 31 39 46 53 60 61 54 47 55 62 63
+
+# Copies s to d without the zeros that stand behind each 0xff, up to the first mark. t[0]: how much it read, t[1]: how much it wrote
+fn mc_j_plain(d: write u8[n], n, s: read u8[m], m, t: write u64[2])
+    i = 0
+    k = 0
+    f = 255
+    all: u8x16 = splat f
+  link more
+    e = i + 16
+    if e > m -> one
+    x = k + 16
+    if x > n -> one
+    v: u8x16 = s[i]
+    d[k] = v
+    w: u8x16 = v == all
+    if any w -> one
+    i = e
+    k = x
+    -> more
+  link one
+    if i >= m -> done
+    if k >= n -> done
+    x = s[i]
+    if x == 255 -> mark
+    d[k] = x
+    i += 1
+    k += 1
+    -> more
+  link mark
+    e = i + 1
+    if e >= m -> done
+    y = s[e]
+    if y != 0 -> done
+    d[k] = x
+    i += 2
+    k += 1
+    -> more
+  link done
+    t[0] = i
+    t[1] = k
+    return
+
+# The next k bits, at most 16, as a number. 1 << 40 if there are not so many
+fn mc_j_bits(j: write u32[10240], b: read u8[n], n, k) -> u64
+    at: u64 = j[0]
+    l: u64 = j[1]
+    q: u64[] = j + 8
+    v = q[0]
+    l &= 63
+  link more
+    if l >= k -> enough
+    if at >= n -> short
+    x = b[at]
+    x = x << 56
+    x = x >> l
+    v |= x
+    at += 1
+    l += 8
+    if l < 57 -> more
+  link enough
+    x = 0
+    if k == 0 -> none
+    y = 64 - k
+    x = v >> y
+    v = v << k
+    l -= k
+  link none
+    j[0] = at
+    j[1] = l
+    q[0] = v
+    return x
+  link short
+    x = 1 << 40
+    return x
+
+# The place in a table for a code of more than 9 bits. v: the next bits, the first one highest. t: where the table begins. What comes back is made like the table
+fn mc_j_long(j: read u32[10240], v, t) -> u64
+    v = v >> 48
+    k = 10
+  link more
+    x = t + k
+    x &= 8191
+    e: u64 = j[x + 1536]
+    if v < e -> found
+    k += 1
+    if k < 17 -> more
+    return 0
+  link found
+    e: u64 = j[x + 1568]
+    y = 16 - k
+    v = v >> y
+    v += e
+    v &= 255
+    v += t
+    v &= 8191
+    e = j[v + 1600]
+    e = e << 8
+    e |= k
+    return e
+
+# What the next code means, by the table at t. 1 << 40 if there is none
+fn mc_j_sign(j: write u32[10240], b: read u8[n], n, t) -> u64
+    at: u64 = j[0]
+    l: u64 = j[1]
+    q: u64[] = j + 8
+    v = q[0]
+    l &= 63
+  link more
+    if l > 15 -> ready
+    if at >= n -> ready
+    x = b[at]
+    x = x << 56
+    x = x >> l
+    v |= x
+    at += 1
+    l += 8
+    -> more
+  link ready
+    x = v >> 55
+    x += t
+    x &= 8191
+    e: u64 = j[x + 1024]
+    if e != 0 -> known
+    keep j2 = j
+    keep at2 = at
+    keep l2 = l
+    keep v2 = v
+    e = mc_j_long(j2, v2, t)
+    if e == 0 -> bad
+    k = e & 31
+    if k > l2 -> bad
+    v2 = v2 << k
+    l2 -= k
+    j2[0] = at2
+    j2[1] = l2
+    q2: u64[] = j2 + 8
+    q2[0] = v2
+    e = e >> 8
+    return e
+  link known
+    k = e & 31
+    if k > l -> bad
+    v = v << k
+    l -= k
+    j[0] = at
+    j[1] = l
+    q[0] = v
+    e = e >> 8
+    return e
+  link bad
+    x = 1 << 40
+    return x
+
+# A number of s bits, where the lower half stands for negative ones
+fn mc_j_signed(x, s) -> i64
+    if s == 0 -> none
+    y = s - 1
+    y = 1 << y
+    if x >= y -> plain
+    y = 1 << s
+    y -= 1
+    x -= y
+  link plain
+    z: i64 = x
+    return z
+  link none
+    return 0
+
+# One block of the plain kind into c, which is empty before. 0: all is well, 2 damaged, 3 the end came too early
+fn mc_j_block(j: write u32[10240], b: read u8[n], n, c: write i16[64]) -> u64
+    at: u64 = j[0]
+    l: u64 = j[1]
+    v: u64 = j[2]
+    x: u64 = j[3]
+    x = x << 32
+    v |= x
+    t: u64 = j[8]
+    # k: the place in the block
+    k = 0
+  link more
+    if k > 63 -> good
+    l &= 63
+    if l > 31 -> ready
+    e = at + 8
+    if at > n -> slow
+    if e > n -> slow
+    r: u64[] = b + at
+    x = r[0]
+    x = swap x
+    x = x >> l
+    v |= x
+    x = 63 - l
+    x = x >> 3
+    x &= 7
+    at += x
+    l |= 56
+    -> ready
+  link slow
+    if at >= n -> ready
+    if l > 55 -> ready
+    x = b[at]
+    x = x << 56
+    x = x >> l
+    v |= x
+    at += 1
+    l += 8
+    -> slow
+  link ready
+    x = v >> 55
+    x += t
+    x &= 8191
+    e: u64 = j[x + 1024]
+    if e != 0 -> known
+    # a long code: its table is looked through for each length
+    x = v >> 48
+    e = 10
+  link longer
+    y = t + e
+    y &= 8191
+    y: u64 = j[y + 1536]
+    if x < y -> found
+    e += 1
+    if e < 17 -> longer
+    -> bad
+  link found
+    y = t + e
+    y &= 8191
+    y = j[y + 1568]
+    x = 16 - e
+    x = v >> x
+    x = x >> 48
+    x += y
+    x &= 255
+    x += t
+    x &= 8191
+    y = j[x + 1600]
+    y = y << 8
+    e |= y
+  link known
+    x = e & 31
+    if x > l -> short
+    v = v << x
+    l -= x
+    # e: how many zeros come first, 4 bits, and how many bits the number has, 4 bits
+    e = e >> 8
+    if k == 0 -> mean
+    y = e & 15
+    e = e >> 4
+    if y == 0 -> zeros
+    k += e
+    if k > 63 -> bad
+    if y > l -> short
+    x = 64 - y
+    x = v >> x
+    v = v << y
+    l -= y
+    # the lower half stands for negative numbers
+    e = y - 1
+    e = 1 << e
+    if x >= e -> plain
+    e = e << 1
+    x += 1
+    x -= e
+  link plain
+    w = mc_zigzag
+    y = w[k]
+    y &= 63
+    c[y] = x
+    k += 1
+    -> more
+  link zeros
+    if e != 15 -> good
+    k += 16
+    -> more
+  link mean
+    if e > 15 -> bad
+    if e > l -> short
+    if e == 0 -> same
+    x = 64 - e
+    x = v >> x
+    v = v << e
+    l -= e
+    y = e - 1
+    y = 1 << y
+    if x >= y -> bright
+    y = y << 1
+    x += 1
+    x -= y
+  link bright
+    y: u64 = j[10]
+    y += x
+    j[10] = y
+  link same
+    y: u64 = j[10]
+    c[0] = y
+    t = j[9]
+    k += 1
+    -> more
+  link good
+    k = 0
+    -> out
+  link bad
+    k = 2
+    -> out
+  link short
+    k = 3
+  link out
+    j[0] = at
+    j[1] = l
+    j[2] = v
+    v = v >> 32
+    j[3] = v
+    return k
+
+# ---- The same in several rounds (progressive). The mean first: its higher bits
+fn mc_j_mean(j: write u32[10240], b: read u8[n], n, c: write i16[m], m) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep m2 = m
+    keep i = 0
+  link more
+    if i >= m2 -> good
+    x: u64 = j2[8]
+    s = mc_j_sign(j2, b2, n2, x)
+    if s > 15 -> bad
+    j2[12] = s
+    x = mc_j_bits(j2, b2, n2, s)
+    if x > 65535 -> short
+    s: u64 = j2[12]
+    z: i64 = mc_j_signed(x, s)
+    x: u64 = z
+    y: u64 = j2[10]
+    x += y
+    j2[10] = x
+    y = j2[7]
+    x = x << y
+    if i >= m2 -> good
+    c2[i] = x
+    i += 64
+    -> more
+  link good
+    return 0
+  link bad
+    return 2
+  link short
+    return 3
+
+# One more bit of the mean
+fn mc_j_mean2(j: write u32[10240], b: read u8[n], n, c: write i16[m], m) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep m2 = m
+    keep i = 0
+  link more
+    if i >= m2 -> good
+    x = mc_j_bits(j2, b2, n2, 1)
+    if x > 1 -> short
+    y: u64 = j2[7]
+    x = x << y
+    if i >= m2 -> good
+    y: u64 = c2[i]
+    x |= y
+    c2[i] = x
+    i += 64
+    -> more
+  link good
+    return 0
+  link short
+    return 3
+
+# The number behind a sign for many empty blocks: 1 << r and r bits more. 1 << 40 if the input ends
+fn mc_j_run(j: write u32[10240], b: read u8[n], n, r) -> u64
+    keep r2 = r
+    if r > 14 -> short
+    x = mc_j_bits(j, b, n, r)
+    if x > 65535 -> short
+    y = 1 << r2
+    x += y
+    return x
+  link short
+    x = 1 << 40
+    return x
+
+# Waves of one block: their higher bits
+fn mc_j_wave(j: write u32[10240], b: read u8[n], n, c: write i16[64]) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep k: u64 = j2[5]
+  link more
+    x: u64 = j2[6]
+    if k > x -> good
+    x: u64 = j2[9]
+    s = mc_j_sign(j2, b2, n2, x)
+    if s > 255 -> short
+    x = s >> 4
+    s &= 15
+    if s == 0 -> none
+    k += x
+    if k > 63 -> bad
+    j2[12] = s
+    x = mc_j_bits(j2, b2, n2, s)
+    if x > 65535 -> short
+    s: u64 = j2[12]
+    z: i64 = mc_j_signed(x, s)
+    x: u64 = z
+    y: u64 = j2[7]
+    x = x << y
+    w = mc_zigzag
+    if k > 63 -> bad
+    y: u64 = w[k]
+    y &= 63
+    c2[y] = x
+    k += 1
+    -> more
+  link none
+    k += 16
+    if x == 15 -> more
+    x = mc_j_run(j2, b2, n2, x)
+    if x > 65535 -> short
+    x -= 1
+    j2[4] = x
+  link good
+    return 0
+  link bad
+    return 2
+  link short
+    return 3
+fn mc_j_waves(j: write u32[10240], b: read u8[n], n, c: write i16[m], m) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep m2 = m
+    keep i = 0
+  link more
+    if i >= m2 -> good
+    e = i + 64
+    if e > m2 -> good
+    x: u64 = j2[4]
+    if x != 0 -> empty
+    x = i * 2
+    p: i16[] = c2 + x
+    r = mc_j_wave(j2, b2, n2, p)
+    i += 64
+    if r == 0 -> more
+    return r
+  link empty
+    x -= 1
+    j2[4] = x
+    i += 64
+    -> more
+  link good
+    return 0
+
+# One more bit for the wave at c[z], if it is not 0. 1: it is not 0, 0: it is, 3: the input ends
+fn mc_j_finer(j: write u32[10240], b: read u8[n], n, c: write i16[64], z) -> u64
+    z &= 63
+    x: i64 = c[z]
+    if x == 0 -> none
+    keep j2 = j
+    keep c2 = c
+    keep z2 = z
+    r = mc_j_bits(j, b, n, 1)
+    if r > 1 -> short
+    if r == 0 -> known
+    y: u64 = j2[7]
+    y &= 15
+    r = 1 << y
+    x = c2[z2]
+    w: u64 = x
+    w &= r
+    if w != 0 -> known
+    s: i64 = r
+    t: i64 = x - s
+    s = x + s
+    x = t if x < 0 else s
+    c2[z2] = x
+  link known
+    return 1
+  link none
+    return 0
+  link short
+    return 3
+
+# From wave k on: finer ones, over `skip` that are 0 and up to the next that is 0. The place where that is, or behind the last one. 1 << 40: the input ends
+fn mc_j_over(j: write u32[10240], b: read u8[n], n, c: write i16[64], k, skip) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep k2 = k
+    keep left = skip
+  link more
+    x: u64 = j2[6]
+    if k2 > x -> done
+    if k2 > 63 -> done
+    w = mc_zigzag
+    y: u64 = w[k2]
+    r = mc_j_finer(j2, b2, n2, c2, y)
+    if r == 3 -> short
+    if r == 1 -> next
+    if left == 0 -> done
+    left -= 1
+  link next
+    k2 += 1
+    -> more
+  link done
+    return k2
+  link short
+    x = 1 << 40
+    return x
+
+# One more bit for the waves of one block, and new ones that begin with it
+fn mc_j_wave2(j: write u32[10240], b: read u8[n], n, c: write i16[64]) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep k: u64 = j2[5]
+    x: u64 = j2[4]
+    if x != 0 -> rest
+  link more
+    x: u64 = j2[6]
+    if k > x -> good
+    x: u64 = j2[9]
+    s = mc_j_sign(j2, b2, n2, x)
+    if s > 255 -> short
+    x = s >> 4
+    s &= 15
+    if s == 0 -> none
+    if s != 1 -> bad
+    # a new one: x zeros come before it
+    keep skip = x
+    x = mc_j_bits(j2, b2, n2, 1)
+    if x > 1 -> short
+    j2[12] = x
+    x = mc_j_over(j2, b2, n2, c2, k, skip)
+    y: u64 = j2[6]
+    if x > y -> bad
+    if x < k -> bad
+    k = x
+    y: u64 = j2[7]
+    y &= 15
+    x = 1 << y
+    y: u64 = j2[12]
+    if y == 1 -> up
+    x = 0 - x
+  link up
+    w = mc_zigzag
+    if k > 63 -> bad
+    y = w[k]
+    y &= 63
+    c2[y] = x
+    k += 1
+    -> more
+  link none
+    if x != 15 -> many
+    x = mc_j_over(j2, b2, n2, c2, k, 15)
+    if x > 64 -> short
+    if x < k -> bad
+    k = x + 1
+    -> more
+  link many
+    x = mc_j_run(j2, b2, n2, x)
+    if x > 65535 -> short
+    j2[4] = x
+  link rest
+    x = mc_j_over(j2, b2, n2, c2, k, 64)
+    if x > 64 -> short
+    x: u64 = j2[4]
+    x -= 1
+    j2[4] = x
+  link good
+    return 0
+  link bad
+    return 2
+  link short
+    return 3
+fn mc_j_waves2(j: write u32[10240], b: read u8[n], n, c: write i16[m], m) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep m2 = m
+    keep i = 0
+  link more
+    if i >= m2 -> good
+    e = i + 64
+    if e > m2 -> good
+    x = i * 2
+    p: i16[] = c2 + x
+    r = mc_j_wave2(j2, b2, n2, p)
+    i += 64
+    if r == 0 -> more
+    return r
+  link good
+    return 0
+
+# Eight waves become eight points, as libjpeg does it (jidctint.c, the slow and exact one). From x[i], 8 apart, to y[k] and the seven behind it
+fn mc_j_eight(x: read i64[64], y: write i64[64], i, k, n) needs i < 8, k <= 56
+    a: i64 = x[i]
+    b: i64 = x[i + 32]
+    c: i64 = x[i + 16]
+    d: i64 = x[i + 48]
+    p: i64 = c + d
+    p *= 4433
+    d *= 15137
+    d = p - d
+    c *= 6270
+    c += p
+    p = a + b
+    a -= b
+    p = p << 13
+    a = a << 13
+    # half of what gets lost in the end
+    b = 1
+    b = b << n
+    b = b >> 1
+    p += b
+    a += b
+    b = p + c
+    y[k] = b
+    p -= c
+    y[k + 3] = p
+    b = a + d
+    y[k + 1] = b
+    a -= d
+    y[k + 2] = a
+    a = x[i + 56]
+    b = x[i + 40]
+    c = x[i + 24]
+    d = x[i + 8]
+    # every pair of them has a factor, and all four together one
+    p = a + b
+    p += c
+    p += d
+    p *= 9633
+    q: i64 = a + c
+    q *= 16069
+    q = p - q
+    r: i64 = b + d
+    r *= 3196
+    r = p - r
+    p = a + d
+    p *= 7373
+    a *= 2446
+    a -= p
+    a += q
+    d *= 12299
+    d -= p
+    d += r
+    p = b + c
+    p *= 20995
+    b *= 16819
+    b -= p
+    b += r
+    c *= 25172
+    c -= p
+    c += q
+    q = y[k]
+    r = q + d
+    r = r >> n
+    y[k] = r
+    r = q - d
+    r = r >> n
+    y[k + 7] = r
+    q = y[k + 1]
+    r = q + c
+    r = r >> n
+    y[k + 1] = r
+    r = q - c
+    r = r >> n
+    y[k + 6] = r
+    q = y[k + 2]
+    r = q + b
+    r = r >> n
+    y[k + 2] = r
+    r = q - b
+    r = r >> n
+    y[k + 5] = r
+    q = y[k + 3]
+    r = q + a
+    r = r >> n
+    y[k + 3] = r
+    r = q - a
+    r = r >> n
+    y[k + 4] = r
+    return
+
+# The first of the two rounds for column i. Often there is nothing but the first number
+fn mc_j_column(x: read i64[64], y: write i64[64], i) needs i < 8
+    a: i64 = x[i + 8]
+    b: i64 = x[i + 16]
+    a |= b
+    b = x[i + 24]
+    a |= b
+    b = x[i + 32]
+    a |= b
+    b = x[i + 40]
+    a |= b
+    b = x[i + 48]
+    a |= b
+    b = x[i + 56]
+    a |= b
+    k = i * 8
+    if a == 0 -> flat
+    mc_j_eight(x, y, i, k, 11)
+    return
+  link flat
+    a = x[i]
+    a = a << 2
+    y[k] = a
+    y[k + 1] = a
+    y[k + 2] = a
+    y[k + 3] = a
+    y[k + 4] = a
+    y[k + 5] = a
+    y[k + 6] = a
+    y[k + 7] = a
+    return
+
+# The waves of a block times their factors. 0 if only the first one is not 0
+fn mc_j_factors(x: write i64[64], c: read i16[64], q: read u32[80]) -> u64
+    i = 0
+    u = 0
+  link more
+    a: i64 = c[i]
+    u |= a
+    b: i64 = q[i]
+    a *= b
+    x[i] = a
+    u = u if i > 0 else 0
+    i += 1
+    if i < 64 -> more
+    return u
+
+# 8 rows of 8 points that are all alike. a: the first wave
+fn mc_j_flat(d: write u8[n], n, row, a: i64)
+    a = a << 2
+    a += 16
+    a = a >> 5
+    a += 128
+    a = a if a > 0 else 0
+    a = a if a < 255 else 255
+    g: u64 = a
+    f: u64 = g * 0x0101010101010101
+    i = 0
+  link line
+    if n < 8 -> done
+    p: u64[] = d + 0
+    p[0] = f
+    if n < row -> done
+    d = d + row
+    n -= row
+    i += 1
+    if i < 8 -> line
+  link done
+    return
+
+# 8 numbers become points at d
+fn mc_j_eight_points(d: write u8[n], n, x: read i64[64])
+    i = 0
+  link point
+    if i >= n -> done
+    a: i64 = x[i]
+    a += 128
+    a = a if a > 0 else 0
+    a = a if a < 255 else 255
+    d[i] = a
+    i += 1
+    if i < 8 -> point
+  link done
+    return
+
+# One block of waves becomes points at d, `row` apart from line to line
+fn mc_j_one(d: write u8[n], n, c: read i16[64], q: read u32[80], row)
+    x: local i64[64]
+    y: local i64[64]
+    keep d2 = d
+    keep n2 = n
+    keep row2 = row
+    keep k = 0
+    u = mc_j_factors(x, c, q)
+    if u != 0 -> across
+    a: i64 = x[0]
+    mc_j_flat(d2, n2, row2, a)
+    return
+  link across
+    mc_j_column(x, y, k)
+    k += 1
+    if k < 8 -> across
+    k = 0
+  link down
+    mc_j_eight(y, x, k, 0, 18)
+    mc_j_eight_points(d2, n2, x)
+    if n2 < row2 -> done
+    d2 = d2 + row2
+    n2 -= row2
+    k += 1
+    if k < 8 -> down
+  link done
+    return
+
+# A row of blocks becomes 8 rows of points. q: 64 factors, q[64]: how far the rows are apart
+fn mc_j_points(d: write u8[n], n, c: read i16[m], m, q: read u32[80])
+    keep d2 = d
+    keep n2 = n
+    keep c2 = c
+    keep m2 = m
+    keep q2 = q
+    keep i = 0
+  link more
+    e = i + 64
+    if i >= m2 -> done
+    if e > m2 -> done
+    x = i >> 3
+    if x >= n2 -> done
+    y = i * 2
+    p: i16[] = c2 + y
+    o: u8[] = d2 + x
+    n = n2 - x
+    row: u64 = q2[64]
+    mc_j_one(o, n, p, q2, row)
+    i += 64
+    -> more
+  link done
+    return
+
+# ---- Colours of JPEG often have fewer points than the brightness. This makes a row as wide as it, as libjpeg does it (jdsample.c)
+
+# Twice as many: 3 parts of the nearest and 1 of the next
+fn mc_j_twice(d: write u8[n], n, s: read u8[m], m)
+    if m < 3 -> done
+    k = m * 2
+    if n < k -> done
+    x: u64 = s[0]
+    d[0] = x
+    y: u64 = s[1]
+    x *= 3
+    x += y
+    x += 2
+    x = x >> 2
+    d[1] = x
+    i = 1
+    e = m - 1
+  link more
+    if i >= e -> last
+    x = s[i]
+    x *= 3
+    y = s[i - 1]
+    y += x
+    y += 1
+    y = y >> 2
+    k = i * 2
+    d[k] = y
+    y = s[i + 1]
+    y += x
+    y += 2
+    y = y >> 2
+    d[k + 1] = y
+    i += 1
+    -> more
+  link last
+    x = s[e]
+    k = e * 2
+    d[k + 1] = x
+    x *= 3
+    y = s[e - 1]
+    x += y
+    x += 1
+    x = x >> 2
+    d[k] = x
+  link done
+    return
+
+# The same across and down. s: the nearer row, t: the one on its other side
+fn mc_j_twice2(d: write u8[n], n, s: read u8[m], m, t: read u8[k], k)
+    if m < 3 -> done
+    if k < m -> done
+    x = m * 2
+    if n < x -> done
+    # a: the one before, b: this one, c: the next
+    b: u64 = s[0]
+    b *= 3
+    x = t[0]
+    b += x
+    a = b
+    # the first one stands for the one before it too
+    i = 0
+    e = m - 1
+  link more
+    if i >= e -> last
+    c: u64 = s[i + 1]
+    c *= 3
+    x = t[i + 1]
+    c += x
+    y = b * 3
+    x = y + a
+    x += 8
+    x = x >> 4
+    k = i * 2
+    d[k] = x
+    x = y + c
+    x += 7
+    x = x >> 4
+    d[k + 1] = x
+    a = b
+    b = c
+    i += 1
+    -> more
+  link last
+    y = b * 3
+    x = y + a
+    x += 8
+    x = x >> 4
+    k = e * 2
+    d[k] = x
+    x = y + b
+    x += 7
+    x = x >> 4
+    d[k + 1] = x
+  link done
+    return
+
+# Only down. d[0] says which half: 1 if t is above, 2 if it is below
+fn mc_j_between(d: write u8[n], n, s: read u8[m], m, t: read u8[k], k)
+    if n == 0 -> done
+    half: u64 = d[0]
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    if i >= k -> done
+    x: u64 = s[i]
+    x *= 3
+    y: u64 = t[i]
+    x += y
+    x += half
+    x = x >> 2
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+# Each of them k times
+fn mc_j_repeat(d: write u8[n], n, s: read u8[m], m, k)
+    i = 0
+    j = 0
+    if k == 0 -> done
+  link more
+    if j >= m -> done
+    x = s[j]
+    c = k
+  link same
+    if i >= n -> done
+    d[i] = x
+    i += 1
+    c -= 1
+    if c != 0 -> same
+    j += 1
+    -> more
+  link done
+    return
+
+# Points from brightness and the two colours, which stand one behind the other in c
+fn mc_j_rgb(d: write u32[n], n, s: read u8[m], m, c: read u8[k], k)
+    k = k >> 1
+    r: u8[] = c + k
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    if i >= k -> done
+    y: i64 = s[i]
+    b: i64 = c[i]
+    b -= 128
+    a: i64 = r[i]
+    a -= 128
+    # green
+    x: i64 = a * -46802
+    z: i64 = b * -22554
+    x += z
+    x += 32768
+    x = x >> 16
+    x += y
+    x = x if x > 0 else 0
+    x = x if x < 255 else 255
+    o: u64 = x
+    o = o << 8
+    # red
+    a *= 91881
+    a += 32768
+    a = a >> 16
+    a += y
+    a = a if a > 0 else 0
+    a = a if a < 255 else 255
+    e: u64 = a
+    e = e << 16
+    o |= e
+    # blue
+    b *= 116130
+    b += 32768
+    b = b >> 16
+    b += y
+    b = b if b > 0 else 0
+    b = b if b < 255 else 255
+    g: u64 = b
+    o |= g
+    o |= 0xff000000
+    d[i] = o
+    i += 1
+    -> more
+  link done
+    return
+
+# Points where the three are red, green and blue already
+fn mc_j_three(d: write u32[n], n, s: read u8[m], m, c: read u8[k], k)
+    k = k >> 1
+    r: u8[] = c + k
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    if i >= k -> done
+    x: u64 = s[i]
+    x = x << 16
+    y: u64 = c[i]
+    y = y << 8
+    x |= y
+    y = r[i]
+    x |= y
+    x |= 0xff000000
+    d[i] = x
+    i += 1
+    -> more
+  link done
+    return
+
+fn mc_j_any(j: write u32[10240], b: read u8[n], n, c: write i16[64]) -> u64
+    k: u64 = j[11]
+    if k == 1 -> mean
+    if k == 2 -> finer
+    r = mc_j_block(j, b, n, c)
+    return r
+  link mean
+    r = mc_j_mean(j, b, n, c, 64)
+    return r
+  link finer
+    r = mc_j_mean2(j, b, n, c, 64)
+    return r
+
+# Blocks of a scan in the order of the file. More of j: 13 which block of a unit is next, 14 which unit, 15 how many blocks a unit has, 11 the kind of scan:
+# 0 plain, 1 means, 2 means made finer. 32: for each colour 4 numbers: its two tables and its last mean.
+# 64: for each block of a unit 4 numbers: its place in c (counted in blocks), how much further the next unit has it, and its colour. mc_j_units: j[12] of them
+fn mc_j_unit(j: write u32[10240], b: read u8[n], n, c: write i16[m], m) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep m2 = m
+    u: u64 = j2[13]
+    u &= 15
+    u = u << 2
+    x: u64 = j2[u + 66]
+    x &= 3
+    x = x << 2
+    keep s = x
+    y: u64 = j2[x + 32]
+    j2[8] = y
+    y = j2[x + 33]
+    j2[9] = y
+    y = j2[x + 34]
+    j2[10] = y
+    y = j2[u + 65]
+    e: u64 = j2[14]
+    e *= y
+    y = j2[u + 64]
+    e += y
+    if e > 0xfffffff -> bad
+    e = e << 6
+    y = e + 64
+    if y > m2 -> bad
+    y = e * 2
+    p: i16[] = c2 + y
+    r = mc_j_any(j2, b2, n2, p)
+    x = s & 12
+    y: u64 = j2[10]
+    j2[x + 34] = y
+    u: u64 = j2[13]
+    u += 1
+    x: u64 = j2[15]
+    if u < x -> same
+    u = 0
+    x = j2[14]
+    x += 1
+    j2[14] = x
+  link same
+    j2[13] = u
+    return r
+  link bad
+    return 2
+fn mc_j_units(j: write u32[10240], b: read u8[n], n, c: write i16[m], m) -> u64
+    keep j2 = j
+    keep b2 = b
+    keep n2 = n
+    keep c2 = c
+    keep m2 = m
+    keep left: u64 = j2[12]
+  link more
+    if left == 0 -> good
+    r = mc_j_unit(j2, b2, n2, c2, m2)
+    left -= 1
+    if r == 0 -> more
+    return r
+  link good
+    return 0
+
+# ---- Packing (RFC 1951). d is all that lasts from call to call:
+# 0 the next byte, 1 how many pieces there are, 2 and 3 bits that wait, 4 how many, 5 the first byte that is not in the tables yet, 8 how many places are tried,
+# 9 how long is long enough, 10 whether the input ends here, 11 how long is so long that the next place is not tried.
+# 64: how often each letter came, 352: each distance. 384: codes of the letters: bits | how many << 16, 672: of the distances.
+# 704: for each length, less 3, its letter, less 257 | how many bits more << 8 | the shortest of it, less 3, << 16. 960: the same for distances, less 1: up to
+# 255 each has a place, and behind them there is one for every 128. 1536: for each beginning of 4 bytes the last place where it was, and 1 more. 31536: for each place the one before with the same beginning
+# A piece: a byte, or 1 << 31 | length << 16 | distance - 1
+
+# Bytes up to `to` come into the tables
+fn mc_lz_put(d: write u32[64304], b: read u8[n], n, to)
+    i: u64 = d[5]
+    if to > n -> done
+    x = to
+    if n < 4 -> skip
+    e = n - 3
+    to = to if to < e else e
+  link more
+    if i >= to -> last
+    q: u32[] = b + i
+    y: u64 = q[0]
+    y *= 2654435761
+    y &= 0xffffffff
+    y *= 30000
+    y = y >> 32
+    y &= 32767
+    z: u32 = d[y + 1536]
+    i += 1
+    d[y + 1536] = i
+    y = i - 1
+    y &= 32767
+    d[y + 31536] = z
+    -> more
+  link last
+  link skip
+    d[5] = x
+  link done
+    return
+
+# The longest repetition for the bytes at i that is longer than `have` (at least 3): length << 16 | distance - 1. 0 if there is none
+fn mc_lz_find(d: read u32[64304], b: read u8[n], n, i, have) -> u64
+    best = 0
+    if i >= n -> none
+    x = i + 4
+    if x > n -> none
+    if have < 3 -> none
+    if have > 300 -> none
+    q: u32[] = b + i
+    y: u64 = q[0]
+    y *= 2654435761
+    y &= 0xffffffff
+    y *= 30000
+    y = y >> 32
+    y &= 32767
+    c: u64 = d[y + 1536]
+    left: u64 = d[8]
+    # end: behind the longest one
+    end = i + 258
+    end = end if end < n else n
+  link more
+    if left == 0 -> none
+    left -= 1
+    if c == 0 -> none
+    if c > i -> none
+    c -= 1
+    x = i - c
+    if x > 32768 -> none
+    # the last 4 bytes that would make it longer
+    x = i + have
+    if x >= end -> none
+    x -= 3
+    q = b + x
+    y: u64 = q[0]
+    x = c + have
+    if x >= end -> none
+    x -= 3
+    q = b + x
+    x = q[0]
+    if x != y -> next
+    k = 0
+  link eight
+    x = i + k
+    y = x + 8
+    if y > end -> each
+    p: u64[] = b + x
+    x = p[0]
+    y = c + k
+    p = b + y
+    y = p[0]
+    x ^= y
+    if x != 0 -> differs
+    k += 8
+    -> eight
+  link differs
+    x = first x
+    x = x >> 3
+    k += x
+    -> known
+  link each
+    x = i + k
+    if x >= end -> known
+    x = b[x]
+    y = c + k
+    if y >= end -> known
+    y = b[y]
+    if x != y -> known
+    k += 1
+    -> each
+  link known
+    if k <= have -> next
+    if k > 258 -> none
+    have = k
+    best = k << 16
+    x = i - c
+    x -= 1
+    best |= x
+    x = d[9]
+    if k >= x -> none
+  link next
+    x = c & 32767
+    c = d[x + 31536]
+    -> more
+  link none
+    return best
+
+# One more piece
+fn mc_lz_say(d: write u32[64304], t: write u32[32768], x)
+    i: u64 = d[1]
+    if i >= 32768 -> done
+    t[i] = x
+    i += 1
+    d[1] = i
+    if x > 0xffff -> pair
+    x &= 255
+    z: u32 = d[x + 64]
+    z += 1
+    d[x + 64] = z
+    return
+  link pair
+    y = x >> 16
+    y -= 3
+    y &= 255
+    y: u64 = d[y + 704]
+    y &= 31
+    z = d[y + 321]
+    z += 1
+    d[y + 321] = z
+    y = x & 32767
+    if y < 256 -> near
+    y = y >> 7
+    y += 256
+  link near
+    if y > 511 -> done
+    y = d[y + 960]
+    y &= 31
+    z = d[y + 352]
+    z += 1
+    d[y + 352] = z
+  link done
+    return
+
+# Bytes become pieces. 0: all bytes are used, or all but the last 262 if more will come. 1: there is no room for more pieces
+fn mc_lz(d: write u32[64304], b: read u8[n], n, t: write u32[32768]) -> u64
+    keep d2 = d
+    keep b2 = b
+    keep n2 = n
+    keep t2 = t
+    keep i: u64 = d2[0]
+  link more
+    if i >= n2 -> done
+    x: u64 = d2[1]
+    if x > 32000 -> full
+    x = i + 262
+    if x <= n2 -> go
+    x = d2[10]
+    if x == 0 -> done
+  link go
+    keep m = mc_lz_find(d2, b2, n2, i, 3)
+    x = i + 1
+    mc_lz_put(d2, b2, n2, x)
+    if m != 0 -> found
+    if i >= n2 -> done
+    x = b2[i]
+    mc_lz_say(d2, t2, x)
+    i += 1
+    -> more
+  link found
+    # is there a longer one at the next byte?
+    x = m >> 16
+    y: u64 = d2[11]
+    if x >= y -> take
+    y = i + 1
+    x = mc_lz_find(d2, b2, n2, y, x)
+    if x == 0 -> take
+    m = x
+    if i >= n2 -> done
+    x = b2[i]
+    mc_lz_say(d2, t2, x)
+    i += 1
+    x = i + 1
+    mc_lz_put(d2, b2, n2, x)
+    x = d2[1]
+    if x < 32700 -> found
+  link take
+    x = 1 << 31
+    x |= m
+    mc_lz_say(d2, t2, x)
+    x = m >> 16
+    x &= 511
+    if x == 0 -> done
+    i += x
+    mc_lz_put(d2, b2, n2, i)
+    -> more
+  link full
+    d2[0] = i
+    return 1
+  link done
+    d2[0] = i
+    return 0
+
+# The window moves on: all places become smaller by k
+fn mc_lz_slide(d: write u32[64304], k)
+    k2: u32 = k
+    i = 1536
+  link more
+    x: u32 = d[i]
+    y: u32 = x - k2
+    y = y if x > k2 else 0
+    d[i] = y
+    i += 1
+    if i < 64304 -> more
+    return
+
+# The codes of the pieces, into o. How many elements that were
+fn mc_lz_write(d: write u32[64304], t: read u32[32768], o: write u32[n], n) -> u64
+    v: u64 = d[2]
+    c: u64 = d[4]
+    c &= 31
+    i = 0
+    at = 0
+  link more
+    x: u64 = d[1]
+    if i >= x -> done
+    if i >= 32768 -> done
+    # up to 48 bits come now
+    x = at + 1
+    if at >= n -> done
+    if x >= n -> done
+    x = t[i]
+    i += 1
+    if x > 0xffff -> pair
+    x &= 255
+    e: u64 = d[x + 384]
+    y = e & 0xffff
+    y = y << c
+    v |= y
+    e = e >> 16
+    c += e
+    -> room
+  link pair
+    y = x >> 16
+    y &= 0x1ff
+    y -= 3
+    k = y & 255
+    k = d[k + 704]
+    e = k & 31
+    e = d[e + 641]
+    f = e & 0xffff
+    f = f << c
+    v |= f
+    e = e >> 16
+    c += e
+    # how much longer than the shortest of its letter
+    e = k >> 16
+    y -= e
+    y = y << c
+    v |= y
+    k = k >> 8
+    k &= 31
+    c += k
+    if c < 32 -> far
+    if at >= n -> done
+    o[at] = v
+    v = v >> 32
+    c -= 32
+    at += 1
+  link far
+    x &= 32767
+    y = x
+    if y < 256 -> near
+    y = y >> 7
+    y += 256
+  link near
+    if y > 511 -> done
+    k = d[y + 960]
+    e = k & 31
+    e = d[e + 672]
+    f = e & 0xffff
+    f = f << c
+    v |= f
+    e = e >> 16
+    c += e
+    y = k >> 16
+    x -= y
+    x = x << c
+    v |= x
+    k = k >> 8
+    k &= 31
+    c += k
+  link room
+    if c < 32 -> more
+    if at >= n -> done
+    o[at] = v
+    v = v >> 32
+    c -= 32
+    at += 1
+    -> more
+  link done
+    d[2] = v
+    d[4] = c
+    return at
+
+# ---- Writing rows of PNG. A row to be filtered has 16 zeros in front, and at least 16 behind it
+
+# Red, green, blue, or with the opacity behind them. What is clear loses its colour, so that nobody finds in the file what was erased.
+# d has to be 4 bytes longer than the result
+fn mc_to_rgb(d: write u8[n], n, s: read u32[m], m)
+    i = 0
+    k = 0
+  link more
+    if i >= m -> done
+    if k >= n -> done
+    e = k + 4
+    if e > n -> done
+    x: u32 = s[i]
+    x = swap x
+    x = x >> 8
+    q: u32[] = d + k
+    q[0] = x
+    k += 3
+    i += 1
+    -> more
+  link done
+    return
+fn mc_to_rgba(d: write u8[n], n, s: read u32[m], m)
+    i = 0
+    k = 0
+  link more
+    if i >= m -> done
+    if k >= n -> done
+    e = k + 4
+    if e > n -> done
+    x: u32 = s[i]
+    y: u32 = x >> 24
+    x = 0 if y == 0 else x
+    x = rotate x 24
+    x = swap x
+    q: u32[] = d + k
+    q[0] = x
+    k += 4
+    i += 1
+    -> more
+  link done
+    return
+
+# Is the opacity of all points 255?
+fn mc_solid(s: read u32[m], m) -> u64
+    x: u32 = 0xffffffff
+    i = 0
+  link more
+    if i >= m -> done
+    y: u32 = s[i]
+    x &= y
+    i += 1
+    -> more
+  link done
+    x = x >> 24
+    z: u64 = 1 if x == 255 else 0
+    return z
+
+# The sum of what is in d, where 255 counts as -1 and so on, without its first byte
+fn mc_weight(d: read u8[n], n) -> u64
+    x = 128
+    h: u8x16 = splat x
+    i = 1
+    s = 0
+  link more
+    if i >= n -> done
+    e = i + 16
+    if e > n -> done
+    v: u8x16 = d[i]
+    m: u8x16 = v & h
+    m = m == h
+    v = v ^ m
+    v = v - m
+    x = total v
+    s += x
+    i = e
+    -> more
+  link done
+    return s
+
+# A row less what stands around it, behind the first byte of d, which says how many bytes a point has. r: the row, u: the row above, both of the same length.
+# Whole pieces of 16 are done, so what is behind the row in d means nothing. Each returns how large the differences are together
+fn mc_less_none(d: write u8[n], n, r: read u8[m], m) -> u64
+    i = 0
+  link more
+    x = i + 32
+    if x > m -> done
+    e = i + 17
+    if e > n -> done
+    v: u8x16 = r[i + 16]
+    d[i + 1] = v
+    i += 16
+    -> more
+  link done
+    x = mc_weight(d, n)
+    return x
+fn mc_less_left(d: write u8[n], n, r: read u8[m], m) -> u64
+    if n == 0 -> done
+    p: u64 = d[0]
+    p &= 15
+    p = 16 - p
+    if m < 16 -> done
+    l: u8[] = r + p
+    i = 0
+  link more
+    x = i + 32
+    if x > m -> done
+    e = i + 17
+    if e > n -> done
+    v: u8x16 = r[i + 16]
+    w: u8x16 = l[i]
+    v = v - w
+    d[i + 1] = v
+    i += 16
+    -> more
+  link done
+    x = mc_weight(d, n)
+    return x
+fn mc_less_up(d: write u8[n], n, r: read u8[m], m, u: read u8[k], k) -> u64
+    i = 0
+  link more
+    x = i + 32
+    if x > m -> done
+    if x > k -> done
+    e = i + 17
+    if e > n -> done
+    v: u8x16 = r[i + 16]
+    w: u8x16 = u[i + 16]
+    v = v - w
+    d[i + 1] = v
+    i += 16
+    -> more
+  link done
+    x = mc_weight(d, n)
+    return x
+
+# x less half of a and b, in each of the 8 bytes
+fn mc_half_one(x, a, b) -> u64
+    t = a ^ b
+    y = 0xfefefefefefefefe
+    t &= y
+    t = t >> 1
+    a &= b
+    t += a
+    h = 0x8080808080808080
+    y = x | h
+    z = t | h
+    z ^= h
+    y -= z
+    x ^= t
+    z = 0xffffffffffffffff
+    x ^= z
+    x &= h
+    y ^= x
+    return y
+fn mc_half_row(d: write u8[n], n, r: read u8[m], m, u: read u8[m], p) needs m >= 24
+    keep d2 = d
+    keep r2 = r
+    keep u2 = u
+    p &= 15
+    p = 16 - p
+    keep l: u8[] = r + p
+    keep e = m - 24
+    keep i = 0
+    if n < m -> done
+  link more
+    if i > e -> done
+    x = i + 16
+    q: u64[] = r2 + x
+    y = q[0]
+    q = u2 + x
+    b = q[0]
+    q = l + i
+    a = q[0]
+    y = mc_half_one(y, a, b)
+    x = i + 1
+    q = d2 + x
+    q[0] = y
+    i += 8
+    -> more
+  link done
+    return
+fn mc_less_half(d: write u8[n], n, r: read u8[m], m, u: read u8[k], k) -> u64
+    keep d2 = d
+    keep n2 = n
+    if m < 24 -> done
+    if k < m -> done
+    if n < m -> done
+    if n == 0 -> done
+    p: u64 = d[0]
+    mc_half_row(d, n, r, m, u, p)
+  link done
+    x = mc_weight(d2, n2)
+    return x
+
+# What Paeth guesses: the one of left, above, and left above that is nearest to left + above - left above
+fn mc_less_guess(d: write u8[n], n, r: read u8[m], m, u: read u8[k], k) -> u64
+    if n == 0 -> done
+    p: u64 = d[0]
+    p &= 15
+    p = 16 - p
+    if m < 16 -> done
+    if k < 16 -> done
+    l: u8[] = r + p
+    f: u8[] = u + p
+    x = 128
+    h: u8x16 = splat x
+    i = 0
+  link more
+    x = i + 32
+    if x > m -> done
+    if x > k -> done
+    e = i + 17
+    if e > n -> done
+    a: u8x16 = l[i]
+    b: u8x16 = u[i + 16]
+    c: u8x16 = f[i]
+    # y less z in each byte is the highest bit of w ^ ((y ^ z) & (w ^ y ^ h)) with w = y - z. bc: b < c, pa: how far they are apart
+    pa: u8x16 = b - c
+    t: u8x16 = pa ^ b
+    t = t ^ h
+    s: u8x16 = b ^ c
+    s = s & t
+    s = s ^ pa
+    s = s & h
+    bc: u8x16 = s == h
+    pa = pa ^ bc
+    pa = pa - bc
+    # the same for a and c
+    pb: u8x16 = a - c
+    t = pb ^ a
+    t = t ^ h
+    s = a ^ c
+    s = s & t
+    s = s ^ pb
+    s = s & h
+    s = s == h
+    pb = pb ^ s
+    pb = pb - s
+    # where one is less and the other is not, the guess is nearer to c than the sum of both
+    bc = bc ^ s
+    # pc: |pb - pa|, not: where it is not a
+    pc: u8x16 = pb - pa
+    t = pc ^ pb
+    t = t ^ h
+    s = pb ^ pa
+    s = s & t
+    s = s ^ pc
+    s = s & h
+    not: u8x16 = s == h
+    pc = pc ^ not
+    pc = pc - not
+    # pc < pa
+    w: u8x16 = pc - pa
+    t = w ^ pc
+    t = t ^ h
+    s = pc ^ pa
+    s = s & t
+    s = s ^ w
+    s = s & h
+    s = s == h
+    s = s & bc
+    not = not | s
+    # pc < pb
+    w = pc - pb
+    t = w ^ pc
+    t = t ^ h
+    s = pc ^ pb
+    s = s & t
+    s = s ^ w
+    s = s & h
+    s = s == h
+    s = s & bc
+    # c there, otherwise b, and a where it is not
+    c = c ^ b
+    c = c & s
+    b = b ^ c
+    b = b ^ a
+    b = b & not
+    a = a ^ b
+    v: u8x16 = r[i + 16]
+    v = v - a
+    d[i + 1] = v
+    i += 16
+    -> more
+  link done
+    x = mc_weight(d, n)
+    return x
+
+# Points on white, solid
+fn mc_on_white(d: write u32[n], n, s: read u32[m], m)
+    k = 0x00ff00ff
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    a: u64 = s[i]
+    t = a >> 24
+    if t == 255 -> put
+    u = 255 - t
+    u *= 255
+    # white where it is not: (colour * t + 255 * (255 - t)) / 255
+    x = a & k
+    x *= t
+    y = u << 16
+    x += y
+    x += u
+    x += 0x00800080
+    y = x >> 8
+    y &= k
+    x += y
+    x = x >> 8
+    x &= k
+    a = a >> 8
+    a &= 255
+    a *= t
+    a += u
+    a += 128
+    y = a >> 8
+    a += y
+    a &= 0xff00
+    a |= x
+    a |= 0xff000000
+  link put
+    d[i] = a
+    i += 1
+    -> more
+  link done
+    return
+
+# ---- JPEG, writing. The numbers are those of libjpeg (jccolor.c, jcsample.c, jfdctint.c, jchuff.c), so that the files are the same
+
+# Solid points become a row of brightness and two rows of colours, each `wide` long. What is missing on the right is like the last point
+fn mc_to_ycc(d: write u8[n], n, s: read u32[m], m, wide)
+    if m == 0 -> done
+    if wide > n -> done
+    i = 0
+  link more
+    if i >= wide -> done
+    a = m - 1
+    a = i if i < a else a
+    x: u64 = s[a]
+    r = x >> 16
+    r &= 255
+    g = x >> 8
+    g &= 255
+    b = x & 255
+    y = r * 19595
+    x = g * 38470
+    y += x
+    x = b * 7471
+    y += x
+    y += 32768
+    y = y >> 16
+    if i >= n -> done
+    d[i] = y
+    a = wide + i
+    if a >= n -> done
+    if a < i -> done
+    # 128 << 16 and a little less than a half
+    y = b * 32768
+    y += 8421375
+    x = r * 11059
+    y -= x
+    x = g * 21709
+    y -= x
+    y = y >> 16
+    d[a] = y
+    a += wide
+    if a >= n -> done
+    y = r * 32768
+    y += 8421375
+    x = g * 27439
+    y -= x
+    x = b * 5329
+    y -= x
+    y = y >> 16
+    d[a] = y
+    i += 1
+    -> more
+  link done
+    return
+
+# Four points become one: two of this row, and two `row` behind them
+fn mc_j_half(d: write u8[n], n, s: read u8[m], m, row)
+    i = 0
+    half = 1
+    if row >= m -> done
+    t: u8[] = s + row
+    m -= row
+    k = 0
+  link more
+    if i >= n -> done
+    e = k + 1
+    if e >= m -> done
+    if k >= m -> done
+    x: u64 = s[k]
+    y: u64 = s[k + 1]
+    x += y
+    y = t[k]
+    x += y
+    y = t[k + 1]
+    x += y
+    x += half
+    x = x >> 2
+    d[i] = x
+    half ^= 3
+    i += 1
+    k += 2
+    -> more
+  link done
+    return
+
+# Eight points become eight waves: from x[i], 8 apart, to y[k] and the seven behind it. n: how many bits get lost in the end
+fn mc_j_to_waves(x: read i64[64], y: write i64[64], i, k, n) needs i < 8, k <= 56
+    h: i64 = 1
+    h = h << n
+    h = h >> 1
+    # the differences of points on opposite sides
+    a: i64 = x[i + 24]
+    p: i64 = x[i + 32]
+    a -= p
+    b: i64 = x[i + 16]
+    p = x[i + 40]
+    b -= p
+    c: i64 = x[i + 8]
+    p = x[i + 48]
+    c -= p
+    d: i64 = x[i]
+    p = x[i + 56]
+    d -= p
+    p = a + b
+    p += c
+    p += d
+    p *= 9633
+    q: i64 = a + c
+    q *= 16069
+    q = p - q
+    q += h
+    r: i64 = b + d
+    r *= 3196
+    r = p - r
+    r += h
+    p = a + d
+    p *= 7373
+    a *= 2446
+    a -= p
+    a += q
+    a = a >> n
+    y[k + 7] = a
+    d *= 12299
+    d -= p
+    d += r
+    d = d >> n
+    y[k + 1] = d
+    p = b + c
+    p *= 20995
+    b *= 16819
+    b -= p
+    b += r
+    b = b >> n
+    y[k + 5] = b
+    c *= 25172
+    c -= p
+    c += q
+    c = c >> n
+    y[k + 3] = c
+    # their sums
+    a = x[i]
+    p = x[i + 56]
+    a += p
+    b = x[i + 24]
+    p = x[i + 32]
+    b += p
+    d = a - b
+    a += b
+    b = x[i + 8]
+    p = x[i + 48]
+    b += p
+    q = x[i + 16]
+    p = x[i + 40]
+    q += p
+    c = b - q
+    b += q
+    p = a + b
+    p = p << 13
+    p += h
+    p = p >> n
+    y[k] = p
+    a -= b
+    a = a << 13
+    a += h
+    a = a >> n
+    y[k + 4] = a
+    p = c + d
+    p *= 4433
+    p += h
+    d *= 6270
+    d += p
+    d = d >> n
+    y[k + 2] = d
+    c *= 15137
+    p -= c
+    p = p >> n
+    y[k + 6] = p
+    return
+
+# 8 rows of 8 points, lying on their side, less 128
+fn mc_j_take(x: write i64[64], s: read u8[n], n, row)
+    i = 0
+  link line
+    if n < 8 -> done
+    k = i
+    at = 0
+  link point
+    if at >= n -> done
+    a: i64 = s[at]
+    a -= 128
+    if k > 63 -> done
+    x[k] = a
+    at += 1
+    k += 8
+    if at < 8 -> point
+    if n < row -> done
+    s = s + row
+    n -= row
+    i += 1
+    if i < 8 -> line
+  link done
+    return
+
+# Waves, lying on their side, divided and rounded. q: for each wave 1 << 32 / its divisor, 64: half of the divisor
+fn mc_j_divide(c: write i16[64], x: read i64[64], q: read u32[130])
+    i = 0
+  link more
+    a: i64 = x[i]
+    b: i64 = a >> 63
+    a = a ^ b
+    a -= b
+    j = i & 7
+    j = j << 3
+    k = i >> 3
+    j += k
+    j &= 63
+    d: i64 = q[j + 64]
+    a += d
+    d = q[j]
+    a *= d
+    a = a >> 32
+    a = a ^ b
+    a -= b
+    c[j] = a
+    i += 1
+    if i < 64 -> more
+    return
+
+# One block of points becomes waves
+fn mc_j_block_of(c: write i16[64], s: read u8[n], n, q: read u32[130], row)
+    x: local i64[64]
+    y: local i64[64]
+    keep c2 = c
+    keep q2 = q
+    keep i = 0
+    mc_j_take(x, s, n, row)
+  link first
+    m = i * 8
+    mc_j_to_waves(x, y, i, m, 11)
+    i += 1
+    if i < 8 -> first
+    i = 0
+  link second
+    m = i * 8
+    mc_j_to_waves(y, x, i, m, 15)
+    i += 1
+    if i < 8 -> second
+    mc_j_divide(c2, x, q2)
+    return
+
+# 8 rows of points become a row of blocks. q[128]: how far the rows are apart
+fn mc_j_blocks_of(c: write i16[m], m, s: read u8[n], n, q: read u32[130])
+    keep c2 = c
+    keep m2 = m
+    keep s2 = s
+    keep n2 = n
+    keep q2 = q
+    keep i = 0
+  link more
+    if i >= m2 -> done
+    e = i + 64
+    if e > m2 -> done
+    x = i >> 3
+    if x >= n2 -> done
+    y = i * 2
+    p: i16[] = c2 + y
+    o: u8[] = s2 + x
+    n = n2 - x
+    row: u64 = q2[128]
+    mc_j_block_of(p, o, n, q2, row)
+    i += 64
+    -> more
+  link done
+    return
+
+# n bits of v behind the others. j: 0 where the next byte of o goes, 1 how many bits wait, 2 and 3 these bits, the last one lowest. A zero follows each 0xff
+fn mc_j_put(j: write u32[4096], o: write u8[m], m, v, n)
+    q: u64[] = j + 8
+    x = q[0]
+    c: u64 = j[1]
+    c &= 63
+    x = x << n
+    x |= v
+    c += n
+    if c < 32 -> done
+    at: u64 = j[0]
+  link more
+    if c < 8 -> out
+    c -= 8
+    if at >= m -> out
+    e = at + 1
+    if e >= m -> out
+    y = x >> c
+    y &= 255
+    o[at] = y
+    at = e
+    if y != 255 -> more
+    o[e] = 0
+    at += 1
+    -> more
+  link out
+    j[0] = at
+  link done
+    j[1] = c
+    q[0] = x
+    return
+
+# The code for `zeros` and the size of z by the table at t, and z. An element of a table: the code | how many bits it has << 16
+fn mc_j_say(j: write u32[4096], o: write u8[m], m, z: i64, t, zeros)
+    s: i64 = z >> 63
+    a: i64 = z ^ s
+    a -= s
+    # negative ones: one less, and only the lowest bits
+    b: i64 = z + s
+    n = 0
+    if a == 0 -> code
+    f: f64 = a
+    n = bits f
+    n = n >> 52
+    n -= 1022
+    n &= 15
+  link code
+    y = zeros << 4
+    y |= n
+    y += t
+    y &= 4095
+    x: u64 = j[y]
+    y = x >> 16
+    x &= 0xffff
+    # both together have at most 27 bits
+    x = x << n
+    y += n
+    k = 1 << n
+    k -= 1
+    v: u64 = b
+    v &= k
+    x |= v
+    mc_j_put(j, o, m, x, y)
+    return
+
+# One block. j: 8 and 9 where its two tables begin, 10 the last mean
+fn mc_j_code(j: write u32[4096], c: read i16[64], o: write u8[m], m)
+    keep j2 = j
+    keep c2 = c
+    keep o2 = o
+    keep m2 = m
+    z: i64 = c2[0]
+    x: u64 = z
+    x = x << 32
+    x = x >> 32
+    y: u32 = j2[10]
+    j2[10] = x
+    w: i32 = y
+    p: i64 = w
+    z = z - p
+    x: u64 = j2[8]
+    mc_j_say(j2, o2, m2, z, x, 0)
+    keep k = 1
+    keep zeros = 0
+  link more
+    t = mc_zigzag
+    x = t[k]
+    x &= 63
+    z = c2[x]
+    k += 1
+    if z != 0 -> say
+    zeros += 1
+    if k < 64 -> more
+    -> last
+  link say
+    if zeros < 16 -> near
+    # 16 zeros have a sign of their own
+    z = 0
+    x = j2[9]
+    mc_j_say(j2, o2, m2, z, x, 15)
+    zeros -= 16
+    t = mc_zigzag
+    x = k - 1
+    if x > 63 -> last
+    x = t[x]
+    x &= 63
+    z = c2[x]
+    -> say
+  link near
+    x = j2[9]
+    mc_j_say(j2, o2, m2, z, x, zeros)
+    zeros = 0
+    if k < 64 -> more
+  link last
+    if zeros == 0 -> done
+    z = 0
+    x = j2[9]
+    mc_j_say(j2, o2, m2, z, x, 0)
+  link done
+    return
+
+# Blocks in the order of the file. 13 to 15, 32 and 64 as in mc_j_unit, 12 how many
+fn mc_j_code_unit(j: write u32[4096], c: read i16[n], n, o: write u8[m], m)
+    keep j2 = j
+    u: u64 = j2[13]
+    u &= 15
+    u = u << 2
+    x: u64 = j2[u + 66]
+    x &= 3
+    x = x << 2
+    keep s = x
+    y: u64 = j2[x + 32]
+    j2[8] = y
+    y = j2[x + 33]
+    j2[9] = y
+    y = j2[x + 34]
+    j2[10] = y
+    y = j2[u + 65]
+    e: u64 = j2[14]
+    e *= y
+    y = j2[u + 64]
+    e += y
+    if e > 0xfffffff -> done
+    e = e << 6
+    y = e + 64
+    if y > n -> done
+    y = e * 2
+    p: i16[] = c + y
+    mc_j_code(j2, p, o, m)
+    x = s & 12
+    y: u64 = j2[10]
+    j2[x + 34] = y
+    u: u64 = j2[13]
+    u += 1
+    x: u64 = j2[15]
+    if u < x -> same
+    u = 0
+    x = j2[14]
+    x += 1
+    j2[14] = x
+  link same
+    j2[13] = u
+  link done
+    return
+fn mc_j_code_units(j: write u32[4096], c: read i16[n], n, o: write u8[m], m)
+    keep j2 = j
+    keep c2 = c
+    keep n2 = n
+    keep o2 = o
+    keep m2 = m
+    keep left: u64 = j2[12]
+  link more
+    if left == 0 -> done
+    mc_j_code_unit(j2, c2, n2, o2, m2)
+    left -= 1
+    -> more
+  link done
+    return
+
+# ---- Writing rows of BMP
+
+# Blue, green, red. d has to be 1 byte longer than the result
+fn mc_to_bgr(d: write u8[n], n, s: read u32[m], m)
+    i = 0
+    k = 0
+  link more
+    if i >= m -> done
+    if k >= n -> done
+    e = k + 4
+    if e > n -> done
+    x: u32 = s[i]
+    x &= 0xffffff
+    q: u32[] = d + k
+    q[0] = x
+    k += 3
+    i += 1
+    -> more
+  link done
+    return
+
+# The points as they are, but what is clear loses its colour
+fn mc_no_ghosts(d: write u8[n], n, s: read u32[m], m)
+    q: u32[] = d + 0
+    n = n >> 2
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    x: u32 = s[i]
+    y: u32 = x >> 24
+    x = 0 if y == 0 else x
+    q[i] = x
+    i += 1
+    -> more
+  link done
+    return
