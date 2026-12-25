@@ -151,7 +151,7 @@ fn parts(s, d) {
         for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / size) { a = get8(h, 1024 + i * size + 32) if a > 0 { v = mount(s, d, a) if kind(v) == 3 { paste(v[V_SIGN], 0, h[1040 + i * size : 1056 + i * size]) v[V_GUARD] = h[1024 + i * size : 1040 + i * size] == BEGINNINGS and not started_here(v) } } }
         return 0
     }
-    for i in 0 .. 4 { if h[446 + i * 16 + 4] != 0 { v = mount(s, d, get4(h, 446 + i * 16 + 8)) if kind(v) == 3 { paste(v[V_SIGN], 0, h[440 : 444]) } } }
+    for i in 0 .. 4 { if h[446 + i * 16 + 4] != 0 { v = mount(s, d, get4(h, 446 + i * 16 + 8)) if kind(v) == 3 { paste(v[V_SIGN], 0, h[440 : 444]) v[V_GUARD] = h[446 + i * 16 + 4] == 0xef } } }
 }
 # Is there one from sector `first` on?
 fn mount(s, d, first) {

@@ -541,6 +541,8 @@ fn may(s, m, w, ab) {
     if w == W_LOOK and len(a) > 1 { if a[len(a) - 1] == '/' { a = a[0 : len(a) - 1] } }
     t = wrong_name(w, a)
     if kind(t) == 2 { return reply(m, t) }
+    # work can send anything here, also nothing at all, and whoever compares with that stops
+    if w == W_LOOK { if kind(ab[1]) != 1 { ab[1] = 1 } }
     if w == W_CONNECT { if kind(ab[1]) == 1 { ab[1] = rounded(ab[1]) } else { ab[1] = 32768 } }
     if was_allowed(r, w, a, ab[1]) { return reply(m, allowed_result(s, get8(m, 64), three_of(w, a, ab[1]))) }
     if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }

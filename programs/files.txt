@@ -140,20 +140,28 @@ fn safe(s) {
 }
 # Finds our part on the disks, or makes one in memory.
 fn look(s) {
-    n = ask(DISK | DISKS << 8, nil, nil, nil)
-    if kind(n) == 0 { n = 0 }
-    if n > 0 { s[S_BUFFER] = ask(DISK | BUFFER << 8, nil, nil, nil) }
     # Only the list of partitions of the disk that this system came from is changed. All images have the same numbers for their partitions, so with two
     # Tailorbirds in one computer nobody knows which one that is, and then both stay as they are
     k = 0
-    for d in 0 .. n { if part_of(s, d) { k += from_here(s, d) } }
+    n = 0
+    # A stick can need a few seconds until it answers. Without the own disk nothing is kept, so it is worth waiting for
+    for tries in 0 .. 25 {
+        x = ask(DISK | DISKS << 8, nil, nil, nil)
+        if kind(x) == 1 { n = x }
+        if n > 0 and kind(s[S_BUFFER]) == 0 { s[S_BUFFER] = ask(DISK | BUFFER << 8, nil, nil, nil) }
+        for d in 0 .. n { if part_of(s, d) { k += from_here(s, d) } }
+        if k > 0 or host(5, 20, 15) == 0 { break }
+        sleep(200000000)
+    }
     # and when it is known, no other one is used for files either. With two that look like it, none is: files could go to the wrong one
     s[S_TWO] = k > 1
     if k > 1 { log("Two disks hold this system, and nobody can tell which one it came from. Neither is changed.\n") n = 0 }
+    # Started from a CD, or from a stick that was only copied: a disk with files of another Tailorbird is not ours
+    if k == 0 and n > 0 { log("The disk that this system came from has no part for files, or was not found. No other disk is used.\n") }
     for d in 0 .. n {
         if not part_of(s, d) { continue }
-        if k > 0 and not from_here(s, d) { continue }
-        if k == 1 { if grown(s, d) { part_of(s, d) } }
+        if not from_here(s, d) { continue }
+        if grown(s, d) { part_of(s, d) }
         if open_shelf(s) { return 0 }
         emptied(s)
     }

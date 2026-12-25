@@ -64,8 +64,8 @@ fn answer(s, m, w) {
         n = part_name(a)
         if kind(n) == 0 { return nil }
         if a == 8 { return host(5, 12, n, 0) }
-        # the receiver has its code second here, the others first
-        return host(5, 12, n, a & 1 ^ (a > 1))
+        # the kernel gives the program for 0 and its machine code for 1, and whoever asks here counts the other way round
+        return host(5, 12, n, a & 1 ^ 1)
     }
     return nil
 }

@@ -1,0 +1,9 @@
+# Test: starts the system, has a work opened as Tailorbird does, and looks who still lives when inside.txt is done
+use os, stall, files, desk, words
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    while not host(5, 26, DESK) or not host(5, 26, WEIGH) or not host(5, 26, NET) { sleep(50000000) }
+    sleep(8 * SECOND)
+    r = ask(WEIGH | W_WORK << 8, "try everything", "", 1000)
+    if kind(r) != 1 { log("NOTHING BEGAN\n") } else { log("THE WORK HAS BEGUN\n") }
+}
