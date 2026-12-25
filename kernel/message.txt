@@ -253,6 +253,15 @@ fn deliver(keep k: write u64[K], keep t: write u64[T], keep g: gate, q, p) -> u6
     k[HEADER + 2] = y
     y = k[SCRATCH + 4]
     k[HEADER + 3] = y
+    # One message is copied in one piece, and nobody else gets on meanwhile. From a stall it can be 16 MiB
+    if x <= 0x1000000 -> fits
+    r = pq & 127
+    r = r << 7
+    y = k[r + STALL]
+    drop r
+    y &= 63
+    if y != 0 -> much
+  link fits
     q = pq >> 8
     x = room(k, t, g, q, x)
     if x == 0 -> much
