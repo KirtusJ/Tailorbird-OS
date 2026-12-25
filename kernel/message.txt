@@ -6,7 +6,8 @@
 const HEAD = 96
 const SCOPES = 128
 
-# Place for n bytes in the heap of p, or 0. Its first word says where the heap goes on, its second where it ends
+# Place for n bytes in the heap of p, or 0. Its first word says where the heap goes on, its second where it ends. A program can write anything
+# into these two, so they only count inside of its own heap: what they say never leads the kernel to its code, to sheets, or to what all share
 fn room(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, n) -> u64 needs p < P
     if n > 0x40000000 -> none
     k[ROOMFOR] = n
@@ -16,8 +17,13 @@ fn room(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, n) -> 
     keep a = k[SHORT]
     e = k[SHORT + 1]
     n = k[ROOMFOR]
-    if a < PAPER -> none
-    if e >= SPACE -> none
+    if a < HEAP -> none
+    r = p << 7
+    x = k[r + LIMIT]
+    x = x << 12
+    x += HEAP
+    e = x if x < e else e
+    if a >= e -> none
     x = a + n
     x += 8
     if x > e -> none

@@ -2,13 +2,16 @@
 # it knows into k: the map of memory as UEFI gives it (into SAID), the numbers from BOOTS on, facts about the machine, PARCEL, CORES, EXITS.
 # Afterwards it calls `begins`, with the new page tables in use
 
-# Is memory of this kind (1 to 14, as UEFI counts) ours? 0 no, 1 yes, but something lies there (this system itself), 2 yes, and it is free
+# Is memory of this kind (1 to 14, as UEFI counts) ours? 0 no, 1 yes, but something lies there (this system itself, or 5 and 6: what UEFI needs to
+# switch the machine off, and the gate calls that with all rights), 2 yes, and it is free
 fn memory_kind(x) -> u64 gives result <= 2
     if x == 7 -> free
     if x == 3 -> free
     if x == 4 -> free
     if x == 1 -> ours
     if x == 2 -> ours
+    if x == 5 -> ours
+    if x == 6 -> ours
     return 0
   link ours
     return 1
@@ -36,6 +39,10 @@ fn range(k: write u64[K], f, e)
     x = k[i + RANGEEND]
     x = e if e > x else x
     k[i + RANGEEND] = x
+    # and begins as far below: nobody promises that the map of UEFI is in order
+    x = k[i + RANGEFROM]
+    x = f if f < x else x
+    k[i + RANGEFROM] = x
   link done
     return
 
@@ -431,6 +438,11 @@ fn boot(k: write u64[K], t: write u64[T], g: gate) -> u64 gives result <= 5
     x = k[REGION]
     k[LIMITS] = x
     if x > FRAMEMAX -> memory
+    # the interrupt controller of the processor: whoever writes there can start a core with all rights. First of all, so that there is a place for it
+    x = k[APICAT]
+    x = x >> 12
+    y = x + 1
+    range(k, x, y)
     map_read(k)
     # The log lies where the map was
     i = 0

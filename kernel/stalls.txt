@@ -198,16 +198,17 @@ fn commit(keep k: write u64[K], keep p, keep who) -> u64 needs p < P
     # Programs of the system itself do not need a grant. What they may do is in their rights
     if x == 0 -> itself
     keep s = x
+    # before anything is refused, too: what is refused is an entry as well
+    x = k[JOURNALED]
+    y = k[DRAINED]
+    x -= y
+    if x > 960 -> full
     i = s << 6
     x = k[i + OPEN]
     if x != 1 -> halted
     x = k[i + SEASON]
     y = k[r + TERM]
     if x != y -> halted
-    x = k[JOURNALED]
-    y = k[DRAINED]
-    x -= y
-    if x > 960 -> full
     x = grant_for(k, s)
     if x == 1 -> none
     keep g = x
