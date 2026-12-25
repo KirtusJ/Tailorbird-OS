@@ -141,7 +141,16 @@ fn look(s) {
     n = ask(DISK | DISKS << 8, nil, nil, nil)
     if kind(n) == 0 { n = 0 }
     if n > 0 { s[S_BUFFER] = ask(DISK | BUFFER << 8, nil, nil, nil) }
-    for d in 0 .. n { if part_of(s, d) { if grown(s, d) { part_of(s, d) } if open_shelf(s) { return 0 } emptied(s) } }
+    # Only the list of partitions of the disk that this system came from is changed. All images have the same numbers for their partitions, so with two
+    # Tailorbirds in one computer nobody knows which one that is, and then both stay as they are
+    k = 0
+    for d in 0 .. n { if part_of(s, d) { k += from_here(s) } }
+    for d in 0 .. n {
+        if not part_of(s, d) { continue }
+        if k == 1 { if from_here(s) { if grown(s, d) { part_of(s, d) } } }
+        if open_shelf(s) { return 0 }
+        emptied(s)
+    }
     log("No disk has a part for files. They stay in memory only.\n")
     s[S_DISK] = -1
     s[S_BLOCKS] = 16384
@@ -165,6 +174,16 @@ fn part_of(s, d) {
             s[S_BLOCKS] = (get8(b, e + 40) - get8(b, e + 32) + 1) / 8
             return s[S_BLOCKS] > 1024
         }
+    }
+    return 0
+}
+# Is the partition that the gate was read from on the disk whose list part_of has just read?
+fn from_here(s) {
+    b = s[S_BUFFER]
+    size = get4(b, 512 + 84)
+    for i in 0 .. smaller_(get4(b, 512 + 80), 32 * 512 / size) {
+        e = 1024 + i * size
+        if get8(b, e + 16) == host(5, 20, 13) and get8(b, e + 24) == host(5, 20, 14) and get8(b, e + 32) == host(5, 20, 15) { return 1 }
     }
     return 0
 }

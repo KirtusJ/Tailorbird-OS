@@ -90,12 +90,18 @@ fn taken(d, c) {
     if code != 206 and not (code == 200 and d[D_GOT] == 0) { return join("the other side says ", decimal(code)) }
     if not comes(d, b[head + 4 : n]) { return "!the disk does not take it" }
     while d[D_GOT] < d[D_SIZE] {
-        p = some_from(c, now() + 60 * SECOND)
-        if kind(p) != 2 { return "nothing came for a minute" }
-        if len(p) == 0 { return "it broke off" }
-        if not comes(d, p) { return "!the disk does not take it" }
+        r = more_(d, c)
+        if kind(r) == 2 { return r }
     }
     return ""
+}
+# One piece. A function of its own, because what came is given back only when a function returns: a model is larger than the memory of this program
+fn more_(d, c) {
+    p = some_from(c, now() + 60 * SECOND)
+    if kind(p) != 2 { return "nothing came for a minute" }
+    if len(p) == 0 { return "it broke off" }
+    if not comes(d, p) { return "!the disk does not take it" }
+    return nil
 }
 # More than was announced is not taken
 fn comes(d, p) {
