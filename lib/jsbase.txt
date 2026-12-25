@@ -1,0 +1,40 @@
+# Places in h of names and objects that every program has, in bytes. Made by tests/js/names.py
+use jsobj, jsnum
+const JN_length = 2048 const JN_prototype = 2056 const JN_constructor = 2064 const JN_name = 2072 const JN_message = 2080 const JN_stack = 2088
+const JN_cause = 2096 const JN_errors = 2104 const JN_value = 2112 const JN_done = 2120 const JN_next = 2128 const JN_return = 2136 const JN_throw = 2144
+const JN_get = 2152 const JN_set = 2160 const JN_enumerable = 2168 const JN_configurable = 2176 const JN_writable = 2184 const JN_default = 2192
+const JN_raw = 2200 const JN_index = 2208 const JN_input = 2216 const JN_groups = 2224 const JN_indices = 2232 const JN_lastIndex = 2240
+const JN_source = 2248 const JN_flags = 2256 const JN_toString = 2264 const JN_valueOf = 2272 const JN_toJSON = 2280 const JN_then = 2288
+const JN_resolve = 2296 const JN_reject = 2304 const JN_callee = 2312 const JN_arguments = 2320 const JN___proto__ = 2328 const JN_undefined = 2336
+const JN_object = 2344 const JN_function = 2352 const JN_string = 2360 const JN_number = 2368 const JN_boolean = 2376 const JN_symbol = 2384
+const JN_bigint = 2392 const JN_true = 2400 const JN_false = 2408 const JN_null = 2416 const JN_NaN = 2424 const JN_Infinity = 2432 const JN_MINUS = 2440
+const JN_Object = 2448 const JN_Array = 2456 const JN_Function = 2464 const JN_Error = 2472 const JN_String = 2480 const JN_Number = 2488
+const JN_global = 2496 const JN_ignoreCase = 2504 const JN_multiline = 2512 const JN_dotAll = 2520 const JN_unicode = 2528 const JN_unicodeSets = 2536
+const JN_sticky = 2544 const JN_hasIndices = 2552 const JN_has = 2560 const JN_deleteProperty = 2568 const JN_defineProperty = 2576
+const JN_getPrototypeOf = 2584 const JN_setPrototypeOf = 2592 const JN_isExtensible = 2600 const JN_preventExtensions = 2608
+const JN_getOwnPropertyDescriptor = 2616 const JN_ownKeys = 2624 const JN_apply = 2632 const JN_construct = 2640 const JN_join = 2648 const JN_size = 2656
+const JN_keys = 2664 const JN_add = 2672 const JN_byteLength = 2680 const JN_byteOffset = 2688 const JN_buffer = 2696 const JN_status = 2704
+const JN_reason = 2712 const JN_fulfilled = 2720 const JN_rejected = 2728 const JN_proxy = 2736 const JN_revoke = 2744 const JN_exec = 2752
+const JN_year = 2760 const JN_month = 2768 const JN_day = 2776 const JN_hour = 2784 const JN_minute = 2792 const JN_second = 2800 const JN_locale = 2808
+const JN_type = 2816 const JN_weekday = 2824 const JN_literal = 2832 const JN_era = 2840 const JN_dayPeriod = 2848 const JN_timeZoneName = 2856
+const JN_promise = 2864 const JN_maxByteLength = 2872 const JN_suppressed = 2880 const JN_error = 2888 const JN_P_this = 2896 const JN_P_new = 2904
+const JN_anonymous = 2912 const JN_Date = 2920 const JN_RegExp = 2928 const JN_Boolean = 2936 const JN_Arguments = 2944 const JN_eval = 2952
+const JN_Promise = 2960 const JN_Symbol = 2968 const JN_BigInt = 2976 const JN_transferList = 2984 const JN_Set = 2992 const JN_Map = 3000
+const JN_COUNT = 120
+data JSNAMES = "length\0prototype\0constructor\0name\0message\0stack\0cause\0errors\0value\0done\0next\0return\0throw\0get\0set\0enumerable\0configurable\0writable\0default\0raw\0index\0input\0groups\0indices\0lastIndex\0source\0flags\0toString\0valueOf\0toJSON\0then\0resolve\0reject\0callee\0arguments\0__proto__\0undefined\0object\0function\0string\0number\0boolean\0symbol\0bigint\0true\0false\0null\0NaN\0Infinity\0-Infinity\0Object\0Array\0Function\0Error\0String\0Number\0global\0ignoreCase\0multiline\0dotAll\0unicode\0unicodeSets\0sticky\0hasIndices\0has\0deleteProperty\0defineProperty\0getPrototypeOf\0setPrototypeOf\0isExtensible\0preventExtensions\0getOwnPropertyDescriptor\0ownKeys\0apply\0construct\0join\0size\0keys\0add\0byteLength\0byteOffset\0buffer\0status\0reason\0fulfilled\0rejected\0proxy\0revoke\0exec\0year\0month\0day\0hour\0minute\0second\0locale\0type\0weekday\0literal\0era\0dayPeriod\0timeZoneName\0promise\0maxByteLength\0suppressed\0error\0%this\0%new\0anonymous\0Date\0RegExp\0Boolean\0Arguments\0eval\0Promise\0Symbol\0BigInt\0transferList\0Set\0Map\0"
+const JP_OBJECT = 512 const JP_FUNCTION = 520 const JP_ARRAY = 528 const JP_STRING = 536 const JP_NUMBER = 544 const JP_BOOLEAN = 552
+const JP_SYMBOL = 560 const JP_BIGINT = 568 const JP_ERROR = 576 const JP_TYPEERROR = 584 const JP_RANGEERROR = 592 const JP_SYNTAXERROR = 600
+const JP_REFERENCEERROR = 608 const JP_EVALERROR = 616 const JP_URIERROR = 624 const JP_AGGREGATE = 632 const JP_DATE = 640 const JP_REGEXP = 648
+const JP_MAP = 656 const JP_SET = 664 const JP_WEAKMAP = 672 const JP_WEAKSET = 680 const JP_WEAKREF = 688 const JP_PROMISE = 696 const JP_BUFFER = 704
+const JP_TYPED = 712 const JP_VIEW = 720 const JP_ITERATOR = 728 const JP_ARRAYITER = 736 const JP_MAPITER = 744 const JP_SETITER = 752
+const JP_STRINGITER = 760 const JP_REGEXPITER = 768 const JP_GENERATOR = 776 const JP_ASYNCGEN = 784 const JP_ASYNCITER = 792 const JP_FINREG = 800
+const JP_SHARED = 808 const JP_PROMISECTOR = 816 const JP_ARRAYCTOR = 824 const JP_GENFUNC = 832 const JP_ASYNCFUNC = 840 const JP_ASYNCGENFUNC = 848
+const JP_S_ITERATOR = 856 const JP_S_ASYNCITERATOR = 864 const JP_S_HASINSTANCE = 872 const JP_S_TOPRIMITIVE = 880 const JP_S_TAG = 888
+const JP_S_SPECIES = 896 const JP_S_UNSCOPABLES = 904 const JP_S_ISCONCAT = 912 const JP_S_MATCH = 920 const JP_S_MATCHALL = 928 const JP_S_REPLACE = 936
+const JP_S_SEARCH = 944 const JP_S_SPLIT = 952 const JP_THROWER = 960 const JP_EVAL = 968 const JP_ARRAYVALUES = 976 const JP_ARRAYITERNEXT = 984
+const JP_T0 = 992 const JP_T1 = 1000 const JP_T2 = 1008 const JP_T3 = 1016 const JP_T4 = 1024 const JP_T5 = 1032 const JP_T6 = 1040 const JP_T7 = 1048
+const JP_T8 = 1056 const JP_T9 = 1064 const JP_T10 = 1072 const JP_T11 = 1080 const JP_PROMISETHEN = 1088 const JP_REGEXPCTOR = 1096
+const JP_REGEXPEXEC = 1104 const JP_ITERHELP = 1112 const JP_WRAPITER = 1120 const JP_SYNCITER = 1128 const JP_ARRAYJOIN = 1136
+const JP_OBJTOSTRING = 1144 const JP_MAPSET = 1152 const JP_SETADD = 1160 const JP_DTF = 1168 const JP_NF = 1176 const JP_INTL = 1184
+const JP_REGISTRY = 1192 const JP_PROMISERESOLVE = 1200 const JP_REGLASTINPUT = 1208 const JP_SPARE1 = 1216 const JP_SPARE2 = 1224
+const JP_SEGMENTS = 1232 const JP_COLLATOR = 1240 const JP_PLURAL = 1248 const JP_LISTF = 1256 const JP_RTF = 1264 const JP_DISPOSABLE = 1272

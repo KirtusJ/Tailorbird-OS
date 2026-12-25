@@ -1,0 +1,413 @@
+# What the language says about values and properties: get, set, define, delete, the names an object has, and how one kind of value becomes another.
+# A function here that can call the script returns JEXC if an error is under way (it is in J_EXC then). Whoever calls has to look for that and stop.
+# Such a call can also collect: values that are still needed have to stand on the stack of the program (jskeep) or in something that does.
+use jsbase
+const JF_ODD = 1 << 57          # it has properties that no shape shows: array length, letters of a text, elements of a typed array, a proxy ...
+const JF_WATCH = 1 << 58        # a change to it may change how arrays are walked through
+
+# ---- errors. The first letter says which: T TypeError, R RangeError, S SyntaxError, F ReferenceError, E Error, U URIError. % stands for the value
+data JSAYS = "E\0T% is not a function\0T% is not a constructor\0TClass constructor % cannot be invoked without 'new'\0TCannot read properties of %\0TCannot set properties of %\0RMaximum call stack size exceeded\0TCannot convert undefined or null to object\0TCannot convert object to primitive value\0TCannot convert a Symbol value to a string\0TCannot convert a Symbol value to a number\0TCannot convert a BigInt value to a number\0TCannot mix BigInt and other types, use explicit conversions\0F% is not defined\0FCannot access '%' before initialization\0TAssignment to constant variable '%'\0TCannot assign to read only property '%' of object\0TCannot add property %, object is not extensible\0TCannot delete property '%'\0TCannot redefine property: %\0RInvalid array length\0T% is not iterable\0TIterator result % is not an object\0TCyclic __proto__ value\0TObject prototype may only be an Object or null: %\0TClass extends value % is not a constructor or null\0TSuper constructor % is not a constructor\0FSuper constructor may only be called once\0FMust call super constructor in derived class before accessing 'this' or returning from derived constructor\0TDerived constructors may only return object or undefined\0TRight-hand side of 'instanceof' is not callable\0TCannot use 'in' operator to search for a key in %\0TFunction has non-object prototype in instanceof check\0TCannot destructure % as it is undefined or null\0TGetter must be a function: %\0TInvalid property descriptor. Cannot both specify accessors and a value or writable attribute\0TProperty description must be an object: %\0TCannot perform operation on a proxy that has been revoked\0TProxy trap '%' returned something that does not fit its target\0TCannot create proxy with a non-object as target or handler\0TCannot read private member % from an object whose class did not declare it\0TCannot initialize % twice on the same object\0TPrivate method or accessor % cannot be written\0TPrivate accessor % was defined without a getter\0TThe iterator does not provide a 'throw' method\0TGenerator is already running\0FInvalid left-hand side in assignment\0SIdentifier '%' has already been declared\0FUnsupported reference to 'super'\0TMethod called on incompatible receiver %\0TReduce of empty array with no initial value\0RInvalid count value: %\0RThe number % is out of range\0RArray buffer allocation failed\0RInvalid typed array length: %\0Rstart offset or length does not fit\0TCannot perform this operation on a detached ArrayBuffer\0RInvalid date\0RInvalid radix or number of digits\0TPromise resolver % is not a function\0TChaining cycle detected for promise\0SInvalid regular expression: %\0TInvalid value used as weak map key or in weak set\0R%\0S%\0T%\0RThe regular expression takes too long for this text\0Rout of memory\0TCannot convert % to a BigInt\0SCannot convert % to a BigInt\0RDivision by zero\0RThe number % cannot be converted to a BigInt because it is not an integer\0UURI malformed\0TConverting circular structure to JSON\0SUnexpected end or letter in JSON at position %\0TCannot assign to read only property of a module\0SThe module does not provide an export named '%'\0TCannot find module '%'\0TIllegal constructor\0TIllegal invocation\0T% is not a valid value here\0FF% is not extensible\0"
+fn jssaying(t, n) { a = 0 while n > 0 { a = find(t, 0, a) + 1 n -= 1 } return t[a : find(t, 0, a)] }
+# Throws error n of JSAYS. v: what stands for %, a value or bytes
+fn jsoops(vm, n, v) {
+    t = jssaying(JSAYS, n)
+    k = t[0]
+    i = find(t, '%', 0)
+    if i < len(t) { t = join(t[0 : i], jsdescribe(vm, v), t[i + 1 : len(t)]) }
+    p = JP_ERROR
+    if k == 'T' { p = JP_TYPEERROR } else if k == 'R' { p = JP_RANGEERROR } else if k == 'S' { p = JP_SYNTAXERROR } else if k == 'F' { p = JP_REFERENCEERROR } else if k == 'U' { p = JP_URIERROR }
+    return jsthrow(vm, jserror(vm, p, jstext(vm[JV_H], t[1 : len(t)])))
+}
+fn jsthrow(vm, v) { set8(vm[JV_H], J_EXC, v) return JEXC }
+# A new error under the object at p. Its stack is written now
+fn jserror(vm, p, text) {
+    h = vm[JV_H]
+    o = jsmake(h, jsroot(h, get8(h, p)), JC_ERROR, 4)
+    jshide(h, o, get8(h, JN_stack), JUNDEF)
+    jshide(h, o, get8(h, JN_message), text)
+    jsstack(vm, o)
+    return o
+}
+# What stands for a value in a message, short
+fn jsdescribe(vm, v) {
+    h = vm[JV_H]
+    if kind(v) == 2 { return v }
+    t = v >> 48
+    if t == 0xfffd { b = jsutf8(h, v) if len(b) > 60 { return join(b[0 : 57], "...") } return b }
+    if t == 0xfffe {
+        if jsiscall(h, v) { n = jsfunction_name(h, v) if jslen(h, n) { return jsutf8(h, n) } return "function" }
+        if jsclass(h, v) == JC_ARRAY { return "[object Array]" }
+        return "#<Object>"
+    }
+    if t == 0xfffb { return join("Symbol(", _symbol_text(h, v), ")") }
+    if t == 0xfffc { return jsutf8(h, jsbig_text(h, v, 10)) }
+    if t == 0xfffa { return jsutf8(h, jsspecial_text(h, v)) }
+    if t == 0xfff9 { return "nothing" }
+    return jsnumber_bytes(v, 10)
+}
+fn _symbol_text(h, v) { d = get8(h, (v & JLOW) + 1 << 3) if d == JUNDEF { return "" } return jsutf8(h, d) }
+fn jsfunction_name(h, f) {
+    a = f & JLOW
+    if get8(h, a << 3) & JF_LAZY { return _lazy_name(h, a) }
+    i = jsfind(h, get8(h, a + 1 << 3), get8(h, JN_name))
+    if i >= 0 { v = get8(h, get8(h, a + 2 << 3) + i << 3) if v >> 48 == 0xfffd { return v } }
+    return get8(h, JONE + 256 << 3)
+}
+fn _lazy_name(h, a) { c = get8(h, a + 4 << 3) & JLOW v = get8(h, c + 3 << 3) if v >> 48 != 0xfffd { return get8(h, JONE + 256 << 3) } return v }
+fn jsspecial_text(h, v) { if v == JUNDEF { return get8(h, JN_undefined) } if v == JNULL { return get8(h, JN_null) } if v == JTRUE { return get8(h, JN_true) } return get8(h, JN_false) }
+
+# ---- properties an object itself has
+# Where the value of property k of o stands, in words, with its flags in J_FLAGS, or 0. What has no place of its own is put into J_DV.
+# Not for proxies
+fn jsown(vm, o, k) {
+    h = vm[JV_H]
+    a = o & JLOW
+    x = get8(h, a << 3)
+    if k >> 48 == 0xffff {
+        if x & JF_ODD { r = _odd_element(vm, o, k & JLOW) if r >= 0 { return r } }
+        i = k & JLOW
+        e = get8(h, a + 3 << 3)
+        if e == 0 { return 0 }
+        if h[(e << 3) + 4] == JK_VALS {
+            if i >= (get8(h, e << 3) & JLOW) - 1 { return 0 }
+            if get8(h, e + 1 + i << 3) == JHOLE { return 0 }
+            f = JWEC
+            if x & JF_SEALED { f = JW | JE }
+            if x & JF_FROZEN { f = JE }
+            set8(h, J_FLAGS, f)
+            return e + 1 + i
+        }
+        p = _sparse_at(h, e, i)
+        if p == 0 { return 0 }
+        set8(h, J_FLAGS, get8(h, p << 3) >> 36 & 15)
+        return p + 1
+    }
+    s = get8(h, a + 1 << 3)
+    i = jsfind(h, s, k)
+    if i >= 0 { set8(h, J_FLAGS, get8(h, (get8(h, s + 2 << 3) & JLOW) + 4 + i * 2 << 3)) return get8(h, a + 2 << 3) + i }
+    if x & JF_ODD { return _odd_name(vm, o, k) }
+    return 0
+}
+fn _sparse_at(h, e, i) { return jssparse_at(h, e, i) }
+fn _virtual(h, v, flags) { set8(h, J_DV, v) set8(h, J_FLAGS, flags) return J_DV >> 3 }
+# An element that is not in the elements: -1 if they have to be looked at
+fn _odd_element(vm, o, i) {
+    h = vm[JV_H]
+    c = jsclass(h, o)
+    a = o & JLOW
+    if c == JC_STRING { s = get8(h, a + 4 << 3) if i < jslen(h, s) { return _virtual(h, jspart(h, s, i, i + 1), JE) } return -1 }
+    if c == JC_TYPED { v = jstyped_get(vm, o, i) if v == JHOLE { return 0 } return _virtual(h, v, JWEC) }
+    if c == JC_ARGUMENTS {
+        m = get8(h, a + 5 << 3) & JLOW
+        if m { if i < (get8(h, m << 3) & JLOW) - 1 { j = get8(h, m + 1 + i << 3) if j != JHOLE {
+            # the value lives in the cell of the function
+            e = get8(h, a + 3 << 3)
+            f = JWEC
+            if h[(e << 3) + 4] == JK_SPARSE { p = jssparse_at(h, e, i) if p { f = get8(h, p << 3) >> 36 & 15 } }
+            set8(h, J_FLAGS, f)
+            return (get8(h, a + 6 << 3) & JLOW) + 2 + (j & JLOW)
+        } } }
+        return -1
+    }
+    if c == JC_HOST { v = js_hostget(vm, o, jsint(i)) if v == JHOLE { return -1 } if v == JEXC { return JEXC } return _virtual(h, v, JWEC) }
+    return -1
+}
+fn _odd_name(vm, o, k) {
+    h = vm[JV_H]
+    a = o & JLOW
+    x = get8(h, a << 3)
+    c = x >> 40 & 255
+    if x & JF_LAZY {
+        if k == get8(h, JN_length) or k == get8(h, JN_name) or k == get8(h, JN_prototype) { jsunlazy(vm, o) return jsown(vm, o, k) }
+        return 0
+    }
+    if c == JC_ARRAY { if k == get8(h, JN_length) { f = JW if x & JF_FIXED { f = 0 } return _virtual(h, jsint(get8(h, a + 4 << 3)), f) } return 0 }
+    if c == JC_STRING { if k == get8(h, JN_length) { return _virtual(h, jsint(jslen(h, get8(h, a + 4 << 3))), 0) } return 0 }
+    if c == JC_TYPED { return 0 }
+    if c == JC_SPACE { return _space_name(vm, o, k) }
+    if c == JC_HOST and k >> 48 != 0xfffb { v = js_hostget(vm, o, k) if v == JHOLE { return 0 } if v == JEXC { return JEXC } return _virtual(h, v, JWEC) }
+    return 0
+}
+# The names of a module as an object: word 4 of it an ordinary object, name to pair of cell and number
+fn _space_name(vm, o, k) {
+    h = vm[JV_H]
+    m = get8(h, (o & JLOW) + 4 << 3)
+    i = jsfind(h, get8(h, (m & JLOW) + 1 << 3), k)
+    if i < 0 { return 0 }
+    v = jsbinding(h, get8(h, get8(h, (m & JLOW) + 2 << 3) + i << 3))
+    if v == JHOLE { return jsoops(vm, 14, k) }
+    return _virtual(h, v, JW | JE)
+}
+# The value behind a pair: a cell and the number of a name in it, or JINT and the value itself
+fn jsbinding(h, b) {
+    b = b & JLOW
+    x = get8(h, b + 1 << 3)
+    v = get8(h, b + 2 << 3)
+    if x >> 48 == 0xfff9 and x & JLOW { return get8(h, (x & JLOW) + 2 + (v & JLOW) << 3) }
+    return v
+}
+# Functions get length, name and prototype when somebody asks for the first time
+fn jsunlazy(vm, o) {
+    h = vm[JV_H]
+    a = o & JLOW
+    x = get8(h, a << 3)
+    set8(h, a << 3, x & ((JF_LAZY | JF_ODD) ^ -1))
+    c = get8(h, a + 4 << 3) & JLOW
+    jsconf(h, o, get8(h, JN_length), jsint(get8(h, c + 2 << 3) >> 32))
+    n = get8(h, c + 3 << 3)
+    if n == JUNDEF { n = get8(h, JONE + 256 << 3) }
+    jsconf(h, o, get8(h, JN_name), n)
+    f = get8(h, c + 1 << 3)
+    if x & JF_NEW or f & 4 {
+        if f & 4 { p = get8(h, JP_GENERATOR) if f & 2 { p = get8(h, JP_ASYNCGEN) } p = jsunder(h, p) } else { p = jsobject(h) jshide(h, p, get8(h, JN_constructor), o) }
+        set8(h, J_FLAGS, JW)
+        jsput(h, o, get8(h, JN_prototype), p)
+    }
+}
+
+# ---- get
+fn jsget(vm, o, k, recv) {
+    h = vm[JV_H]
+    n = 0
+    loop {
+        a = o & JLOW
+        x = get8(h, a << 3)
+        if x >> 40 & 255 == JC_PROXY { return jsproxy_get(vm, o, k, recv) }
+        p = 0
+        if k >> 48 != 0xffff { i = jsfind(h, get8(h, a + 1 << 3), k) if i >= 0 { p = get8(h, a + 2 << 3) + i } else if x & JF_ODD { p = _odd_name(vm, o, k) } } else { p = jsown(vm, o, k) }
+        if p {
+            if p == JEXC { return JEXC }
+            v = get8(h, p << 3)
+            if v >> 48 != 0xfff9 { return v }
+            g = get8(h, (v & JLOW) + 1 << 3)
+            if g == JUNDEF { return JUNDEF }
+            return jscall0(vm, g, recv)
+        }
+        if x >> 40 & 255 == JC_TYPED and jsnumeric_key(h, k) { return JUNDEF }
+        o = get8(h, get8(h, a + 1 << 3) + 1 << 3)
+        if o == JNULL { return JUNDEF }
+    }
+}
+# k is a name like "1.5" or "-0": for typed arrays this never is a property like others
+fn jsnumeric_key(h, k) {
+    if k >> 48 == 0xffff { return 1 }
+    if k >> 48 != 0xfffd { return 0 }
+    n = jslen(h, k)
+    if n == 0 { return 0 }
+    c = jsletter(h, k, 0)
+    if c != '-' and c != 'I' and c != 'N' and (c < '0' or c > '9') { return 0 }
+    b = jsutf8(h, k)
+    if b == "-0" { return 1 }
+    v = jstext_number(h, k)
+    return jsnumber_bytes(v, 10) == b
+}
+# The property k of any value
+fn jsgetv(vm, v, k) {
+    t = v >> 48
+    if t == 0xfffe { return jsget(vm, v, k, v) }
+    h = vm[JV_H]
+    if t == 0xfffd {
+        if k == get8(h, JN_length) { return JINT | jslen(h, v) }
+        if k >> 48 == 0xffff { i = k & JLOW if i < jslen(h, v) { return jspart(h, v, i, i + 1) } }
+    }
+    p = _above(h, v)
+    if p == 0 { return jsoops(vm, 4, join(jsdescribe(vm, v), " (reading '", jskey_bytes(vm, k), "')")) }
+    return jsget(vm, p, k, v)
+}
+# The object that a value which is none inherits from, or 0
+fn _above(h, v) {
+    t = v >> 48
+    if t == 0xfffd { return get8(h, JP_STRING) }
+    if t == 0xfffb { return get8(h, JP_SYMBOL) }
+    if t == 0xfffc { return get8(h, JP_BIGINT) }
+    if t == 0xfffa { if v == JTRUE or v == JFALSE { return get8(h, JP_BOOLEAN) } return 0 }
+    return get8(h, JP_NUMBER)
+}
+fn jskey_bytes(vm, k) { if k >> 48 == 0xffff { return decimal(k & JLOW) } return jsdescribe(vm, k) }
+# By one of the engine's names
+fn jsgetn(vm, v, n) { return jsgetv(vm, v, get8(vm[JV_H], n)) }
+# A method, or undefined if it is undefined or null
+fn jsmethod(vm, v, k) {
+    f = jsgetv(vm, v, k)
+    if f == JEXC or f == JUNDEF { return f }
+    if f == JNULL { return JUNDEF }
+    if not jsiscall(vm[JV_H], f) { return jsoops(vm, 1, f) }
+    return f
+}
+
+# ---- set. 1 done, 0 it was not allowed, JEXC
+fn jsset(vm, o, k, v) {
+    h = vm[JV_H]
+    a = o & JLOW
+    x = get8(h, a << 3)
+    # what the object itself has
+    if x & JF_ODD == 0 {
+        if k >> 48 == 0xffff {
+            e = get8(h, a + 3 << 3)
+            if e and x & JF_FROZEN == 0 { i = k & JLOW if h[(e << 3) + 4] == JK_VALS { if i < (get8(h, e << 3) & JLOW) - 1 { if get8(h, e + 1 + i << 3) != JHOLE { set8(h, e + 1 + i << 3, v) return 1 } } } }
+        } else {
+            s = get8(h, a + 1 << 3)
+            i = jsfind(h, s, k)
+            if i >= 0 { f = get8(h, (get8(h, s + 2 << 3) & JLOW) + 4 + i * 2 << 3) if f & (JW | JACC) == JW { if x & JF_WATCH { set8(h, J_ITEROK, 0) } set8(h, get8(h, a + 2 << 3) + i << 3, v) return 1 } }
+        }
+    }
+    return jssetto(vm, list_of(o, k, v, o))
+}
+# l: the object, the name, the value, for whom
+fn jssetto(vm, l) {
+    h = vm[JV_H]
+    o = l[0]
+    k = l[1]
+    v = l[2]
+    recv = l[3]
+    cur = o
+    loop {
+        c = jsclass(h, cur)
+        if c == JC_PROXY { return jsproxy_set(vm, cur, k, list_of(v, recv, 0, 0)) }
+        if c == JC_TYPED and jsnumeric_key(h, k) {
+            if cur == recv { return jstyped_set(vm, cur, k, v) }
+            if k >> 48 != 0xffff { return 1 }
+            if jstyped_get(vm, cur, k & JLOW) == JHOLE { return 1 }
+        }
+        if c == JC_HOST and cur == recv and jshead(h, cur) & JF_ODD and k >> 48 != 0xfffb { r = js_hostset(vm, cur, k, v) if r { return r } }
+        p = jsown(vm, cur, k)
+        if p == JEXC { return JEXC }
+        if p {
+            f = get8(h, J_FLAGS)
+            if f & JACC {
+                s = get8(h, (get8(h, p << 3) & JLOW) + 2 << 3)
+                if s == JUNDEF { return 0 }
+                if jscall1(vm, s, recv, v) == JEXC { return JEXC }
+                return 1
+            }
+            if f & JW == 0 or c == JC_SPACE { return 0 }
+            if cur == recv { return _store(vm, cur, k, list_of(p, v, 0, 0)) }
+            break
+        }
+        cur = jsproto(h, cur)
+        if cur == JNULL { break }
+    }
+    if not jsisobj(recv) { return 0 }
+    if jsclass(h, recv) == JC_PROXY or jsclass(h, recv) == JC_TYPED {
+        r = jsgetown(vm, recv, k)
+        if r == JEXC { return JEXC }
+        if r { if get8(h, J_DF) & (JHASG | JHASS) or get8(h, J_DF) & JW == 0 { return 0 } set8(h, J_DV, v) set8(h, J_DF, JHASV) } else { set8(h, J_DV, v) set8(h, J_DF, JWEC | JHASV | JHASW | JHASE | JHASC) }
+        return jsdefine(vm, recv, k)
+    }
+    p = jsown(vm, recv, k)
+    if p == JEXC { return JEXC }
+    if p { f = get8(h, J_FLAGS) if f & JACC or f & JW == 0 or jsclass(h, recv) == JC_SPACE { return 0 } return _store(vm, recv, k, list_of(p, v, 0, 0)) }
+    return jscreate(vm, recv, k, v)
+}
+# The value goes to the place p that jsown gave
+fn _store(vm, o, k, l) {
+    h = vm[JV_H]
+    p = l[0]
+    v = l[1]
+    if jshead(h, o) & JF_WATCH { set8(h, J_ITEROK, 0) }
+    if p != J_DV >> 3 { set8(h, p << 3, v) return 1 }
+    c = jsclass(h, o)
+    if c == JC_ARRAY { return jsarray_length(vm, o, v) }
+    return 0
+}
+# Sets the length of an array to a value: 1, 0 or JEXC
+fn jsarray_length(vm, o, v) {
+    h = vm[JV_H]
+    n = jstonum(vm, v)
+    if n == JEXC { return JEXC }
+    m = host(5, "jsn_word", n)
+    x = jstonum(vm, v)
+    if x == JEXC { return JEXC }
+    if host(5, "jsn_two", x, jsint(m), 7) == 0 { return jsoops(vm, 20, 0) }
+    if jshead(h, o) & JF_FIXED { return m == jslength(h, o) }
+    return jslength_set(h, o, m) == m
+}
+# Adds an ordinary property that is not there: 0 if the object is closed
+fn jscreate(vm, o, k, v) {
+    h = vm[JV_H]
+    a = o & JLOW
+    x = get8(h, a << 3)
+    if x & JF_CLOSED { return 0 }
+    if k >> 48 == 0xffff {
+        i = k & JLOW
+        if x & JF_FIXED and i >= get8(h, a + 4 << 3) { return 0 }
+        jsel_set(h, o, i, v)
+        return 1
+    }
+    if x & JF_WATCH { set8(h, J_ITEROK, 0) }
+    p = jsadd(h, o, k, JWEC)
+    set8(h, p << 3, v)
+    return 1
+}
+# Sets, or throws if it was not allowed
+fn jsmust(vm, o, k, v) {
+    r = jsset(vm, o, k, v)
+    if r == 0 { return jsoops(vm, 16, jskey_bytes(vm, k)) }
+    return r
+}
+# o[k] = v for any value on the left. strict: 1 if a failure is an error
+fn jsputv(vm, v, k, l) {
+    h = vm[JV_H]
+    x = l[0]
+    strict = l[1]
+    if v >> 48 == 0xfffe {
+        r = jsset(vm, v, k, x)
+        if r == 0 and strict {
+            if jsclass(h, v) == JC_PROXY { return jsoops(vm, 38, "set") }
+            if jshead(h, v) & JF_CLOSED { if jsown(vm, v, k) == 0 { return jsoops(vm, 17, jskey_bytes(vm, k)) } }
+            return jsoops(vm, 16, jskey_bytes(vm, k))
+        }
+        return r
+    }
+    p = _above(h, v)
+    if p == 0 { return jsoops(vm, 5, join(jsdescribe(vm, v), " (setting '", jskey_bytes(vm, k), "')")) }
+    r = jssetto(vm, list_of(p, k, x, v))
+    if r == 0 and strict { return jsoops(vm, 16, jskey_bytes(vm, k)) }
+    return r
+}
+
+# ---- descriptions of properties, in J_DV J_DG J_DS J_DF
+# The one of property k of o: 1 or 0 or JEXC. All of its parts are there
+fn jsgetown(vm, o, k) {
+    h = vm[JV_H]
+    if jsclass(h, o) == JC_PROXY { return jsproxy_getown(vm, o, k) }
+    p = jsown(vm, o, k)
+    if p == JEXC { return JEXC }
+    if p == 0 { return 0 }
+    f = get8(h, J_FLAGS)
+    v = get8(h, p << 3)
+    if f & JACC {
+        set8(h, J_DG, get8(h, (v & JLOW) + 1 << 3)) set8(h, J_DS, get8(h, (v & JLOW) + 2 << 3)) set8(h, J_DV, JUNDEF)
+        set8(h, J_DF, f & (JE | JCONF) | JHASG | JHASS | JHASE | JHASC)
+    } else { set8(h, J_DV, v) set8(h, J_DG, JUNDEF) set8(h, J_DS, JUNDEF) set8(h, J_DF, f & JWEC | JHASV | JHASW | JHASE | JHASC) }
+    return 1
+}
+# Defines property k of o as described: 1, 0 if it may not be changed like that, JEXC
+fn jsdefine(vm, o, k) {
+    h = vm[JV_H]
+    c = jsclass(h, o)
+    if c == JC_PROXY { return jsproxy_define(vm, o, k) }
+    if c == JC_TYPED and jsnumeric_key(h, k) { return _define_typed(vm, o, k) }
+    if c == JC_ARRAY and k == get8(h, JN_length) { return _define_length(vm, o) }
+    if jshead(h, o) & JF_WATCH { set8(h, J_ITEROK, 0) }
+    v = get8(h, J_DV) g = get8(h, J_DG) s = get8(h, J_DS) f = get8(h, J_DF)
+    p = jsown(vm, o, k)
+    if p == JEXC { return JEXC }
+    if p == 0 {
+        if jshead(h, o) & JF_CLOSED { return 0 }
+        if k >> 48 == 0xffff and jshead(h, o) & JF_FIXED { if k & JLOW >= jslength(h, o) { return 0 } }
+        fl = f & JWEC
+        if f & (JHASG | JHASS) {
+            if f & JHASG == 0 { g = JUNDEF }
+            if f & JHASS == 0 { s = JUNDEF }
+            v = JCELL | jspair(h, g, s)
+            fl = fl & (JE | JCONF) | JACC
+        } else if f & JHASV == 0 { v = JUNDEF }
+        return _new_property(vm, o, k, list_of(v, fl, 0, 0))
+    }
+    old = get8(h, J_FLAGS)
+    was = get8(h, p << 3)
+    if c == JC_SPACE { if f & JHASC and f & JCONF or f & JHASE and f & JE == 0 or f & (JHASG | JHASS) or f & JHASW and f & JW == 0 { return 0 } if f & JHASV { return jssamevalue(h, v, was) } return 1 }
+    return _redefine(vm, o, k, list_of8(p, old, was, f, v, g, s))
+}
+fn list_of8(a, b, c, d) { l = list(8) l[0] = a l[1] = b l[2] = c l[3] = d return l }

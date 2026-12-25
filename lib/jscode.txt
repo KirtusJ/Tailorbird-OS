@@ -1858,7 +1858,7 @@ fn _break(c, i, goes_on) {
 fn _go(c, what, to, r) {
     l = c[JC_AROUND]
     while kind(l) == 3 {
-        if l == to { break }
+        if what != 2 { if l == to { break } }
         if l[0] == 5 { if l[6] { _word(c, JO_CLOSE | 4 << 8 | l[5] << 16) t = _new(c, 1) _mov(c, t, l[5]) _i(c, JO_AWAIT, l[5], 0) _word(c, JO_CLOSE | 5 << 8 | l[5] << 16) } else { _i(c, JO_CLOSE, l[5], 0) } }
         if l[0] == 4 {
             x = l[7]
