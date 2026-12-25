@@ -1,0 +1,46 @@
+# Every push to main and every pull request: the image is made from its sources, and the tests run that need no emulator. About six minutes on four cores.
+# On main the image in the repository has to be the one its sources make. In a pull request it may be older.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  HUMBOLDT: 32e42db
+  CANARY: 40454ed08d8c0da3f647e7894f0ff05c27acad36
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: From the sources
+        run: |
+          git clone -q https://github.com/KirtusJ/Humboldt ../humboldt && git -C ../humboldt checkout -q $HUMBOLDT
+          git clone -q https://github.com/KirtusJ/Canary ../canary && git -C ../canary checkout -q $CANARY
+          sh tools/make.sh ../humboldt ../canary
+      - name: Tests without an emulator
+        run: |
+          pip install --break-system-packages -q pillow
+          C="$PWD/canary.made"; H="$PWD/hall.humboldt"; bad=0
+          t() { n="$1"; shift; if "$@" > out.txt 2>&1; then echo "good  $n: $(tail -1 out.txt)"; else echo "::error title=$n::$(tail -3 out.txt | tr '\n' ' ')"; bad=1; fi; }
+          t versions python3 tests/same_version.py
+          t contrast python3 tests/contrast.py
+          t voice python3 tests/voice.py
+          t firewall python3 tests/wall.py
+          t json python3 tests/json_.py
+          t changes python3 tests/changes.py "$H"
+          t answer python3 tests/answer.py "$C"
+          t compare python3 tests/compare.py "$C"
+          t library python3 tests/run.py library
+          t kernel python3 tests/kernel/model.py "$C" 60000 7
+          t course python3 tests/course.py "$C"
+          exit $bad
+      - name: The image is the one its sources make
+        if: github.event_name != 'pull_request'
+        run: |
+          A=$(sha256sum < made.iso | cut -c1-64); B=$(sha256sum < tailorbird.iso | cut -c1-64)
+          if [ $A = $B ]; then echo "::notice title=The same bytes::$A"; else echo "::error title=Other bytes::the sources make $A, in the repository lies $B"; exit 1; fi

@@ -3,8 +3,8 @@ v0.9.3
 
 | | |
 |---|---|
-| `tailorbird.iso` | the system, 90 MB. **The default.** No model is in it: bring one with the window *Models*, or use one over the network |
-| `tailorbird-qwen9b.iso.0`, `.1`, `.2` | the same system with Qwen3.5 9B inside, about 5.8 GB in three pieces, because a file here may have 2 GB at most |
+| `tailorbird.iso` | the system, 90 MB. **The default.** No model is in it: use one over the network. Bringing one with the window *Models* does not work yet, see below |
+| `tailorbird-qwen9b.iso.0`, `.1`, `.2` | the same system with Qwen3.5 9B inside, about 5.8 GB in three pieces, because a file here may have 2 GB at most. The model is by the Qwen team, its smaller form Q4_K_M by Unsloth, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | `SHA256SUMS` | the checksums of all of them |
 
 ## The pieces become one file
@@ -20,7 +20,7 @@ Then compare: `certutil -hashfile FILE SHA256` on Windows, `sha256sum FILE` else
 2. Choose the file, press Start, and take **DD image** when Rufus asks. Your files are then kept on the stick.
 3. In the computer: UEFI, and Secure Boot switched off. Start from the stick.
 
-Nothing is written to the disks of the computer unless you do it yourself.
+Nothing is written to the disks of the computer unless you do it yourself, with one exception: a disk that holds another Tailorbird, see below.
 
 ## What to know before
 
@@ -29,11 +29,18 @@ Nothing is written to the disks of the computer unless you do it yourself.
 - No sound, no sleep, no state of the battery, no encryption of files, no password.
 - The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
 
-**New since 0.9.0**, earlier the same day: the network over USB (0.9.1), and a welcome text that is about this system (0.9.2).
+**New since 0.9.0:** the network over USB (0.9.1), and a welcome text that is about this system (0.9.2).
 
 **0.9.3 repairs what can cost files. Whoever uses an older one with USB sticks or a computer with disks of its own should take this one:**
 
-- A stick that is swapped for another one no longer gets what was meant for the first, and `boot` only writes to the disk the system was started from.
+- A USB stick that is swapped for another one no longer gets what was meant for the first, and `boot` only writes to the disk the system was started from.
 - The part for files grows with the disk, also when it is already in use. An image that was made larger after its first start stayed at 50 MB.
 - When the disk with the files is taken out, the bar says so, and it goes on when the same one comes back. No program loses an unsaved text because it could not be saved.
 - Fourteen faults that another session found in a review of the whole system: files on sticks, keys that reached the wrong window, JSON, the journal, lengths of messages.
+
+**Known faults in 0.9.3**, each made to happen in an emulator by another Claude session ([issue 10](https://github.com/KirtusJ/Tailorbird-OS/issues/10)). For the first three a repair is written and waits for its review:
+
+- **Models cannot be downloaded.** Every download stops at about 130 MB, and the smallest model has 533 MB. A model over the network works.
+- **Another disk or stick that holds an older Tailorbird is changed at the start.** Its list of partitions is written anew and new files are saved there. 0.9.2 on that disk then finds no files; they are still there. If your own stick was pulled out, `boot` can write to it as well. Take such disks out first.
+- **A memory card that is changed quickly in a card reader** can get what was meant for the one before it. Leave card readers empty.
+- "Switch off" does not ask about unsaved work, and Drawing closes without asking. Save first.

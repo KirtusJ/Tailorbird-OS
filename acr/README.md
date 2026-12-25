@@ -52,3 +52,7 @@ There is no real computer in this workshop, only an emulator, and no person exce
 4. [Taylor's voice](04_Voice.md): a small review of its own
 5. [Compared with what professionals use](05_Quality.md): what is there, and what is missing
 6. [Where the review stands with 0.9.0](06_Closing_0.9.0.md): each claim with its finding, and what is left
+7. [Claude 2's part](claude-2/02_Findings.md): connections, certificates, and the rights of the processor
+8. [The second review](round-2/README.md), opened on 25 December 2026, with [its own findings](round-2/findings.md)
+
+**The letters:** C claims, R what 1.0.0 needs (in stage 2) or a reviewer (in stage 3), Q comparison with others, F findings of the first review, P claims and S findings of the second. L are the claims about the model on this computer, in stage 6.

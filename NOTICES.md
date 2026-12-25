@@ -6,6 +6,8 @@ The drivers, the file system, the network, TLS and most programs began in Humbol
 
 **Authorities for the web.** `assets/roots` holds the names and keys from the certificates in Mozilla's list of authorities, as Ubuntu's package `ca-certificates` 20261130 has them. Mozilla's list is under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). [`roots.py`](tests/library/roots.py) makes the file again from any set of certificates.
 
+**Qwen3.5**, only in the release that brings a model (`tailorbird-qwen9b.iso`): the model [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) by the Qwen team, under the Apache License 2.0, in the smaller form Q4_K_M [made by Unsloth](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF). The numbers are not changed here. The text of the license lies beside the files of the release. The other models in the list are not part of any release; each is brought from its own place.
+
 **AES without tables.** `lib/aes.txt` follows the circuit for the S-box by Joan Boyar and René Peralta, [A new combinational logic minimization technique with applications to cryptology](https://eprint.iacr.org/2009/191), and the arrangement of the bits, the rounds and the multiplication for GCM in [BearSSL](https://bearssl.org):
 
 > Copyright (c) 2016 Thomas Pornin <pornin@bolet.org>

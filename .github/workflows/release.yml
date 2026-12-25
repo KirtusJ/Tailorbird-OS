@@ -1,5 +1,6 @@
 # Both releases, made again from their sources and started, on machines with support for emulators. What it finds stands in the notes of each run.
-# A push only tries them. They are published when a person starts this by hand: Actions, release, Run workflow. The tag is the first line of RELEASE.
+# A push only tries them. They are published when a person starts this by hand: Actions, release, Run workflow, with the branch release/N chosen in place of main.
+# The version is the first line of RELEASE. Nothing is pushed to that branch meanwhile. What is published once is never replaced: a new state gets a new number.
 name: release
 on:
   push:
@@ -7,7 +8,7 @@ on:
     paths: ['.github/workflows/release.yml', 'tailorbird.iso', 'RELEASE']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 env:
   HUMBOLDT: 32e42db
   CANARY: 40454ed08d8c0da3f647e7894f0ff05c27acad36
@@ -21,6 +22,10 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
+      - name: Started by hand, so it has to be from the branch of the release
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          T=$(head -1 RELEASE); if [ "$GITHUB_REF" != "refs/heads/release/${T#v}" ]; then echo "::error title=Nothing was started::RELEASE says $T, so choose the branch release/${T#v} under Run workflow. This was $GITHUB_REF"; exit 1; fi
       - name: Tools
         run: |
           sudo chmod 666 /dev/kvm && ls -l /dev/kvm
@@ -57,7 +62,7 @@ jobs:
       - name: Conversations
         run: |
           sh tests/console.sh ../humboldt/humboldt kernel.canary /tmp/con.img; pip install --break-system-packages -q mcp || true
-          for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=36 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || tail -30 out.txt; done
+          for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=40 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || tail -30 out.txt; done
       - name: The network over USB
         run: |
           python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1 && r=0 || r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
@@ -90,6 +95,10 @@ jobs:
             echo "::notice title=Qwen 9B::$(tail -c 3000 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           done; rm /tmp/lines.iso
   with-model:
+    # this one publishes, so it waits for the others. Nothing goes out if one of them found a fault
+    needs: [without-model, conversations, model-talks]
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     steps:
@@ -122,8 +131,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          T=$(head -1 RELEASE); cd /tmp; split -b 1900M -d -a 1 tailorbird-qwen9b.iso tailorbird-qwen9b.iso.; sha256sum tailorbird-qwen9b.iso tailorbird-qwen9b.iso.* $GITHUB_WORKSPACE/tailorbird.iso | sed "s|$GITHUB_WORKSPACE/||" > SHA256SUMS; cat SHA256SUMS
-          rm tailorbird-qwen9b.iso
-          gh release view "$T" -R $GITHUB_REPOSITORY > /dev/null 2>&1 || gh release create "$T" -R $GITHUB_REPOSITORY --prerelease --target $GITHUB_SHA --title "Tailorbird OS $T" --notes-file $GITHUB_WORKSPACE/RELEASE
-          gh release upload "$T" -R $GITHUB_REPOSITORY --clobber $GITHUB_WORKSPACE/tailorbird.iso SHA256SUMS tailorbird-qwen9b.iso.*
+          T=$(head -1 RELEASE)
+          no() { echo "::error title=Not published::$1"; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/release/${T#v}" ] || no "this was started from $GITHUB_REF, and $T belongs on release/${T#v}"
+          # GitHub refuses a release for a commit with another workflow that no branch points to. Better to say so
+          [ "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/release/${T#v} --jq .object.sha)" = "$GITHUB_SHA" ] || no "release/${T#v} has a newer commit than the one that was tried here"
+          if gh release view "$T" -R $GITHUB_REPOSITORY > /dev/null 2>&1; then no "$T is there already, and what was published is not replaced"; fi
+          cd /tmp; cp $GITHUB_WORKSPACE/tailorbird.iso .; split -b 1900M -d -a 1 tailorbird-qwen9b.iso tailorbird-qwen9b.iso.
+          sha256sum tailorbird-qwen9b.iso tailorbird-qwen9b.iso.* tailorbird.iso > SHA256SUMS; cat SHA256SUMS; rm tailorbird-qwen9b.iso
+          tail -n +2 $GITHUB_WORKSPACE/RELEASE > notes.md
+          # Qwen3.5 is under the Apache License 2.0, which wants its text beside the model
+          cp /usr/share/common-licenses/Apache-2.0 LICENSE-Qwen3.5.txt
+          gh release create "$T" -R $GITHUB_REPOSITORY --target $GITHUB_SHA --prerelease --title "Tailorbird OS $T" --notes-file notes.md tailorbird.iso SHA256SUMS LICENSE-Qwen3.5.txt tailorbird-qwen9b.iso.*
           echo "::notice title=Published::$(awk '{printf "%s%%0A", $0}' SHA256SUMS)"

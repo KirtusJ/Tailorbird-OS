@@ -38,6 +38,8 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `image_with.sh HUMBOLDT KERNEL tests/programs/slow_disk.txt OUT`, then `slow_disk.py OUT [nvme, ahci, virtio or usb]` | a disk that answers after the driver gave up. What is said to be done after that has to be true, and a refused write must not land later |
 | the same with `bad_sector.txt`, then `bad_sector.py OUT [KIND]` | a disk with one place that cannot be read and one that cannot be written |
 | `bad_reads.py HUMBOLDT KERNEL` | a folder on a stick that cannot be read while something is saved into it, and the log of the file system that cannot be read once at the start. Nothing else may be lost by that. Needs dosfstools and mtools |
+| `plugged.py FILE.iso [grow, swap, own or boot]` | disks that come and go: an image that was enlarged, a stick that is swapped, the own stick taken out and put back, and `boot` beside another loader. Needs dosfstools and mtools |
+| [`outside/`](outside) | whom the system believes, by judges that others made: Wycheproof, x509-limbo, servers that break the rules of TLS, odd keys, and a decoder for the rights of the processor. [What they found](../acr/claude-2/02_Findings.md) |
 | `keys.py HUMBOLDT KERNEL` | a program in a stall wants the keys all the time. What is typed for others, and for the checkweighman, must not reach it |
 | `journal_check.py FILE` | a journal that was written into a file: is each checksum the right one? Shares nothing with the system |
 | [`model_server.py`](model_server.py) | a stand-in for a model. It answers from files, breaks off, or never ends |
@@ -49,6 +51,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 |---|---|
 | `wall.py [ROUNDS] [SEED]` | the rules of the firewall against a second reading of them |
 | `look.sh HUMBOLDT KERNEL FOLDER light` or `dark` | a tour through the windows, a picture of each. Somebody has to look at them |
+| `same_version.py` | whether the front page offers both images in the version that `RELEASE` names |
 | `contrast.py` | whether text can be read on its ground, for the pairs of colours it knows |
 | `damaged_settings.py HUMBOLDT KERNEL` | all files of settings damaged at once: it has to start and answer |
 | `changes.py HALL.humboldt` | the new text is made again from the old one and from what a person is shown |
@@ -58,4 +61,6 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `shelf/run.sh HUMBOLDT [ROUNDS] [SEED]` | the file system, with a disk that the test plays: writes that were not made safe get lost, arrive in part or in another order, and some disks refuse. Needs Rust |
 | `json_.py [RUNS] [SEED]` | the reader for JSON against the one of Python: both take the same and refuse the same |
 
-`run.py TEST` has the tests that came from Humboldt OS. Adapted, and run here: `machines` (25 emulated machines), `stuck`, `late`, `wheel`, `fat`, `desk` (random clicks and keys), `attack` (120 programs, each with 1,500 pieces of nonsense for the kernel and 14 servers) and `pages` (the page tables of all programs, read from outside). **Not run here yet:** `lossy`, `itself`, `web`.
+`json_.py`, `wall.py`, `hands_.py`, `pieces_.py` and `run.py` look for the command in `../humboldt/humboldt`. Elsewhere: `HUMBOLDT=/path/to/humboldt` in front.
+
+`run.py TEST` has the tests that came from Humboldt OS. Adapted, and run here: `machines` (25 emulated machines), `stuck`, `late`, `wheel`, `fat`, `desk` (random clicks and keys), `attack` (120 programs, each with 1,500 pieces of nonsense for the kernel and 14 servers) and `pages` (the page tables of all programs, read from outside). **Not run here yet:** `lossy`, `itself`. `itself` cannot pass while the image lacks what `build` needs (see [the notes](../NOTES.md#what-is-missing-from-what-was-asked-for)).
