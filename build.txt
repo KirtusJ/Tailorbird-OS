@@ -19,9 +19,9 @@ const PART = 13
 const TRANSLATOR = 4
 const COMPILER = 6
 
-const PARTS = 248
+const PARTS = 400
 const RECORDS = 64
-const FIRSTPART = 15936
+const FIRSTPART = 25664     # behind 400 records
 
 fn main(system, what, offset) {
     model = 0
@@ -31,6 +31,7 @@ fn main(system, what, offset) {
     s[0] = bytes(120000000)
     s[1] = FIRSTPART
     s[2] = 0
+    s[3] = 0
     at = 0
     while at < len(system) {
         e = find(system, '\n', at)
@@ -88,6 +89,9 @@ fn part(s, name, d, c) {
     n = s[2]
     if n == PARTS or len(name) > 31 { return fail("too many parts, or this name is too long", name) }
     r = RECORDS + n * 64
+    # the kernel gives out all names at once, in 8 KiB
+    s[3] = s[3] + len(name) + 1
+    if s[3] > 8000 { return fail("the names of all parts together are too long", name) }
     paste(a, r, name)
     set8(a, r + 32, s[1])
     set8(a, r + 40, len(d))

@@ -1,6 +1,6 @@
 # The desk: the picture behind all windows, the bar above them, the list of programs, and messages. It is also server 4, which
 # starts programs for others and keeps settings.
-use os, gui, icon, sprite, wallpaper, desk, browse, files, words, stall, online, mark, zone, version, shop
+use os, gui, icon, sprite, desk, browse, files, words, stall, online, mark, zone, version, shop
 const D_BACK = 0        # windows
 const D_BAR = 1
 const D_MENU = 2        # nil while it is closed
@@ -35,9 +35,15 @@ const D_NET = 29        # what it said: lib/online.txt
 const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone
 const D_LEAVING = 31    # 0, or 1 + how: all windows were asked to close, and then this computer goes off (2) or starts again (0)
 const D_LEFT = 32       # when to stop waiting for them
+const D_READER = 33     # the program that reads the picture behind the windows, or 0
+const D_PICTURE = 34    # that picture, as large as the screen, or nil
+const D_WHICH = 35      # which one it is
 
 fn main() {
-    s = list(33)
+    s = list(36)
+    s[D_READER] = 0
+    s[D_PICTURE] = nil
+    s[D_WHICH] = ""
     s[D_LASTS] = 1
     s[D_LEAVING] = 0
     s[D_LEFT] = 0
@@ -116,7 +122,7 @@ fn turn(s) {
         return happened(s)
     }
     w = what(m)
-    if w == -2 { return 0 }
+    if w == -2 { if s[D_READER] > 0 { if is_gone(m, s[D_READER]) { picture_came(s) } } return 0 }
     if w == -1 { return happened(s) }
     answer(s, m, w)
 }
@@ -392,6 +398,7 @@ fn changed(s, name) {
     v = get_(s, name)
     if name == "theme" { ask(SCREEN | THEME << 8, v == "dark", nil, nil) }
     if name == "keyboard" { ask(SCREEN | LAYOUT << 8, number(v), nil, nil) }
+    if name == "background" { paint_back(s) }
     # "0": as it suits the screen
     if name == "size" { ask(SCREEN | SCALE << 8, number(v), nil, nil) }
     if name == "place" { summer_time(s) }
@@ -524,12 +531,59 @@ fn paint_icon(c, n) {
     d = host(5, 12, join3(n, ".icon", ""), 0)
     if kind(d) == 2 { icon(c, d, box(0, 0, 52, 52)) }
 }
+# Behind all windows lies a picture of the place where tailorbirds live, by day or by night: brand/tailorbird/habitat.md. Reading it takes a moment, and
+# another program does it. Until then its colours are there, from above to below, so that nothing jumps when it comes
+data DAY = "c0dbdfc8dee0d0e2e0d9e6e0e0e8dee2e7d8e5e6d2d8dbc3bccdbca5beaa91af99a2b99ba1bc958fb2896b916e3c67442f5a40"
+data NIGHT_ = "0a1a290e213112283a183044203b4f1d3a502140542645582342531e3a4a193342223d492340491c394319313a0f222a0c1d25"
 fn paint_back(s) {
     g = s[D_BACK]
-    c = g[G_C]
-    c[C_CLIP] = c[C_SIZE]
-    wallpaper(plain(c), s[D_NIGHT])
+    c = plain(g[G_C])
+    b = c[C_SIZE]
+    c[C_CLIP] = b
+    f = get_(s, "background")
+    if kind(f) != 2 { f = "" }
+    if len(f) == 0 {
+        f = "/system/wallpaper/day"
+        if s[D_NIGHT] { f = "/system/wallpaper/night" }
+        if bw(b) <= 1920 and bh(b) <= 1200 { f = join(f, "-1920") }
+        f = join(f, ".jpg")
+    }
+    if f == s[D_WHICH] and kind(s[D_PICTURE]) == 2 { copy(c, canvas(s[D_PICTURE], bw(b), bw(b), bh(b)), b, 0) return show(g) }
+    t = DAY
+    if s[D_NIGHT] { t = NIGHT_ }
+    h = bh(b)
+    for y in 0 .. h {
+        i = y * 16 / h
+        fill(c, box(0, y, bw(b), 1), mix(hex_colour(t, i + 1), hex_colour(t, i), (y * 16 - i * h) * 256 / h))
+    }
     show(g)
+    if s[D_READER] > 0 { host(5, 8, s[D_READER]) s[D_READER] = 0 }
+    s[D_WHICH] = copied(f)
+    if kind(s[D_PICTURE]) == 2 { drop(s[D_PICTURE]) s[D_PICTURE] = nil }
+    if f == "plain" { return 0 }
+    x = list(3)
+    x[0] = f
+    x[1] = decimal(bw(b))
+    x[2] = decimal(h)
+    o = options("backdrop", SYSTEM | READS | 1 << 8 + FILES, 1 << 29, x)
+    set4(o, 24, 3)
+    set4(o, 28, 1)
+    p = begin("backdrop", o)
+    if p > 0 { s[D_READER] = p }
+}
+fn hex_colour(t, i) { v = 0 for k in i * 6 .. i * 6 + 6 { d = t[k] - 48 if d > 9 { d -= 39 } v = v << 4 | d } return v }
+fn picture_came(s) {
+    r = host(5, 9, s[D_READER])
+    s[D_READER] = 0
+    if kind(r) != 2 { return 0 }
+    b = s[D_BACK][G_REAL]
+    # a picture that cannot be read leaves the colours
+    if get8(r, 0) != 0 or len(r) != 32 + bw(b) * bh(b) * 4 { return 0 }
+    p = sheet(len(r) - 32)
+    if kind(p) != 2 { return 0 }
+    paste(p, 0, r[32 : len(r)])
+    s[D_PICTURE] = p
+    paint_back(s)
 }
 
 # ---- Is there a network?

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The desktop background of Tailorbird OS: where the common tailorbird lives, by day and by night. brand/tailorbird/habitat.md says what is true in it.
 Everything is drawn here from numbers, at full size, and comes out the same every time.
-usage: habitat.py day|night OUT.png [--width 3840] [--no-mine] [--jpeg OUT.jpg]        needs numpy, pillow, shapely, opencv-python-headless and cairocffi"""
+usage: habitat.py day|night OUT.png [--width 3840] [--mine] [--jpeg OUT.jpg]        needs numpy, pillow, shapely, opencv-python-headless and cairocffi"""
 import math, sys
 import cairocffi as cairo, cv2, numpy as np
 from PIL import Image
@@ -9,7 +9,7 @@ from shapely.geometry import Polygon
 W0, H0 = 3840, 2400
 arg = lambda k, d=None: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
 if len(sys.argv) < 3: sys.exit(__doc__)
-NIGHT = sys.argv[1] == 'night'; MINE = '--no-mine' not in sys.argv; W = int(arg('--width', W0)); Z = W / W0; H = round(H0 * Z)
+NIGHT = sys.argv[1] == 'night'; MINE = '--mine' in sys.argv; W = int(arg('--width', W0)); Z = W / W0; H = round(H0 * Z)
 pick = lambda day, night: night if NIGHT else day
 def rgb(c): return np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
 def blend(a, b, t): return '#%02x%02x%02x' % tuple(int(round(v)) for v in rgb(a) * (1 - t) + rgb(b) * t)

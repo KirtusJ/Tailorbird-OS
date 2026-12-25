@@ -55,6 +55,25 @@ fn give(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, n) nee
     answer(k, p, 0, 0)
     return
 
+# The same with n bytes from the upper 8 KiB of the scratch, for what does not fit below SHORTS: `room` and `store` use what lies there
+fn give_high(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, n) needs p < P
+    k[HEADER] = n
+    x = room(k, t, g, p, n)
+    if x == 0 -> none
+    keep a = x
+    k[AT] = 8192
+    n = k[HEADER]
+    x = store(k, t, g, p, a, n)
+    if x == 0 -> none
+    n = k[HEADER]
+    n = n << 32
+    n |= a
+    answer(k, p, n, 2)
+    return
+  link none
+    answer(k, p, 0, 0)
+    return
+
 # A message that is not from a process: what in the scratch, and one or two values
 fn plain_head(k: write u64[K], what, a, b)
     k[SCRATCH] = 0xffffffffffffffff
