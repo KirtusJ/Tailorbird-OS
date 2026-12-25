@@ -21,7 +21,7 @@ fn cmd_init(r) {
     if not quiet { line(r, join("A new, empty repository is in ", f, ". Next: git add FILE, then git commit -m \"what it is\"")) }
     return 0
 }
-# HEAD comes last: only with it a folder is a repository
+# HEAD comes last: only with it a folder is a repository. branch "": somebody else writes it
 fn repository_new(r, d, branch, bare) {
     ok = p_folder(r, join(d, "/objects/info"))
     ok = ok and p_folder(r, join(d, "/objects/pack"))
@@ -33,7 +33,7 @@ fn repository_new(r, d, branch, bare) {
     ok = ok and p_write(r, join(d, "/config"), t)
     ok = ok and p_write(r, join(d, "/description"), "Unnamed repository; edit this file 'description' to name the repository.\n")
     ok = ok and p_write(r, join(d, "/info/exclude"), "# Names of files that git should never show, only on this computer. One in each line, * stands for anything\n")
-    ok = ok and p_write(r, join(d, "/HEAD"), join("ref: refs/heads/", branch, "\n"))
+    if len(branch) > 0 { ok = ok and p_write(r, join(d, "/HEAD"), join("ref: refs/heads/", branch, "\n")) }
     if not ok { return quit(r, join("The repository could not be made in ", d, ". The disk is full, or cannot be written to.")) }
 }
 

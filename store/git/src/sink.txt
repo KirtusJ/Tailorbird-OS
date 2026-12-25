@@ -6,13 +6,13 @@ const S_BUF = 0
 const S_FILL = 1
 const S_PARTS = 2       # how many pieces are on the disk
 const S_SIZE = 3        # how many bytes in all
-const S_ROWS = 4        # 64 bytes for each object: 0 its id, 20 checksum of its packed bytes, 24 where it begins, 32 what it is (0: not known yet), 36 the first one that
-const S_N = 5           # is built from it and 1 more, 40 the next one that is built from the same, 44 the id of what it is built from
+const S_ROWS = 4        # 72 bytes for each object: 0 its id, 20 checksum of its packed bytes, 24 where it begins, 32 what it is (0: not known yet), 36 the first one that
+const S_N = 5           # is built from it and 1 more, 40 the next one that is built from the same, 44 the id of what it is built from (or its place), 64: 1 it is whole
 const S_SUM = 6         # the checksum of the whole pack
 const S_IDS = 7         # which objects are in it already: see ids() in base.txt
 const S_NAMED = 8       # places of ids that others are built from, in the order of these ids
 const PART = 4194304
-const OROW = 64
+const OROW = 72
 fn sink_new(r) {
     f = join(r[R_GIT], "/objects/pack")
     l = p_list(r, f)
@@ -215,7 +215,7 @@ fn pack_came(r) {
     if at + 20 != s[S_SIZE] { return _not_so(r, name, "it is longer than what is in it") }
     _families(r, s)
     done = 0
-    for i in 0 .. n { b = s[S_ROWS][0] if get4(b, i * OROW + 32) < 5 { done += 1 done += _children(r, s, k, i) } }
+    for i in 0 .. n { b = s[S_ROWS][0] if get4(b, i * OROW + 64) { done += 1 done += _children(r, s, k, i) } }
     if done != n { return _not_so(r, name, "objects are built from others that are not in it") }
     index_out(r, name)
     return n
@@ -236,7 +236,7 @@ fn _one_seen(r, s, k, at) {
     set4(b, i + 32, what)
     if what == 6 { set8(b, i + 44, get8(h, 24) - k) }
     if what == 7 { paste(b, i + 44, h[32 : 52]) }
-    if what < 5 { id = id_of(what, o) paste(b, i, id) ids_put(r[R_COMING], id, at) }
+    if what < 5 { set4(b, i + 64, 1) id = id_of(what, o) paste(b, i, id) ids_put(r[R_COMING], id, at) }
     set4(b, i + 20, crc_of(r, piece_at(r, k | at, e - at)[0 : e - at]))
     return e
 }

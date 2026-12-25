@@ -48,8 +48,9 @@ const R_MOST = 35       # so many commits are shown if nobody says how many. 0: 
 const R_HEAD = 36       # what stands in front of an object in a pack: see packs.txt
 const R_OTHER = 37      # 1: the last name that was looked up stands for another name
 const R_CRC = 38        # tables for CRC-32, or nil
-const R_PLACE = 39      # what the p_ functions keep
-const R_ALL = 40
+const R_UNDO = 39       # a folder that goes if this ends too early, or nil
+const R_PLACE = 40      # what the p_ functions keep
+const R_ALL = 41
 const COMMIT = 1
 const TREE = 2
 const BLOB = 3
@@ -80,7 +81,7 @@ fn say_raw(r, b) {
     say(r, b)
 }
 # It ends here. Nothing that was begun is left half done: whatever is written is written in an order in which any end is a good one
-fn quit(r, why) { shown(r) p_quit(r, why) }
+fn quit(r, why) { shown(r) if kind(r[R_UNDO]) == 2 { p_remove(r, r[R_UNDO], 1) } p_quit(r, why) }
 
 # ---- Bytes
 fn least(a, b) { if a < b { return a } return b }

@@ -17,32 +17,45 @@ fn cmd_clone(r) {
     if n < 1 or n > 2 { return quit(r, "What should be fetched, and into which folder? git clone ADDRESS [FOLDER]") }
     url = word(r, 1)
     no_password(r, url)
-    v = server(r, url)
     f = _folder_name(url)
     if n == 2 { f = word(r, 2) }
     if len(f) == 0 { return quit(r, "Into which folder? git clone ADDRESS FOLDER") }
     if f[0] != '/' { f = join(r[R_CWD], "/", f) }
     f = join("/", path_plain(f))
+    _is_free(r, f)
+    return _clone_to(r, url, f, pair(branch, deep | quiet << 32 | (empty or bare) << 33 | bare << 34))
+}
+fn _is_free(r, f) {
+    x = p_facts(r, f)
+    if kind(x) != 2 { return 1 }
+    if x[0] == 1 { return quit(r, join("There is a file called ", f, " already. Give another name: git clone ADDRESS FOLDER")) }
     l = p_list(r, f)
     if kind(l) == 2 { if len(l) > 0 { return quit(r, join("There is something in the folder ", f, " already. Nothing was changed. Give another name: git clone ADDRESS FOLDER")) } }
-    if kind(l) != 2 { if kind(p_facts(r, f)) == 2 { return quit(r, join("There is a file called ", f, " already")) } }
+    return 1
+}
+# w: the branch that was asked for or nil, and: how many commits | say nothing << 32 | without files << 33 | bare << 34
+fn _clone_to(r, url, f, w) {
+    how = w[1]
+    v = server(r, url)
     read_settings(r)
-    if not quiet { line(r, join("Asking ", v[V_HOST], " ...")) shown(r) }
+    if not how >> 32 & 1 { line(r, join("Asking ", v[V_HOST], " ...")) shown(r) }
     greeted(r, v)
     t = their_refs(r, v)
     d = f
-    if not bare { d = join(f, "/.git") }
+    if not how >> 34 { d = join(f, "/.git") }
     # until HEAD is written it is no repository, so whatever ends this before leaves nothing that looks like one
-    b = _their_branch(r, t, branch)
-    repository_new(r, d, "main", bare)
+    b = _their_branch(r, t, w[0])
+    r[R_UNDO] = d
+    if kind(p_facts(r, f)) != 2 { r[R_UNDO] = f }
+    repository_new(r, d, "", how >> 34)
     r[R_ROOT] = f
-    if bare { r[R_ROOT] = nil }
+    if how >> 34 { r[R_ROOT] = nil }
     r[R_GIT] = d
     r[R_PRE] = ""
     read_settings(r)
     packs_in(r)
     remote_new(r, "origin", url)
-    _clone_rest(r, v, pair(t, b), deep | quiet << 32 | (empty or bare) << 33)
+    _clone_rest(r, v, pair(t, b), how & (1 << 34) - 1)
     return 0
 }
 fn _depth(r) { x = value(r, "--depth") if kind(x) != 2 { return 0 } if not is_number(x) or x == "0" { return quit(r, "How many commits? git clone --depth 1 ADDRESS fetches only the last one") } return least(number(x), 0x7fffffff) }
@@ -76,12 +89,8 @@ fn _their_branch(r, t, branch) {
     while i < len(t) { e = find(t, '\n', i) if t[i : i + 40] == t[at : at + 40] and starts(t[i + 41 : e], "refs/heads/") { return t[i + 41 : least(find(t, '\t', i), e)] } i = e + 1 }
     return "HEAD"
 }
-fn _clone_rest(r, v, w, how) {
-    t = w[0]
-    b = w[1]
-    deep = how & 0xffffffff
-    quiet = how >> 32 & 1
-    only = deep > 0
+# With --depth only one branch comes
+fn _clone_wants(t, b, only) {
     wants = store(4096)
     seen = ids(256)
     at = 0
@@ -89,15 +98,24 @@ fn _clone_rest(r, v, w, how) {
         e = find(t, '\n', at)
         n = t[at + 41 : least(find(t, '\t', at), e)]
         id = _id_of_line(t, at)
-        # with --depth only one branch comes
-        take = is_id(id) and n != "HEAD" and (not only and (starts(n, "refs/heads/") or starts(n, "refs/tags/")) or n == b)
-        if n == "HEAD" and b == "HEAD" { take = is_id(id) }
-        if take { if ids_get(seen, id) < 0 { ids_put(seen, id, 1) stored(wants, id) } }
+        take = n == b
+        if not only and n != "HEAD" { take = take or starts(n, "refs/heads/") or starts(n, "refs/tags/") }
+        if take and is_id(id) { if ids_get(seen, id) < 0 { ids_put(seen, id, 1) stored(wants, id) } }
         at = e + 1
     }
+    return wants
+}
+fn _clone_rest(r, v, w, how) {
+    t = w[0]
+    b = w[1]
+    deep = how & 0xffffffff
+    quiet = how >> 32 & 1
+    only = deep > 0
+    wants = _clone_wants(t, b, only)
     if wants[1] == 0 {
         head_set(r, b, nil, nil)
         if starts(b, "refs/heads/") { set(r, join("branch.", b[11 : len(b)], ".remote"), "origin") set(r, join("branch.", b[11 : len(b)], ".merge"), b) }
+        r[R_UNDO] = nil
         return line(r, "The repository is empty. It is here now, and waits for the first commit.")
     }
     fetched(r, v, all_in(wants), deep)
@@ -114,6 +132,8 @@ fn _clone_rest(r, v, w, how) {
         p_write(r, ref_file(r, "refs/remotes/origin/HEAD"), join("ref: refs/remotes/origin/", x, "\n"))
         head_set(r, b, id, join("clone: from ", v[V_URL]))
     } else if starts(b, "refs/heads/") { ref_set(r, b, id, told(nil, nil)) head_set(r, b, nil, nil) } else { head_set(r, nil, commit_at(r, id), join("clone: from ", v[V_URL])) }
+    # everything that was fetched is safe now, whatever happens to the files
+    r[R_UNDO] = nil
     if kind(r[R_ROOT]) == 2 and not (how >> 33 & 1) {
         k = files_to_empty(r, commit_at(r, id))
         if not quiet { line(r, join("Finished: ", many(k, "file is", "files are"), " in ", join(r[R_ROOT], "."))) }
@@ -514,22 +534,28 @@ fn _push_plan(r, v, t, w) {
         new = unhex(s[at + 1 : at + 41])
         k = find(s, ' ', at + 42)
         m = s[k + 1 : e]
-        old = _theirs(t, m)
-        force = w[1] or s[at] == '+'
+        x = _one_push(r, v, pair(_theirs(t, m), new), pair(m, w[1] or s[at] == '+'))
+        stored(o, x)
         at = e + 1
-        if kind(old) != 2 { if not is_id(new) { return quit(r, join("The server has no ", ref_short(m), " that could be deleted")) } old = no_id() }
-        if old == new { continue }
-        if is_id(old) and is_id(new) and not force {
-            if starts(m, "refs/tags/") { return quit(r, join("The server has a tag ", ref_short(m), " already, and it stands for something else. Nothing was sent. To replace it: git push --force")) }
-            c = nil
-            if is_here(r, old) { c = commit_at(r, old) }
-            if kind(c) != 2 { return quit(r, join(v[V_HOST], " has commits in ", ref_short(m), " that are not here. Nothing was sent, because they would be lost. Bring them first: git pull")) }
-            if not is_before(r, c, commit_at(r, new)) { return quit(r, join(v[V_HOST], " has commits in ", ref_short(m), " that your branch does not have. Nothing was sent, because they would be lost. Join them first: git pull. If they really should go: git push --force")) }
-        }
-        if not is_id(new) and not server_can(v, "delete-refs") { return quit(r, join(v[V_HOST], " does not allow anything to be deleted")) }
-        stored(o, join(hex(old), " ", hex(new), join(" ", m, "\n")))
     }
     return join(all_in(o))
+}
+# The line for one name, or "" if the server has it so already
+fn _one_push(r, v, ids_, w) {
+    old = ids_[0]
+    new = ids_[1]
+    m = w[0]
+    if kind(old) != 2 { if not is_id(new) { return quit(r, join("The server has no ", ref_short(m), " that could be deleted")) } old = no_id() }
+    if old == new { return "" }
+    if not is_id(new) and not server_can(v, "delete-refs") { return quit(r, join(v[V_HOST], " does not allow anything to be deleted")) }
+    if is_id(old) and is_id(new) and not w[1] {
+        if starts(m, "refs/tags/") { return quit(r, join("The server has a tag ", ref_short(m), " already, and it stands for something else. Nothing was sent. To replace it: git push --force")) }
+        c = nil
+        if is_here(r, old) { c = commit_at(r, old) }
+        if kind(c) != 2 { return quit(r, join(v[V_HOST], " has commits in ", ref_short(m), " that are not here. Nothing was sent, because they would be lost. Bring them first: git pull")) }
+        if not is_before(r, c, commit_at(r, new)) { return quit(r, join(v[V_HOST], " has commits in ", ref_short(m), " that your branch does not have. Nothing was sent, because they would be lost. Join them first: git pull. If they really should go: git push --force")) }
+    }
+    return join(hex(old), " ", hex(new), join(" ", m, "\n"))
 }
 fn _in_words(r, p) {
     o = store(256)
@@ -557,9 +583,7 @@ fn _pack_for(r, p, t) {
         at = e + 1
         if not is_id(id) { continue }
         any = 1
-        # through tags down to the commit, or whatever it is
-        for i in 0 .. 20 { b = object(r, id) k = r[R_KIND] if k != TAG { break } _out_once(out, seen, id, pair(b, 0)) id = unhex(field(b, "object", 0)) }
-        if k == COMMIT { _take_from(r, h, id, 0) } else if k == TREE { _tree_out(r, id, list(0), pair(out, seen)) } else { _out_once(out, seen, id, pair(b, 0)) }
+        _thing_out(r, h, id, pair(out, seen))
     }
     if not any { return -1 }
     at = 0
@@ -571,6 +595,18 @@ fn _pack_for(r, p, t) {
     n = r[R_SINK][S_N]
     _finish_pack(r)
     return n
+}
+# Through tags down to the commit, or whatever it is
+fn _thing_out(r, h, id, w) {
+    loop {
+        b = object(r, id)
+        k = r[R_KIND]
+        if k == COMMIT { return _take_from(r, h, id, 0) }
+        if k == TREE { return _tree_out(r, id, list(0), w) }
+        _out_once(w[0], w[1], id, pair(b, 0))
+        if k == BLOB { return 0 }
+        id = unhex(field(b, "object", 0))
+    }
 }
 fn _take_from(r, h, id, f) {
     i = row_of(h, id)
@@ -676,25 +712,30 @@ fn _push_result(r, o, p, w) {
     at = 0
     while at < len(p) {
         e = find(p, '\n', at)
-        new = unhex(p[at + 41 : at + 81])
-        old = unhex(p[at : at + 40])
-        n = p[at + 82 : e]
+        bad += _one_result(r, o, p[at : e], w)
         at = e + 1
-        k = where(join("\n", a), join("\nok ", n, "\n"), 0)
-        if k < 0 {
-            bad = 1
-            i = where(a, join("ng ", n, " "), 0)
-            why = "the server says nothing about it"
-            if i >= 0 { i += 4 + len(n) why = a[i : find(a, '\n', i)] }
-            paint(r, 4)
-            line(r, join("The server did not take ", ref_short(n), ": ", why))
-            paint(r, 1)
-            continue
-        }
-        x = tracking(r, o, n)
-        if is_id(new) { if kind(x) == 2 { ref_set(r, x, new, told(nil, "update by push")) } } else if kind(x) == 2 { if kind(ref_id_safe(r, x)) == 2 { ref_gone(r, x) } }
-        if w[1] { continue }
-        if not is_id(new) { line(r, join("  deleted: ", ref_short(n))) } else if not is_id(old) { line(r, join("  new:     ", ref_short(n))) } else { line(r, join("  sent:    ", ref_short(n), join("  ", short(r, old), " to ", short(r, new)))) }
     }
-    return bad
+    return bad > 0
+}
+# 1: the server did not take it
+fn _one_result(r, o, l, w) {
+    a = w[0]
+    old = unhex(l[0 : 40])
+    new = unhex(l[41 : 81])
+    n = l[82 : len(l)]
+    k = where(join("\n", a), join("\nok ", n, "\n"), 0)
+    if k < 0 {
+        i = where(a, join("ng ", n, " "), 0)
+        why = "it says nothing about it"
+        if i >= 0 { i += 4 + len(n) why = a[i : find(a, '\n', i)] }
+        paint(r, 4)
+        line(r, join("The server did not take ", ref_short(n), ": ", why))
+        paint(r, 1)
+        return 1
+    }
+    x = tracking(r, o, n)
+    if kind(x) == 2 { if is_id(new) { ref_set(r, x, new, told(nil, "update by push")) } else if kind(ref_id_safe(r, x)) == 2 { ref_gone(r, x) } }
+    if w[1] { return 0 }
+    if not is_id(new) { line(r, join("  deleted: ", ref_short(n))) } else if not is_id(old) { line(r, join("  new:     ", ref_short(n))) } else { line(r, join("  sent:    ", ref_short(n), join("  ", short(r, old), " to ", short(r, new)))) }
+    return 0
 }
