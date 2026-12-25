@@ -58,7 +58,7 @@ out | upstairs | 1 | the old interrupt controllers are silent
 rdmsr | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
 rdmsr | apicread | 1 | the interrupt controller of large machines
 rdmsr | core | 2 | syscall on, interrupt controller on
-rdmsr | ours | 2 | where the interrupt controller lies, and pages that cannot run
+rdmsr | ours | 4 | where the interrupt controller lies, which number the first core has there (large machines), and pages that cannot run
 rdtsc | _start | 2 | how fast is the clock?
 rdtsc | chance | 1 | a little chance, mixed with that of the processor
 rdtsc | now | 1 | nanoseconds since the start
@@ -70,7 +70,7 @@ swapgs | entry | 1 | a program came in by syscall
 swapgs | tokernel | 1 | back into a program
 wrmsr | FIRSTSTEPS | 1 | to 32 and 64 bits, with caches, pages that cannot run and the first table: another core
 wrmsr | apic | 1 | the same, writing
-wrmsr | core | 8 | gs of this core and of programs, syscall and where it leads (4), kinds of memory, interrupt controller on
+wrmsr | core | 9 | gs of this core and of programs, syscall and where it leads (4), kinds of memory, interrupt controller on, and among the registers of the processor where the first core has it there
 wrmsr | forget_guesses | 1 | what the processor guessed for one stall is not there for the next (IBPB)
 wrmsr | ours | 1 | pages that cannot run
 wrmsr | signal | 1 | a sign to another core

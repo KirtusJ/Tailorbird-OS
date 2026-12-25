@@ -30,6 +30,7 @@
 .set K_CPUS, 1024 * 8                   # 512 bytes for each core
 .set K_PROCS, 8192 * 8                  # 1024 for each process
 .set K_STALL, 27 * 8                    # in there: its stall
+.set K_TERM, 54 * 8                     # and which one of those that had this number
 .set K_SCRATCH, 77824 * 8
 .set K_SAID, 79872 * 8
 .set K_REGS, 131072 * 8                 # 4096 for each process
@@ -62,7 +63,7 @@
 .set C_STACK, 32
 .set C_APIC, 40
 .set C_VEC, 48                          # whose vectors are in the registers, or 0
-.set C_STALL, 56                        # in which stall the last program worked
+.set C_STALL, 56                        # in which stall the last program worked | its term << 8
 .set EVENT, 64
 .set DEADLINE, 128
 .set POKE, 136
@@ -173,6 +174,8 @@ _start:
     cmp   eax, 0xff7f
     je    1f
     cmp   eax, 0x0104
+    jne   3f
+    cmp   byte ptr [rdx + 41], 2        # the 16 bytes are the name of a partition only on a disk with a table of that kind (GPT)
     jne   3f
     mov   rax, [rdx + 24]
     mov   [rip + INFO + 8 * 13], rax
@@ -384,20 +387,69 @@ ours:
     mov   [rip + FEATURES], ecx
     shr   ebx, 24
     mov   [rip + INFO + 8 * 10], rbx    # number of this core
-    mov   rbx, [rip + REGION]
-    test  ecx, 1 << 30
+    # On a large machine it has more than 8 bits, and stands with the registers of its interrupt controller
+    mov   ecx, 0x1b
+    rdmsr
+    test  eax, 0x400
     jz    1f
-    mov   qword ptr [rip + INFO + 8 * 12], 1
-1:  xor   ecx, ecx
+    mov   ecx, 0x802
+    rdmsr
+    mov   [rip + INFO + 8 * 10], rax
+1:  mov   rbx, [rip + REGION]
+    xor   ecx, ecx
     mov   eax, 7
     cpuid
     mov   [rip + FEATURES7], ebx
     mov   [rip + FEATURES7C], ecx
     mov   [rip + FEATURES7D], edx
-    test  ebx, 1 << 18
+    # Processors of AMD say in another place that they can forget where jumps went
+    mov   eax, 0x80000000
+    cpuid
+    cmp   eax, 0x80000008
+    jb    1f
+    mov   eax, 0x80000008
+    cpuid
+    test  ebx, 1 << 12
     jz    1f
-    mov   qword ptr [rip + INFO + 8 * 12], 1
-1:  mov   rbx, [rip + REGION]
+    or    dword ptr [rip + FEATURES7D], 1 << 26
+1:  # Numbers that nobody can guess: it is not enough that the processor says it has them. They have to come, and to differ
+    mov   qword ptr [rip + INFO + 8 * 12], 0
+    xor   edx, edx
+    xor   esi, esi
+    mov   ecx, 10000
+    test  dword ptr [rip + FEATURES7], 1 << 18
+    jz    3f
+1:  rdseed rax
+    jnc   2f
+    cmp   rax, rdx
+    je    2f
+    mov   rdx, rax
+    inc   esi
+    cmp   esi, 4
+    je    4f
+2:  pause
+    dec   ecx
+    jnz   1b
+    and   dword ptr [rip + FEATURES7], ~(1 << 18)
+3:  test  dword ptr [rip + FEATURES], 1 << 30
+    jz    5f
+    xor   edx, edx
+    xor   esi, esi
+    mov   ecx, 10000
+1:  rdrand rax
+    jnc   2f
+    cmp   rax, rdx
+    je    2f
+    mov   rdx, rax
+    inc   esi
+    cmp   esi, 4
+    je    4f
+2:  dec   ecx
+    jnz   1b
+    and   dword ptr [rip + FEATURES], ~(1 << 30)
+    jmp   5f
+4:  mov   qword ptr [rip + INFO + 8 * 12], 1
+5:  mov   rbx, [rip + REGION]
     lea   rsi, [rip + MAP]
     lea   rdi, [rbp + K_SAID]
     mov   ecx, (MAPEND - MAP) / 8
@@ -760,7 +812,14 @@ core:
     rdmsr
     or    eax, 0x800
     wrmsr
-    mov   ecx, 0xf0
+    # Where it is among the registers of the processor on the first core, it has to be there on every other one too. That is the second step
+    test  dword ptr [rip + APICBASE], 0x400
+    jz    1f
+    test  eax, 0x400
+    jnz   1f
+    or    eax, 0x400
+    wrmsr
+1:  mov   ecx, 0xf0
     mov   eax, 0x100 + NOTHING_
     call  apic
     mov   ecx, 0x80
@@ -1218,7 +1277,9 @@ tokernel:
     mov   ecx, ebx
     shl   ecx, 10
     big   rdi, HIGH + KAT + K_PROCS + K_STALL
-    mov   r12, [rdi + rcx]
+    mov   r12, [rdi + rcx + K_TERM - K_STALL]
+    shl   r12, 8
+    or    r12, [rdi + rcx]
     call  unlock
     # Cores that have nothing to do hear that there is something now
     test  r14, r14
