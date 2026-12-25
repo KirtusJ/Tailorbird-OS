@@ -43,13 +43,13 @@ fn next_part(t, at) {
 data DIVIDERS = ", and then \0 and then \0, then \0, \0 and \0"
 fn divider(i) { at = 0 while i > 0 { at = find(DIVIDERS, 0, at) + 1 i -= 1 } return DIVIDERS[at : find(DIVIDERS, 0, at)] }
 fn one_thing(t, s) {
-    if t == "come here" or t == "come out" or t == "come" or t == "fly" { return "bar\nsay Here I am.\n" }
+    if t == "come here" or t == "come out" or t == "come" or t == "fly" { return "bar\nsay Here I am. Click on me to send me away.\n" }
     if t == "go home" or t == "go back" or t == "come back" or t == "go away" { return "home\n" }
-    if t == "show me around" or t == "give me a tour" or t == "show me the desk" { return tour() }
+    if t == "show me around" or t == "give me a tour" or t == "show me the desk" or t == "show me the desktop" { return tour() }
     if t == "make it dark" or t == "dark" or t == "dark mode" or t == "night" or t == "night mode" or t == "make it night" { return "theme dark\n" }
     if t == "make it light" or t == "light" or t == "light mode" or t == "day" or t == "make it day" or t == "make it bright" { return "theme light\n" }
-    if t == "what is running" or t == "what runs" or t == "what's running" or t == "show me what is running" { return "open monitor\nsit System\n" }
-    if t == "tidy up" or t == "tidy up the desk" or t == "clean up the desk" { return tidy_up(s) }
+    if t == "what is running" or t == "what runs" or t == "what's running" or t == "show me what is running" { return "open monitor\nsit\n" }
+    if t == "tidy up" or t == "tidy up the desk" or t == "clean up the desk" or t == "tidy up the desktop" or t == "clean up the desktop" { return tidy_up(s) }
     if t == "dance" or t == "cheer" { return "bar\ncheer\ncheer\n" }
     v = first_word(t)
     x = trim(t[len(v) : len(t)])
@@ -78,8 +78,9 @@ fn without_the(x) { if starts(x, "the ") { x = x[4 : len(x)] } if starts(x, "my 
 fn app_for(x, l) {
     x = without_the(x)
     if len(x) < 2 { return "" }
-    if x == "browser" { return "web" }
     if x == "tailorbird" { return "" }
+    a = known_as(x)
+    if len(a) > 0 { if where_is(join("\n", l), join("\n", a, "|"), 0, 0) >= 0 { return a } }
     best = ""
     n = 0
     at = 0
@@ -97,18 +98,29 @@ fn app_for(x, l) {
     if n == 1 { return best }
     return ""
 }
+# Programs have names of their own, and most people call them by what they are. What it is called, and the program for that
+data KNOWN = "browser\0web\0web browser\0web\0web\0web\0internet\0web\0text\0text\0text editor\0text\0editor\0text\0notepad\0text\0paint\0macaw\0image editor\0macaw\0photo editor\0macaw\0photos\0pictures\0photo viewer\0pictures\0images\0pictures\0task manager\0monitor\0system\0monitor\0models\0gallery\0ai models\0gallery\0help\0guide\0file manager\0files_\0explorer\0files_\0finder\0files_\0sketch pad\0drawing\0command line\0terminal\0control panel\0settings\0"
+fn known_as(x) {
+    at = 0
+    while at < len(KNOWN) { e = find(KNOWN, 0, at) f = find(KNOWN, 0, e + 1) if KNOWN[at : e] == x { return KNOWN[e + 1 : f] } at = f + 1 }
+    return ""
+}
+# What the list of programs calls program a, or ""
+fn title_in(a, l) { l = join("\n", l) i = where_is(l, join("\n", a, "|"), 0, 0) if i < 0 { return "" } i += len(a) + 2 return l[i : find(l, '|', i)] }
 # The title of the window that x means, or ""
 fn window_for(x, s) {
     x = without_the(x)
     if x == "it" or x == "that" { x = s[H_LAST] }
     if len(x) < 2 { return "" }
     l = s[H_WINDOWS]
-    for turn in 0 .. 2 {
+    for turn in 0 .. 4 {
         at = 0
+        # "the browser": a window with the name of that program
+        if turn == 2 { x = title_in(known_as(x), s[H_APPS]) if len(x) == 0 { return "" } }
         while at < len(l) {
             t = l[at + 8 : find(l, 0, at + 8)]
             k = where_is(t, x, 0, 1)
-            if k == 0 or turn == 1 and k > 0 { return t }
+            if k == 0 or turn & 1 and k > 0 { return t }
             at += 64
         }
     }
@@ -159,7 +171,7 @@ fn tidy_up(s) {
     n = 0
     at = 0
     while at < len(l) { n += (l[at + 2] & 1) == 0 at += 64 }
-    if n == 0 { return "say There is nothing to tidy.\n" }
+    if n == 0 { return "say There are no open windows to tidy up.\n" }
     o = ""
     k = 0
     at = 0
@@ -176,4 +188,7 @@ fn tidy_up(s) {
     return o
 }
 fn corner(k) { if k == 0 { return "upper-left" } if k == 1 { return "upper-right" } if k == 2 { return "lower-left" } return "lower-right" }
-fn tour() { return "bar\nsay This is your desk. I show you four things.\nwait 3500\nfly 150 126\ntap\nsay Here are all programs. The key with the window on it opens them, too.\nwait 5000\nfly 640 126\nsay Open windows stand up here. A click brings one to the front.\nwait 4500\nfly 985 660\nsay Down here are the stalls. What I build is tried in one before it may touch anything of yours.\nwait 6000\nbar\nsay And I am in the program Tailorbird. Tell me what you need, in your own words.\nwait 5000\nhome\n" }
+fn tour() {
+    return join("bar\nsay Welcome! This is your desktop. I'll show you the most important places.\nwait 5000\nfly 150 126\ntap\nsay Click the bird up here to see all programs. On the keyboard, the Windows key or the Command key opens the same list.\nwait 8000\nfly 520 126\nsay Here in the bar you find the windows that are open. Click on a name to bring that window to the front.\nwait 7000\n",
+        "fly right 200 126\nsay At this end you see whether you are connected to the internet, and what time it is.\nwait 6500\nbar\nsay To tell me what you need, open the program Tailorbird. For help with everything else, open the program Guide.\nwait 7500\nhome\n")
+}

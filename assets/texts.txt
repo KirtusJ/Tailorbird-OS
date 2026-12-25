@@ -176,3 +176,67 @@ console_get_refused|Only a person at this computer can start a download.
 console_here|runs on this computer. {a} MB to download, needs {b} GB of memory
 console_there|runs at the company that makes it. You need an API key from them
 console_version|Tailorbird OS {a}, started without a desktop
+#
+# ---- The window of Tailorbird (programs/tailorbird.txt)
+tb_open|Tailorbird is open already. Its window is in the bar at the top.
+tb_tabs|Ask Taylor|What Taylor made|AI models|Taylor's settings|Activity log
+tb_hint|What do you need? For example: a shopping list with milk and bread|What do you need?
+tb_change|What should be different about "{a}"?
+tb_send|Send to Taylor|Stop the work
+tb_model|AI model: {a}|AI model: none, templates only
+tb_check|Extra check: off|Extra check: once|Extra check, then improve 2 times|Extra check, then improve 6 times
+tb_templates|Without an AI model, Taylor makes lists, timers, counters, notes, converters, tables, calendars, letters and simple pictures. For everything else, choose an AI model here.
+tb_menu_models|No AI model, templates only|Taylor uses ready-made templates. Nothing leaves this computer.|Runs on this computer. Nothing you write leaves it.|Runs on another computer: {a}. Your request is sent there.|Get another AI model|Download one to this computer, or connect to one on the internet.
+tb_menu_check|Extra check: off|Taylor shows you the first version that works. This is the fastest way.|Extra check: once|The AI model reads the result once more and corrects serious mistakes, before you are asked.|Extra check, then improve 2 times|After the check, the AI model looks for something to improve, 2 times. This takes longer, and costs more if you pay for the AI model.|Extra check, then improve 6 times|The same, but 6 times. This can take very long, and costs still more if you pay for the AI model.
+tb_nothing_yet|Here you can watch what is being made, line by line.
+tb_facts|, finished after {a}|, {a} tokens written by the AI model
+tb_start|Taylor shows her work here. Type below what you need, or click on an example to begin with it:
+tb_made|These are the programs and files that Taylor made and you accepted. The newest is at the top.
+tb_made_empty|There is nothing here yet. When Taylor has made something and you accept it, you find it on this page. Here you can open it, change it and delete it.
+tb_made_buttons|Open|Change|Restore old version|Uninstall|Delete|Cancel
+tb_uninstall|Uninstall "{a}"? What you saved in this program is deleted too, and that cannot be brought back.
+tb_deleted|"{a}" is deleted. To bring it back, tell Taylor: undo|"{a}" is uninstalled. To bring it back, tell Taylor: undo|It could not be deleted. It is still there.
+tb_ways|Taylor is a program that can come out of this window and use the desktop for you. Choose when she does that. She never comes to offer help that you did not ask for.
+tb_way_call|Only when I ask|Taylor stays in this window. When you ask for something on the desktop, such as "open files", she comes out, does it, and goes back.
+tb_way_stay|Always on the desktop|Taylor sits on your desktop. Click on her to send her away. If nothing happens for two minutes, she sleeps.
+tb_way_rounds|Regular check-ups|Now and then Taylor looks at the activity log, your installed programs, free space and the firewall. She writes the result into your notes, and speaks up only if something needs you. No AI model is used for this, and nothing is sent anywhere.
+tb_often|How often:|Every 15 minutes|Every hour|Every 4 hours|Once a day|Check now
+tb_moves|Taylor moves|Switch this off if movement on the screen disturbs you. Taylor then appears where she is needed, without flying there.
+tb_talks|How Taylor talks|Cheerful|Plain
+tb_memory|What you asked Taylor to remember|Nothing yet. To add something, tell Taylor. For example: remember that my shop closes at six.|Edit this list
+tb_models|An AI model can write texts and programs that the templates cannot. It runs on this computer, or at a company on the internet that gets what you ask. AI models make mistakes, so nothing is kept until you say yes.
+tb_model_state|Runs on this computer|Ready to use|API key is missing|Ready, needs no API key|Tools. Each use needs your yes
+tb_form|Add an AI model or a server with tools:|Change the entry "{a}"
+tb_kinds|Claude, from Anthropic|OpenAI, or a compatible server|A file on this computer|Server with tools (MCP)
+tb_label|Your own name for it, without spaces||Its address|What the company calls this AI model||API key: a password you get from the company|Your own name for it, without spaces||File of the AI model|What to call it in lists|Longest answer, in tokens (a token is about 3/4 of a word)||Your own name for it, without spaces||Its address|||API key, if the server needs one
+tb_example|claude||https://api.anthropic.com/v1/messages|claude-opus-5-6|16000
+tb_example_openai|openai||https://api.openai.com/v1/chat/completions|gpt-6.2-sol|16000
+tb_example_local|qwen||/models/qwen-4b.gguf|Qwen3.5 4B|1500
+tb_example_tools|weather||https://example.com/mcp
+tb_key_hint|Without a key, most companies do not answer|Leave this empty to keep the key that is saved
+tb_longest|tokens at most in an answer. A token is about 3/4 of a word, so 8000 tokens are about 6000 words.
+tb_form_buttons|Save|Delete entry|Cancel|Download an AI model
+tb_form_says|Give it a name without spaces, and without the characters # and /|The address has to begin with https:// or http://|It could not be saved: the disk is full, or cannot be written to.|"{a}" is deleted, and its API key too.|"{a}" is saved. You can choose it on the page "Ask Taylor", below the text field.
+tb_sure|Delete the entry "{a}" and its API key? This cannot be undone.|Delete for good
+tb_log|This log shows what the programs did since the computer was started. No program can change it. All {a} entries here fit together: none was changed or left out.|Entry {a} does not fit the one before it. Something in this log was changed or left out, so do not rely on it.|Save log as a file|The log is saved as {a}|The log could not be saved: the disk is full, or cannot be written to.|System|Test area {a}
+#
+# ---- Taylor on the desktop (programs/taylor.txt). A bubble beside her holds about 400 letters
+out_stay|I'm staying here now. Click on me to send me away.
+out_not_open|I couldn't open that.
+out_no_window|There is no window called "{a}".
+rounds_head|What Taylor found when she checked your computer. She only looks, and changes nothing.
+rounds_line|{a}  Checked {b} things. 
+rounds_good|Everything is fine.
+rounds_all_good|Everything is fine. I checked {a} things: the activity log, your installed programs, free space and the firewall.
+rounds_found|I checked your computer and found something. {a}
+rounds_log|The activity log does not fit together: something in it was changed or left out.
+rounds_stopped|Programs that stopped because of a mistake in them: {a}.
+rounds_refused|Programs in test areas tried something that they are not allowed to do. It was refused {a} times.
+rounds_incomplete|The program "{a}" is not complete. Uninstall it and make it again.
+rounds_exchanged|The program "{a}" is not the one you installed. Uninstall it.
+rounds_no_files|The part of the system that looks after your files does not answer. Restart the computer.
+rounds_memory|Your files are only in memory, and are lost when you shut down.
+rounds_read_only|The disk with your files can only be read at the moment, so nothing can be saved.
+rounds_no_disk|The disk with your files was taken out. Put it back in.
+rounds_full|The disk with your files is almost full: {a} are free.
+rounds_wall|The firewall has blocked {a} connections since the computer was started.

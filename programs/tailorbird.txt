@@ -1,9 +1,10 @@
 # Tailorbird. Server 12. The person says what they want, and Taylor shows how it is built: each step, and each line as it is written.
 # This window belongs to the system, the work does not: it happens in a stall, and what this window shows of it is what it was told by
-# whoever works there. Whether something goes into the system is asked by another program, the checkweighman (programs/weigh.txt).
-use os, gui, icon, sprite, stall, files, words, crypto, desk, plain, shapes, voice, journal
+# whoever works there. Whether something goes into the system is asked by another program, the Safety check (programs/weigh.txt).
+# All longer texts are in assets/texts.txt, with names that begin with tb_, and what Taylor says is in assets/voice.txt.
+use os, gui, icon, sprite, stall, files, words, crypto, desk, plain, shapes, voice, journal, texts
 const S_G = 0
-const S_TAB = 1         # 0 build, 1 applications, 2 models, 3 journal
+const S_TAB = 1         # 0 ask Taylor, 1 what she made, 2 AI models, 3 activity log, 4 how she behaves
 const S_WISH = 2        # the field
 const S_STALL = 3       # the stall where work goes on: number | term << 8, or 0
 const S_LINES = 4       # the program as far as it was told
@@ -42,6 +43,11 @@ const S_NEXT = 36       # what comes when this is done, or ""
 const S_CARE = 37       # 1: somebody else reads it before it is weighed
 const S_PARTNERS = 39   # servers with tools of others: name|address, a line for each
 const S_NAME = 38       # the title, in the letters of the family
+const S_MENU = 40       # the list that is open above its button: 0 none, 1 AI models, 2 how thoroughly it is checked
+const S_MENUX = 41      # where that button is
+const S_ROLL = 42       # rows of it that are scrolled away
+const S_SAYS = 43       # what the page of AI models has to say about what was typed there, and whether that is good news
+const S_SURE = 44       # what is really to be deleted, or ""
 const TALKS = 200
 const MOST = 6000
 # The colours of the brand: ground, panel, text, quiet, teal, what needs attention, well, not well
@@ -60,8 +66,8 @@ const M_DONE = 3
 const M_STOP = 4
 
 fn main(wish) {
-    if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, "Tailorbird is open already", nil, nil) return 0 }
-    s = list(40)
+    if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, worded("tb_open", nil, nil), nil, nil) return 0 }
+    s = list(45)
     s[S_PARTNERS] = ""
     for i in 0 .. 38 { s[i] = 0 }
     s[S_LINES] = list(MOST)
@@ -69,6 +75,8 @@ fn main(wish) {
     s[S_TIMES] = list(TALKS)
     s[S_HIGHS] = list(TALKS)
     for i in S_KIND .. 35 { s[i] = "" }
+    for i in S_MENU .. 43 { s[i] = 0 }
+    s[S_SAYS] = two(1, "") s[S_SURE] = ""
     s[S_NEXT] = ""
     s[S_PAINTED] = 0 s[S_OUT] = 0 s[S_ASKED] = 0 s[S_KEEP] = 0
     s[S_FACTS] = ""
@@ -161,7 +169,7 @@ fn remembered() { d = read(MEMORY) if kind(d) != 2 { return "" } return d }
 fn about_her(s, p, w) {
     if p == "help" or p == "what can you do" or p == "who are you" {
         voice_(s, "who", "")
-        if s[S_MODEL] == 0 { voice_(s, "kits", "") }
+        if s[S_MODEL] == 0 { voice_(s, "templates", "") }
         return 1
     }
     if starts(p, "remember that ") or starts(p, "remember ") {
@@ -270,7 +278,7 @@ fn told(s, m) {
     if k == B_STEP and len(t) > 0 {
         put_talk(s, "S", t)
         mood(s, M_WORK)
-        if starts(t, "The checkweighman") { mood(s, M_WAIT) }
+        if t == worded("step_ask", nil, nil) { mood(s, M_WAIT) }
     }
     if k == B_NOTE { speak(s, t) }
     if k == B_SAY { i = find(arg(m, 1), 9, 0) voice_(s, t[0 : smaller(i, len(t))], t[smaller(i + 1, len(t)) : len(t)]) }
@@ -311,35 +319,53 @@ fn fact_of(s, n) {
 fn pen(s, which, size) { face(s[S_G], which | size << 8) }
 fn draw(s) {
     g = s[S_G]
-    c = g[G_C]
+    # while a list is open above the page, the mouse belongs to it and to nothing below
+    e = g[G_EVENT]
+    x = g[G_X]
+    if s[S_MENU] != 0 and e != E_KEY { g[G_EVENT] = 0 g[G_X] = -1000 }
     blank(g, GROUND)
-    if kind(s[S_NAME]) != 3 { s[S_NAME] = sprite(host(5, 12, "taylor/name.sprite", 0)) }
-    put_sprite(c, s[S_NAME], 20, 14)
-    x = g[G_WIDE] - 16
-    x = tab(s, 3, "Journal", x)
-    x = tab(s, 2, "Models", x)
-    x = tab(s, 1, "Made", x)
-    x = tab(s, 4, "With you", x)
-    x = tab(s, 0, "Taylor", x)
+    tabs(s)
     k = s[S_TAB]
     if k == 0 { building(s) }
     if k == 1 { applications(s) }
     if k == 2 { models(s) }
     if k == 3 { journal(s) }
     if k == 4 { with_you(s) }
+    g[G_EVENT] = e
+    g[G_X] = x
+    if s[S_MENU] != 0 { menu(s) }
     show(g)
 }
-fn tab(s, i, t, x) {
+data TAB_ORDER = 00 01 02 04 03
+# The pages. Their names stand beside the name of the program if there is room, and without it if not
+fn tabs(s) {
     g = s[S_G]
     c = g[G_C]
     pen(s, SANS, 15)
-    w = width(c, t) + 28
-    b = box(x - w, 14, w, 32)
+    room_ = 28
+    n = tabs_wide(c, room_)
+    if n > g[G_WIDE] - 16 { pen(s, SANS, 13) room_ = 12 n = tabs_wide(c, room_) }
+    x = 8
+    if n + 230 < g[G_WIDE] {
+        if kind(s[S_NAME]) != 3 { s[S_NAME] = sprite(host(5, 12, "taylor/name.sprite", 0)) }
+        put_sprite(c, s[S_NAME], 20, 14)
+        x = g[G_WIDE] - 16 - n
+    }
+    f = c[C_FONT]
+    for i in 0 .. 5 { c[C_FONT] = f x = tab(s, TAB_ORDER[i], x, room_) }
+}
+fn tabs_wide(c, room_) { n = 0 for i in 0 .. 5 { n += width(c, wording("tb_tabs", i, nil, nil)) + room_ + 4 } return n }
+fn tab(s, i, x, room_) {
+    g = s[S_G]
+    c = g[G_C]
+    t = wording("tb_tabs", i, nil, nil)
+    w = width(c, t) + room_
+    b = box(x, 14, w, 32)
     k = QUIET
-    if s[S_TAB] == i { k = WHITE pill(c, b, PANEL, 8) fill(c, box(bx(b) + 14, 44, w - 28, 2), 0xf2c230) } else { if hot(g, b) { pill(c, b, mix(GROUND, PANEL, 150), 8) } }
+    if s[S_TAB] == i { k = WHITE pill(c, b, PANEL, 8) fill(c, box(bx(b) + room_ / 2, 44, w - room_, 2), 0xf2c230) } else { if hot(g, b) { pill(c, b, mix(GROUND, PANEL, 150), 8) } }
     centred(c, b, t, k)
-    if clicked(g, b) { s[S_TAB] = i s[S_SCROLL] = 0 g[G_FIELD] = s[S_WISH] if i == 2 { g[G_FIELD] = 0 models_read(s) } again(g) }
-    return x - w - 4
+    if clicked(g, b) { s[S_TAB] = i s[S_SCROLL] = 0 s[S_SURE] = "" g[G_FIELD] = s[S_WISH] if i == 2 { g[G_FIELD] = 0 s[S_SAYS] = two(1, "") models_read(s) } again(g) }
+    return x + w + 4
 }
 fn press(s, b, t, w) {
     # w: colour | colour of the text << 32
@@ -369,32 +395,113 @@ fn entry(s, b, f, hint) {
 }
 fn building(s) {
     g = s[S_G]
-    c = g[G_C]
     h = g[G_HIGH]
     w = g[G_WIDE]
-    taylor(s, 16, 60)
-    talk(s, box(16, 276, 304, h - 356))
-    thing(s, box(330, 60, w - 346, h - 144))
-    # what is wanted, by whom, and the two buttons
+    end = h - 122
+    # in a narrow window Taylor leaves her place to what is said, and what is made stands below
+    if w < 780 {
+        k = (end - 60) * 2 / 5
+        talk(s, box(16, 60, w - 32, k))
+        thing(s, box(16, 70 + k, w - 32, end - 70 - k))
+    } else {
+        taylor(s, 16, 60)
+        talk(s, box(16, 276, 304, end - 276))
+        thing(s, box(330, 60, w - 346, end - 60))
+    }
+    asking(s, box(16, h - 112, w - 32, 98))
+}
+# Below: what is wanted, and in the second row who makes it, and how thoroughly it is checked
+fn asking(s, b) {
+    g = s[S_G]
+    c = g[G_C]
     pen(s, SANS, 15)
-    pill(c, box(16, h - 70, w - 32, 54), PANEL, 12)
-    hint = "What do you need? For example: a shopping list, a picture of a house, or open files"
-    if len(s[S_TARGET]) > 0 { hint = join("What should be different about ", title_at(s[S_TARGET]), "?") }
-    go = entry(s, box(24, h - 62, w - 416, 38), s[S_WISH], hint)
-    pen(s, SANS, 14)
-    if press(s, box(w - 384, h - 62, 130, 38), model_label(s), 0x1e3f5e | WHITE << 32) { s[S_MODEL] = (s[S_MODEL] + 1) % (model_count(s) + 1) if s[S_MODEL] == 0 { s[S_KEEP] = 0 s[S_CARE] = 0 } again(g) }
-    k = QUIET
-    t = "Once"
-    if s[S_CARE] { t = "Checked" k = 0xf2c230 }
-    if s[S_KEEP] > 0 { t = join("Again, ", decimal(s[S_KEEP]), "x") }
-    if press(s, box(w - 246, h - 62, 82, 38), t, 0x1e3f5e | k << 32) { keep_at_it(s) again(g) }
-    if s[S_STALL] == 0 { if press(s, box(w - 156, h - 62, 132, 38), "Tell Taylor", 0xf2c230 | 0x2b2410 << 32) or go { hear(s) again(g) } }
+    pill(c, b, PANEL, 12)
+    y = by(b) + 8
+    t = wording("tb_send", s[S_STALL] != 0, nil, nil)
+    w = width(c, t) + 40
+    f = box(bx(b) + 8, y, bw(b) - w - 24, 38)
+    hint = worded("tb_hint", nil, nil)
+    if len(s[S_TARGET]) > 0 { hint = worded("tb_change", title_at(s[S_TARGET]), nil) }
+    if width(c, hint) > bw(f) - 20 { hint = wording("tb_hint", 1, nil, nil) }
+    go = entry(s, f, s[S_WISH], hint)
+    r = box(bx(b) + bw(b) - w - 8, y, w, 38)
+    if s[S_STALL] == 0 { if press(s, r, t, 0xf2c230 | 0x2b2410 << 32) or go { hear(s) again(g) } }
     else {
-        if press(s, box(w - 156, h - 62, 132, 38), "Stop the work", NOTWELL | 0x33120a << 32) { stop_work(s, 1) again(g) }
+        if press(s, r, t, NOTWELL | 0x33120a << 32) { stop_work(s, 1) again(g) }
         # while something is being made she can still use the desk, answer and stop
         if go { hear_beside(s) again(g) }
     }
+    y += 47
+    pen(s, SANS, 14)
+    x = dropper(s, xy(bx(b) + 8, y), model_label(s), 1) + 8
+    if s[S_MODEL] > 0 { return dropper(s, xy(x, y), wording("tb_check", (s[S_CARE] != 0) + (s[S_KEEP] > 0) + (s[S_KEEP] > 2), nil, nil), 2) }
+    # without a model: what can be had
+    pen(s, SANS, 12)
+    w = bx(b) + bw(b) - x - 14
+    t = worded("tb_templates", nil, nil)
+    n = lines_in(c, t, larger(w, 40))
+    if n < 3 { flowing(g, box(x + 6, y + 18 - n * 8, w, n * 16), t, QUIET | 16 << 32) }
 }
+# A button with a small triangle: it opens list i above itself. Where the next one can begin
+fn dropper(s, at, t, i) {
+    g = s[S_G]
+    c = g[G_C]
+    w = width(c, t) + 46
+    b = box(bx(at), by(at), w, 34)
+    k = 0x1e3f5e
+    if hot(g, b) or s[S_MENU] == i { k = mix(k, WHITE, 36) }
+    pill(c, b, k, 8)
+    left(c, box(bx(b) + 14, by(b), 10, 34), t, WHITE)
+    for j in 0 .. 5 { fill(c, box(bx(b) + w - 23 + j, by(b) + 15 + j, 9 - 2 * j, 1), WHITE) }
+    if clicked(g, b) { s[S_MENU] = i s[S_MENUX] = bx(b) s[S_ROLL] = 0 again(g) }
+    return bx(b) + w
+}
+# The list that is open. Each row has a name and says what it means. The mouse elsewhere, or Esc, closes it
+fn menu(s) {
+    g = s[S_G]
+    c = g[G_C]
+    i = s[S_MENU]
+    n = 4
+    h = 62
+    if i == 1 { n = model_count(s) + 2 h = 48 }
+    seen_ = larger(1, smaller(n, (g[G_HIGH] - 130) / h))
+    w = smaller(520, g[G_WIDE] - 32)
+    b = box(smaller(s[S_MENUX], g[G_WIDE] - 16 - w), g[G_HIGH] - 72 - seen_ * h - 12, w, seen_ * h + 12)
+    plate(c, b, 0x3d6282 | 0x143048 << 32, 10)
+    s[S_ROLL] = larger(0, smaller(n - seen_, s[S_ROLL] - wheel(g, b)))
+    for k in 0 .. seen_ {
+        j = k + s[S_ROLL]
+        r = box(bx(b) + 6, by(b) + 6 + k * h, w - 12, h - 2)
+        if hot(g, r) { pill(c, r, 0x2a5273, 7) }
+        if menu_chosen(s, i, j) { fill(c, box(bx(r), by(r) + 8, 3, h - 18), 0xf2c230) }
+        pen(s, BOLD, 14)
+        left(c, box(bx(r) + 14, by(r) + 4, 10, 20), fitting(c, menu_text(s, i, j * 2), bw(r) - 28), WHITE)
+        pen(s, SANS, 13)
+        flowing(g, box(bx(r) + 14, by(r) + 24, bw(r) - 24, h - 28), menu_text(s, i, j * 2 + 1), QUIET | 17 << 32)
+        if clicked(g, r) { menu_take(s, i, j) s[S_MENU] = 0 again(g) }
+    }
+    if key(g, K_ESC) or g[G_EVENT] == E_DOWN and not within(b, g[G_X], g[G_Y]) { s[S_MENU] = 0 g[G_ACTIVE] = 0 again(g) }
+}
+fn menu_chosen(s, i, j) { if i == 1 { return j == s[S_MODEL] } return j == (s[S_CARE] != 0) + (s[S_KEEP] > 0) + (s[S_KEEP] > 2) }
+# Row k / 2 of list i: its name if k is even, otherwise what it means
+fn menu_text(s, i, k) {
+    if i == 2 { return wording("tb_menu_check", k, nil, nil) }
+    n = model_count(s)
+    if k < 2 { return wording("tb_menu_models", k, nil, nil) }
+    if k / 2 > n { return wording("tb_menu_models", 4 + (k & 1), nil, nil) }
+    l = model_line(s, k / 2 - 1)
+    if k & 1 == 0 { if piece_(l, 1) == "local" { return join(piece_(l, 3), " (", piece_(l, 0), ")") } return piece_(l, 0) }
+    if piece_(l, 1) == "local" { return wording("tb_menu_models", 2, nil, nil) }
+    return wording("tb_menu_models", 3, host_of(piece_(l, 2)), nil)
+}
+fn menu_take(s, i, j) {
+    if i == 2 { s[S_CARE] = j > 0 s[S_KEEP] = 0 if j == 2 { s[S_KEEP] = 2 } if j == 3 { s[S_KEEP] = 6 } return 0 }
+    if j > model_count(s) { s[S_TAB] = 2 s[S_G][G_FIELD] = 0 s[S_SAYS] = two(1, "") return models_read(s) }
+    s[S_MODEL] = j
+    if j == 0 { s[S_KEEP] = 0 s[S_CARE] = 0 }
+}
+# The computer in an address: what stands between // and the next /
+fn host_of(u) { i = where_is(u, "://", 0, 0) if i >= 0 { u = u[i + 3 : len(u)] } return u[0 : find(u, '/', 0)] }
 fn hear_beside(s) {
     w = trim(line_text(s[S_WISH]))
     p = plain_(w)
@@ -408,14 +515,6 @@ fn hear_beside(s) {
     if len(s[S_NEXT]) > 0 { return voice_(s, "next_full", "") }
     s[S_NEXT] = w
     voice_(s, "next", "")
-}
-fn keep_at_it(s) {
-    if s[S_MODEL] == 0 { return voice_(s, "no_model", "") }
-    k = s[S_KEEP]
-    # once; read by somebody else before it is weighed; that, and so often looked at again
-    if s[S_CARE] == 0 { s[S_CARE] = 1 return 0 }
-    if k == 0 { k = 2 } else if k == 2 { k = 6 } else { k = 0 s[S_CARE] = 0 }
-    s[S_KEEP] = k
 }
 # What was said, the newest at the bottom. Steps stand small between it, with their time
 fn talk(s, b) {
@@ -440,8 +539,9 @@ fn said_high(s, i, w) {
     h = s[S_HIGHS][i]
     if h > 0 { return h }
     t = s[S_TALK][i]
-    h = 22
-    if t[0] != 'S' { pen(s, SANS, 14) h = lines_in(s[S_G][G_C], talked(t), w - 20 - (t[0] == 'P') * 24) * 19 + 16 }
+    # a step has its time at the right, so it gets less of the line
+    if t[0] == 'S' { pen(s, SANS, 13) h = lines_in(s[S_G][G_C], talked(t), w - 86) * 18 + 5 }
+    else { pen(s, SANS, 14) h = lines_in(s[S_G][G_C], talked(t), w - 20 - (t[0] == 'P') * 24) * 19 + 16 }
     s[S_HIGHS][i] = h
     return h
 }
@@ -460,7 +560,7 @@ fn said(s, i, b) {
     c = s[S_G][G_C]
     t = s[S_TALK][i]
     y = by(b)
-    if t[0] == 'S' { return a_step(s, i, y) }
+    if t[0] == 'S' { return a_step(s, i, b) }
     h = s[S_HIGHS][i]
     k = WHITE
     x = bx(b)
@@ -469,8 +569,9 @@ fn said(s, i, b) {
     pen(s, SANS, 14)
     flowing(s[S_G], box(x + 10, y + 8, w - 20, h), talked(t), k | 19 << 32)
 }
-fn a_step(s, i, y) {
+fn a_step(s, i, b) {
     c = s[S_G][G_C]
+    y = by(b)
     pen(s, SANS, 13)
     over_ = i < s[S_SAID] - 1 or s[S_STALL] == 0
     end = s[S_END]
@@ -478,24 +579,28 @@ fn a_step(s, i, y) {
     for k in i + 1 .. s[S_SAID] { if s[S_TALK][k][0] == 'S' { end = s[S_TIMES][k] over_ = 1 break } }
     if s[S_STALL] != 0 and end <= s[S_TIMES][i] { end = now() over_ = 0 }
     if end < s[S_TIMES][i] { end = s[S_TIMES][i] }
-    if over_ { disc(c, 64, (y + 11) * 2, WELL | 7 << 32) } else { disc(c, 64, (y + 11) * 2, AMBER | 8 + now() / (SECOND / 4) % 3 << 32) }
+    if over_ { disc(c, bx(b) * 2 + 32, (y + 11) * 2, WELL | 7 << 32) } else { disc(c, bx(b) * 2 + 32, (y + 11) * 2, AMBER | 8 + now() / (SECOND / 4) % 3 << 32) }
     v = seconds(end - s[S_TIMES][i])
-    left(c, box(44, y, 10, 22), fitting(c, s[S_TALK][i][1 : len(s[S_TALK][i])], 206), QUIET)
-    left(c, box(314 - width(c, v), y, 10, 22), v, QUIET)
+    flowing(s[S_G], box(bx(b) + 28, y + 2, bw(b) - 86, s[S_HIGHS][i]), talked(s[S_TALK][i]), QUIET | 18 << 32)
+    left(c, box(bx(b) + bw(b) - 6 - width(c, v), y, 10, 22), v, QUIET)
 }
-fn seconds(n) { n = n / 1000000 if n < 1000 { return join(decimal(n), " ms") } return join(decimal(n / 1000), ".", decimal(n % 1000 / 100), " s") }
+# How long something took: always with its unit
+fn seconds(n) {
+    n = n / 1000000
+    if n < 60000 { return join(decimal(n / 1000), ".", decimal(n % 1000 / 100), " s") }
+    n = n / 1000
+    if n < 3600 { return join(decimal(n / 60), " min ", decimal(n % 60), " s") }
+    return join(decimal(n / 3600), " h ", decimal(n % 3600 / 60), " min")
+}
 fn head_text(s) {
-    if s[S_COUNT] == 0 { return "What I make stands here while I make it" }
-    t = join(decimal(s[S_SEEN]), " lines")
-    if len(s[S_KIND]) > 0 and s[S_KIND] != "app" { t = join("A ", s[S_KIND], "   ", t) }
-    v = fact_of(s, "compiling")
-    if v >= 0 { t = join(t, "   compiled in ", decimal(v), " ms") }
-    v = fact_of(s, "bytes")
-    if v >= 0 { t = join(t, "   ", size_text(v)) }
+    if s[S_COUNT] == 0 { return worded("tb_nothing_yet", nil, nil) }
+    k = s[S_KIND]
+    if len(k) == 0 { k = "app" }
+    t = join(worded(join("kind_", k), nil, nil), ": ", so_many(s[S_SEEN], "line"))
     v = fact_of(s, "ready")
-    if v >= 0 { t = join(t, "   ready after ", seconds(v * 1000000)) }
+    if v >= 0 { t = join(t, wording("tb_facts", 0, seconds(v * 1000000), nil)) }
     v = fact_of(s, "written")
-    if v >= 0 { t = join(t, "   ", decimal(v), " tokens of the model") }
+    if v > 0 { t = join(t, wording("tb_facts", 1, v, nil)) }
     return t
 }
 # What is being made: a picture as a picture, everything else as text
@@ -504,21 +609,25 @@ fn thing(s, b) {
     if s[S_KIND] == "picture" and s[S_COUNT] > 0 { return shapes_so_far(s, b) }
     return program(s, b)
 }
-# While there is nothing to show: what can be asked for, two in a row. A click writes it into the field, and the person can change it first
+# While there is nothing to show: what can be asked for. A click writes it into the field, and the person can change it first
 fn starters(s, b) {
     g = s[S_G]
     c = g[G_C]
     pill(c, b, 0x0b1d2f, 12)
-    pen(s, SANS, 13)
-    left(c, box(bx(b) + 24, by(b) + 18, 10, 24), "What I make will stand here. Begin with your own words, or with one of these:", QUIET)
+    pen(s, SANS, 14)
+    y = flowing(g, box(bx(b) + 24, by(b) + 18, bw(b) - 48, 60), worded("tb_start", nil, nil), QUIET | 20 << 32) + 12
     d = host(5, 12, "starters.txt", 0)
     if kind(d) != 2 { return 0 }
-    w = (bw(b) - 62) / 2
-    h = smaller(118, (bh(b) - 84) / 3)
+    cols = 1 + (bw(b) >= 540)
+    w = (bw(b) - 48 - (cols - 1) * 14) / cols
+    h = by(b) + bh(b) - 12 - y
+    n = smaller(6 / cols, h / 106)
+    if n < 1 { return 0 }
+    h = smaller(118, h / n - 12)
     at = 0
-    for i in 0 .. 6 {
+    for i in 0 .. n * cols {
         e = find(d, '\n', at)
-        if e > at { starter(s, box(bx(b) + 24 + (i & 1) * (w + 14), by(b) + 54 + i / 2 * (h + 14), w, h), d[at : e]) }
+        if e > at { starter(s, box(bx(b) + 24 + i % cols * (w + 14), y + i / cols * (h + 12), w, h), d[at : e]) }
         at = smaller(e + 1, len(d))
     }
 }
@@ -528,11 +637,11 @@ fn starter(s, b, l) {
     h = hot(g, b)
     plate(c, b, mix(PANEL, TEAL, h * 150) | mix(0x0f2740, PANEL, h * 160) << 32, 10)
     pen(s, BOLD, 15)
-    left(c, box(bx(b) + 16, by(b) + 10, 10, 22), piece_(l, 0), WHITE)
+    left(c, box(bx(b) + 16, by(b) + 8, 10, 22), piece_(l, 0), WHITE)
     pen(s, SANS, 14)
-    flowing(g, box(bx(b) + 16, by(b) + 36, bw(b) - 32, 40), piece_(l, 1), 0xc9d6e0 | 19 << 32)
+    flowing(g, box(bx(b) + 16, by(b) + 31, bw(b) - 32, 38), piece_(l, 1), 0xc9d6e0 | 18 << 32)
     pen(s, SANS, 12)
-    left(c, box(bx(b) + 16, by(b) + bh(b) - 27, 10, 20), fitting(c, piece_(l, 2), bw(b) - 32), QUIET)
+    left(c, box(bx(b) + 16, by(b) + bh(b) - 25, 10, 20), fitting(c, piece_(l, 2), bw(b) - 32), QUIET)
     if clicked(g, b) { line_set(s[S_WISH], piece_(l, 1)) g[G_FIELD] = s[S_WISH] again(g) }
 }
 
@@ -645,44 +754,78 @@ fn applications(s) {
     s[S_KEPT] = read("/kept/index")
     if kind(s[S_KEPT]) != 2 { s[S_KEPT] = "" }
     n = count(d, '\n')
-    pen(s, SANS, 15)
-    if n == 0 { flowing(g, box(20, 76, 600, 60), "Nothing yet. What Taylor makes and you let in is listed here. It can be changed and removed again.", QUIET | 22 << 32) return 0 }
-    r = box(16, 66, g[G_WIDE] - 32, g[G_HIGH] - 82)
-    s[S_SCROLL] = scroll(g, r, s[S_SCROLL] + wheel(g, r) * 58, n * 62 | bh(r) << 32)
+    pen(s, SANS, 14)
+    if n == 0 { flowing(g, box(20, 72, smaller(g[G_WIDE] - 40, 700), 100), worded("tb_made_empty", nil, nil), QUIET | 22 << 32) return 0 }
+    top = flowing(g, box(20, 66, g[G_WIDE] - 40, 60), worded("tb_made", nil, nil), QUIET | 20 << 32) + 10
+    # a narrow window has the buttons below the name
+    high = 64
+    if g[G_WIDE] < 900 { high = 104 }
+    made_rows(s, box(16, top, g[G_WIDE] - 32, g[G_HIGH] - top - 16), d, high)
+}
+fn made_rows(s, r, d, high) {
+    g = s[S_G]
+    n = count(d, '\n')
+    s[S_SCROLL] = scroll(g, r, s[S_SCROLL] + wheel(g, r) * 58, n * high | bh(r) << 32)
     c = g[G_C]
     old = c[C_CLIP]
     c[C_CLIP] = common(old, r)
     at = 0
-    y = 66 - s[S_SCROLL] + (n - 1) * 62
+    y = by(r) - s[S_SCROLL] + (n - 1) * high
     k = 0
     l = ""
     # the newest is at the top
     while at < len(d) {
         e = find(d, '\n', at)
-        if y > 0 and y < g[G_HIGH] { j = made_row(s, y, d[at : e]) if j > 0 { k = j l = copied(d[at : e]) } }
-        y -= 62
+        if y > by(r) - high and y < g[G_HIGH] { j = made_row(s, box(16, y, bw(r) - 18, high - 8), d[at : e]) if j > 0 { k = j l = copied(d[at : e]) } }
+        y -= high
         at = e + 1
     }
     c[C_CLIP] = old
-    if k > 0 { made_do(s, k, l) }
+    # what is scrolled out of sight cannot be pressed
+    if k > 0 and within(r, g[G_X], g[G_Y]) { made_do(s, k, l) }
 }
-# One of them. 1 open it, 2 change it, 3 away with it
-fn made_row(s, y, l) {
+# One of them. 1 open it, 2 change it, 3 away with it, 4 the version before, 5 away with it for good, 6 not after all
+fn made_row(s, b, l) {
     g = s[S_G]
     c = g[G_C]
-    w = g[G_WIDE] - 18
-    pill(c, box(16, y, w - 32, 54), PANEL, 10)
+    pill(c, b, PANEL, 10)
+    x = bx(b) + bw(b) - 12
+    y = by(b) + 11
+    if bh(b) > 80 { y = by(b) + bh(b) - 44 }
+    if s[S_SURE] == piece_(l, 0) {
+        pen(s, SANS, 14)
+        w = bw(b) - 270
+        if bh(b) > 80 { w = bw(b) - 36 }
+        flowing(g, box(bx(b) + 18, by(b) + 8, w, 40), worded("tb_uninstall", piece_(l, 2), nil), WHITE | 19 << 32)
+        x = x - pressed_word(s, x, y, 3 | NOTWELL << 32)
+        if x < 0 { return 5 }
+        if pressed_word(s, x, y, 5 | WHITE << 32) > 9999 { return 6 }
+        return 0
+    }
     pen(s, BOLD, 15)
-    left(c, box(34, y + 4, 10, 24), fitting(c, piece_(l, 2), w - 480), WHITE)
+    k = 3
+    if starts(piece_(l, 0), "/apps/") == 0 { k = 4 }
+    left(c, box(bx(b) + 18, by(b) + 5, 10, 24), fitting(c, piece_(l, 2), 340), WHITE)
     pen(s, SANS, 13)
-    left(c, box(34, y + 27, 10, 20), fitting(c, join(piece_(l, 1), "   ", piece_(l, 0)), w - 480), QUIET)
+    left(c, box(bx(b) + 18, by(b) + 28, 10, 20), fitting(c, join(worded(join("kind_", piece_(l, 1)), nil, nil), ", ", piece_(l, 0)), 380), QUIET)
     pen(s, SANS, 14)
-    r = 0
-    if press(s, box(w - 304, y + 10, 80, 34), "Open", TEAL | 0x06202b << 32) { r = 1 }
-    if press(s, box(w - 216, y + 10, 80, 34), "Change", 0x1e3f5e | WHITE << 32) { r = 2 }
-    if starts_in(s[S_KEPT], piece_(l, 0)) { if press(s, box(w - 402, y + 10, 90, 34), "Go back", 0x1e3f5e | WHITE << 32) { r = 4 } }
-    if press(s, box(w - 128, y + 10, 92, 34), "Remove", 0x1e3f5e | NOTWELL << 32) { r = 3 }
-    return r
+    x = x - pressed_word(s, x, y, k | NOTWELL << 32)
+    if x < 0 { return 3 }
+    x = x - pressed_word(s, x, y, 1 | WHITE << 32)
+    if x < 0 { return 2 }
+    if starts_in(s[S_KEPT], piece_(l, 0)) { x = x - pressed_word(s, x, y, 2 | WHITE << 32) if x < 0 { return 4 } }
+    if pressed_word(s, x, y, 0 | 0x06202b << 32) > 9999 { return 1 }
+    return 0
+}
+# The button number n of this page, which ends at x. How far the next one is, or a number so large that nothing is left if it was pressed
+fn pressed_word(s, x, y, w) {
+    n = w & 0xff
+    t = wording("tb_made_buttons", n, nil, nil)
+    v = width(s[S_G][G_C], t) + 28
+    k = 0x1e3f5e
+    if n == 0 { k = TEAL }
+    if press(s, box(x - v, y, v, 34), t, k | (w >> 32) << 32) { return 100000 }
+    return v + 8
 }
 fn starts_in(d, p) { return where_is(d, join("|", p, "|"), 0, 0) >= 0 }
 # Shows what is at p now, as if it had just been made
@@ -706,24 +849,30 @@ fn lay_out(s, p) {
 # What was there before the last change comes back. With "" it is whatever was changed or removed last
 fn bring_back(s, p) {
     v = ask(WEIGH | W_BACK << 8, p, nil, nil)
-    if kind(v) != 2 { v = "nothing answered" }
+    if kind(v) != 2 { v = "the Safety check does not answer" }
     if v[0] != '+' { return voice_(s, "bad_back", v) }
     s[S_LAST] = copied(v[1 : len(v)])
     s[S_TITLE] = title_at(s[S_LAST])
     lay_out(s, s[S_LAST])
-    ask(DESK | NOTIFY << 8, join(s[S_TITLE], " is as it was before"), nil, nil)
+    
     voice_(s, "back", s[S_TITLE])
 }
 fn made_do(s, k, l) {
     p = piece_(l, 0)
+    t = piece_(l, 2)
     again(s[S_G])
-    if k == 1 { return hands_on(s, 7, join(p, "|", piece_(l, 2))) }
-    if k == 2 { s[S_TARGET] = p s[S_TAB] = 0 s[S_G][G_FIELD] = s[S_WISH] return speak(s, join("What should be different about ", piece_(l, 2), "?")) }
-    if k == 4 { return bring_back(s, p) }
+    app = starts(p, "/apps/")
+    # what was saved in a program is not kept when it goes, so that is asked first
+    if k == 3 and app { if len(list_of(join(p, "/files"))) > 0 { s[S_SURE] = copied(p) return 0 } }
+    s[S_SURE] = ""
+    if k == 6 { return 0 }
+    if k == 1 { return hands_on(s, 7, join(p, "|", t)) }
+    if k == 2 { s[S_TARGET] = p s[S_TAB] = 0 s[S_G][G_FIELD] = s[S_WISH] return speak(s, worded("tb_change", t, nil)) }
+    if k == 4 { s[S_TAB] = 0 return bring_back(s, p) }
     n = p
-    if starts(p, "/apps/") { n = p[6 : len(p)] }
-    if kind(ask(WEIGH | W_REMOVE << 8, n, nil, nil)) == 0 { ask(DESK | NOTIFY << 8, "It could not be removed. It is still there.", nil, nil) return 0 }
-    ask(DESK | NOTIFY << 8, "Removed. Tell Taylor \"take it back\", and it is there again.", nil, nil)
+    if app { n = p[6 : len(p)] }
+    if kind(ask(WEIGH | W_REMOVE << 8, n, nil, nil)) == 0 { ask(DESK | NOTIFY << 8, wording("tb_deleted", 2, nil, nil), nil, nil) return 0 }
+    ask(DESK | NOTIFY << 8, wording("tb_deleted", app, fitting(s[S_G][G_C], t, 180), nil), nil, nil)
     d = read("/settings/made")
     o = ""
     at = 0
@@ -731,56 +880,92 @@ fn made_do(s, k, l) {
     write("/settings/made", o)
     if s[S_LAST] == p { s[S_LAST] = "" }
 }
-
 # ---- How she is with the person: only when she is called, always, or now and then
 fn with_you(s) {
     g = s[S_G]
     c = g[G_C]
     v = setting("taylor", "call")
     pen(s, SANS, 14)
-    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 44), "Taylor is a program, and she is here for one person at a time: you. You decide how near she is. She never speaks up to offer help you did not ask for.", QUIET | 20 << 32) + 14
-    y = a_way(s, y, texts3("call", "When I call her", "She stays in this window, and comes out when you ask for something on the desk. Then she goes back."))
-    y = a_way(s, y, texts3("stay", "Stay with me", "She sits on the desk until you send her away with one click. She sleeps if nothing happens for two minutes."))
-    y = a_way(s, y, texts3("rounds 60", "Make rounds", "She looks in, checks that everything is as it should be, writes it down in your notes, and goes. She says something only if there is something to say. She only looks, asks no model and sends nothing."))
-    if starts(v, "rounds ") {
-        n = number(v[7 : len(v)])
-        pen(s, SANS, 14)
-        left(c, box(36, y - 4, 200, 34), "How often", QUIET)
-        at = 0
-        for i in 0 .. 4 {
-            t = "15 minutes" m = 15
-            if i == 1 { t = "1 hour" m = 60 } if i == 2 { t = "4 hours" m = 240 } if i == 3 { t = "1 day" m = 1440 }
-            k = 0x1e3f5e
-            if m == n { k = 0x2f6d92 }
-            if press(s, box(130 + i * 112, y - 4, 104, 34), t, k | WHITE << 32) { she(s, join("rounds ", decimal(m))) }
-        }
-        if press(s, box(130 + 4 * 112, y - 4, 130, 34), "A round now", TEAL | 0x06202b << 32) { ask(14 | 5 << 8, nil, nil, nil) }
-        y += 46
-    }
+    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 60), worded("tb_ways", nil, nil), QUIET | 20 << 32) + 10
+    y = a_way(s, y, "call")
+    y = a_way(s, y, "stay")
+    y = a_way(s, y, "rounds 60")
+    if starts(v, "rounds ") { y = how_often(s, y, number(v[7 : len(v)])) }
     pen(s, SANS, 14)
-    t = "She moves"
-    if setting("movement", "yes") == "no" { t = "She does not move" }
-    if press(s, box(20, y + 6, 190, 36), t, 0x1e3f5e | WHITE << 32) { m = "no" if t != "She moves" { m = "yes" } ask(DESK | SET << 8, "movement", m, nil) ask(14 | 4 << 8, nil, nil, nil) again(g) }
-    left(c, box(224, y + 6, 10, 36), "For whoever is disturbed by movement: she is then simply where she should be.", QUIET)
+    on_ = setting("movement", "yes") != "no"
+    if switch_(s, box(20, y + 4, g[G_WIDE] - 40, 34), "tb_moves", on_) { m = "yes" if on_ { m = "no" } ask(DESK | SET << 8, "movement", m, nil) ask(14 | 4 << 8, nil, nil, nil) again(g) }
+    y = how_she_talks(s, y + 46)
     t = remembered()
-    if len(t) == 0 { t = "nothing yet. Tell her: remember that ..." }
     pen(s, BOLD, 14)
-    left(c, box(20, y + 60, 10, 24), "What she should remember", WHITE)
+    x = left(c, box(20, y + 6, 10, 26), worded("tb_memory", nil, nil), WHITE)
     pen(s, SANS, 14)
-    flowing(g, box(20, y + 86, g[G_WIDE] - 40, larger(0, g[G_HIGH] - y - 96)), t, QUIET | 20 << 32)
+    if len(t) == 0 { t = wording("tb_memory", 1, nil, nil) } else { if press(s, box(x + 16, y + 3, width(c, wording("tb_memory", 2, nil, nil)) + 28, 30), wording("tb_memory", 2, nil, nil), 0x1e3f5e | WHITE << 32) { ask(DESK | LAUNCH << 8, "text", MEMORY, nil) } }
+    n = larger(0, g[G_HIGH] - y - 50)
+    flowing(g, box(20, y + 38, g[G_WIDE] - 40, n), t, QUIET | 20 << 32)
 }
-fn texts3(a, b, c) { l = list(3) l[0] = a l[1] = b l[2] = c return l }
-fn she(s, v) { ask(DESK | SET << 8, "taylor", v, nil) ask(14 | 4 << 8, nil, nil, nil) again(s[S_G]) }
-# w: its setting, what it is called, and what it means
-fn a_way(s, y, w) {
-    v = w[0]
-    t = w[1]
-    about = w[2]
+# How many minutes between two check-ups. m: now
+fn how_often(s, y, m) {
     g = s[S_G]
     c = g[G_C]
-    b = box(16, y, g[G_WIDE] - 32, 62)
-    now_ = setting("taylor", "call")
-    on = now_ == v or starts(v, "rounds") and starts(now_, "rounds")
+    pen(s, SANS, 14)
+    x = left(c, box(54, y - 2, 10, 34), worded("tb_often", nil, nil), QUIET) + 14
+    for i in 0 .. 4 {
+        n = 15
+        if i == 1 { n = 60 } if i == 2 { n = 240 } if i == 3 { n = 1440 }
+        k = 0x1e3f5e
+        if m == n { k = 0x2f6d92 }
+        t = wording("tb_often", i + 1, nil, nil)
+        w = width(c, t) + 24
+        if press(s, box(x, y - 2, w, 34), t, k | WHITE << 32) { she(s, join("rounds ", decimal(n))) }
+        x += w + 8
+    }
+    t = wording("tb_often", 5, nil, nil)
+    if press(s, box(x + 8, y - 2, width(c, t) + 28, 34), t, TEAL | 0x06202b << 32) { ask(14 | 5 << 8, nil, nil, nil) }
+    return y + 44
+}
+# Something that is on or off, what it is, and what for. 1 if it was clicked
+fn switch_(s, b, name, on_) {
+    g = s[S_G]
+    c = g[G_C]
+    q = box(bx(b), by(b) + 6, 40, 22)
+    k = 0x3d5a73
+    if on_ { k = TEAL }
+    hot(g, b)
+    pill(c, q, k, 11)
+    disc(c, (bx(q) + 11 + on_ * 18) * 2, (by(q) + 11) * 2, WHITE | 17 << 32)
+    pen(s, BOLD, 14)
+    x = left(c, box(bx(b) + 54, by(b), 10, 34), worded(name, nil, nil), WHITE) + 16
+    pen(s, SANS, 13)
+    w = bx(b) + bw(b) - x
+    t = wording(name, 1, nil, nil)
+    n = lines_in(c, t, w)
+    flowing(g, box(x, by(b) + 17 - n * 9, w, n * 18), t, QUIET | 18 << 32)
+    return clicked(g, b)
+}
+fn how_she_talks(s, y) {
+    c = s[S_G][G_C]
+    v = read("/settings/voice")
+    plain_one = 0
+    if kind(v) == 2 { plain_one = starts(v, "plain") }
+    pen(s, BOLD, 14)
+    x = left(c, box(20, y, 10, 34), worded("tb_talks", nil, nil), WHITE) + 16
+    pen(s, SANS, 14)
+    for i in 0 .. 2 {
+        t = wording("tb_talks", i + 1, nil, nil)
+        w = width(c, t) + 28
+        k = 0x1e3f5e
+        if i == plain_one { k = 0x2f6d92 }
+        if press(s, box(x, y, w, 34), t, k | WHITE << 32) { t = "taylor\n" if i { t = "plain\n" } write("/settings/voice", t) again(s[S_G]) }
+        x += w + 8
+    }
+    return y + 42
+}
+fn she(s, v) { ask(DESK | SET << 8, "taylor", v, nil) ask(14 | 4 << 8, nil, nil, nil) again(s[S_G]) }
+fn is_way(v) { now_ = setting("taylor", "call") return now_ == v or starts(v, "rounds") and starts(now_, "rounds") }
+fn way_drawn(s, b, name, on) {
+    g = s[S_G]
+    c = g[G_C]
+    y = by(b)
     k = PANEL
     if on { k = 0x1e3f5e } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
     pill(c, b, k, 10)
@@ -788,13 +973,28 @@ fn a_way(s, y, w) {
     disc(c, 72, (y + 22) * 2, k | 11 << 32)
     if on { disc(c, 72, (y + 22) * 2, 0xf2c230 | 8 << 32) }
     pen(s, BOLD, 15)
-    left(c, box(54, y + 9, 10, 26), t, WHITE)
-    pen(s, SANS, 13)
-    flowing(g, box(210, y + 13, bw(b) - 214, 40), about, QUIET | 18 << 32)
-    if clicked(g, b) and not on { she(s, v) }
-    return y + 70
+    left(c, box(54, y + 9, 10, 26), worded(name, nil, nil), WHITE)
 }
-
+# One of three ways, v: its setting. Its name and what it means are in the text "tb_way_" and the first word of it
+fn a_way(s, y, v) {
+    g = s[S_G]
+    c = g[G_C]
+    name = join("tb_way_", v[0 : find(v, ' ', 0)])
+    pen(s, SANS, 13)
+    x = 250
+    if g[G_WIDE] < 780 { x = 54 }
+    w = g[G_WIDE] - x - 30
+    t = wording(name, 1, nil, nil)
+    n = lines_in(c, t, w)
+    top = 12
+    if x < 100 { top = 34 }
+    b = box(16, y, g[G_WIDE] - 32, larger(46, top + n * 18 + 12))
+    way_drawn(s, b, name, is_way(v))
+    pen(s, SANS, 13)
+    flowing(g, box(x, y + top + 1, w, n * 18), t, QUIET | 18 << 32)
+    if clicked(g, b) and not is_way(v) { she(s, v) }
+    return y + bh(b) + 8
+}
 # ---- Models
 data EXAMPLES = "# name | kind | address | what it is called there | tokens at most in an answer\nclaude|anthropic|https://api.anthropic.com/v1/messages|claude-opus-5-6|16000\nhome|openai|http://10.0.2.2:8080/v1/chat/completions|local|8000\n"
 fn models_read(s) {
@@ -805,7 +1005,7 @@ fn models_read(s) {
     d = read("/settings/partners")
     o = ""
     at = 0
-    if kind(d) == 2 { while at < len(d) { e = find(d, '\n', at) if find(d, '|', at) < e { o = join(o, trim(d[at : e]), "\n") } at = e + 1 } }
+    if kind(d) == 2 { while at < len(d) { e = find(d, '\n', at) if find(d, '|', at) < e and not remark(d[at : e]) { o = join(o, trim(d[at : e]), "\n") } at = e + 1 } }
     s[S_PARTNERS] = o
     if s[S_MODEL] > model_count(s) { s[S_MODEL] = 0 }
 }
@@ -813,50 +1013,197 @@ fn model_count(s) { return count(s[S_MODELS], '\n') }
 fn model_line(s, i) { l = s[S_MODELS] at = 0 while i > 0 { at = find(l, '\n', at) + 1 i -= 1 } return l[at : find(l, '\n', at)] }
 fn piece_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return trim(l[at : find(l, '|', at)]) }
 fn model_name(s) { if s[S_MODEL] == 0 { return "" } return piece_(model_line(s, s[S_MODEL] - 1), 0) }
-fn model_label(s) { if s[S_MODEL] == 0 { return "Kits, no model" } return join("Model: ", model_name(s)) }
+fn model_label(s) { if s[S_MODEL] == 0 { return wording("tb_model", 1, nil, nil) } return worded("tb_model", model_name(s), nil) }
+# The list above, and below it a form in which an entry is made or changed
 fn models(s) {
     g = s[S_G]
     c = g[G_C]
     pen(s, SANS, 14)
-    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 66), "A model gets your wish and a page about the language, and what it answers is a proposal. Its key stays with the program that talks to it: neither the work in the stall nor the model ever sees it. Models without encryption are only asked in your own network.", QUIET | 21 << 32) + 12
-    n = model_count(s)
-    f = s[S_FIELDS]
-    for i in 0 .. n { model_row(s, i, y) y += 54 }
-    y = partner_rows(s, y) + 8
-    pen(s, SANS, 14)
-    entry(s, box(16, y, 150, 36), f[0], "name")
-    kind_ = piece_(line_text(f[1]), 0)
-    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x1e3f5e | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else if kind_ == "openai" { line_set(f[1], "local") } else if kind_ == "local" { line_set(f[1], "tools, MCP") } else { line_set(f[1], "anthropic") } again(g) }
-    entry(s, box(302, y, g[G_WIDE] - 318, 36), f[2], "address, https://...")
-    y += 44
-    if starts(kind_, "tools") { secret_entry(s, box(16, y, g[G_WIDE] - 32, 36), f[5], "key, if the server wants one (stays as it is if this is empty)") } else {
-        entry(s, box(16, y, 278, 36), f[3], "what it is called there")
-        entry(s, box(302, y, 150, 36), f[4], "tokens at most")
-        secret_entry(s, box(460, y, g[G_WIDE] - 476, 36), f[5], "key (stays as it is if this is empty)")
-    }
-    y += 48
-    if press(s, box(16, y, 150, 36), "Keep it", TEAL | 0x06202b << 32) { keep_model(s) }
-    if press(s, box(g[G_WIDE] - 186, y, 170, 36), "Gallery of models", 0x1e3f5e | WHITE << 32) { ask(DESK | LAUNCH << 8, "gallery", nil, nil) }
-    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x1e3f5e | NOTWELL << 32) { if starts(kind_, "tools") { change_partners(s, line_text(f[0]), nil, "") } else { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) } s[S_PICK] = 0 models_read(s) again(g) } }
+    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 60), worded("tb_models", nil, nil), QUIET | 20 << 32) + 10
+    n = model_count(s) + count(s[S_PARTNERS], '\n')
+    # the form keeps its place, and what does not fit above it can be scrolled
+    f = larger(y + 60, g[G_HIGH] - 286)
+    r = box(16, y, g[G_WIDE] - 32, smaller(f - y - 10, n * 54))
+    if n * 54 < f - y - 10 { f = y + larger(n * 54, 10) + 10 }
+    s[S_SCROLL] = scroll(g, r, s[S_SCROLL] + wheel(g, r) * 54, n * 54 | bh(r) << 32)
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, r)
+    if c[C_CLIP] != 0 { for i in 0 .. n { b = box(16, y + i * 54 - s[S_SCROLL], bw(r) - 16, 46) if by(b) > y - 50 and by(b) < y + bh(r) { model_row(s, i, b, within(r, g[G_X], g[G_Y])) } } }
+    c[C_CLIP] = old
+    model_form(s, f)
 }
-fn model_row(s, i, y) {
+# Entry i: first the models, then the servers with tools
+fn model_row(s, i, b, there) {
+    g = s[S_G]
+    k = PANEL
+    if s[S_PICK] == i + 1 { k = 0x1e3f5e } else if there and hot(g, b) { k = mix(PANEL, WHITE, 16) }
+    pill(g[G_C], b, k, 9)
+    m = i < model_count(s)
+    if m { l = model_line(s, i) } else { l = partner_at(s, i - model_count(s)) }
+    row_said(s, b, l, m)
+    if there and clicked(g, b) { model_picked(s, i, l, m) }
+}
+# Its name, where it is, and at the right whether it can be used
+fn row_said(s, b, l, m) {
+    c = s[S_G][G_C]
+    n = 4
+    k = QUIET
+    if m { n = state_of(l) if n == 2 { k = AMBER } else { k = WELL } }
+    t = wording("tb_model_state", n, nil, nil)
+    pen(s, SANS, 13)
+    w = width(c, t)
+    x = bx(b) + 16
+    left(c, box(x + bw(b) - 32 - w, by(b), 10, 46), t, k)
+    t = where_it_is(l, m, n)
+    left(c, box(x + 174, by(b), 10, 46), fitting(c, t, bw(b) - 230 - w), QUIET)
+    pen(s, BOLD, 14)
+    left(c, box(x, by(b), 10, 46), fitting(c, piece_(l, 0), 164), WHITE)
+}
+# What it is, and on which computer: that decides who reads what is asked
+fn where_it_is(l, m, n) {
+    if not m { return host_of(piece_(l, 1)) }
+    if n == 0 { return piece_(l, 3) }
+    return join(piece_(l, 3), ", ", host_of(piece_(l, 2)))
+}
+# 0 it runs here, 1 ready, 2 it needs a key and has none, 3 it needs none
+fn state_of(l) {
+    if piece_(l, 1) == "local" { return 0 }
+    if piece_(l, 5) == "yes" { return 1 }
+    if piece_(l, 1) == "openai" and starts(piece_(l, 2), "http://") { return 3 }
+    return 2
+}
+fn partner_at(s, i) { l = s[S_PARTNERS] at = 0 while i > 0 { at = find(l, '\n', at) + 1 i -= 1 } return copied(l[at : find(l, '\n', at)]) }
+fn model_picked(s, i, l, m) {
+    f = s[S_FIELDS]
+    s[S_PICK] = i + 1
+    s[S_SURE] = ""
+    s[S_SAYS] = two(1, "")
+    for j in 0 .. 5 { line_set(f[j], "") }
+    if m { for j in 0 .. 5 { line_set(f[j], piece_(l, j)) } } else { line_set(f[0], piece_(l, 0)) line_set(f[1], "tools, MCP") line_set(f[2], piece_(l, 1)) }
+    line_set(f[5], "")
+    again(s[S_G])
+}
+data KINDS = "anthropic\0openai\0local\0tools, MCP\0"
+fn kind_name(i) { at = 0 while i > 0 { at = find(KINDS, 0, at) + 1 i -= 1 } return KINDS[at : find(KINDS, 0, at)] }
+# Which of the four kinds stands in the form
+fn kind_there(s) { t = piece_(line_text(s[S_FIELDS][1]), 0) for i in 0 .. 4 { if t == kind_name(i) { return i } } return 0 }
+fn model_form(s, y) {
     g = s[S_G]
     c = g[G_C]
     f = s[S_FIELDS]
-    l = model_line(s, i)
-    b = box(16, y, g[G_WIDE] - 32, 46)
-    k = PANEL
-    if s[S_PICK] == i + 1 { k = 0x1e3f5e } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
-    pill(c, b, k, 9)
+    w = g[G_WIDE] - 32
+    fill(c, box(16, y, w, 1), PANEL)
+    t = worded("tb_form", nil, nil)
+    if s[S_PICK] > 0 { t = wording("tb_form", 1, line_text(f[0]), nil) }
     pen(s, BOLD, 14)
-    left(c, box(32, y, 10, 46), piece_(l, 0), WHITE)
+    left(c, box(20, y + 6, 10, 26), fitting(c, t, w - 240), WHITE)
+    pen(s, SANS, 14)
+    t = wording("tb_form_buttons", 3, nil, nil)
+    n = width(c, t) + 32
+    if press(s, box(16 + w - n, y + 8, n, 32), t, 0x1e3f5e | WHITE << 32) { ask(DESK | LAUNCH << 8, "gallery", nil, nil) }
+    k = kind_there(s)
+    if s[S_PICK] == 0 { x = kinds_shown(s, y + 38, k) if x >= 0 { k = x take_kind(s, k) again(g) } }
+    y += 78
+    a = smaller(300, w / 2 - 6)
+    labelled(s, box(16, y, a, 56), 0, k)
+    labelled(s, box(24 + a, y, w - a - 8, 56), 2, k)
+    y += 62
+    if k == 3 { labelled(s, box(16, y, w, 56), 5, k) } else {
+        labelled(s, box(16, y, a, 56), 3, k)
+        if k != 2 { labelled(s, box(24 + a, y, w - a - 8, 56), 5, k) } else { labelled(s, box(24 + a, y, w - a - 8, 56), 4, k) }
+    }
+    y += 64
+    # how long an answer may be, for models elsewhere: a number, and beside it what it means
+    if k < 2 {
+        entry(s, box(16, y, 90, 32), f[4], "8000")
+        pen(s, SANS, 13)
+        flowing(g, box(116, y - 1, w - 400, 36), worded("tb_longest", nil, nil), QUIET | 17 << 32)
+    }
+    form_buttons(s, y)
+}
+# The four kinds beside each other. Which one was clicked, or -1
+fn kinds_shown(s, y, now_) {
+    c = s[S_G][G_C]
+    x = 16
+    r = -1
+    for i in 0 .. 4 {
+        pen(s, SANS, 13)
+        t = wording("tb_kinds", i, nil, nil)
+        w = width(c, t) + 24
+        k = 0x1e3f5e
+        if i == now_ { k = 0x2f6d92 }
+        if press(s, box(x, y, w, 30), t, k | WHITE << 32) { r = i }
+        x += w + 6
+    }
+    return r
+}
+# The address of a company is known, so nobody has to type it
+fn take_kind(s, k) {
+    f = s[S_FIELDS]
+    line_set(f[1], kind_name(k))
+    a = line_text(f[2])
+    if len(a) == 0 or a == wording("tb_example", 2, nil, nil) or a == wording("tb_example_openai", 2, nil, nil) {
+        line_set(f[2], "")
+        if k == 0 { line_set(f[2], wording("tb_example", 2, nil, nil)) }
+        if k == 1 { line_set(f[2], wording("tb_example_openai", 2, nil, nil)) }
+    }
+}
+# Field number i, with what belongs into it written above. An example stands in it as long as it is empty
+fn labelled(s, b, i, k) {
+    c = s[S_G][G_C]
+    f = s[S_FIELDS][i]
+    n = i
+    if k > 1 { n = i + 6 * (k - 1) }
     pen(s, SANS, 13)
-    left(c, box(150, y, 10, 46), fitting(c, join(piece_(l, 3), "   ", piece_(l, 2)), g[G_WIDE] - 400), QUIET)
-    t = "no key"
-    k = AMBER
-    if piece_(l, 1) == "local" { t = "runs here" k = WELL } else if piece_(l, 5) == "yes" { t = "has a key" k = WELL } else if piece_(l, 1) == "openai" and starts(piece_(l, 2), "http://") { t = "needs none" k = QUIET }
-    left(c, box(g[G_WIDE] - 40 - width(c, t), y, 10, 46), t, k)
-    if clicked(g, b) { s[S_PICK] = i + 1 for j in 0 .. 5 { line_set(f[j], piece_(l, j)) } line_set(f[5], "") again(g) }
+    left(c, box(bx(b) + 2, by(b), 10, 18), fitting(c, wording("tb_label", n, nil, nil), bw(b)), QUIET)
+    pen(s, SANS, 14)
+    r = box(bx(b), by(b) + 20, bw(b), 34)
+    e = "tb_example"
+    if k == 1 { e = "tb_example_openai" }
+    if k == 2 { e = "tb_example_local" }
+    if k == 3 { e = "tb_example_tools" }
+    if i != 5 { return entry(s, r, f, wording(e, i, nil, nil)) }
+    n = s[S_PICK] > 0
+    secret_entry(s, r, f, wording("tb_key_hint", n, nil, nil))
+}
+# Keep it, away with it, or not after all. And what there is to say about it
+fn form_buttons(s, y) {
+    g = s[S_G]
+    c = g[G_C]
+    pen(s, SANS, 14)
+    x = g[G_WIDE] - 16
+    sure = len(s[S_SURE]) > 0
+    t = worded("tb_form_buttons", nil, nil)
+    if sure { t = wording("tb_sure", 1, nil, nil) }
+    w = width(c, t) + 36
+    k = TEAL | 0x06202b << 32
+    if sure { k = NOTWELL | 0x33120a << 32 }
+    if press(s, box(x - w, y, w, 34), t, k) { if sure { model_away(s) } else { keep_model(s) } again(g) }
+    x = x - w - 8
+    if s[S_PICK] > 0 {
+        t = wording("tb_form_buttons", 2, nil, nil)
+        w = width(c, t) + 32
+        if press(s, box(x - w, y, w, 34), t, 0x1e3f5e | WHITE << 32) { empty_form(s) s[S_SAYS] = two(1, "") again(g) }
+        x = x - w - 8
+        if not sure {
+            t = wording("tb_form_buttons", 1, nil, nil)
+            w = width(c, t) + 32
+            if press(s, box(x - w, y, w, 34), t, 0x1e3f5e | NOTWELL << 32) { s[S_SURE] = copied(line_text(s[S_FIELDS][0])) s[S_SAYS] = two(0, worded("tb_sure", s[S_SURE], nil)) again(g) }
+        }
+    }
+    k = WELL
+    if s[S_SAYS][0] == 0 { k = NOTWELL }
+    pen(s, SANS, 14)
+    flowing(g, box(20, y + 38, g[G_WIDE] - 40, larger(0, g[G_HIGH] - y - 42)), s[S_SAYS][1], k | 18 << 32)
+}
+fn empty_form(s) { f = s[S_FIELDS] k = kind_there(s) for i in 0 .. 6 { line_set(f[i], "") } s[S_PICK] = 0 s[S_SURE] = "" take_kind(s, k) }
+# The entry in the form goes, and its key too
+fn model_away(s) {
+    n = copied(s[S_SURE])
+    if kind_there(s) == 3 { change_partners(s, n, nil, "") } else { ask(MODELS | M_KEY << 8, n, "", nil) change_list(s, n, nil) }
+    empty_form(s)
+    s[S_SAYS] = two(1, wording("tb_form_says", 3, n, nil))
+    models_read(s)
 }
 # Whoever looks over a shoulder sees how long it is, and nothing else
 fn secret_entry(s, b, f, hint) {
@@ -867,34 +1214,6 @@ fn secret_entry(s, b, f, hint) {
     fill(c, inner(b, 4), 0x0b1d2f)
     for i in 0 .. smaller(n, (bw(b) - 24) / 9) { disc(c, (bx(b) + 14 + i * 9) * 2, (by(b) + bh(b) / 2) * 2, WHITE | 5 << 32) }
 }
-fn partner_rows(s, y) {
-    g = s[S_G]
-    c = g[G_C]
-    f = s[S_FIELDS]
-    d = s[S_PARTNERS]
-    at = 0
-    i = 100
-    while at < len(d) {
-        e = find(d, '\n', at)
-        l = d[at : e]
-        at = e + 1
-        if remark(l) { continue }
-        i += 1
-        b = box(16, y, g[G_WIDE] - 32, 46)
-        k = PANEL
-        if s[S_PICK] == i { k = 0x1e3f5e } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
-        pill(c, b, k, 9)
-        pen(s, BOLD, 14)
-        left(c, box(32, y, 10, 46), piece_(l, 0), WHITE)
-        pen(s, SANS, 13)
-        left(c, box(150, y, 10, 46), fitting(c, piece_(l, 1), g[G_WIDE] - 420), QUIET)
-        t = "tools, each use is asked for"
-        left(c, box(g[G_WIDE] - 40 - width(c, t), y, 10, 46), t, QUIET)
-        if clicked(g, b) { s[S_PICK] = i line_set(f[0], piece_(l, 0)) line_set(f[1], "tools, MCP") line_set(f[2], piece_(l, 1)) line_set(f[5], "") again(g) }
-        y += 54
-    }
-    return y
-}
 # The server n gets this address, or goes if that is nil
 # A line that is empty or begins with # says nothing
 fn remark(l) { l = trim(l) if len(l) == 0 { return 1 } return l[0] == '#' }
@@ -904,33 +1223,40 @@ fn change_partners(s, n, address, key) {
     at = 0
     while at < len(d) { e = find(d, '\n', at) if piece_(d[at : e], 0) != n and not remark(d[at : e]) { o = join(o, d[at : e], "\n") } at = e + 1 }
     if kind(address) == 2 { o = join(o, n, "|", address, "\n") }
-    if kind(write("/settings/partners", o)) == 0 { ask(DESK | NOTIFY << 8, "It could not be kept.", nil, nil) return 0 }
+    if kind(write("/settings/partners", o)) == 0 { return 0 }
     # an empty key takes away the old one. With an address and no key the old one stays
-    if kind(address) == 0 or len(key) > 0 { ask(WEIGH | W_PKEY << 8, n, key, nil) }
+    if kind(address) == 0 or len(key) > 0 { v = ask(WEIGH | W_PKEY << 8, n, key, nil) if kind(v) != 2 { return 0 } return v == "+" }
+    return 1
 }
+# 1 it is kept. What was wrong stands in the window, below the form
+fn not_good(s, i) { s[S_SAYS] = two(0, wording("tb_form_says", i, nil, nil)) return 0 }
+fn no_bar(t) { t = copied(t) for i in 0 .. len(t) { if t[i] == '|' { t[i] = ' ' } } return t }
 fn keep_model(s) {
     f = s[S_FIELDS]
     n = trim(line_text(f[0]))
     for i in 0 .. len(n) { if n[i] == '/' or n[i] == '|' or n[i] == ' ' or n[i] == '#' { n = "" break } }
-    if len(n) == 0 or n[0 : smaller(1, len(n))] == "." { ask(DESK | NOTIFY << 8, "It needs a name without spaces, #, / and |", nil, nil) return 0 }
-    if starts(line_text(f[1]), "tools") {
-        a = trim(line_text(f[2]))
-        if not starts(a, "http://") and not starts(a, "https://") or find(a, '|', 0) < len(a) { ask(DESK | NOTIFY << 8, "Its address begins with https://", nil, nil) return 0 }
-        k = trim(line_text(f[5]))
-        change_partners(s, n, a, k)
-        line_set(f[5], "") paste(f[5][L_TEXT], 0, bytes(len(k)))
-        models_read(s)
-        return again(s[S_G])
+    if len(n) == 0 { return not_good(s, 0) }
+    if n[0] == '.' { return not_good(s, 0) }
+    k = kind_there(s)
+    a = trim(line_text(f[2]))
+    if k != 2 and not starts(a, "http://") and not starts(a, "https://") or find(a, '|', 0) < len(a) { return not_good(s, 1) }
+    p = trim(line_text(f[5]))
+    ok = 1
+    if k == 3 { ok = change_partners(s, n, a, p) } else {
+        w = number(line_text(f[4]))
+        if w < 100 { w = 8000 }
+        l = join(n, "|", kind_name(k), "|", a)
+        l = join(l, "|", no_bar(trim(line_text(f[3]))), "|", decimal(w))
+        ok = change_list(s, n, l)
+        if ok and len(p) > 0 { ok = kind(ask(MODELS | M_KEY << 8, n, p, nil)) == 1 }
     }
-    w = number(line_text(f[4]))
-    if w < 100 { w = 8000 }
-    l = join(n, "|", trim(line_text(f[1])), "|", trim(line_text(f[2])))
-    l = join(l, "|", trim(line_text(f[3])), "|", decimal(w))
-    change_list(s, n, l)
-    k = trim(line_text(f[5]))
-    if len(k) > 0 { ask(MODELS | M_KEY << 8, n, k, nil) line_set(f[5], "") paste(f[5][L_TEXT], 0, bytes(len(k))) }
+    if not ok { return not_good(s, 2) }
+    paste(f[5][L_TEXT], 0, bytes(len(p)))
+    empty_form(s)
+    n = copied(n)
     models_read(s)
-    again(s[S_G])
+    s[S_SAYS] = two(1, wording("tb_form_says", 4, n, nil))
+    return 1
 }
 # The line for model n becomes l, or goes if that is nil
 fn change_list(s, n, l) {
@@ -944,7 +1270,7 @@ fn change_list(s, n, l) {
         o = join(o, d[0 : e], "\n")
     }
     if not hit and kind(l) == 2 { o = join(o, l, "\n") }
-    write("/settings/models", o)
+    return is_saved("/settings/models", o)
 }
 
 # ---- The journal of the kernel, in words
@@ -982,13 +1308,13 @@ fn journal(s) {
     c = g[G_C]
     j = entries(s)
     pen(s, SANS, 14)
-    t = join("The kernel wrote ", decimal(j[J_LAST]), " entries since the start. Each carries the checksum of the one before, and all ")
-    t = join(t, decimal(j[J_COUNT]), " that are here fit together. The journal says what was done, and never that it was right.")
+    t = worded("tb_log", j[J_COUNT], nil)
     k = QUIET
-    if j[J_WRONG] != 0 { k = NOTWELL t = join("Entry ", decimal(j[J_WRONG]), " does not fit to the one before it. Do not trust this journal.") }
-    y = flowing(g, box(20, 66, g[G_WIDE] - 250, 66), t, k | 21 << 32) + 8
-    if press(s, box(g[G_WIDE] - 216, 70, 200, 34), "Write it into a file", 0x1e3f5e | WHITE << 32) { hand_out(s) }
-    pen(s, SANS, 13)
+    if j[J_WRONG] != 0 { k = NOTWELL t = wording("tb_log", 1, j[J_WRONG], nil) }
+    b = wording("tb_log", 2, nil, nil)
+    w = width(c, b) + 32
+    y = larger(108, flowing(g, box(20, 66, g[G_WIDE] - w - 60, 100), t, k | 20 << 32) + 10)
+    if press(s, box(g[G_WIDE] - 16 - w, 66, w, 34), b, 0x1e3f5e | WHITE << 32) { hand_out(s) }
     r = box(16, y, g[G_WIDE] - 32, g[G_HIGH] - y - 16)
     pill(c, r, 0x0b1d2f, 10)
     r = inner(r, 8)
@@ -1003,9 +1329,17 @@ fn journal(s) {
 }
 # For whoever keeps books elsewhere: a line of JSON for each entry, with which others can check the chain
 fn hand_out(s) {
-    f = "/notes/journal.jsonl"
-    if kind(write(f, journal_lines())) == 0 { ask(DESK | NOTIFY << 8, "The disk did not take it.", nil, nil) return 0 }
-    ask(DESK | NOTIFY << 8, join("It is in ", f), nil, nil)
+    f = "/notes/activity log.jsonl"
+    t = wording("tb_log", 3, f, nil)
+    if kind(write(f, journal_lines())) == 0 { t = wording("tb_log", 4, nil, nil) }
+    ask(DESK | NOTIFY << 8, t, nil, nil)
+}
+# The date and the time when it happened. An entry only knows how long the computer had been running
+fn clock_then(n) {
+    t = local_time() - (now() - n) / 1000000
+    d = date(t)
+    a = join(decimal(d >> 16 & 255), " ", month_name(d >> 24 & 255), "  ", two_digits(d >> 8 & 255), ":")
+    return join(a, two_digits(d & 255), ":", two_digits(t / 1000 % 60))
 }
 fn entry_line(s, b, e) {
     c = s[S_G][G_C]
@@ -1013,12 +1347,11 @@ fn entry_line(s, b, e) {
     stall = get8(e, 24) & 255
     w = QUIET
     if stall != 0 { w = WHITE }
-    if what_ == 8 or what_ == 5 { w = AMBER }
+    if what_ == 8 or what_ == 5 or what_ == 65 { w = AMBER }
     x = bx(b) + 6
-    left(c, box(x, by(b), 10, 22), decimal(get8(e, 0)), 0x7491aa)
-    left(c, box(x + 60, by(b), 10, 22), seconds(get8(e, 8)), 0x7491aa)
-    t = "system"
-    if stall != 0 { t = join("stall ", decimal(stall)) }
-    left(c, box(x + 140, by(b), 10, 22), t, QUIET)
-    left(c, box(x + 210, by(b), 10, 22), fitting(c, entry_text(e), bw(b) - 230), w)
+    left(c, box(x, by(b), 10, 22), clock_then(get8(e, 8)), 0x8aa5bc)
+    t = wording("tb_log", 5, nil, nil)
+    if stall != 0 { t = wording("tb_log", 6, stall, nil) }
+    left(c, box(x + 130, by(b), 10, 22), t, QUIET)
+    left(c, box(x + 220, by(b), 10, 22), fitting(c, entry_text(e), bw(b) - 240), w)
 }

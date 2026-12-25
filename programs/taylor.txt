@@ -1,10 +1,10 @@
 # Taylor outside of her window. Server 14. She flies over the desk, sits on windows, taps on things with her hammer, and does with the desk
 # what the person asked for: opening programs, putting windows somewhere, closing them. Each of these is something the person could do with
 # the mouse, and she does it where it can be seen. She cannot type, she does not read what is in a window, and she never answers the
-# checkweighman: that window stands over her.
+# Safety check: that window stands over her.
 #
 # She comes only when she is called, or when the person has said that she should stay or make rounds. One click on her sends her home.
-use os, gui, sprite, desk, words, files, stall, crypto, hands
+use os, gui, sprite, desk, words, files, stall, crypto, hands, texts
 const TAYLOR = 14
 const S_WINDOW = 0      # the ghost, or -1 while she is at home
 const S_SHEET = 1
@@ -92,7 +92,7 @@ fn settings(s) {
     if v == "stay" { s[S_MODE] = 1 }
     if starts(v, "rounds ") { s[S_MODE] = 2 s[S_EVERY] = larger(1, number(v[7 : len(v)])) s[S_NEXT] = now() + s[S_EVERY] * 60 * SECOND }
     s[S_STILL] = setting("movement", "yes") == "no"
-    if s[S_MODE] == 1 and s[S_WINDOW] < 0 { script(s, "bar\nsay I am here. Call me by a click, or in Tailorbird.\n") }
+    if s[S_MODE] == 1 and s[S_WINDOW] < 0 { script(s, join("bar\nsay ", worded("out_stay", nil, nil), "\n")) }
     if old == 1 and s[S_MODE] == 0 { script(s, "home\n") }
 }
 # 1 a script a, from place b on the screen   6 a sentence a of the person: 1 if it is about the desk, and she does it. c: what was made last,
@@ -263,12 +263,12 @@ fn say(s, t) {
     hush(s)
     if len(t) == 0 { return 0 }
     s[S_SAID] = t
-    g = ui_at("", box(0, 0, 300, 100), BARE | GHOST)
+    g = ui_at("", box(0, 0, 360, 260), BARE | GHOST)
     c = g[G_C]
     face(g, SANS | 14 << 8)
-    w = smaller(width(c, t) + 28, 290)
+    w = smaller(width(c, t) + 28, 350)
     n = 1
-    if w > 270 { n = lines_of(c, t, w - 28) }
+    if w > 330 { n = lines_of(c, t, w - 28) }
     h = n * 19 + 16
     x = larger(6, smaller(s[S_WIDTH] - w - 6, s[S_X] - w / 2))
     y = s[S_Y] - FOOTY - h + 14
@@ -279,10 +279,10 @@ fn say(s, t) {
     pill(c, b, 0x18364f, 10)
     flowing(g, box(14, 8, w - 28, h - 8), t, 0xf2f7fc | 19 << 32)
     seen_round(plain(c), finer(w, s[S_SCALE]), finer(h, s[S_SCALE]), finer(10, s[S_SCALE]))
-    ask(SCREEN | PLACE << 8, g[G_WINDOW], finer_box(box(x, y, 300, 100), s[S_SCALE]), MOVE)
+    ask(SCREEN | PLACE << 8, g[G_WINDOW], finer_box(box(x, y, 360, 260), s[S_SCALE]), MOVE)
     show(g)
     s[S_BUBBLE] = g
-    s[S_QUIET] = now() + (2 * SECOND + len(t) * SECOND / 18)
+    s[S_QUIET] = now() + (2 * SECOND + len(t) * SECOND / 15)
 }
 # Everything inside of the round shape is seen. r: how round its corners are
 fn seen_round(c, w, h, r) {
@@ -325,7 +325,15 @@ fn a_line(s) {
     if w == "home" { return home(s) }
     if w == "say" { if come(s) { say(s, r) } return 0 }
     if w == "wait" { return pause(s, number(r) * 1000000) }
-    if w == "fly" { j = find(r, ' ', 0) return fly(s, number(r[0 : j]), number(r[smaller(j + 1, len(r)) : len(r)])) }
+    if w == "fly" {
+        # "right 150 126" counts from the right edge: screens are not all equally wide
+        far = starts(r, "right ")
+        if far { r = trim(r[6 : len(r)]) }
+        j = find(r, ' ', 0)
+        x = number(r[0 : j])
+        if far { x = s[S_WIDTH] - x }
+        return fly(s, x, number(r[smaller(j + 1, len(r)) : len(r)]))
+    }
     if w == "bar" { return perch_bar(s) }
     if w == "tap" { return tap(s) }
     if w == "point" { be(s, P_POINT) return pause(s, SECOND) }
@@ -394,7 +402,7 @@ fn open_it(s, r) {
     if len(a) == 0 { a = nil }
     was = len(windows())
     n = ask(DESK | LAUNCH << 8, r[0 : j], a, nil)
-    if kind(n) != 1 { return say(s, "That did not open.") }
+    if kind(n) != 1 { return say(s, worded("out_not_open", nil, nil)) }
     t = now() + 3 * SECOND
     while len(windows()) == was and now() < t { pause(s, SECOND / 10) }
 }
@@ -403,7 +411,7 @@ fn put_it(s, r) {
     j = find(r, '\t', 0)
     l = windows()
     at = window_called(l, r[0 : j])
-    if at < 0 { return say(s, join("I do not see a window called ", r[0 : j], ".")) }
+    if at < 0 { return say(s, worded("out_no_window", r[0 : j], nil)) }
     n = l[at]
     b = get8(l, at + 56)
     to = place_named(s, trim(r[smaller(j + 1, len(r)) : len(r)]), b)
@@ -450,7 +458,7 @@ fn place_named(s, w, b) {
 fn close_it(s, r) {
     l = windows()
     at = window_called(l, r)
-    if at < 0 { return say(s, join("I do not see a window called ", r, ".")) }
+    if at < 0 { return say(s, worded("out_no_window", r, nil)) }
     b = get8(l, at + 56)
     if not fly(s, bx(b) + bw(b) - 10, larger(by(b) - 22, 122)) { return 0 }
     s[S_RIGHT] = 0
@@ -511,20 +519,21 @@ fn make_round(s, asked_for) {
     look_wall(r)
     d = date(local_time())
     t = join(decimal(d >> 32), "-", two_digits(d >> 24 & 255), "-", two_digits(d >> 16 & 255), " ", two_digits(d >> 8 & 255), ":", two_digits(d & 255))
-    l = join(t, "  T.  ", decimal(r[0]), " things looked at, ")
-    if r[1] == 0 { l = join(l, "nothing to report\n") } else { l = join(l, r[2], "\n") }
-    f = "/notes/Taylors rounds.txt"
+    l = worded("rounds_line", t, r[0])
+    if r[1] == 0 { l = join(l, worded("rounds_good", nil, nil), "\n") } else { l = join(l, r[2], "\n") }
+    f = "/notes/Taylor's check-ups.txt"
     old = read(f)
-    if kind(old) != 2 { old = "What Taylor found on her rounds. She only looks, and changes nothing.\n\n" }
+    if kind(old) != 2 { old = join(worded("rounds_head", nil, nil), "\n\n") }
     if len(old) > 60000 { old = old[find(old, '\n', len(old) - 40000) + 1 : len(old)] }
     write(f, join(old, l))
     # she comes with a word only if there is something, or if she was asked
-    if r[1] > 0 { return script(s, join("bar\nsay ", r[2], "\nwait 6000\nhome\n")) }
-    if asked_for { return script(s, join("bar\ntap\nsay All is well: ", decimal(r[0]), " things looked at.\nwait 4000\nhome\n")) }
+    if r[1] > 0 { return script(s, join("bar\nsay ", worded("rounds_found", r[2], nil), "\nwait 9000\nhome\n")) }
+    if asked_for { return script(s, join("bar\ntap\nsay ", worded("rounds_all_good", r[0], nil), "\nwait 7000\nhome\n")) }
     if s[S_STILL] { return 0 }
     script(s, "bar\ntap\nwait 800\nhome\n")
 }
-fn found(r, t) { r[1] = r[1] + 1 if len(r[2]) > 0 { t = join("; ", t) } r[2] = join(r[2], t) }
+# name: what was found, as a text of its own. a: what belongs into it. One sentence behind the other
+fn found(r, name, a) { r[1] = r[1] + 1 t = worded(name, a, nil) if len(r[2]) > 0 { t = join(" ", t) } r[2] = join(r[2], t) }
 fn look_journal(s, r) {
     # broken links, programs that stopped by a fault, refusals in stalls
     q = list(4)
@@ -537,9 +546,9 @@ fn look_journal(s, r) {
         s[S_SEEN] = get8(d, len(d) - 128)
         r[0] = r[0] + len(d) / 128
     }
-    if q[0] > 0 { found(r, "the journal does not fit together, do not trust it") }
-    if q[1] > 0 { found(r, join(decimal(q[1]), " programs stopped by a fault")) }
-    if q[2] > 0 { found(r, join(decimal(q[2]), " times something in a stall was refused")) }
+    if q[0] > 0 { found(r, "rounds_log", nil) }
+    if q[1] > 0 { found(r, "rounds_stopped", q[1]) }
+    if q[2] > 0 { found(r, "rounds_refused", q[2]) }
 }
 fn look_entry(q, e) {
     x = bytes(128)
@@ -563,26 +572,26 @@ fn look_apps(r) {
         p = read(join("/apps/", n, "/program"))
         q = read(join("/apps/", n, "/sum"))
         r[0] = r[0] + 1
-        if kind(p) != 2 or kind(q) != 2 { found(r, join(n, " is not complete")) continue }
+        if kind(p) != 2 or kind(q) != 2 { found(r, "rounds_incomplete", n) continue }
         o = bytes(64)
         h = sha256(p)
         for i in 0 .. 32 { paste(o, i * 2, hex_text(h[i], 2)) }
-        if o != q { found(r, join(n, " is not the program that was let in")) }
+        if o != q { found(r, "rounds_exchanged", n) }
     }
 }
 fn look_space(r) {
     a = ask(FILES | SPACE << 8, nil, nil, nil)
     r[0] = r[0] + 1
-    if kind(a) != 2 { return found(r, "the files do not answer") }
-    if a[16] == 0 { return found(r, "files are only in memory and will be gone") }
-    if a[16] == 2 { return found(r, "the disk refused something, so files can only be read") }
-    if a[16] == 3 { return found(r, "the disk with the files was taken out") }
-    if get8(a, 8) < get8(a, 0) / 10 { found(r, join("the disk is almost full, ", size_text(get8(a, 8)), " are free")) }
+    if kind(a) != 2 { return found(r, "rounds_no_files", nil) }
+    if a[16] == 0 { return found(r, "rounds_memory", nil) }
+    if a[16] == 2 { return found(r, "rounds_read_only", nil) }
+    if a[16] == 3 { return found(r, "rounds_no_disk", nil) }
+    if get8(a, 8) < get8(a, 0) / 10 { found(r, "rounds_full", size_text(get8(a, 8))) }
 }
 fn look_wall(r) {
     r[0] = r[0] + 1
     d = ask(3 | 10 << 8, 0, nil, nil)
     if kind(d) != 2 { return 0 }
     n = number(d)
-    if n > 100 { found(r, join("the firewall refused ", decimal(n), " things since the start")) }
+    if n > 100 { found(r, "rounds_wall", n) }
 }
