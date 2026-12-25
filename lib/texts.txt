@@ -1,0 +1,38 @@
+# The texts of windows and messages. They stand in assets/texts.txt, so that somebody can read all of them at once, and so that a program does not
+# need room for them. A line there is a name and one or more texts, with | between: name|text|text. wording(name, n, a, b) is the text number n of
+# such a line, from 0. In a text "\n" is the end of a line, {a} and {b} are filled in, and what is filled in is not looked at again: nobody can
+# put a sign of their own into a question by the name of a file. tests/texts.py looks whether each name that is used is there, and what the words are.
+use words
+fn worded(name, a, b) { return wording(name, 0, a, b) }
+fn wording(name, n, a, b) {
+    t = one_wording(name, n)
+    o = ""
+    at = 0
+    while at < len(t) {
+        i = smaller_(find(t, '{', at), find(t, '\\', at))
+        if i > at { o = join(o, t[at : i]) }
+        if i >= len(t) { break }
+        x = "{"
+        at = i + 1
+        if t[i] == '\\' { x = "\n" at = i + 2 } else if i + 2 < len(t) {
+            if t[i + 2] == '}' { if t[i + 1] == 'a' { x = a at = i + 3 } if t[i + 1] == 'b' { x = b at = i + 3 } }
+        }
+        if kind(x) == 1 { x = decimal(x) }
+        if kind(x) == 2 { o = join(o, x) }
+    }
+    return o
+}
+# The text as it stands there. If it is missing, its name: then everybody sees that something is wrong, and what
+fn one_wording(name, n) {
+    d = host(5, 12, "texts.txt", 0)
+    if kind(d) != 2 { return name }
+    i = where_is(d, join("\n", name, "|"), 0, 0)
+    if i < 0 { return name }
+    i += len(name) + 2
+    end = find(d, '\n', i)
+    while n > 0 and i < end { i = find(d, '|', i) + 1 n -= 1 }
+    if i >= end { return name }
+    return copied(d[i : smaller_(find(d, '|', i), end)])
+}
+# "1 line", "2 lines": few is how one of them is called, and all others get an s
+fn counted(n, few) { if n == 1 { return join("1 ", few) } return join(decimal(n), " ", few, "s") }

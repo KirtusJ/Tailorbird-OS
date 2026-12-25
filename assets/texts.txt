@@ -1,0 +1,99 @@
+# The texts of windows and messages that are not said by Taylor (hers are in voice.txt). name|text|text ... See lib/texts.txt
+# "\n" ends a line, {a} and {b} are filled in by the program. The rules for words are in brand/words.md, and tests/texts.py looks at some of them.
+#
+# ---- The Safety check (programs/weigh.txt). A person decides here what gets into their computer. No cheer, no pictures of anybody, no hurry.
+check_window|Safety check
+check_title_app|Install "{a}"?
+check_title_app_change|Change the program "{a}"?
+check_title_file|Save "{a}" to your files?
+check_title_file_change|Save the changes to "{a}"?
+check_who_app|Tailorbird made this program because you asked for it. So far it has only run in a closed test area, away from your files and the internet.
+check_who_app_change|Tailorbird made a new version of this program because you asked for it. Until you decide, the version you have now stays as it is.
+check_who_file|Tailorbird made this because you asked for it. It is not saved yet.
+check_who_file_change|Tailorbird made these changes because you asked for them. Until you decide, the file stays as it is.
+check_who_other|This program was sent by another computer. Tailorbird did not make it. If you did not expect it, choose "Don't install".
+check_says_model|What the AI model "{a}" says about it (nobody has checked this):
+check_says_template|What it is:
+check_says_other|What the sender says about it (nobody has checked this):
+check_can|• open windows. They are always marked in yellow\n• save files in a folder of its own\n• open another file, but only if you pick it yourself\n• see the date and the time|If you install it, it can:
+check_cannot|• see or change your other files\n• use the internet or an AI model\n• start or stop other programs\n• read what you type in other windows|It cannot:
+check_did|What the Safety check did:|It read all of the program text and built the program from exactly this text. ({a}.) It cannot tell whether the program does what you want. Try it first: its window is open already.|Checksum, for comparing copies:
+check_facts|What it is|Saved as|What it can do
+check_file_can|Nothing by itself. It only holds information.
+check_script_can|It runs only when you start it in the program Terminal. It gets no files and no internet unless you allow that there.
+check_app_can|The same as before. It has a folder of its own, no internet, and cannot see your other files.
+check_change_facts|What changes|New: {a} (green, marked with +). Taken away: {b} (red, marked with -).|Old version|It is kept. To get it back, open Tailorbird, choose "What Taylor made", and then "Restore old version".
+check_no_difference|Nothing is different.
+check_buttons_app|Don't install|Read the program text|Install program|If you choose "Don't install", nothing on this computer changes.
+check_buttons_app_change|Don't change|Read the new text|Change program|If you choose "Don't change", you keep the version you have.
+check_buttons_file|Don't save|Read all of it|Save file|If you choose "Don't save", nothing on this computer changes.
+check_buttons_file_change|Don't save|Read all of it|Save changes|If you choose "Don't save", the file stays as it is.
+check_who_model|The AI model "{a}" asked for this while working on your request. Nothing has been allowed yet.
+check_who_job|This is asked for while working on your request. Nothing has been allowed yet.
+check_model_there|"{a}", which runs on another computer: {b}
+check_read|Allow Tailorbird to read this file?
+check_read_sent|The whole file ({a}) is sent to the AI model {b}.
+check_read_here|The AI model "{b}" reads the whole file ({a}). It runs on this computer, so nothing is sent anywhere.
+check_read_nothing|There is no file with this name, so there is nothing to read.
+check_list|Allow Tailorbird to see what is in this folder?
+check_list_sent|The names and sizes of the files in this folder, but not what is in them, are sent to the AI model "{a}", which runs on another computer: {b}.
+check_list_here|The AI model "{a}" sees the names and sizes of the files in this folder, but not what is in them. It runs on this computer, so nothing is sent anywhere.
+check_connect|Allow Tailorbird to connect to this address?
+check_connect_does|Tailorbird can download from this address, and send up to {a} to it. That can include what you told Taylor, and files that you let her read for this request.
+check_may_facts|If you allow it|If you don't|Tailorbird goes on without it. The result may be less complete.|How long|Your answer counts for this request only.
+check_connect_facts|If you allow it|If you don't|Tailorbird goes on without it. The result may be less complete.|How long|Your answer counts for this request only, and for one hour at most.
+check_buttons_read|Don't allow|Allow everything in {a}|Allow this file
+check_buttons_list|Don't allow|Allow everything in {a}|Allow the names only
+check_buttons_connect|Don't allow||Allow this address
+check_tool|Allow Tailorbird to use the tool "{a}"?
+check_tool_does|The tool is on the server "{a}" ({b}), which belongs to somebody else. What it does with these values cannot be checked from here.
+check_tool_sent|This will be sent to the server:|This will be sent to the server: {a} lines. Scroll down to see all of them.
+check_tools|Allow Tailorbird to ask the server "{a}" which tools it has?
+check_tools_does|The server "{a}" ({b}) belongs to somebody else. It answers with a list of the things it can do.
+check_tools_nothing|Nothing of yours is sent, only the question.
+check_buttons_tool|Don't allow|Allow this tool for this request|Allow once|The answer of the server goes to the AI model. If you choose "Don't allow", Tailorbird goes on without it.
+check_buttons_tools|Don't allow||Allow the question|The answer of the server goes to the AI model. If you choose "Don't allow", Tailorbird goes on without it.
+check_type_save|Type yes to accept, or no to leave everything as it is.
+check_type_may|Type yes to allow it, or no.
+check_type_folder|Type yes to allow only this, no to refuse, or all to allow everything in {a} for this request.
+check_type_use|Type yes to allow it once, no to refuse, or all to allow this tool for this request.
+check_installed|"{a}" is installed. You find it in the list of programs.
+check_crashed|"{a}" closed because of a mistake in it: {b}.
+#
+# What went wrong there: what happened, why, and what to do
+check_said_no|You decided against it.
+check_busy|Too many jobs and programs are running in test areas. Close one of them and try again.
+check_no_area|All test areas are in use. Close a program that Taylor made (its window is marked in yellow) and try again.
+check_no_start|The program could not be started, probably because there is not enough memory. Close some programs and try again.
+check_no_folder|There is no place for the work: the disk with your files is full, or cannot be written to. Delete files you no longer need, and try again.
+check_not_there|"{a}" cannot be changed, because it is not there any more, or is not something that Taylor made.
+check_app_missing|"{a}" cannot be opened: a part of it is missing. Uninstall it and make it again.
+check_app_changed|"{a}" was not opened: its file is not the one you installed.
+check_one_question|The Safety check was still waiting for your answer to another question. Answer that one first, and then ask again.
+check_unreadable|The finished work could not be read from the disk. Try again.
+check_too_long|It is too long. At most 400,000 letters can be installed or saved this way.
+check_no_kind|It is a "{a}", and that cannot be saved here.
+check_no_text|There are characters in it that do not belong in a text. That is why it was not offered to you.
+check_no_shape|There is something in the picture that is no shape. That is why it was not offered to you.
+check_no_library|The program needs "{a}", which is not a part of this system.
+check_other_library|A file in the folder /programs has the same name as a part of the system that this program uses. It would be used by mistake, so the program was not offered to you. Rename that file, and try again.
+check_no_compiler|The Safety check could not start its own test, probably because there is not enough memory. Close some programs and try again.
+check_compiler_died|The Safety check could not finish its own test of the program. Try again.
+check_mistake|The program text has a mistake in line {a}: {b}.
+check_long_name|The name is too long. Ask again, and give it a shorter name.
+check_stopped|The work was stopped before this was saved.
+check_not_kept|The version you have now could not be kept as a copy, because the disk is full or cannot be written to. So the new version was not saved, and nothing has changed.
+check_not_saved|It could not be saved: the disk is full, or cannot be written to. Delete files you no longer need, and ask again.
+check_half_saved|Only a part of the change could be saved, because the disk is full or cannot be written to. To get the old version back, choose "What Taylor made" and then "Restore old version".
+open_failed|"{a}" could not be opened, because the Safety check does not answer. Restart the computer and try again.
+no_model_named|There is no AI model with the name "{a}" in your list. Open the page "AI models" in Tailorbird to see which there are.
+#
+# Kinds of things that Taylor makes
+kind_app|A program
+kind_script|A program without a window
+kind_text|A text
+kind_picture|A picture
+kind_table|A table
+kind_page|A web page
+kind_review|A review
+kind_answer|An answer
