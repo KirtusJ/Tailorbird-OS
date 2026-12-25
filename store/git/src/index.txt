@@ -66,9 +66,8 @@ fn _entry(t, d, w, last) {
 fn index_write(r) {
     f = p_facts(r, index_file(r))
     if not _same_file(f, r[R_STOOD]) { return quit(r, "somebody else changed the index of this repository in the meantime. Nothing of it was touched. Please try it again") }
-    t = in_order(r[R_INDEX])
-    t[T_S] = t[T_N]
-    r[R_INDEX] = t
+    index_tidy(r)
+    t = r[R_INDEX]
     form = 2
     n = t[T_N]
     for i in 0 .. n { if get4(row(t, i), W_MORE) & 0xffff { form = 3 } }
@@ -82,6 +81,8 @@ fn index_write(r) {
     if not p_write(r, index_file(r), o[0 : at + 20]) { return quit(r, "the index could not be written") }
     r[R_STOOD] = p_facts(r, index_file(r))
 }
+# New rows come to their places, and those that are gone go
+fn index_tidy(r) { t = in_order(r[R_INDEX]) t[T_S] = t[T_N] r[R_INDEX] = t }
 fn _same_file(a, b) { if kind(a) != kind(b) { return 0 } if kind(a) != 2 { return 1 } return a == b }
 fn _entry_written(t, i, o, at) {
     b = row(t, i)

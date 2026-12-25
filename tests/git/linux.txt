@@ -8,10 +8,12 @@ const L_SIZE = 3
 const L_BIG = 4         # a file that comes in pieces: its name, how much it will be, how much is there
 const L_BIGN = 5
 const L_BIGAT = 6
+const L_READS = 8       # how often a part of a file was read
 const L_WRITES = 7      # so many writes until it falls over, for tests of what a power cut leaves, or -1
 fn main(words, folder, more) {
     r = begun(words, folder)
-    p = list(8)
+    p = list(9)
+    p[L_READS] = 0
     p[L_MORE] = more
     p[L_WRITES] = -1
     if kind(_more(p, "cut ")) == 2 { p[L_WRITES] = number(_more(p, "cut ")) }
@@ -19,6 +21,7 @@ fn main(words, folder, more) {
     r[R_COLOUR] = kind(_more(p, "colour ")) == 2
     s = obey(r)
     shown(r)
+    if kind(_more(p, "count ")) == 2 { put("parts of files read: ", decimal(p[L_READS]), "\n") }
     return s
 }
 fn _more(p, name) {
@@ -46,6 +49,7 @@ fn p_read(r, name) {
     return read(name[1 : len(name)])
 }
 fn p_some(r, name, from, n) {
+    r[R_PLACE][L_READS] = r[R_PLACE][L_READS] + 1
     return _run(join("dd\0if=", name, "\0iflag=skip_bytes,count_bytes\0bs=1M\0status=none\0skip=", decimal(from), "\0count=", decimal(n)), "")
 }
 fn p_facts(r, name) {

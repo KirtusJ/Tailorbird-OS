@@ -3,7 +3,7 @@
 # power goes in between, the same command does the rest: a file that already is what it should become is in nobody's way.
 use base, objects, table, index, paths, walk
 const N_FORCE = 1       # files that git knows may lose their changes: the person said so
-const N_LEFT = 2        # the list of files that this system cannot hold is told
+const N_LATER = 2       # the index is not written: whoever calls this has more to say in it
 # c: a table of changes, what is new is what the folder and the index shall have. how: see above. Returns how many files were written or deleted
 fn carry_out(r, c, how) {
     s = _looks(r, c, how)
@@ -18,12 +18,11 @@ fn carry_out(r, c, how) {
         k += 1
         if p_now(r) > told_ + 2 { told_ = p_now(r) line(r, join("Writing files: ", decimal(k), " of ", decimal(c[T_N]))) shown(r) }
     }
-    index_write(r)
+    if how & N_LATER == 0 { index_write(r) }
     if left > 0 { _left_out(r, c, s, left) }
     return k
 }
 # Is there anything that would be lost? Then it ends here, before the first file is touched
-fn may_carry(r, c) { _looks(r, c, 0) return 1 }
 fn _looks(r, c, how) {
     s = bytes(c[T_N] + 1)
     bad = store(512)

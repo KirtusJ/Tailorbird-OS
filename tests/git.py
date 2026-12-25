@@ -192,8 +192,10 @@ def twins(program, seed, steps, loud=False, mixed=True):
 import http.server, threading, base64, urllib.parse, re
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
-    def __init__(s, root):
-        s.root = root; s.trouble = None; s.asked = []; super().__init__(('127.0.0.1', 0), Handler); threading.Thread(target=s.serve_forever, daemon=True).start()
+    def __init__(s, root, tls=None):
+        s.root = root; s.trouble = None; s.asked = []; super().__init__(('127.0.0.1', 0), Handler)
+        if tls: s.socket = tls.wrap_socket(s.socket, server_side=True)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
     def url(s, name): return f'http://127.0.0.1:{s.server_port}/{name}'
     def handle_error(s, *a): pass
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -359,16 +361,18 @@ def cuts(program):
     for i in range(6): put((A,), f'd{i % 2}/f{i}', r.text(30).encode())
     g('add', '-A'); g('commit', '-qm', 'one'); g('switch', '-qc', 'side')
     put((A,), 'd0/f0', r.text(30).encode()); put((A,), 'new/x', b'x\n'); os.remove(A + '/d1/f1'); w.now += 9; g('add', '-A'); g('commit', '-qm', 'two'); g('switch', '-q', 'main')
+    g('switch', '-qc', 'clash'); put((A,), 'd1/f3', b'theirs\n'); put((A,), 'new/y', b'y\n'); g('add', '-A'); g('commit', '-qm', 'clash'); g('switch', '-q', 'main')
     put((A,), 'd1/f3', r.text(30).encode()); w.now += 9; g('commit', '-qam', 'three'); put((A,), 'd0/f2', b'mine, in no commit\n'); put((A,), 'unknown', b'nobody knows me\n')
-    for cmd in (['add', '-A'], ['commit', '-am', 'four'], ['switch', 'side'], ['merge', '-m', 'joined', 'side'], ['gc'], ['branch', '-m', 'main', 'other'], ['tag', '-a', 'v1', '-m', 'x'], ['switch', '-c', 'third'], ['rm', 'd1/f5'], ['reset', '--hard', 'HEAD~1']):
+    for cmd in (['add', '-A'], ['commit', '-am', 'four'], ['switch', 'side'], ['merge', '-m', 'joined', 'side'], ['merge', '-m', 'trouble', 'clash'], ['gc'], ['branch', '-m', 'main', 'other'], ['tag', '-a', 'v1', '-m', 'x'], ['switch', '-c', 'third'], ['rm', 'd1/f5'], ['reset', '--hard', 'HEAD~1']):
         w.now += 50; B = w.f + '/b'
         def fresh(): shutil.rmtree(B, ignore_errors=True); shutil.copytree(A, B, symlinks=True)
         fresh(); y = w.ours(B, *cmd)
-        if y.returncode: bad.append(f'{cmd}: {y.stderr.decode()[-300:]}'); continue
+        clash = cmd[-1] == 'clash'
+        if (y.returncode != 0) != clash: bad.append(f'{cmd}: {y.stderr.decode()[-300:]}'); continue
         end = state(w, B); before = state(w, A)
         for k in range(200):
             fresh(); y = w.ours(B, *cmd, more=f'cut {k}'); n += 1
-            if y.returncode == 0: break
+            if b'the lights went out' not in y.stderr: break
             f = w.git(B, 'fsck', '--strict')
             if f.returncode: bad.append(f'{cmd} cut after {k} writes: fsck: {f.stderr.decode()[-300:]}'); break
             h = w.git(B, 'rev-parse', 'HEAD').stdout
@@ -377,8 +381,8 @@ def cuts(program):
                 for x in ('unknown', 'd0/f2'):
                     if not os.path.exists(f'{B}/{x}') or open(f'{B}/{x}', 'rb').read() != open(f'{A}/{x}', 'rb').read(): bad.append(f'{cmd} cut after {k}: {x} was lost')
             y = w.ours(B, *cmd)
-            # a merge that was cut off in the middle is ended by git commit, as git status says
-            if cmd[0] == 'merge' and os.path.exists(B + '/.git/MERGE_HEAD') and b'commit' in y.stderr: y = w.ours(B, 'commit')
+            # a merge with conflicts that was cut off can be given up, and then begins anew
+            if cmd[0] == 'merge' and b'not finished' in y.stderr: w.ours(B, 'merge', '--abort'); y = w.ours(B, *cmd)
             now = state(w, B)
             # a commit that was made twice, or a branch that was renamed already, may say no the second time
             if now['files'] != end['files'] or now['status'] != end['status']: bad.append(f'{cmd} cut after {k}, then done again: {first_difference(now, end)} {y.stderr.decode()[-200:]}'); break

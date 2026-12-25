@@ -363,7 +363,7 @@ fn _merge_text(r, t) {
     return join("Merge commit '", t, "'", join(into, "\n"))
 }
 fn _give_up(r) {
-    if not has(merging(r)) { return quit(r, "There is no merge that could be given up") }
+    if not has(merging(r)) and conflicts(index(r)) == 0 { return quit(r, "There is no merge that could be given up") }
     # files that have nothing to do with the merge keep their changes
     t = index(r)
     h = table_of(r, head_tree(r))
@@ -391,7 +391,6 @@ fn merged(r, id, w, how) {
     if is_before(r, id, head) { if not how & M_QUIET { line(r, join("There is nothing to do: everything from ", w[0], " is here already.")) } return 0 }
     if is_before(r, head, id) and not how & M_NOFF { return _forward_to(r, head, id, pair(w[0], how)) }
     if how & M_ONLYFF { return quit(r, join("Both sides have commits that the other one does not have, so your branch cannot simply move on to ", w[0], ". Nothing was changed. To join them: git merge ", w[0])) }
-    _index_clean(r)
     k = list(3)
     k[0] = base_tree(r, head, id, 0)
     if kind(bases(r, head, id)) == 2 { if len(bases(r, head, id)) == 0 { return quit(r, join(w[0], " and your branch have no commit in common. They are not joined, because every file would be a conflict.")) } }
@@ -399,14 +398,12 @@ fn merged(r, id, w, how) {
     k[2] = tree_at(r, id)
     label = "HEAD"
     j = joined(r, k, pair(label, w[0]), 0)
+    _index_clean(r, j[J_CHANGES])
     p_write(r, ref_file(r, "ORIG_HEAD"), join(hex(head), "\n"))
     if j[J_BAD] > 0 or how & M_NOCOMMIT { return _open_merge(r, j, id, pair(w[1], how)) }
     tree_ = tree_with(r, k[1], j[J_CHANGES])
     me = who(r, 1)
     c = commit_new(r, tree_, join(head, id), pair(me, join(me, "\n\n", tidy_text(w[1]))))
-    # if the lights go out while files are written, it is a merge that is not finished, and git commit ends it
-    may_carry(r, j[J_CHANGES])
-    _begun(r, id, tidy_text(w[1]))
     carry_out(r, j[J_CHANGES], 0)
     move_head(r, c, join("merge ", w[0], ": Merge made by the 'ort' strategy."))
     merge_over(r)
@@ -429,39 +426,34 @@ fn _forward_to(r, head, id, w) {
 }
 # There is no commit here yet: everything is taken as it is
 fn files_to_empty(r, id) { c = table(64) tree_changes(r, pair(nil, tree_at(r, id)), c, nil) return carry_out(r, in_order(c), 0) }
-fn _index_clean(r) {
+# What the next commit has already must not get mixed up with the merge. Only what the merge brings itself may be there: then the lights went out in the middle
+# of the same merge, and this does the rest
+fn _index_clean(r, new) {
     c = staged(r, head_tree(r), list(0))
-    if c[T_N] > 0 { return quit(r, join("Nothing was changed, because the next commit has changes already that would get mixed up with the merge, for example ", name_at(c, 0), ". Commit them first: git commit -m \"what you changed\"")) }
+    n = 0
+    for i in 0 .. c[T_N] { k = row_called(new, name_at(c, i)) ok = 0 if k >= 0 { ok = mode_at(new, k) == mode_at(c, i) and id_at(new, k) == id_at(c, i) } if not ok { n += 1 } }
+    if n > 0 { return quit(r, join("Nothing was changed, because the next commit has changes already that would get mixed up with the merge, for example ", name_at(c, 0), ". Commit them first: git commit -m \"what you changed\"")) }
     return 1
 }
 fn _open_merge(r, j, id, w) {
-    # everything is looked at before the first file is written, so what the merge is about is noted last but before the files
-    carry_out_with(r, j, id, w[0])
+    # first the files, then the index, and only then it is a merge that is not finished: in this order whatever is half done can be done again, or given up
+    carry_out(r, j[J_CHANGES], N_LATER)
+    index_tidy(r)
+    t = index(r)
+    s = j[J_STAGES]
+    for i in 0 .. s[T_N] { out_of(t, name_at(s, i)) }
+    for i in 0 .. s[T_N] { row_copied(t, s, i) }
+    index_write(r)
+    _begun(r, id, _merge_msg(w[0], s))
     say(r, all_in(j[J_SAYS]))
     if j[J_BAD] == 0 { line(r, "The files are joined, and nothing was committed yet, as you wished. When it is right: git commit") return 0 }
     line(r, "Not everything could be joined by itself. Put these files right (between <<<<<<< and >>>>>>> stand both versions), then: git add FILE, and git commit. Or give it up: git merge --abort")
     return 1
 }
-fn carry_out_with(r, j, id, text) {
-    c = j[J_CHANGES]
-    k = carry_out_marked(r, c, pair(id, text), j)
-    return k
-}
-fn carry_out_marked(r, c, w, j) {
-    s = j[J_STAGES]
-    may_carry(r, c)
-    # from here on it is a merge that is not finished, whatever happens
+fn _merge_msg(text, s) {
     t = store(256)
-    stored(t, w[1])
-    if len(w[1]) > 0 { if w[1][len(w[1]) - 1] != '\n' { stored(t, "\n") } }
-    last = nil
+    stored(t, text)
+    if len(text) > 0 { if text[len(text) - 1] != '\n' { stored(t, "\n") } }
     if s[T_N] > 0 { stored(t, "\n# Conflicts:\n") for i in 0 .. s[T_N] { n = name_at(s, i) if i > 0 { if name_at(s, i - 1) == n { continue } } stored(t, "#\t") stored(t, n) stored(t, "\n") } }
-    _begun(r, w[0], all_in(t))
-    n = carry_out(r, c, 0)
-    if s[T_N] == 0 { return n }
-    t = index(r)
-    for i in 0 .. s[T_N] { out_of(t, name_at(s, i)) }
-    for i in 0 .. s[T_N] { row_copied(t, s, i) }
-    index_write(r)
-    return n
+    return all_in(t)
 }
