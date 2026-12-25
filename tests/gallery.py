@@ -4,6 +4,7 @@ gallery.py HUMBOLDT KERNEL.canary        builds a system of its own, with a gall
 import hashlib, http.server, os, re, subprocess, sys, threading, time
 from vm import VM, OUT, disk
 H, K = map(os.path.abspath, sys.argv[1:3]); R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); bad = []
+os.makedirs(R + '/tests/tmp', exist_ok=True)
 D = {n: os.urandom(1 << 16) * (s >> 16) + os.urandom(s & 65535) for n, s in (('good', 9000001), ('breaks', 7340032), ('wrong', 3000000), ('more', 5000064), ('small', 100))}; asked = []; cut = {'breaks': 3}
 class S(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
