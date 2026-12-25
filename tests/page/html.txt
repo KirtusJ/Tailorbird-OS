@@ -1,0 +1,121 @@
+# For html.py: reads many small pages and writes the tree of each as the published tests write it, or the things that were read one after the other.
+# Input: for each u8 how (1 a tree, 2 things; + 16 with scripts), u8 look, u16 length of the context or last tag, u32 length of the page, context, page.
+# Output: for each u32 length and what came out.
+use markup
+fn mem_of(n) { return bytes(n) }
+fn asset(name) { b = read(join("assets/surf/", name)) if kind(b) == 0 { stop("no ", name) } return b }
+fn main(t) {
+    at = 0
+    while at < len(t) {
+        c = get2(t, at + 2)
+        n = get4(t, at + 4)
+        o = one_page(t[at : at + 4], t[at + 8 : at + 8 + c], t[at + 8 + c : at + 8 + c + n])
+        put(o)
+        at += 8 + c + n
+    }
+    return 0
+}
+fn one_page(w, context, page) {
+    d = dom_new(20000)
+    h = html_new(d, len(page) + 16)
+    h[HP_SCRIPTS] = w[0] >> 4
+    o = list(2)
+    o[0] = bytes(400000 + len(page) * 4)
+    o[1] = 4
+    if w[0] & 15 == 2 { things(h, w[1], context, page) } 
+    if w[0] & 15 == 2 { h[HP_LAST] = 1 loop { html_read(h) if h[HP_KIND] == 0 { break } thing(h, o) } } else {
+        if len(context) > 0 {
+            space = 0
+            if context[0] == 's' and len(context) > 4 { if context[0 : 4] == "svg " { space = 1 context = context[4 : len(context)] } }
+            if len(context) > 5 { if context[0 : 5] == "math " { space = 2 context = context[5 : len(context)] } }
+            c = dom_element(d, atom(d, context), space)
+            if space > 0 { html_doors(d, c, dom_name(d, c), space) }
+            f = html_part(h, c, page)
+            k = dom_first(d, f)
+            while k > 0 { show_node(d, k, o, 0) k = dom_next(d, k) }
+        } else {
+            html_add(h, page)
+            html_end(h)
+            loop { r = html_run(h, 100) if r == 0 { break } }
+            k = dom_first(d, 1)
+            while k > 0 { show_node(d, k, o, 0) k = dom_next(d, k) }
+        }
+    }
+    set4(o[0], 0, o[1] - 4)
+    return o[0][0 : o[1]]
+}
+fn things(h, look, last, page) { html_add(h, page) h[HP_LOOK] = look h[HP_LAST_TAG] = atom(h[HP_DOC], last) }
+# One thing: a letter for its kind, then its parts, each with u32 length in front
+fn thing(h, o) {
+    d = h[HP_DOC]
+    k = h[HP_KIND]
+    c = bytes(1)
+    c[0] = '0' + k
+    html_out(o, c)
+    if k == 1 or k == 2 {
+        piece_(o, atom_text(d, h[HP_NAME]))
+        c[0] = '0' + h[HP_SELF]
+        html_out(o, c)
+        a = h[HP_ATTR]
+        n = 0
+        while a > 0 { n += 1 a = dom_attr_next(d, a) }
+        c[0] = n & 255
+        html_out(o, c)
+        a = h[HP_ATTR]
+        while a > 0 { piece_(o, atom_text(d, dom_attr_name(d, a))) piece_(o, dom_value(d, a)) a = dom_attr_next(d, a) }
+        return 0
+    }
+    if k == 5 {
+        n = ""
+        if h[HP_NAME] > 0 { n = atom_text(d, h[HP_NAME]) }
+        piece_(o, n)
+        for i in 0 .. 2 { v = h[HP_PUBLIC + i] c[0] = '0' + (v >= 0) html_out(o, c) if v < 0 { piece_(o, "") } else { piece_(o, d[DC_TEXT][v & 0xffffffff : (v & 0xffffffff) + (v >> 32)]) } }
+        c[0] = '0' + h[HP_ODD]
+        return html_out(o, c)
+    }
+    piece_(o, h[HP_WORDS])
+}
+fn piece_(o, b) { l = bytes(4) set4(l, 0, len(b)) html_out(o, l) html_out(o, b) }
+fn indent(o, n) { html_out(o, "| ") for i in 0 .. n { html_out(o, "  ") } }
+fn show_node(d, n, o, deep) {
+    k = dom_kind(d, n)
+    indent(o, deep)
+    if k == 3 { html_out(o, "\"") html_out(o, dom_data(d, n)) html_out(o, "\"\n") return 0 }
+    if k == 8 { html_out(o, "<!-- ") html_out(o, dom_data(d, n)) html_out(o, " -->\n") return 0 }
+    if k == 7 { html_out(o, "<?") html_out(o, atom_text(d, dom_name(d, n))) html_out(o, " ") html_out(o, dom_data(d, n)) html_out(o, "?>\n") return 0 }
+    if k == 10 {
+        html_out(o, "<!DOCTYPE ")
+        if dom_name(d, n) > 0 { html_out(o, atom_text(d, dom_name(d, n))) }
+        a = dn(d, n, DN_ATTR)
+        if a > 0 {
+            html_out(o, " \"") html_out(o, dom_value(d, a)) html_out(o, "\" \"")
+            a = dom_attr_next(d, a)
+            if a > 0 { html_out(o, dom_value(d, a)) }
+            html_out(o, "\"")
+        }
+        html_out(o, ">\n")
+        return 0
+    }
+    html_out(o, "<")
+    s = dom_space(d, n)
+    if s == 1 { html_out(o, "svg ") }
+    if s == 2 { html_out(o, "math ") }
+    html_out(o, atom_text(d, dom_name(d, n)))
+    html_out(o, ">\n")
+    a = dom_attr_first(d, n)
+    while a > 0 {
+        indent(o, deep + 1)
+        w = join(atom_text(d, dom_attr_name(d, a)))
+        if s > 0 { i = find(w, ':', 0) if i < len(w) { if w[0 : i] == "xlink" or w[0 : i] == "xml" or w == "xmlns:xlink" { w[i] = ' ' } } }
+        html_out(o, w) html_out(o, "=\"") html_out(o, dom_value(d, a)) html_out(o, "\"\n")
+        a = dom_attr_next(d, a)
+    }
+    if s == 0 and dom_name(d, n) == AT_TEMPLATE {
+        indent(o, deep + 1)
+        html_out(o, "content\n")
+        c = dom_first(d, dn(d, n, DN_MORE))
+        while c > 0 { show_node(d, c, o, deep + 2) c = dom_next(d, c) }
+    }
+    c = dom_first(d, n)
+    while c > 0 { show_node(d, c, o, deep + 1) c = dom_next(d, c) }
+}

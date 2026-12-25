@@ -1,0 +1,1679 @@
+# HTML becomes a document, as https://html.spec.whatwg.org/multipage/parsing.html says it, with all its rules for pages that are wrong. What is
+# written there in states is one function here for each thing that can stand in a page. Judges: the published tests, tests/page/html.py.
+#
+#   h = html_new(d, room for the page in bytes)     html_add(h, some of the page, as UTF-8)     html_end(h)
+#   html_run(h, how much to do now)                 1: a script is ready in h[HP_SCRIPT], 2: there is more to do, 3: it waits for more of the page, 0: done
+use dom
+const HP_DOC = 0
+const HP_BUF = 1        # the page
+const HP_AT = 2         # read up to here
+const HP_END = 3
+const HP_LAST = 4       # 1: nothing more will come
+const HP_KIND = 5       # the thing that was read: 0 the end, 1 a tag, 2 an end tag, 3 text, 4 a comment, 5 a doctype, 6 an instruction
+const HP_NAME = 6       # the number of its name
+const HP_ATTR = 7       # its first attribute, chained as in the document
+const HP_SELF = 8       # it ends with />
+const HP_WORDS = 9      # text, or what is in a comment
+const HP_LOOK = 10      # how text is read: 0 as a page, 1 a title or textarea, 2 as it is, 3 a script, 4 all that comes, 5 CDATA
+const HP_MODE = 11      # where in the page we are, IN_
+const HP_WAS = 12       # where to go back to after a text
+const HP_STACK = 13     # the elements that are open: u32
+const HP_DEEP = 14
+const HP_FORMAT = 15    # those of them that are opened again (b, i ...), 0 is a border: u32
+const HP_FORMATN = 16
+const HP_HEAD = 17
+const HP_FORM = 18
+const HP_CONTEXT = 19   # for a part of a page: the element it is meant for
+const HP_FRAMES = 20    # a frameset may still come
+const HP_FOSTER = 21    # what comes now belongs in front of the table
+const HP_TEMPLATES = 22 # modes of the templates that are open
+const HP_TEMPLATEN = 23
+const HP_SCRIPT = 24    # a script that has to run now
+const HP_SKIP = 25      # a line end that comes now does not count
+const HP_BITS = 26      # what a sign like &amp; stands for: 8 bytes
+const HP_BITN = 27
+const HP_NAMED = 28     # the list of those signs, assets/surf/signs
+const HP_LAST_TAG = 29  # the name of the last tag: only its end ends a title or a script
+const HP_SCRIPTS = 30   # scripts run here, so noscript is not read
+const HP_PENDING = 31   # where text in a table begins in DC_TEXT
+const HP_PENDED = 36    # and where it ends
+const HP_PUBLIC = 32    # of a doctype: place | length << 32 in DC_TEXT, or -1
+const HP_SYSTEM = 33
+const HP_ODD = 34       # the doctype is wrong
+const HP_TOP = 35       # where children go: 1 the document
+const HP_CASES = 37     # u32 for each name: how SVG writes it (viewBox)
+const HP_SIZE = 38
+
+const IN_START = 0
+const IN_BEFORE_HTML = 1
+const IN_BEFORE_HEAD = 2
+const IN_HEAD = 3
+const IN_NOSCRIPT = 4
+const IN_AFTER_HEAD = 5
+const IN_BODY = 6
+const IN_TEXT = 7
+const IN_TABLE = 8
+const IN_TABLE_TEXT = 9
+const IN_CAPTION = 10
+const IN_COLUMNS = 11
+const IN_ROWS = 12
+const IN_ROW = 13
+const IN_CELL = 14
+const IN_TEMPLATE = 15
+const IN_AFTER_BODY = 16
+const IN_FRAMES = 17
+const IN_AFTER_FRAMES = 18
+const IN_AFTER_ALL = 19
+const IN_AFTER_ALL_FRAMES = 20
+
+const MOSTOPEN = 1000   # so many elements can be open. What comes deeper lies side by side
+const MOSTDEEP = 512
+const NB_DOOR = 64      # inside of SVG or MathML: HTML begins again here
+const NB_DOOR_TEXT = 128
+data CASES = "altGlyph altGlyphDef altGlyphItem animateColor animateMotion animateTransform clipPath feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence foreignObject glyphRef linearGradient radialGradient textPath attributeName attributeType baseFrequency baseProfile calcMode clipPathUnits diffuseConstant edgeMode filterUnits gradientTransform gradientUnits kernelMatrix kernelUnitLength keyPoints keySplines keyTimes lengthAdjust limitingConeAngle markerHeight markerUnits markerWidth maskContentUnits maskUnits numOctaves pathLength patternContentUnits patternTransform patternUnits pointsAtX pointsAtY pointsAtZ preserveAlpha preserveAspectRatio primitiveUnits refX refY repeatCount repeatDur requiredExtensions requiredFeatures specularConstant specularExponent spreadMethod startOffset stdDeviation stitchTiles surfaceScale systemLanguage tableValues targetX targetY textLength viewBox viewTarget xChannelSelector yChannelSelector zoomAndPan definitionURL "
+
+fn html_new(d, most) {
+    h = list(HP_SIZE)
+    for i in 0 .. HP_SIZE { h[i] = 0 }
+    h[HP_DOC] = d
+    h[HP_BUF] = mem_of(most)
+    h[HP_STACK] = bytes(4 * MOSTOPEN + 8)
+    h[HP_FORMAT] = bytes(4 * MOSTOPEN + 8)
+    h[HP_TEMPLATES] = bytes(MOSTOPEN + 8)
+    h[HP_BITS] = bytes(16)
+    h[HP_NAMED] = asset("signs")
+    h[HP_FRAMES] = 1
+    h[HP_WORDS] = ""
+    h[HP_TOP] = 1
+    # The names SVG writes with large letters. The number of the small one leads to the other one
+    c = mem_of(8 * 4096)
+    at = 0
+    while at < len(CASES) { e = find(CASES, ' ', at) k = atom_small(d, CASES[at : e]) if k < 8192 { set4(c, k * 4, atom(d, CASES[at : e])) } at = e + 1 }
+    h[HP_CASES] = c
+    return h
+}
+# More of the page. 0: there is no room
+fn html_add(h, b) {
+    n = h[HP_END]
+    if n + len(b) > len(h[HP_BUF]) { h[HP_DOC][DC_FULL] = 1 return 0 }
+    paste(h[HP_BUF], n, b)
+    h[HP_END] = n + len(b)
+    return 1
+}
+fn html_end(h) { h[HP_LAST] = 1 }
+# What a script writes stands right behind it.
+fn html_write(h, b) {
+    n = h[HP_END]
+    if n + len(b) > len(h[HP_BUF]) { return 0 }
+    s = h[HP_BUF]
+    paste(s, h[HP_AT] + len(b), s[h[HP_AT] : n])
+    paste(s, h[HP_AT], b)
+    h[HP_END] = n + len(b)
+    return 1
+}
+# Reads on. steps: how many things at most
+fn html_run(h, steps) {
+    h[HP_SCRIPT] = 0
+    while steps > 0 {
+        # what is not whole yet is read when more has come
+        if not h[HP_LAST] { if not html_ready(h) { return 3 } }
+        html_read(h)
+        if h[HP_KIND] == 0 { while html_put(h) { } html_stop(h) return 0 }
+        html_step(h)
+        if h[HP_SCRIPT] > 0 { return 1 }
+        if h[HP_DOC][DC_FULL] { return 0 }
+        steps -= 1
+    }
+    return 2
+}
+fn html_step(h) {
+    if h[HP_SKIP] { h[HP_SKIP] = 0 if h[HP_KIND] == 3 { w = h[HP_WORDS] if w[0] == '\n' { if len(w) == 1 { return 0 } h[HP_WORDS] = w[1 : len(w)] } } }
+    while html_put(h) { }
+}
+# Is there a whole thing to read, or could more of it come?
+fn html_ready(h) {
+    a = h[HP_AT]
+    e = h[HP_END]
+    b = h[HP_BUF]
+    if e - a > 1000000 { return 1 }
+    if a == e { return 0 }
+    if h[HP_LOOK] == 0 and b[a] != '<' and b[a] != '&' { return 1 }
+    if h[HP_LOOK] == 0 and b[a] == '<' and e - a > 16 {
+        if b[a + 1] == '!' and b[a + 2] == '-' { return find_words(b, "-->", a + 2, e) < e }
+        return find(b[0 : e], '>', a) < e
+    }
+    if h[HP_LOOK] == 0 { return e - a > 40 }
+    # a title, a style or a script: up to its end
+    return html_text_end(h, a) + 20 < e
+}
+fn find_words(b, w, i, e) {
+    b = b[0 : e]
+    loop { i = find(b, w[0], i) if i + len(w) > e { return e } if b[i : i + len(w)] == w { return i } i += 1 }
+}
+# At the end all is closed.
+fn html_stop(h) { h[HP_DEEP] = 0 h[HP_AT] = h[HP_END] }
+
+# Text in the encoding `set` becomes UTF-8, with \n at the end of each line. set: 0 UTF-8, 1 windows-1252, 2 UTF-16 low byte first, 3 high byte first
+data CP1252 = "\xac\x20\x81\0\x1a\x20\x92\x01\x1e\x20\x26\x20\x20\x20\x21\x20\xc6\x02\x30\x20\x60\x01\x39\x20\x52\x01\x8d\0\x7d\x01\x8f\0\x90\0\x18\x20\x19\x20\x1c\x20\x1d\x20\x22\x20\x13\x20\x14\x20\xdc\x02\x22\x21\x61\x01\x3a\x20\x53\x01\x9d\0\x7e\x01\x78\x01"
+fn html_utf8(b, set) {
+    if set > 1 { return html_utf16(b, set == 3) }
+    n = 0
+    if set == 1 { for i in 0 .. len(b) { n += (b[i] > 127) * 2 } } else { if html_clean(b) { return b } n = len(b) * 2 }
+    o = mem_of(len(b) + n + 8)
+    n = 0
+    i = 0
+    while i < len(b) {
+        c = b[i]
+        if c == '\r' { o[n] = '\n' n += 1 i += 1 if i < len(b) { if b[i] == '\n' { i += 1 } } continue }
+        if c < 128 { o[n] = c n += 1 i += 1 continue }
+        if set == 1 { if c < 160 { c = get2(CP1252, (c - 128) * 2) } n = utf8_put(o, n, c) i += 1 continue }
+        k = utf8_whole(b, i)
+        if k > 0 { paste(o, n, b[i : i + k]) n += k i += k } else { n = utf8_put(o, n, 0xfffd) i -= k }
+    }
+    return o[0 : n]
+}
+# Is all of it whole UTF-8, without \r?
+fn html_clean(b) {
+    i = 0
+    n = len(b)
+    if n > 0 { if find(b, '\r', 0) < n { return 0 } }
+    while i < n { if b[i] < 128 { i += 1 continue } k = utf8_whole(b, i) if k < 1 { return 0 } i += k }
+    return 1
+}
+# How many bytes the sign at i has, or if it is damaged how many bytes to go over, as a number below 0
+fn utf8_whole(b, i) {
+    c = b[i]
+    n = 0
+    lo = 0x80
+    hi = 0xbf
+    if c >= 0xc2 and c < 0xe0 { n = 1 } else if c >= 0xe0 and c < 0xf0 { n = 2 if c == 0xe0 { lo = 0xa0 } if c == 0xed { hi = 0x9f } } else if c >= 0xf0 and c < 0xf5 { n = 3 if c == 0xf0 { lo = 0x90 } if c == 0xf4 { hi = 0x8f } }
+    if n == 0 { return -1 }
+    for k in 1 .. n + 1 {
+        if i + k >= len(b) { return 0 - k }
+        if b[i + k] < lo or b[i + k] > hi { return 0 - k }
+        lo = 0x80
+        hi = 0xbf
+    }
+    return n + 1
+}
+fn utf8_put(o, n, v) {
+    if v < 0x80 { o[n] = v return n + 1 }
+    if v < 0x800 { o[n] = 0xc0 | v >> 6 o[n + 1] = 0x80 | v & 63 return n + 2 }
+    if v < 0x10000 { o[n] = 0xe0 | v >> 12 o[n + 1] = 0x80 | v >> 6 & 63 o[n + 2] = 0x80 | v & 63 return n + 3 }
+    o[n] = 0xf0 | v >> 18 & 7
+    o[n + 1] = 0x80 | v >> 12 & 63
+    o[n + 2] = 0x80 | v >> 6 & 63
+    o[n + 3] = 0x80 | v & 63
+    return n + 4
+}
+fn html_utf16(b, high) {
+    o = mem_of(len(b) * 2 + 8)
+    n = 0
+    i = 0
+    while i + 1 < len(b) {
+        v = get2(b, i)
+        if high { v = get2b(b, i) }
+        i += 2
+        if v >= 0xd800 and v < 0xdc00 and i + 1 < len(b) { w = get2(b, i) if high { w = get2b(b, i) } if w >= 0xdc00 and w < 0xe000 { v = 0x10000 + (v - 0xd800 << 10) + w - 0xdc00 i += 2 } }
+        if v >= 0xd800 and v < 0xe000 { v = 0xfffd }
+        if v == '\r' { v = '\n' if i + 1 < len(b) { if get2(b, i) == 10 or get2b(b, i) == 10 { i += 2 } } }
+        n = utf8_put(o, n, v)
+    }
+    return o[0 : n]
+}
+# Which encoding does the name w mean? -1: unknown here
+fn html_set_named(w) {
+    if len(w) == 0 { return -1 }
+    if same_small(w, "utf-8") or same_small(w, "utf8") { return 0 }
+    if same_small(w, "utf-16") or same_small(w, "utf-16le") { return 2 }
+    if same_small(w, "utf-16be") { return 3 }
+    # latin-1 in all its names means windows-1252 on the web, and so does ascii
+    c = w[0] | 32
+    if c == 'w' or c == 'i' or c == 'l' or c == 'a' or c == 'c' { return 1 }
+    return -1
+}
+# What the page says itself about its encoding, in its first 1024 bytes. said: what the answer of the server says, or ""
+fn html_set_of(b, said) {
+    if len(b) > 2 { if b[0] == 0xef and b[1] == 0xbb and b[2] == 0xbf { return 0 } if b[0] == 0xff and b[1] == 0xfe { return 2 } if b[0] == 0xfe and b[1] == 0xff { return 3 } }
+    k = html_set_in(said)
+    if k >= 0 { return k }
+    e = len(b)
+    if e > 1024 { e = 1024 }
+    at = 0
+    while at < e {
+        at = find(b[0 : e], '<', at)
+        if at + 6 > e { break }
+        if same_small(b[at + 1 : at + 5], "meta") {
+            z = find(b, '>', at)
+            k = html_set_in(b[at : z])
+            # a page that can say this in ASCII is no UTF-16
+            if k > 1 { k = 0 }
+            if k >= 0 { return k }
+        }
+        at += 1
+    }
+    # nobody says it: most are UTF-8, and what is not can be seen
+    if utf8_all(b) { return 0 }
+    return 1
+}
+fn utf8_all(b) { i = 0 while i < len(b) { if b[i] < 128 { i += 1 continue } k = utf8_whole(b, i) if k < 1 { return i - k >= len(b) } i += k } return 1 }
+fn html_set_in(b) {
+    i = 0
+    while i + 9 < len(b) {
+        if b[i] | 32 == 'c' { if same_small(b[i : i + 7], "charset") {
+            i += 7
+            while i < len(b) { if b[i] > ' ' and b[i] != '=' and b[i] != '"' and b[i] != 39 { break } i += 1 }
+            k = i
+            while k < len(b) { if b[k] <= ' ' or b[k] == '"' or b[k] == 39 or b[k] == ';' or b[k] == '/' or b[k] == ',' { break } k += 1 }
+            return html_set_named(b[i : k])
+        } }
+        i += 1
+    }
+    return -1
+}
+
+# ---- Reading: the next thing in the page
+fn html_read(h) {
+    b = h[HP_BUF]
+    a = h[HP_AT]
+    e = h[HP_END]
+    if a >= e { h[HP_KIND] = 0 return 0 }
+    look = h[HP_LOOK]
+    if look == 0 {
+        c = b[a]
+        if c == '<' { return html_mark(h, b, a, e) }
+        if c == '&' { n = html_sign(h, b[0 : e], a, 0) if n > 0 { h[HP_AT] = a + n return html_text(h, h[HP_BITS][0 : h[HP_BITN]]) } }
+        i = a + 1
+        if c != 0 { while i < e { c = b[i] if c <= '<' { if c == '<' or c == '&' or c == 0 { break } } i += 1 } }
+        h[HP_AT] = i
+        return html_text(h, b[a : i])
+    }
+    if look == 4 { h[HP_AT] = e return html_text(h, html_whole(h, b[a : e])) }
+    i = html_text_end(h, a)
+    if i == a { if look == 5 { h[HP_LOOK] = 0 h[HP_AT] = a + 3 return html_read(h) } return html_mark(h, b, a, e) }
+    h[HP_AT] = i
+    if look == 1 { v = html_decoded(h, b[a : i], 0) return html_text(h, h[HP_DOC][DC_TEXT][v & 0xffffffff : (v & 0xffffffff) + (v >> 32)]) }
+    # a zero comes alone: some places drop it, others show that something was there
+    if look == 5 { if b[a] == 0 { i = a + 1 } else { i = find(b[0 : i], 0, a) } h[HP_AT] = i return html_text(h, b[a : i]) }
+    return html_text(h, html_whole(h, b[a : i]))
+}
+fn html_text(h, w) { h[HP_KIND] = 3 h[HP_WORDS] = w if len(w) == 0 { return html_read(h) } }
+# Zeros become the sign for what is damaged.
+fn html_whole(h, w) {
+    if find(w, 0, 0) == len(w) { return w }
+    v = html_decoded(h, w, 2)
+    return h[HP_DOC][DC_TEXT][v & 0xffffffff : (v & 0xffffffff) + (v >> 32)]
+}
+# Where the text that begins at a ends: at the end tag that belongs to it, or at the end of all
+fn html_text_end(h, a) {
+    b = h[HP_BUF]
+    e = h[HP_END]
+    if h[HP_LOOK] == 5 { return find_words(b, "]]>", a, e) }
+    b = b[0 : e]
+    # a script can have a comment around it, and in that another script: 1 inside of <!--, 2 and of <script
+    deep = 0
+    script = h[HP_LOOK] == 3
+    i = a
+    loop {
+        if deep == 0 { i = find(b, '<', i) } else { while i < e { if b[i] == '<' or b[i] == '-' { break } i += 1 } }
+        if i + 1 >= e { return e }
+        if b[i] == '-' { if i + 2 < e { if b[i + 1] == '-' and b[i + 2] == '>' { deep = 0 } } i += 1 continue }
+        if b[i + 1] == '/' {
+            if html_ends(h, b, i + 2) { if deep < 2 { return i } deep = 1 }
+        } else if script {
+            if deep == 0 { if i + 4 <= e { if b[i + 1] == '!' and b[i + 2] == '-' and b[i + 3] == '-' { deep = 1 i += 2 continue } } }
+            else if deep == 1 { if html_ends(h, b, i + 1) { deep = 2 } }
+        }
+        i += 1
+    }
+}
+# Is the name of the last tag at i, and is it whole?
+fn html_ends(h, b, i) {
+    w = atom_text(h[HP_DOC], h[HP_LAST_TAG])
+    k = i + len(w)
+    if k >= len(b) or len(w) == 0 { return 0 }
+    if b[k] > ' ' and b[k] != '/' and b[k] != '>' or b[k] == 0 { return 0 }
+    return same_small(b[i : k], w)
+}
+# Something that begins with <
+fn html_mark(h, b, a, e) {
+    if a + 1 == e { h[HP_AT] = e return html_text(h, b[a : e]) }
+    c = b[a + 1]
+    if c | 32 >= 'a' and c | 32 <= 'z' { return html_tag_at(h, a + 1, 1) }
+    if c == '/' {
+        if a + 2 == e { h[HP_AT] = e return html_text(h, b[a : e]) }
+        c = b[a + 2]
+        if c | 32 >= 'a' and c | 32 <= 'z' { return html_tag_at(h, a + 2, 2) }
+        if c == '>' { h[HP_AT] = a + 3 return html_read(h) }
+        return html_odd(h, a + 2)
+    }
+    if c == '!' {
+        if a + 3 < e { if b[a + 2] == '-' and b[a + 3] == '-' { return html_comment(h, a + 4) } }
+        if a + 9 <= e { if same_small(b[a + 2 : a + 9], "doctype") { return html_doctype(h, a + 9) } if b[a + 2 : a + 9] == "[CDATA[" { if html_strange(h) { h[HP_LOOK] = 5 h[HP_AT] = a + 9 return html_read(h) } } }
+        return html_odd(h, a + 2)
+    }
+    if c == '?' { return html_instruction(h, a + 2) }
+    h[HP_AT] = a + 1
+    return html_text(h, b[a : a + 1])
+}
+# Is the element that is open one of SVG or MathML?
+fn html_strange(h) { n = html_now(h) if n == 0 { return 0 } return dom_space(h[HP_DOC], n) > 0 }
+# What is no tag becomes a comment.
+fn html_odd(h, a) {
+    e = h[HP_END]
+    i = find(h[HP_BUF][0 : e], '>', a)
+    h[HP_AT] = i + (i < e)
+    h[HP_KIND] = 4
+    h[HP_WORDS] = html_whole(h, h[HP_BUF][a : i])
+}
+fn html_comment(h, a) {
+    b = h[HP_BUF]
+    e = h[HP_END]
+    h[HP_KIND] = 4
+    i = a
+    next_ = a
+    if a < e { if b[a] == '>' { next_ = a + 1 } }
+    if a + 1 < e { if b[a] == '-' and b[a + 1] == '>' { next_ = a + 2 } }
+    if next_ == a {
+        loop {
+            i = find(b[0 : e], '-', i)
+            if i + 2 >= e { break }
+            if b[i + 1] == '-' { if b[i + 2] == '>' { next_ = i + 3 break } if i + 3 < e { if b[i + 2] == '!' and b[i + 3] == '>' { next_ = i + 4 break } } }
+            i += 1
+        }
+        if next_ == a {
+            # it is never closed
+            next_ = e
+            i = e
+            if i - a > 2 { if b[i - 3] == '-' and b[i - 2] == '-' and b[i - 1] == '!' { i -= 3 } }
+            if i == e and i > a { if b[i - 1] == '-' { i -= 1 if i > a { if b[i - 1] == '-' { i -= 1 } } } }
+        }
+    }
+    h[HP_AT] = next_
+    h[HP_WORDS] = html_whole(h, b[a : i])
+}
+# <?target data?>
+fn html_instruction(h, a) {
+    b = h[HP_BUF]
+    e = h[HP_END]
+    i = a
+    while i < e { c = b[i] if not (c | 32 >= 'a' and c | 32 <= 'z' or c == '_' or i > a and (c == '-' or c >= '0' and c <= '9')) { break } i += 1 }
+    if i < e { c = b[i] if i == a or c != 9 and c != 10 and c != 12 and c != ' ' and c != '?' and c != '>' or same_small(b[a : i], "xml") or same_small(b[a : i], "xml-stylesheet") { return html_odd(h, a - 1) } }
+    k = i
+    while k < e { c = b[k] if c != 9 and c != 10 and c != 12 and c != ' ' { break } k += 1 }
+    z = find(b[0 : e], '>', k)
+    # an instruction without an end is nothing
+    if z == e { h[HP_AT] = e h[HP_KIND] = 0 return 0 }
+    h[HP_AT] = z + 1
+    h[HP_NAME] = atom(h[HP_DOC], b[a : i])
+    if z > k { if b[z - 1] == '?' { z -= 1 } }
+    h[HP_KIND] = 6
+    h[HP_WORDS] = b[k : z]
+}
+# A tag whose name begins at a. kind_: 1 it opens, 2 it ends something
+fn html_tag_at(h, a, kind_) {
+    b = h[HP_BUF]
+    e = h[HP_END]
+    d = h[HP_DOC]
+    i = a
+    while i < e { c = b[i] if c <= '>' { if c == '/' or c == '>' or c == ' ' or c == 10 or c == 9 or c == 12 { break } } i += 1 }
+    kept_text = d[DC_TEXTN]
+    w = b[a : i]
+    if find(w, 0, 0) < len(w) { w = html_whole(h, w) }
+    h[HP_NAME] = atom_small(d, w)
+    h[HP_ATTR] = 0
+    h[HP_SELF] = 0
+    h[HP_KIND] = kind_
+    i = html_attributes(h, i)
+    if i < 0 {
+        # the page ends inside of a tag: it is none
+        h[HP_AT] = e
+        h[HP_KIND] = 0
+        d[DC_TEXTN] = kept_text
+        return 0
+    }
+    h[HP_AT] = i
+    if kind_ == 1 { h[HP_LAST_TAG] = h[HP_NAME] } else { h[HP_ATTR] = 0 }
+    if kind_ == 2 { h[HP_LOOK] = 0 }
+}
+# Everything up to >. Where it ends, or -1 if it does not
+fn html_attributes(h, i) {
+    b = h[HP_BUF]
+    e = h[HP_END]
+    loop {
+        while i < e { c = b[i] if c != ' ' and c != 10 and c != 9 and c != 12 { break } i += 1 }
+        if i >= e { return -1 }
+        c = b[i]
+        if c == '>' { return i + 1 }
+        if c == '/' { i += 1 if i < e { if b[i] == '>' { h[HP_SELF] = 1 return i + 1 } } continue }
+        n = i
+        i += 1
+        while i < e { c = b[i] if c <= '>' { if c == '=' or c == '>' or c == '/' or c == ' ' or c == 10 or c == 9 or c == 12 { break } } i += 1 }
+        w = b[n : i]
+        if find(w, 0, 0) < len(w) { w = html_whole(h, w) }
+        name = atom_small(h[HP_DOC], w)
+        while i < e { c = b[i] if c != ' ' and c != 10 and c != 9 and c != 12 { break } i += 1 }
+        if i >= e { return -1 }
+        a = i
+        z = i
+        if b[i] == '=' {
+            i += 1
+            while i < e { c = b[i] if c != ' ' and c != 10 and c != 9 and c != 12 { break } i += 1 }
+            if i >= e { return -1 }
+            c = b[i]
+            a = i
+            z = i
+            if c == '"' or c == 39 { a = i + 1 z = find(b[0 : e], c, a) if z >= e { return -1 } i = z + 1 }
+            else if c != '>' { while i < e { c = b[i] if c == '>' or c == ' ' or c == 10 or c == 9 or c == 12 { break } i += 1 } z = i if i >= e { return -1 } }
+        }
+        html_attribute(h, name, b[a : z])
+    }
+}
+fn html_attribute(h, name, v) {
+    if h[HP_KIND] == 2 or name == 0 { return 0 }
+    d = h[HP_DOC]
+    b = d[DC_ATTRS]
+    # the first one with this name counts
+    a = h[HP_ATTR]
+    last = 0
+    n = 0
+    while a > 0 { if get4(b, a * 16) == name { return 0 } last = a a = get4(b, a * 16 + 12) n += 1 }
+    k = d[DC_ATTRN]
+    if k * 16 + 16 > len(b) { d[DC_FULL] = 1 return 0 }
+    if n > 2000 { return 0 }
+    v = html_decoded(h, v, 1)
+    d[DC_ATTRN] = k + 1
+    set4(b, k * 16, name)
+    set4(b, k * 16 + 4, v & 0xffffffff)
+    set4(b, k * 16 + 8, v >> 32)
+    set4(b, k * 16 + 12, 0)
+    if last == 0 { h[HP_ATTR] = k } else { set4(b, last * 16 + 12, k) }
+}
+# w with its signs like &amp; read, kept in the text of the document: place | length << 32. how: 0 a text, 1 a value, 2 only zeros
+fn html_decoded(h, w, how) {
+    d = h[HP_DOC]
+    if find(w, 0, 0) == len(w) and (how == 2 or find(w, '&', 0) == len(w)) { n = dom_keep(d, w) if n < 0 { return 0 } return n | len(w) << 32 }
+    a = d[DC_TEXTN]
+    n = a
+    t = d[DC_TEXT]
+    if n + 3 * len(w) + 16 > len(t) { d[DC_FULL] = 1 return 0 }
+    i = 0
+    while i < len(w) {
+        c = w[i]
+        if c == 0 { n = utf8_put(t, n, 0xfffd) i += 1 continue }
+        if c == '&' and how < 2 { k = html_sign(h, w, i, how) if k > 0 { paste(t, n, h[HP_BITS][0 : h[HP_BITN]]) n += h[HP_BITN] i += k continue } }
+        t[n] = c
+        n += 1
+        i += 1
+    }
+    d[DC_TEXTN] = n
+    return a | n - a << 32
+}
+# What begins with & at i in b: how many bytes it takes, or 0 if it is nothing. What it stands for lies in HP_BITS.
+fn html_sign(h, b, i, value) {
+    o = h[HP_BITS]
+    e = len(b)
+    if i + 1 >= e { return 0 }
+    if b[i + 1] == '#' { return html_number(h, b, i) }
+    k = i + 1
+    while k < e { c = b[k] if not (c | 32 >= 'a' and c | 32 <= 'z' or c >= '0' and c <= '9') or k - i > 32 { break } k += 1 }
+    if k == i + 1 { return 0 }
+    if k < e { if b[k] == ';' { if html_named(h, b[i + 1 : k + 1]) { return k + 1 - i } } }
+    # some old ones need no ; and the longest one counts
+    if k > i + 7 { k = i + 7 }
+    while k > i + 2 {
+        if html_named(h, b[i + 1 : k]) {
+            if value and k < e { c = b[k] if c == '=' or c | 32 >= 'a' and c | 32 <= 'z' or c >= '0' and c <= '9' { return 0 } }
+            return k - i
+        }
+        k -= 1
+    }
+    return 0
+}
+fn html_number(h, b, i) {
+    e = len(b)
+    k = i + 2
+    v = 0
+    n = 0
+    hex = 0
+    if k < e { if b[k] | 32 == 'x' { hex = 1 k += 1 } }
+    while k < e {
+        c = b[k]
+        x = -1
+        if c >= '0' and c <= '9' { x = c - '0' } else if hex and c | 32 >= 'a' and c | 32 <= 'f' { x = (c | 32) - 87 }
+        if x < 0 { break }
+        if v < 0x200000 { v = v * (10 + hex * 6) + x }
+        k += 1
+        n += 1
+    }
+    if n == 0 { return 0 }
+    if k < e { if b[k] == ';' { k += 1 } }
+    if v >= 128 and v < 160 { v = get2(CP1252, (v - 128) * 2) }
+    if v == 0 or v > 0x10ffff or v >= 0xd800 and v < 0xe000 { v = 0xfffd }
+    h[HP_BITN] = utf8_put(h[HP_BITS], 0, v)
+    return k - i
+}
+# Looks w up in the list of signs: sorted, u16 how many, u16 place of each, and there length, name, length, what it is
+fn html_named(h, w) {
+    t = h[HP_NAMED]
+    a = 0
+    b = get2(t, 0)
+    while a < b {
+        m = (a + b) / 2
+        o = get2(t, 2 + m * 2)
+        n = t[o]
+        k = bytes_before(w, t[o + 1 : o + 1 + n])
+        if k == 0 {
+            o += 1 + n
+            paste(h[HP_BITS], 0, t[o + 1 : o + 1 + t[o]])
+            h[HP_BITN] = t[o]
+            return 1
+        }
+        if k < 0 { b = m } else { a = m + 1 }
+    }
+    return 0
+}
+# -1: a comes before b, 1 behind it, 0 they are the same
+fn bytes_before(a, b) {
+    n = len(a)
+    if len(b) < n { n = len(b) }
+    for i in 0 .. n { if a[i] != b[i] { if a[i] < b[i] { return -1 } return 1 } }
+    if len(a) == len(b) { return 0 }
+    if len(a) < len(b) { return -1 }
+    return 1
+}
+# <!doctype name PUBLIC "..." "...">
+fn html_doctype(h, i) {
+    b = h[HP_BUF][0 : h[HP_END]]
+    e = len(b)
+    h[HP_KIND] = 5
+    h[HP_NAME] = 0
+    h[HP_PUBLIC] = -1
+    h[HP_SYSTEM] = -1
+    h[HP_ODD] = 0
+    i = html_blank(b, i)
+    k = i
+    while k < e { c = b[k] if c == ' ' or c == 10 or c == 9 or c == 12 or c == '>' { break } k += 1 }
+    if k > i { h[HP_NAME] = atom_small(h[HP_DOC], html_whole(h, b[i : k])) } else { h[HP_ODD] = 1 }
+    i = html_blank(b, k)
+    if i >= e { h[HP_ODD] = 1 h[HP_AT] = e return 0 }
+    if b[i] == '>' { h[HP_AT] = i + 1 return 0 }
+    how = 0
+    if i + 6 <= e { if same_small(b[i : i + 6], "public") { how = HP_PUBLIC } else if same_small(b[i : i + 6], "system") { how = HP_SYSTEM } }
+    if how > 0 {
+        i = html_blank(b, i + 6)
+        k = html_quoted(h, b, i, how)
+        if k < 0 { return 0 }
+        i = html_blank(b, k)
+        if how == HP_PUBLIC and i < e { if b[i] == '"' or b[i] == 39 { k = html_quoted(h, b, i, HP_SYSTEM) if k < 0 { return 0 } i = html_blank(b, k) } else if b[i] != '>' { h[HP_ODD] = 1 } }
+        if i >= e { h[HP_ODD] = 1 }
+    } else { h[HP_ODD] = 1 }
+    i = find(b, '>', i)
+    h[HP_AT] = i + (i < e)
+}
+fn html_blank(b, i) { while i < len(b) { c = b[i] if c != ' ' and c != 10 and c != 9 and c != 12 { break } i += 1 } return i }
+# The text in quotes at i goes to h[f]. Where it ends, or -1 if the doctype ends in it
+fn html_quoted(h, b, i, f) {
+    e = len(b)
+    if i < e { if b[i] == '"' or b[i] == 39 {
+        k = find(b, b[i], i + 1)
+        z = find(b, '>', i + 1)
+        if z < k or k >= e { k = z }
+        h[f] = html_decoded(h, b[i + 1 : k], 2)
+        if k < e { if b[k] != '>' { return k + 1 } }
+        h[HP_ODD] = 1
+        h[HP_AT] = k + (k < e)
+        return -1
+    } }
+    h[HP_ODD] = 1
+    i = find(b, '>', i)
+    h[HP_AT] = i + (i < e)
+    return -1
+}
+
+# ---- What is open
+fn html_open(h, i) { return get4(h[HP_STACK], i * 4) }
+fn html_node(h) { if h[HP_DEEP] == 0 { return 0 } return get4(h[HP_STACK], h[HP_DEEP] * 4 - 4) }
+# The same, but for a part of a page the element it is meant for
+fn html_now(h) { if h[HP_DEEP] == 1 and h[HP_CONTEXT] > 0 { return h[HP_CONTEXT] } return html_node(h) }
+fn html_push(h, n) { k = h[HP_DEEP] if k < MOSTOPEN { set4(h[HP_STACK], k * 4, n) h[HP_DEEP] = k + 1 } }
+fn html_pop(h) { h[HP_DEEP] = h[HP_DEEP] - 1 }
+fn html_sets(h, a) { if a > LAST_TYPES { return 0 } return get4(h[HP_DOC][DC_SETS], a * 4) }
+# What kind of tag is the open element i?
+fn html_kind_of(h, n) {
+    d = h[HP_DOC]
+    if dom_space(d, n) == 0 { return html_sets(h, dom_name(d, n)) }
+    if dom_has(d, n, NB_DOOR) or dom_has(d, n, NB_DOOR_TEXT) or dom_name(d, n) == AT_ANNOTATION_XML { return TF_SPECIAL | TF_SCOPE }
+    return 0
+}
+# Is an element with this tag open in this place? within_: 0 anything ends the search that is a place of its own, 1 a button, too, 2 a list, too, 3 only
+# tables. tag 0: one of h1 to h6. Its place in the stack, or -1
+fn html_in(h, tag, within_) {
+    d = h[HP_DOC]
+    i = h[HP_DEEP] - 1
+    while i >= 0 {
+        n = get4(h[HP_STACK], i * 4)
+        t = dom_tag(d, n)
+        if t == tag and tag > 0 { return i }
+        k = html_kind_of(h, n)
+        if tag == 0 and k & TF_HEADING { return i }
+        if within_ == 3 { if t == AT_HTML or t == AT_TABLE or t == AT_TEMPLATE { return -1 } } else {
+            if k & TF_SCOPE { return -1 }
+            if within_ == 1 and t == AT_BUTTON { return -1 }
+            if within_ == 2 and (t == AT_OL or t == AT_UL) { return -1 }
+        }
+        i -= 1
+    }
+    return -1
+}
+# The place of node n in the stack, or -1
+fn html_place(h, n) { i = h[HP_DEEP] - 1 while i >= 0 { if get4(h[HP_STACK], i * 4) == n { return i } i -= 1 } return -1 }
+fn html_node_in(h, n) {
+    i = h[HP_DEEP] - 1
+    while i >= 0 { k = get4(h[HP_STACK], i * 4) if k == n { return 1 } if html_kind_of(h, k) & TF_SCOPE { return 0 } i -= 1 }
+    return 0
+}
+fn html_in_template(h) { if h[HP_CONTEXT] > 0 { if dom_tag(h[HP_DOC], h[HP_CONTEXT]) == AT_TEMPLATE { return 1 } } return html_has_template(h) }
+fn html_has_template(h) { i = h[HP_DEEP] - 1 while i >= 0 { if dom_tag(h[HP_DOC], html_open(h, i)) == AT_TEMPLATE { return 1 } i -= 1 } return 0 }
+# Closes everything from place i on
+fn html_shut(h, i) { h[HP_DEEP] = i }
+fn html_shut_tag(h, tag) { i = h[HP_DEEP] - 1 while i > 0 { h[HP_DEEP] = i if dom_tag(h[HP_DOC], html_open(h, i)) == tag { return 0 } i -= 1 } }
+# Elements whose end can be left out end here, but not one with this tag.
+fn html_implied(h, but) {
+    d = h[HP_DOC]
+    while h[HP_DEEP] > 0 { t = dom_tag(d, html_node(h)) if t == but or html_sets(h, t) & TF_ENDS == 0 { break } html_pop(h) }
+}
+fn html_implied_all(h) { while h[HP_DEEP] > 0 { if html_kind_of(h, html_node(h)) & (TF_ENDS | TF_ENDS2) == 0 { break } html_pop(h) } }
+fn html_shut_p(h) { i = html_in(h, AT_P, 1) if i >= 0 { html_implied(h, AT_P) html_shut(h, html_in(h, AT_P, 1)) } }
+
+# ---- Putting something into the document
+# Where a new node goes: the parent. h[HP_PENDING] is not used for it; before which child: html_before
+fn html_parent(h, n) {
+    d = h[HP_DOC]
+    if h[HP_FOSTER] {
+        t = dom_tag(d, n)
+        if t == AT_TABLE or t == AT_TBODY or t == AT_TFOOT or t == AT_THEAD or t == AT_TR { return html_fostered(h) }
+    }
+    if dom_tag(d, n) == AT_TEMPLATE { return dn(d, n, DN_MORE) }
+    return n
+}
+# In front of the table that is open last: parent | table << 32
+fn html_fostered(h) {
+    d = h[HP_DOC]
+    i = h[HP_DEEP] - 1
+    while i > 0 {
+        n = html_open(h, i)
+        t = dom_tag(d, n)
+        if t == AT_TEMPLATE { return dn(d, n, DN_MORE) }
+        if t == AT_TABLE { p = dom_up(d, n) if p > 0 { return p | n << 32 } return html_open(h, i - 1) }
+        i -= 1
+    }
+    return html_open(h, 0)
+}
+fn html_attach(h, w, n) {
+    d = h[HP_DOC]
+    p = w & 0xffffffff
+    if n == 0 or p == 0 { return 0 }
+    if dom_up(d, n) > 0 { dom_remove(d, n) }
+    # nothing lies deeper than this
+    if h[HP_DEEP] > MOSTDEEP and w >> 32 == 0 { if dom_up(d, p) > 0 { p = dom_up(d, p) } }
+    dom_link(d, p, n, w >> 32)
+    if dom_has(d, p, NB_IN) { if dom_first(d, n) > 0 { dom_enters(d, n, 1) } else { dom_bit(d, n, NB_IN, 1) } dom_restyle(d, n) d[DC_DIRTY] = d[DC_DIRTY] | DD_BOXES if dom_tag(d, n) == AT_LINK or dom_tag(d, p) == AT_STYLE { d[DC_DIRTY] = d[DC_DIRTY] | DD_SHEETS } }
+    if kind(d[DC_LOG]) != 0 { dom_logged(d, 1, p, n) }
+}
+# An element for the tag that was read, or with another name and no attributes if name > 0
+fn html_make(h, name, space) {
+    d = h[HP_DOC]
+    a = 0
+    if name == 0 { name = h[HP_NAME] a = h[HP_ATTR] }
+    n = dom_element(d, name, space)
+    if a > 0 and n > 0 { dn_set(d, n, DN_ATTR, a) dom_names_of(d, n) }
+    if space > 0 and n > 0 { html_doors(d, n, name, space) }
+    return n
+}
+fn html_doors(d, n, name, space) {
+    if space == 1 { t = atom_text(d, name) if t == "foreignObject" or name == AT_DESC or name == AT_TITLE { dom_bit(d, n, NB_DOOR, 1) } return 0 }
+    if name == AT_MI or name == AT_MO or name == AT_MN or name == AT_MS or name == AT_MTEXT { dom_bit(d, n, NB_DOOR_TEXT, 1) }
+    if name == AT_ANNOTATION_XML { v = dom_attr(d, n, AT_ENCODING) if kind(v) == 2 { if same_small(v, "text/html") or same_small(v, "application/xhtml+xml") { dom_bit(d, n, NB_DOOR, 1) } } }
+}
+# The tag that was read becomes an element, and is open.
+fn html_enter(h, name) {
+    n = html_make(h, name, 0)
+    html_attach(h, html_parent(h, html_node(h)), n)
+    html_push(h, n)
+    return n
+}
+# The same for one that has nothing in it
+fn html_enter_shut(h) { n = html_enter(h, 0) html_pop(h) return n }
+fn html_say(h, w) {
+    if len(w) == 0 { return 0 }
+    d = h[HP_DOC]
+    p = html_parent(h, html_node(h))
+    q = p & 0xffffffff
+    if dom_kind(d, q) == 9 { return 0 }
+    # it goes to the text that stands there already
+    if p >> 32 > 0 { n = dom_prev(d, p >> 32) } else { n = dom_last(d, q) if h[HP_DEEP] > MOSTDEEP { n = 0 } }
+    if n > 0 { if dom_kind(d, n) == 3 { return html_say_more(d, n, w) } }
+    html_attach(h, p, dom_text_node(d, 3, 0, w))
+}
+fn html_say_more(d, n, w) {
+    a = dn(d, n, DN_ATTR)
+    l = dn(d, n, DN_LONG)
+    r = dn(d, n, DN_ID)
+    if l + len(w) <= r { paste(d[DC_TEXT], a + l, w) } else if a + r == d[DC_TEXTN] {
+        if dom_keep(d, w) < 0 { return 0 }
+        paste(d[DC_TEXT], a + l, w)
+        dn_set(d, n, DN_ID, r + len(w))
+    } else {
+        # with room for as much again
+        a = dom_keep(d, dom_data(d, n))
+        if a < 0 { return 0 }
+        if dom_keep(d, w) < 0 { return 0 }
+        k = l + len(w)
+        if d[DC_TEXTN] + k + 8 < len(d[DC_TEXT]) { d[DC_TEXTN] = d[DC_TEXTN] + k r = 2 * k } else { r = k }
+        dn_set(d, n, DN_ATTR, a)
+        dn_set(d, n, DN_ID, r)
+    }
+    dn_set(d, n, DN_LONG, l + len(w))
+    d[DC_DIRTY] = d[DC_DIRTY] | DD_BOXES
+    return 1
+}
+# A comment or an instruction. p: where it goes, or 0 for the usual place
+fn html_note(h, p) {
+    d = h[HP_DOC]
+    if p == 0 { p = html_parent(h, html_node(h)) }
+    k = 8
+    name = 0
+    if h[HP_KIND] == 6 { k = 7 name = h[HP_NAME] }
+    html_attach(h, p, dom_text_node(d, k, name, h[HP_WORDS]))
+}
+
+# ---- b, i and the like: elements that are opened again when something closed them that was wrong
+fn html_format(h, i) { return get4(h[HP_FORMAT], i * 4) }
+fn html_format_add(h, n) {
+    d = h[HP_DOC]
+    k = h[HP_FORMATN]
+    # at most three that are the same
+    same = 0
+    i = k - 1
+    while i >= 0 and n > 0 {
+        m = html_format(h, i)
+        if m == 0 { break }
+        if dom_name(d, m) == dom_name(d, n) { if html_alike(d, m, n) { same += 1 if same == 3 { html_format_cut(h, i) k -= 1 break } } }
+        i -= 1
+    }
+    if k >= MOSTOPEN { return 0 }
+    set4(h[HP_FORMAT], k * 4, n)
+    h[HP_FORMATN] = k + 1
+}
+fn html_alike(d, m, n) {
+    a = dom_attr_first(d, m)
+    x = 0
+    while a > 0 { x += 1 v = dom_attr(d, n, dom_attr_name(d, a)) if kind(v) == 0 { return 0 } if v != dom_value(d, a) { return 0 } a = dom_attr_next(d, a) }
+    a = dom_attr_first(d, n)
+    while a > 0 { x -= 1 a = dom_attr_next(d, a) }
+    return x == 0
+}
+# The list without entry i
+fn html_format_cut(h, i) { b = h[HP_FORMAT] n = h[HP_FORMATN] paste(b, i * 4, b[i * 4 + 4 : n * 4]) h[HP_FORMATN] = n - 1 }
+fn html_format_put(h, i, n) { b = h[HP_FORMAT] k = h[HP_FORMATN] if k >= MOSTOPEN { return 0 } paste(b, i * 4 + 4, b[i * 4 : k * 4]) set4(b, i * 4, n) h[HP_FORMATN] = k + 1 }
+fn html_format_place(h, n) { i = h[HP_FORMATN] - 1 while i >= 0 { if html_format(h, i) == n { return i } i -= 1 } return -1 }
+fn html_format_border(h) { n = h[HP_FORMATN] while n > 0 { n -= 1 if html_format(h, n) == 0 { break } } h[HP_FORMATN] = n }
+# Opens again what was closed.
+fn html_again(h) {
+    n = h[HP_FORMATN]
+    if n == 0 { return 0 }
+    i = n - 1
+    k = html_format(h, i)
+    if k == 0 { return 0 }
+    if html_place(h, k) >= 0 { return 0 }
+    while i > 0 { k = html_format(h, i - 1) if k == 0 { break } if html_place(h, k) >= 0 { break } i -= 1 }
+    while i < n {
+        k = html_clone(h, html_format(h, i))
+        html_attach(h, html_parent(h, html_node(h)), k)
+        html_push(h, k)
+        set4(h[HP_FORMAT], i * 4, k)
+        i += 1
+    }
+}
+fn html_clone(h, n) { return dom_copy_one(h[HP_DOC], n) }
+# An end tag of b, i and the like (the "adoption agency"). 1: it is like any other end tag
+fn html_adopt(h, tag) {
+    d = h[HP_DOC]
+    n = html_node(h)
+    if dom_tag(d, n) == tag { if html_format_place(h, n) < 0 { html_pop(h) return 0 } }
+    for turns in 0 .. 8 {
+        f = 0
+        i = h[HP_FORMATN] - 1
+        while i >= 0 { f = html_format(h, i) if f == 0 { break } if dom_tag(d, f) == tag { break } f = 0 i -= 1 }
+        if f == 0 { return turns == 0 or 1 }
+        at = html_place(h, f)
+        if at < 0 { html_format_cut(h, i) return 0 }
+        if not html_node_in(h, f) { return 0 }
+        # the block farthest up that lies in it
+        k = at + 1
+        while k < h[HP_DEEP] { if html_kind_of(h, html_open(h, k)) & TF_SPECIAL { break } k += 1 }
+        if k == h[HP_DEEP] { html_shut(h, at) html_format_cut(h, html_format_place(h, f)) return 0 }
+        html_adopt_one(h, f, at, k)
+    }
+    return 0
+}
+# f: the element, open at place `at`. k: the place of the block in it
+fn html_adopt_one(h, f, at, k) {
+    d = h[HP_DOC]
+    block_ = html_open(h, k)
+    above = html_open(h, at - 1)
+    mark_ = html_format_place(h, f)
+    last = block_
+    i = k
+    n = 0
+    loop {
+        i -= 1
+        node = html_open(h, i)
+        if node == f { break }
+        n += 1
+        j = html_format_place(h, node)
+        if n > 3 and j >= 0 { html_format_cut(h, j) if j < mark_ { mark_ -= 1 } j = -1 }
+        if j < 0 { html_unstack(h, i) k -= 1 continue }
+        c = html_clone(h, node)
+        set4(h[HP_FORMAT], j * 4, c)
+        set4(h[HP_STACK], i * 4, c)
+        if last == block_ { mark_ = j + 1 }
+        html_attach(h, c, last)
+        last = c
+    }
+    html_adopt_end(h, f | last << 32, above, block_ | mark_ << 32)
+}
+fn html_unstack(h, i) { b = h[HP_STACK] n = h[HP_DEEP] paste(b, i * 4, b[i * 4 + 4 : n * 4]) h[HP_DEEP] = n - 1 }
+fn html_adopt_end(h, w, above, v) {
+    d = h[HP_DOC]
+    f = w & 0xffffffff
+    block_ = v & 0xffffffff
+    mark_ = v >> 32
+    was = h[HP_FOSTER]
+    h[HP_FOSTER] = 1
+    html_attach(h, html_parent(h, above), w >> 32)
+    h[HP_FOSTER] = was
+    c = html_clone(h, f)
+    loop { x = dom_first(d, block_) if x == 0 { break } html_attach(h, c, x) }
+    html_attach(h, block_, c)
+    i = html_format_place(h, f)
+    if i >= 0 { html_format_cut(h, i) if i < mark_ { mark_ -= 1 } }
+    html_format_put(h, mark_, c)
+    i = html_place(h, f)
+    if i >= 0 { html_unstack(h, i) }
+    i = html_place(h, block_) + 1
+    b = h[HP_STACK]
+    n = h[HP_DEEP]
+    if n < MOSTOPEN { paste(b, i * 4 + 4, b[i * 4 : n * 4]) set4(b, i * 4, c) h[HP_DEEP] = n + 1 }
+}
+
+# ---- Where in the page we are
+# Puts what was read where it belongs. 1: it has to be looked at once more, from another place of the page
+fn html_put(h) {
+    n = html_now(h)
+    k = h[HP_KIND]
+    if n > 0 and k > 0 { d = h[HP_DOC] if dom_space(d, n) > 0 {
+        at_home = 0
+        if dom_has(d, n, NB_DOOR_TEXT) { at_home = k == 3 or k == 1 and h[HP_NAME] != AT_MGLYPH and h[HP_NAME] != AT_MALIGNMARK }
+        if dom_has(d, n, NB_DOOR) and (k == 1 or k == 3) { at_home = 1 }
+        if dom_name(d, n) == AT_ANNOTATION_XML and k == 1 and h[HP_NAME] == AT_SVG { at_home = 1 }
+        if not at_home { return html_strange_put(h, n) }
+    } }
+    return html_mode(h, h[HP_MODE])
+}
+fn html_mode(h, m) {
+    if m == IN_BODY { return html_body(h) }
+    if m == IN_TEXT { return html_in_text(h) }
+    if m == IN_CELL { return html_cell(h) }
+    if m == IN_ROW { return html_row(h) }
+    if m == IN_ROWS { return html_rows(h) }
+    if m == IN_TABLE { return html_table(h) }
+    if m == IN_TABLE_TEXT { return html_table_text(h) }
+    if m == IN_HEAD { return html_head(h) }
+    if m == IN_NOSCRIPT { return html_noscript(h) }
+    if m == IN_AFTER_HEAD { return html_after_head(h) }
+    if m == IN_CAPTION { return html_caption(h) }
+    if m == IN_COLUMNS { return html_columns(h) }
+    if m == IN_TEMPLATE { return html_template(h) }
+    if m == IN_AFTER_BODY { return html_after_body(h) }
+    if m == IN_AFTER_ALL { return html_after_all(h) }
+    if m >= IN_FRAMES { return html_frames(h, m) }
+    return html_begins(h, m)
+}
+fn html_go(h, m) { h[HP_MODE] = m return 1 }
+# How many blanks the text begins with
+fn html_blanks(h) { w = h[HP_WORDS] i = 0 while i < len(w) { c = w[i] if c != ' ' and c != 10 and c != 9 and c != 12 and c != 13 { break } i += 1 } return i }
+# The blanks at the beginning are taken away. 1: nothing else was there
+fn html_cut_blanks(h) { i = html_blanks(h) w = h[HP_WORDS] if i == len(w) { return 1 } h[HP_WORDS] = w[i : len(w)] return 0 }
+# The same, and they are put where we are
+fn html_take_blanks(h) { i = html_blanks(h) w = h[HP_WORDS] html_say(h, w[0 : i]) if i == len(w) { return 1 } h[HP_WORDS] = w[i : len(w)] return 0 }
+
+# Before the head
+fn html_begins(h, m) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    d = h[HP_DOC]
+    if k == 3 { if html_cut_blanks(h) { return 0 } }
+    if m == IN_START {
+        if k == 4 or k == 6 { html_note(h, 1) return 0 }
+        if k == 5 { html_attach(h, 1, html_doctype_node(h)) d[DC_QUIRKS] = html_quirks(h) return 0 * html_go(h, IN_BEFORE_HTML) }
+        d[DC_QUIRKS] = 2
+        return html_go(h, IN_BEFORE_HTML)
+    }
+    if k == 5 { return 0 }
+    if m == IN_BEFORE_HTML {
+        if k == 4 or k == 6 { html_note(h, 1) return 0 }
+        if k == 2 and t != AT_HEAD and t != AT_BODY and t != AT_HTML and t != AT_BR { return 0 }
+        name = AT_HTML
+        if k == 1 and t == AT_HTML { name = 0 }
+        n = html_make(h, name, 0)
+        html_attach(h, 1, n)
+        html_push(h, n)
+        html_go(h, IN_BEFORE_HEAD)
+        return name > 0
+    }
+    if k == 4 or k == 6 { html_note(h, 0) return 0 }
+    if k == 1 and t == AT_HTML { return html_body(h) }
+    if k == 2 and t != AT_HEAD and t != AT_BODY and t != AT_HTML and t != AT_BR { return 0 }
+    html_go(h, IN_HEAD)
+    if k == 1 and t == AT_HEAD { h[HP_HEAD] = html_enter(h, 0) return 0 }
+    h[HP_HEAD] = html_enter(h, AT_HEAD)
+    return 1
+}
+# name, public and system id, as attributes of the node
+fn html_doctype_node(h) {
+    d = h[HP_DOC]
+    n = dom_make(d, 10, h[HP_NAME])
+    if n == 0 { return 0 }
+    if h[HP_PUBLIC] >= 0 { dom_attr_add(d, n, AT_NAME, h[HP_PUBLIC]) } else if h[HP_SYSTEM] >= 0 { dom_attr_add(d, n, AT_NAME, 0) }
+    if h[HP_SYSTEM] >= 0 { dom_attr_add(d, n, AT_CONTENT, h[HP_SYSTEM]) }
+    return n
+}
+data OLD = "+//silmaril//dtd html pro v0r11 19970101//\0-//as//dtd html 3.0 aswedit + extensions//\0-//advasoft ltd//dtd html 3.0 aswedit + extensions//\0-//ietf//dtd html\0-//metrius//dtd metrius presentational//\0-//microsoft//dtd internet explorer\0-//netscape comm. corp.//dtd\0-//o'reilly and associates//dtd html\0-//sq//dtd html 2.0 hotmetal + extensions//\0-//softquad\0-//spyglass//dtd html 2.0 extended//\0-//sun microsystems corp.//dtd hotjava\0-//w3c//dtd html 3\0-//w3c//dtd html 4.0 frameset//\0-//w3c//dtd html 4.0 transitional//\0-//w3c//dtd html experimental\0-//w3c//dtd w3 html\0-//w3o//dtd w3 html\0-//webtechs//dtd mozilla html\0-/w3c/dtd html 4.0 transitional/en\0html\0-//w3o//dtd w3 html strict 3.0//en//\0"
+fn html_piece(h, v) { if v < 0 { return "" } return small_text(h[HP_DOC][DC_TEXT][v & 0xffffffff : (v & 0xffffffff) + (v >> 32)]) }
+fn html_quirks(h) {
+    p = html_piece(h, h[HP_PUBLIC])
+    s = html_piece(h, h[HP_SYSTEM])
+    if h[HP_ODD] or h[HP_NAME] != AT_HTML { return 2 }
+    if s == "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd" { return 2 }
+    at = 0
+    while at < len(OLD) { e = find(OLD, 0, at) n = e - at if len(p) >= n { if p[0 : n] == OLD[at : e] and (n != 4 or len(p) == 4) { return 2 } } at = e + 1 }
+    if len(p) > 26 { if p[0 : 22] == "-//w3c//dtd html 4.01 " { q = p[22 : 26] if q == "fram" or q == "tran" { return 2 - (h[HP_SYSTEM] >= 0) } } if p[0 : 21] == "-//w3c//dtd xhtml 1.0" { if p[22 : 26] == "fram" or p[22 : 26] == "tran" { return 1 } } }
+    return 0
+}
+fn html_text_mode(h, look) { h[HP_LOOK] = look h[HP_WAS] = h[HP_MODE] h[HP_MODE] = IN_TEXT }
+fn html_head(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    if k == 3 { if html_take_blanks(h) { return 0 } }
+    if k == 4 or k == 6 { html_note(h, 0) return 0 }
+    if k == 5 { return 0 }
+    if k == 1 {
+        if t == AT_HTML { return html_body(h) }
+        if t == AT_BASE or t == AT_BASEFONT or t == AT_BGSOUND or t == AT_LINK or t == AT_META { html_enter_shut(h) return 0 }
+        if t == AT_TITLE { html_enter(h, 0) html_text_mode(h, 1) return 0 }
+        if t == AT_NOFRAMES or t == AT_STYLE or t == AT_NOSCRIPT and h[HP_SCRIPTS] { html_enter(h, 0) html_text_mode(h, 2) return 0 }
+        if t == AT_NOSCRIPT { html_enter(h, 0) return 0 * html_go(h, IN_NOSCRIPT) }
+        if t == AT_SCRIPT { n = html_enter(h, 0) if h[HP_CONTEXT] > 0 { dom_bit(h[HP_DOC], n, NB_DONE, 1) } html_text_mode(h, 3) return 0 }
+        if t == AT_TEMPLATE {
+            html_enter(h, 0)
+            html_format_add(h, 0)
+            h[HP_FRAMES] = 0
+            html_template_mode(h, IN_TEMPLATE)
+            return 0
+        }
+        if t == AT_HEAD { return 0 }
+    }
+    if k == 2 {
+        if t == AT_HEAD { html_pop(h) return 0 * html_go(h, IN_AFTER_HEAD) }
+        if t == AT_TEMPLATE {
+            if not html_has_template(h) { return 0 }
+            html_implied_all(h)
+            html_shut_tag(h, AT_TEMPLATE)
+            html_format_border(h)
+            if h[HP_TEMPLATEN] > 0 { h[HP_TEMPLATEN] = h[HP_TEMPLATEN] - 1 }
+            html_reset(h)
+            return 0
+        }
+        if t != AT_BODY and t != AT_HTML and t != AT_BR { return 0 }
+    }
+    html_pop(h)
+    return html_go(h, IN_AFTER_HEAD)
+}
+fn html_template_mode(h, m) { n = h[HP_TEMPLATEN] if n < MOSTOPEN { h[HP_TEMPLATES][n] = m h[HP_TEMPLATEN] = n + 1 } h[HP_MODE] = m }
+fn html_noscript(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    if k == 5 { return 0 }
+    if k == 1 and t == AT_HTML { return html_body(h) }
+    if k == 2 and t == AT_NOSCRIPT { html_pop(h) return 0 * html_go(h, IN_HEAD) }
+    if k == 3 { if html_take_blanks(h) { return 0 } }
+    if k == 4 or k == 6 or k == 1 and (t == AT_BASEFONT or t == AT_BGSOUND or t == AT_LINK or t == AT_META or t == AT_NOFRAMES or t == AT_STYLE) { return html_head(h) }
+    if k == 1 and (t == AT_HEAD or t == AT_NOSCRIPT) or k == 2 and t != AT_BR { return 0 }
+    html_pop(h)
+    return html_go(h, IN_HEAD)
+}
+fn html_after_head(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    if k == 3 { if html_take_blanks(h) { return 0 } }
+    if k == 4 or k == 6 { html_note(h, 0) return 0 }
+    if k == 5 { return 0 }
+    if k == 1 {
+        if t == AT_HTML { return html_body(h) }
+        if t == AT_BODY { html_enter(h, 0) h[HP_FRAMES] = 0 return 0 * html_go(h, IN_BODY) }
+        if t == AT_FRAMESET { html_enter(h, 0) return 0 * html_go(h, IN_FRAMES) }
+        if html_sets(h, t) & TF_HEAD {
+            html_push(h, h[HP_HEAD])
+            html_head(h)
+            i = html_place(h, h[HP_HEAD])
+            if i >= 0 { html_unstack(h, i) }
+            return 0
+        }
+        if t == AT_HEAD { return 0 }
+    }
+    if k == 2 { if t == AT_TEMPLATE { return html_head(h) } if t != AT_BODY and t != AT_HTML and t != AT_BR { return 0 } }
+    html_enter(h, AT_BODY)
+    h[HP_FRAMES] = 1
+    return html_go(h, IN_BODY)
+}
+# A title, a style, a script: up to its end
+fn html_in_text(h) {
+    k = h[HP_KIND]
+    if k == 3 { html_say(h, h[HP_WORDS]) return 0 }
+    n = html_node(h)
+    html_pop(h)
+    h[HP_MODE] = h[HP_WAS]
+    h[HP_LOOK] = 0
+    if k == 0 { if dom_tag(h[HP_DOC], n) == AT_SCRIPT { dom_bit(h[HP_DOC], n, NB_DONE, 1) } return 1 }
+    if h[HP_NAME] == AT_SCRIPT and dom_tag(h[HP_DOC], n) == AT_SCRIPT { h[HP_SCRIPT] = n }
+    return 0
+}
+
+# ---- The body
+fn html_body(h) {
+    k = h[HP_KIND]
+    if k == 3 {
+        w = h[HP_WORDS]
+        if w[0] == 0 { if len(w) == 1 { return 0 } h[HP_WORDS] = w[1 : len(w)] }
+        html_again(h)
+        html_say(h, h[HP_WORDS])
+        if h[HP_FRAMES] { if html_blanks(h) < len(h[HP_WORDS]) { h[HP_FRAMES] = 0 } }
+        return 0
+    }
+    if k == 1 { return html_body_tag(h, h[HP_NAME]) }
+    if k == 2 { return html_body_end(h, h[HP_NAME]) }
+    if k == 4 or k == 6 { html_note(h, 0) return 0 }
+    if k == 5 { return 0 }
+    if h[HP_TEMPLATEN] > 0 { return html_template(h) }
+    return 0
+}
+fn html_body_tag(h, t) {
+    d = h[HP_DOC]
+    f = html_sets(h, t)
+    if f & TF_FORMAT { return html_body_format(h, t) }
+    if f & TF_BLOCK { html_shut_p(h) html_enter(h, 0) return 0 }
+    if f & TF_HEAD { return html_head(h) }
+    if f & TF_HEADING { html_shut_p(h) if html_kind_of(h, html_node(h)) & TF_HEADING { html_pop(h) } html_enter(h, 0) return 0 }
+    if f & TF_LOST { return 0 }
+    if t == AT_LI or t == AT_DD or t == AT_DT { return html_entry(h, t) }
+    if t == AT_IMG or t == AT_BR or t == AT_AREA or t == AT_EMBED or t == AT_KEYGEN or t == AT_WBR { html_again(h) html_enter_shut(h) h[HP_FRAMES] = 0 return 0 }
+    if t == AT_INPUT or t == AT_SELECT or t == AT_OPTION or t == AT_OPTGROUP or t == AT_HR { return html_body_field(h, t) }
+    if t == AT_TABLE { if d[DC_QUIRKS] != 2 { html_shut_p(h) } html_enter(h, 0) h[HP_FRAMES] = 0 return 0 * html_go(h, IN_TABLE) }
+    if t == AT_PRE or t == AT_LISTING { html_shut_p(h) html_enter(h, 0) h[HP_SKIP] = 1 h[HP_FRAMES] = 0 return 0 }
+    if t == AT_FORM {
+        in = html_in_template(h)
+        if h[HP_FORM] > 0 and not in { return 0 }
+        html_shut_p(h)
+        n = html_enter(h, 0)
+        if not in { h[HP_FORM] = n }
+        return 0
+    }
+    if t == AT_BUTTON { i = html_in(h, AT_BUTTON, 0) if i >= 0 { html_implied(h, 0) html_shut(h, html_in(h, AT_BUTTON, 0)) } html_again(h) html_enter(h, 0) h[HP_FRAMES] = 0 return 0 }
+    if t == AT_TEXTAREA { html_enter(h, 0) h[HP_SKIP] = 1 h[HP_FRAMES] = 0 html_text_mode(h, 1) return 0 }
+    return html_body_rare(h, t)
+}
+fn html_body_rare(h, t) {
+    d = h[HP_DOC]
+    if t == AT_HTML or t == AT_BODY { return html_more_values(h, t) }
+    if t == AT_FRAMESET {
+        if h[HP_DEEP] < 2 or not h[HP_FRAMES] { return 0 }
+        if dom_tag(d, html_open(h, 1)) != AT_BODY { return 0 }
+        dom_remove(d, html_open(h, 1))
+        h[HP_DEEP] = 1
+        html_enter(h, 0)
+        return 0 * html_go(h, IN_FRAMES)
+    }
+    if t == AT_APPLET or t == AT_MARQUEE or t == AT_OBJECT { html_again(h) html_enter(h, 0) html_format_add(h, 0) h[HP_FRAMES] = 0 return 0 }
+    if t == AT_PARAM or t == AT_SOURCE or t == AT_TRACK { html_enter_shut(h) return 0 }
+    if t == AT_IMAGE { h[HP_NAME] = AT_IMG return 1 }
+    if t == AT_PLAINTEXT { html_shut_p(h) html_enter(h, 0) h[HP_LOOK] = 4 return 0 }
+    if t == AT_XMP { html_shut_p(h) html_again(h) h[HP_FRAMES] = 0 html_enter(h, 0) html_text_mode(h, 2) return 0 }
+    if t == AT_IFRAME { h[HP_FRAMES] = 0 html_enter(h, 0) html_text_mode(h, 2) return 0 }
+    if t == AT_NOEMBED or t == AT_NOSCRIPT and h[HP_SCRIPTS] { html_enter(h, 0) html_text_mode(h, 2) return 0 }
+    if t == AT_RB or t == AT_RTC { if html_in(h, AT_RUBY, 0) >= 0 { html_implied(h, 0) } html_enter(h, 0) return 0 }
+    if t == AT_RP or t == AT_RT { if html_in(h, AT_RUBY, 0) >= 0 { html_implied(h, AT_RTC) } html_enter(h, 0) return 0 }
+    html_again(h)
+    if t == AT_SVG or t == AT_MATH { html_strange_enter(h, 1 + (t == AT_MATH)) return 0 }
+    html_enter(h, 0)
+    return 0
+}
+# A second <html> or <body>: only attributes that are not there yet
+fn html_more_values(h, t) {
+    if html_has_template(h) { return 0 }
+    d = h[HP_DOC]
+    n = html_open(h, 0)
+    if t == AT_BODY { if h[HP_DEEP] < 2 { return 0 } n = html_open(h, 1) if dom_tag(d, n) != AT_BODY { return 0 } h[HP_FRAMES] = 0 }
+    a = h[HP_ATTR]
+    b = d[DC_ATTRS]
+    while a > 0 { if not dom_has_attr(d, n, get4(b, a * 16)) { dom_attr_add(d, n, get4(b, a * 16), get4(b, a * 16 + 4) | get4(b, a * 16 + 8) << 32) } a = get4(b, a * 16 + 12) }
+    dom_names_of(d, n)
+    return 0
+}
+fn html_body_format(h, t) {
+    d = h[HP_DOC]
+    if t == AT_A {
+        i = h[HP_FORMATN] - 1
+        while i >= 0 {
+            n = html_format(h, i)
+            if n == 0 { break }
+            if dom_tag(d, n) == AT_A {
+                html_adopt(h, AT_A)
+                i = html_format_place(h, n) if i >= 0 { html_format_cut(h, i) }
+                i = html_place(h, n) if i >= 0 { html_unstack(h, i) }
+                break
+            }
+            i -= 1
+        }
+    }
+    html_again(h)
+    if t == AT_NOBR { if html_in(h, AT_NOBR, 0) >= 0 { html_adopt(h, AT_NOBR) html_again(h) } }
+    html_format_add(h, html_enter(h, 0))
+    return 0
+}
+# li, dd, dt: the entry before it ends
+fn html_entry(h, t) {
+    d = h[HP_DOC]
+    h[HP_FRAMES] = 0
+    i = h[HP_DEEP] - 1
+    while i >= 0 {
+        n = html_open(h, i)
+        x = dom_tag(d, n)
+        if x > 0 and (x == t or t != AT_LI and (x == AT_DD or x == AT_DT)) { html_implied(h, x) html_shut_tag(h, x) break }
+        if html_kind_of(h, n) & TF_SPECIAL and x != AT_ADDRESS and x != AT_DIV and x != AT_P { break }
+        i -= 1
+    }
+    html_shut_p(h)
+    html_enter(h, 0)
+    return 0
+}
+fn html_body_field(h, t) {
+    d = h[HP_DOC]
+    i = html_in(h, AT_SELECT, 0)
+    c = 0
+    if h[HP_CONTEXT] > 0 { c = dom_tag(d, h[HP_CONTEXT]) == AT_SELECT }
+    if t == AT_HR { html_shut_p(h) if html_in(h, AT_SELECT, 0) >= 0 { html_implied(h, 0) } html_enter_shut(h) h[HP_FRAMES] = 0 return 0 }
+    if t == AT_INPUT {
+        if c { return 0 }
+        if i >= 0 { html_shut(h, i) }
+        html_again(h)
+        n = html_enter_shut(h)
+        v = dom_attr(d, n, AT_TYPE)
+        if kind(v) == 0 { v = "" }
+        if not same_small(v, "hidden") { h[HP_FRAMES] = 0 }
+        return 0
+    }
+    if t == AT_SELECT {
+        if c { return 0 }
+        if i >= 0 { html_shut(h, i) return 0 }
+        html_again(h)
+        html_enter(h, 0)
+        h[HP_FRAMES] = 0
+        return 0
+    }
+    if i >= 0 { b = 0 if t == AT_OPTION { b = AT_OPTGROUP } html_implied(h, b) } else if dom_tag(d, html_node(h)) == AT_OPTION { html_pop(h) }
+    html_again(h)
+    html_enter(h, 0)
+    return 0
+}
+fn html_body_end(h, t) {
+    d = h[HP_DOC]
+    f = html_sets(h, t)
+    if t == AT_TEMPLATE { return html_head(h) }
+    if f & TF_SHUTS or t == AT_DD or t == AT_DT or t == AT_LI {
+        w = 0
+        if t == AT_LI { w = 2 }
+        if html_in(h, t, w) < 0 { return 0 }
+        html_implied(h, t)
+        html_shut_tag(h, t)
+        return 0
+    }
+    if t == AT_P { if html_in(h, AT_P, 1) < 0 { html_enter(h, AT_P) } html_shut_p(h) return 0 }
+    if f & TF_FORMAT { if html_adopt(h, t) { return html_any_end(h, t) } return 0 }
+    if f & TF_HEADING { i = html_in(h, 0, 0) if i < 0 { return 0 } html_implied(h, 0) html_shut(h, html_in(h, 0, 0)) return 0 }
+    if t == AT_BODY or t == AT_HTML { if html_in(h, AT_BODY, 0) < 0 { return 0 } html_go(h, IN_AFTER_BODY) return t == AT_HTML }
+    if t == AT_FORM { return html_form_end(h) }
+    if t == AT_APPLET or t == AT_MARQUEE or t == AT_OBJECT {
+        if html_in(h, t, 0) < 0 { return 0 }
+        html_implied(h, 0)
+        html_shut_tag(h, t)
+        html_format_border(h)
+        return 0
+    }
+    if t == AT_BR { h[HP_KIND] = 1 h[HP_ATTR] = 0 return 1 }
+    return html_any_end(h, t)
+}
+fn html_form_end(h) {
+    if not html_in_template(h) {
+        n = h[HP_FORM]
+        h[HP_FORM] = 0
+        if n == 0 { return 0 }
+        if not html_node_in(h, n) { return 0 }
+        html_implied(h, 0)
+        html_unstack(h, html_place(h, n))
+        return 0
+    }
+    if html_in(h, AT_FORM, 0) < 0 { return 0 }
+    html_implied(h, 0)
+    html_shut_tag(h, AT_FORM)
+    return 0
+}
+fn html_any_end(h, t) {
+    d = h[HP_DOC]
+    i = h[HP_DEEP] - 1
+    while i > 0 {
+        n = html_open(h, i)
+        if dom_tag(d, n) == t { html_implied(h, t) if h[HP_DEEP] > i { html_shut(h, i) } return 0 }
+        if html_kind_of(h, n) & TF_SPECIAL { return 0 }
+        i -= 1
+    }
+    return 0
+}
+
+# ---- Tables
+fn html_table_clear(h, a, b, c) {
+    d = h[HP_DOC]
+    loop { t = dom_tag(d, html_node(h)) if t == a or t == b or t == c or t == AT_TEMPLATE or t == AT_HTML { return 0 } html_pop(h) }
+}
+fn html_table(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    d = h[HP_DOC]
+    if k == 3 {
+        x = dom_tag(d, html_node(h))
+        if x == AT_TABLE or x == AT_TBODY or x == AT_TFOOT or x == AT_THEAD or x == AT_TR or x == AT_TEMPLATE {
+            h[HP_PENDING] = d[DC_TEXTN]
+            h[HP_PENDED] = d[DC_TEXTN]
+            h[HP_WAS] = h[HP_MODE]
+            return html_go(h, IN_TABLE_TEXT)
+        }
+    }
+    if k == 4 or k == 6 { html_note(h, 0) return 0 }
+    if k == 5 { return 0 }
+    if k == 0 { return html_body(h) }
+    if k == 1 {
+        if t == AT_CAPTION { html_table_clear(h, AT_TABLE, 0, 0 - 1) html_format_add(h, 0) html_enter(h, 0) return 0 * html_go(h, IN_CAPTION) }
+        if t == AT_COLGROUP or t == AT_COL { html_table_clear(h, AT_TABLE, 0, 0 - 1) if t == AT_COLGROUP { html_enter(h, 0) } else { html_enter(h, AT_COLGROUP) } html_go(h, IN_COLUMNS) return t == AT_COL }
+        if t == AT_TBODY or t == AT_TFOOT or t == AT_THEAD { html_table_clear(h, AT_TABLE, 0, 0 - 1) html_enter(h, 0) return 0 * html_go(h, IN_ROWS) }
+        if t == AT_TD or t == AT_TH or t == AT_TR { html_table_clear(h, AT_TABLE, 0, 0 - 1) html_enter(h, AT_TBODY) return html_go(h, IN_ROWS) }
+        if t == AT_TABLE { if html_in(h, AT_TABLE, 3) < 0 { return 0 } html_shut_tag(h, AT_TABLE) html_reset(h) return 1 }
+        if t == AT_STYLE or t == AT_SCRIPT or t == AT_TEMPLATE { return html_head(h) }
+        if t == AT_INPUT { a = h[HP_ATTR] b = d[DC_ATTRS] while a > 0 { if get4(b, a * 16) == AT_TYPE { if same_small(dom_value(d, a), "hidden") { html_enter_shut(h) return 0 } } a = get4(b, a * 16 + 12) } }
+        if t == AT_FORM { in = html_in_template(h) if h[HP_FORM] == 0 or in { n = html_enter_shut(h) if not in { h[HP_FORM] = n } } return 0 }
+    }
+    if k == 2 {
+        if t == AT_TABLE { if html_in(h, AT_TABLE, 3) < 0 { return 0 } html_shut_tag(h, AT_TABLE) html_reset(h) return 0 }
+        if t == AT_TEMPLATE { return html_head(h) }
+        if t == AT_BODY or t == AT_HTML or html_sets(h, t) & TF_LOST { return 0 }
+    }
+    h[HP_FOSTER] = 1
+    r = html_body(h)
+    h[HP_FOSTER] = 0
+    return r
+}
+fn html_table_text(h) {
+    d = h[HP_DOC]
+    if h[HP_KIND] == 3 { w = h[HP_WORDS] if w[0] == 0 { w = w[1 : len(w)] } dom_keep(d, w) h[HP_PENDED] = d[DC_TEXTN] return 0 }
+    w = d[DC_TEXT][h[HP_PENDING] : h[HP_PENDED]]
+    h[HP_MODE] = h[HP_WAS]
+    i = 0
+    while i < len(w) { c = w[i] if c != ' ' and c != 10 and c != 9 and c != 12 and c != 13 { break } i += 1 }
+    if i < len(w) { h[HP_FOSTER] = 1 html_again(h) html_say(h, w) h[HP_FOSTER] = 0 h[HP_FRAMES] = 0 } else { html_say(h, w) }
+    return 1
+}
+fn html_caption(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    out = k == 1 and html_sets(h, t) & TF_LOST and t != AT_HEAD and t != AT_FRAME or k == 2 and t == AT_TABLE
+    if k == 2 and t == AT_CAPTION or out {
+        if html_in(h, AT_CAPTION, 3) < 0 { return 0 }
+        html_implied(h, 0)
+        html_shut_tag(h, AT_CAPTION)
+        html_format_border(h)
+        html_go(h, IN_TABLE)
+        return out
+    }
+    if k == 2 and (t == AT_BODY or t == AT_HTML or html_sets(h, t) & TF_LOST and t != AT_HEAD and t != AT_FRAME) { return 0 }
+    return html_body(h)
+}
+fn html_columns(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    if k == 3 { if html_take_blanks(h) { return 0 } }
+    if k == 4 or k == 6 { html_note(h, 0) return 0 }
+    if k == 5 { return 0 }
+    if k == 1 and t == AT_HTML or k == 0 { return html_body(h) }
+    if k == 1 and t == AT_COL { html_enter_shut(h) return 0 }
+    if t == AT_TEMPLATE and k < 3 { return html_head(h) }
+    if k == 2 and t == AT_COL { return 0 }
+    if dom_tag(h[HP_DOC], html_node(h)) != AT_COLGROUP { return 0 }
+    html_pop(h)
+    html_go(h, IN_TABLE)
+    return not (k == 2 and t == AT_COLGROUP)
+}
+fn html_rows(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    group = t == AT_TBODY or t == AT_TFOOT or t == AT_THEAD
+    if k == 1 and (t == AT_TR or t == AT_TH or t == AT_TD) {
+        html_table_clear(h, AT_TBODY, AT_TFOOT, AT_THEAD)
+        if t == AT_TR { html_enter(h, 0) return 0 * html_go(h, IN_ROW) }
+        html_enter(h, AT_TR)
+        return html_go(h, IN_ROW)
+    }
+    if k == 2 and group {
+        if html_in(h, t, 3) < 0 { return 0 }
+        html_table_clear(h, AT_TBODY, AT_TFOOT, AT_THEAD)
+        html_pop(h)
+        return 0 * html_go(h, IN_TABLE)
+    }
+    if k == 1 and (group or t == AT_CAPTION or t == AT_COL or t == AT_COLGROUP) or k == 2 and t == AT_TABLE {
+        if html_in(h, AT_TBODY, 3) < 0 and html_in(h, AT_THEAD, 3) < 0 and html_in(h, AT_TFOOT, 3) < 0 { return 0 }
+        html_table_clear(h, AT_TBODY, AT_TFOOT, AT_THEAD)
+        html_pop(h)
+        return html_go(h, IN_TABLE)
+    }
+    if k == 2 and (t == AT_BODY or t == AT_CAPTION or t == AT_COL or t == AT_COLGROUP or t == AT_HTML or t == AT_TD or t == AT_TH or t == AT_TR) { return 0 }
+    return html_table(h)
+}
+fn html_row(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    if k == 1 and (t == AT_TH or t == AT_TD) {
+        html_table_clear(h, AT_TR, 0, 0 - 1)
+        html_enter(h, 0)
+        html_format_add(h, 0)
+        return 0 * html_go(h, IN_CELL)
+    }
+    group = t == AT_TBODY or t == AT_TFOOT or t == AT_THEAD
+    if k == 2 and (t == AT_TR or t == AT_TABLE or group) or k == 1 and (group or t == AT_CAPTION or t == AT_COL or t == AT_COLGROUP or t == AT_TR) {
+        if k == 2 and group { if html_in(h, t, 3) < 0 { return 0 } }
+        if html_in(h, AT_TR, 3) < 0 { return 0 }
+        html_table_clear(h, AT_TR, 0, 0 - 1)
+        html_pop(h)
+        html_go(h, IN_ROWS)
+        return not (k == 2 and t == AT_TR)
+    }
+    if k == 2 and (t == AT_BODY or t == AT_CAPTION or t == AT_COL or t == AT_COLGROUP or t == AT_HTML or t == AT_TD or t == AT_TH) { return 0 }
+    return html_table(h)
+}
+fn html_cell_end(h) {
+    t = AT_TD
+    if html_in(h, AT_TD, 3) < 0 { t = AT_TH }
+    html_implied(h, 0)
+    html_shut_tag(h, t)
+    html_format_border(h)
+    h[HP_MODE] = IN_ROW
+}
+fn html_cell(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    if k == 2 {
+        if t == AT_TD or t == AT_TH {
+            if html_in(h, t, 3) < 0 { return 0 }
+            html_implied(h, 0)
+            html_shut_tag(h, t)
+            html_format_border(h)
+            return 0 * html_go(h, IN_ROW)
+        }
+        if t == AT_BODY or t == AT_CAPTION or t == AT_COL or t == AT_COLGROUP or t == AT_HTML { return 0 }
+        if t == AT_TABLE or t == AT_TBODY or t == AT_TFOOT or t == AT_THEAD or t == AT_TR { if html_in(h, t, 3) < 0 { return 0 } html_cell_end(h) return 1 }
+    }
+    if k == 1 and html_sets(h, t) & TF_LOST and t != AT_HEAD and t != AT_FRAME {
+        if html_in(h, AT_TD, 3) < 0 and html_in(h, AT_TH, 3) < 0 { return 0 }
+        html_cell_end(h)
+        return 1
+    }
+    return html_body(h)
+}
+fn html_template(h) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    if k > 2 { return html_body(h) }
+    if k == 0 {
+        if not html_has_template(h) { return 0 }
+        html_shut_tag(h, AT_TEMPLATE)
+        html_format_border(h)
+        if h[HP_TEMPLATEN] > 0 { h[HP_TEMPLATEN] = h[HP_TEMPLATEN] - 1 }
+        html_reset(h)
+        return 1
+    }
+    if html_sets(h, t) & TF_HEAD and k == 1 or t == AT_TEMPLATE { return html_head(h) }
+    if k == 2 { return 0 }
+    m = IN_BODY
+    if t == AT_CAPTION or t == AT_COLGROUP or t == AT_TBODY or t == AT_TFOOT or t == AT_THEAD { m = IN_TABLE }
+    if t == AT_COL { m = IN_COLUMNS }
+    if t == AT_TR { m = IN_ROWS }
+    if t == AT_TD or t == AT_TH { m = IN_ROW }
+    h[HP_TEMPLATES][h[HP_TEMPLATEN] - 1] = m
+    return html_go(h, m)
+}
+# Finds out where in the page we are from what is open.
+fn html_reset(h) {
+    d = h[HP_DOC]
+    i = h[HP_DEEP] - 1
+    m = IN_BODY
+    while i >= 0 {
+        n = html_open(h, i)
+        if i == 0 and h[HP_CONTEXT] > 0 { n = h[HP_CONTEXT] }
+        t = dom_tag(d, n)
+        i -= 1
+        if (t == AT_TD or t == AT_TH) and i >= 0 { m = IN_CELL break }
+        if t == AT_TR { m = IN_ROW break }
+        if t == AT_TBODY or t == AT_THEAD or t == AT_TFOOT { m = IN_ROWS break }
+        if t == AT_CAPTION { m = IN_CAPTION break }
+        if t == AT_COLGROUP { m = IN_COLUMNS break }
+        if t == AT_TABLE { m = IN_TABLE break }
+        if t == AT_TEMPLATE { if h[HP_TEMPLATEN] > 0 { m = h[HP_TEMPLATES][h[HP_TEMPLATEN] - 1] } break }
+        if t == AT_HEAD and i >= 0 { m = IN_HEAD break }
+        if t == AT_BODY { break }
+        if t == AT_FRAMESET { m = IN_FRAMES break }
+        if t == AT_HTML { m = IN_AFTER_HEAD if h[HP_HEAD] == 0 { m = IN_BEFORE_HEAD } break }
+    }
+    h[HP_MODE] = m
+}
+
+# ---- Behind the body, and frames
+fn html_after_body(h) {
+    k = h[HP_KIND]
+    if k == 3 { if html_blanks(h) == len(h[HP_WORDS]) { return html_body(h) } }
+    if k == 4 or k == 6 { html_note(h, html_open(h, 0)) return 0 }
+    if k == 5 or k == 0 { return 0 }
+    if k == 1 and h[HP_NAME] == AT_HTML { return html_body(h) }
+    if k == 2 and h[HP_NAME] == AT_HTML { if h[HP_CONTEXT] == 0 { h[HP_MODE] = IN_AFTER_ALL } return 0 }
+    return html_go(h, IN_BODY)
+}
+fn html_after_all(h) {
+    k = h[HP_KIND]
+    if k == 4 or k == 6 { html_note(h, h[HP_TOP]) return 0 }
+    if k == 5 or k == 1 and h[HP_NAME] == AT_HTML { return html_body(h) }
+    if k == 3 { if html_blanks(h) == len(h[HP_WORDS]) { return html_body(h) } }
+    if k == 0 { return 0 }
+    return html_go(h, IN_BODY)
+}
+fn html_frames(h, m) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    # only the blanks of a text stay
+    if k == 3 {
+        w = h[HP_WORDS]
+        for i in 0 .. len(w) { c = w[i] if c == ' ' or c == 10 or c == 9 or c == 12 { if m == IN_AFTER_ALL_FRAMES { html_again(h) } html_say(h, w[i : i + 1]) } }
+        return 0
+    }
+    if k == 4 or k == 6 { if m == IN_AFTER_ALL_FRAMES { html_note(h, h[HP_TOP]) } else { html_note(h, 0) } return 0 }
+    if k == 5 or k == 0 { return 0 }
+    if k == 1 and t == AT_HTML { return html_body(h) }
+    if k == 1 and t == AT_NOFRAMES { return html_head(h) }
+    if m == IN_FRAMES {
+        if k == 1 and t == AT_FRAMESET { html_enter(h, 0) return 0 }
+        if k == 1 and t == AT_FRAME { html_enter_shut(h) return 0 }
+        if k == 2 and t == AT_FRAMESET {
+            if h[HP_DEEP] < 2 { return 0 }
+            html_pop(h)
+            if h[HP_CONTEXT] == 0 { if dom_tag(h[HP_DOC], html_node(h)) != AT_FRAMESET { h[HP_MODE] = IN_AFTER_FRAMES } }
+        }
+        return 0
+    }
+    if m == IN_AFTER_FRAMES and k == 2 and t == AT_HTML { h[HP_MODE] = IN_AFTER_ALL_FRAMES }
+    return 0
+}
+
+# ---- SVG and MathML inside of a page
+data LINKS = "xlink:actuate xlink:arcrole xlink:href xlink:role xlink:show xlink:title xlink:type "
+fn html_strange_enter(h, space) {
+    d = h[HP_DOC]
+    c = h[HP_CASES]
+    if space == 1 { t = h[HP_NAME] if t < 8192 { if get4(c, t * 4) > 0 { h[HP_NAME] = get4(c, t * 4) } } }
+    # names with large letters: all in SVG, one in MathML
+    a = h[HP_ATTR]
+    b = d[DC_ATTRS]
+    while a > 0 {
+        t = get4(b, a * 16)
+        if t < 8192 { k = get4(c, t * 4) if k > 0 and (space == 1) == (t != AT_DEFINITIONURL) { set4(b, a * 16, k) } }
+        a = get4(b, a * 16 + 12)
+    }
+    n = html_make(h, 0, space)
+    html_attach(h, html_parent(h, html_node(h)), n)
+    if not h[HP_SELF] { html_push(h, n) }
+    return n
+}
+fn html_strange_put(h, now_) {
+    k = h[HP_KIND]
+    t = h[HP_NAME]
+    d = h[HP_DOC]
+    if k == 3 {
+        w = h[HP_WORDS]
+        if w[0] == 0 { html_say(h, "\xef\xbf\xbd") if len(w) == 1 { return 0 } h[HP_WORDS] = w[1 : len(w)] }
+        html_say(h, h[HP_WORDS])
+        if html_blanks(h) < len(h[HP_WORDS]) { h[HP_FRAMES] = 0 }
+        return 0
+    }
+    if k == 4 or k == 6 { html_note(h, 0) return 0 }
+    if k == 5 { return 0 }
+    if k == 1 {
+        out = html_sets(h, t) & TF_LEAVES
+        if t == AT_FONT { a = h[HP_ATTR] while a > 0 { x = get4(d[DC_ATTRS], a * 16) if x == AT_COLOR or x == AT_FACE or x == AT_SIZE { out = 1 } a = get4(d[DC_ATTRS], a * 16 + 12) } }
+        if not out { html_strange_enter(h, dom_space(d, now_)) return 0 }
+    }
+    if k == 2 and t != AT_BR and t != AT_P { return html_strange_end(h, t) }
+    # HTML comes back: up to where it can be
+    while h[HP_DEEP] > 0 {
+        n = html_node(h)
+        if dom_space(d, n) == 0 or dom_has(d, n, NB_DOOR) or dom_has(d, n, NB_DOOR_TEXT) { break }
+        html_pop(h)
+    }
+    return html_mode(h, h[HP_MODE])
+}
+fn html_strange_end(h, t) {
+    d = h[HP_DOC]
+    i = h[HP_DEEP] - 1
+    if t == AT_SCRIPT { n = html_open(h, i) if dom_space(d, n) == 1 and dom_name(d, n) == AT_SCRIPT { html_pop(h) h[HP_SCRIPT] = n return 0 } }
+    while i > 0 {
+        n = html_open(h, i)
+        x = dom_name(d, n)
+        if x != t { x = atom_small(d, atom_text(d, x)) }
+        if x == t { html_shut(h, i) return 0 }
+        i -= 1
+        if dom_space(d, html_open(h, i)) == 0 { return html_mode(h, h[HP_MODE]) }
+    }
+    return 0
+}
+
+# ---- Parts of a page
+# Reads b as what stands in element c (like innerHTML). A fragment with what came out of it. h: from html_new, for this alone; it can be used again
+fn html_part(h, c, b) {
+    d = h[HP_DOC]
+    f = dom_make(d, 11, 0)
+    root_ = dom_element(d, AT_HTML, 0)
+    if f == 0 or root_ == 0 { return 0 }
+    h[HP_AT] = 0 h[HP_END] = 0 h[HP_LAST] = 1 h[HP_DEEP] = 0 h[HP_FORMATN] = 0 h[HP_TEMPLATEN] = 0 h[HP_HEAD] = 0 h[HP_FORM] = 0 h[HP_FOSTER] = 0 h[HP_FRAMES] = 1 h[HP_SKIP] = 0
+    h[HP_CONTEXT] = c
+    h[HP_LOOK] = 0
+    h[HP_TOP] = root_
+    if dom_space(d, c) == 0 {
+        t = dom_name(d, c)
+        if t == AT_TITLE or t == AT_TEXTAREA { h[HP_LOOK] = 1 }
+        if t == AT_STYLE or t == AT_XMP or t == AT_IFRAME or t == AT_NOEMBED or t == AT_NOFRAMES or t == AT_NOSCRIPT and h[HP_SCRIPTS] { h[HP_LOOK] = 2 }
+        if t == AT_SCRIPT { h[HP_LOOK] = 3 }
+        if t == AT_PLAINTEXT { h[HP_LOOK] = 4 }
+        h[HP_LAST_TAG] = 0
+        if t == AT_TEMPLATE { html_template_mode(h, IN_TEMPLATE) }
+    }
+    html_push(h, root_)
+    html_reset(h)
+    h[HP_FORM] = dom_around(d, c, AT_FORM)
+    if not html_add(h, b) { return 0 }
+    loop { r = html_run(h, 1000000) if r == 1 { dom_bit(d, h[HP_SCRIPT], NB_DONE, 1) } if r == 0 { break } }
+    loop { k = dom_first(d, root_) if k == 0 { break } dom_remove(d, k) dom_link(d, f, k, 0) }
+    dom_free(d, root_)
+    return f
+}
+# What is in n as HTML (innerHTML), or with n itself if outer (outerHTML). At most `most` bytes
+fn html_of(d, n, outer, most) {
+    o = list(2)
+    o[0] = mem_of(most)
+    o[1] = 0
+    if outer { html_write_node(d, n, o, 0) } else { html_write_all(d, n, o, 0) }
+    return o[0][0 : o[1]]
+}
+fn html_out(o, b) { n = o[1] if n + len(b) > len(o[0]) { return 0 } paste(o[0], n, b) o[1] = n + len(b) }
+fn html_write_all(d, n, o, deep) {
+    if dom_tag(d, n) == AT_TEMPLATE { n = dn(d, n, DN_MORE) }
+    k = dom_first(d, n)
+    while k > 0 { html_write_node(d, k, o, deep) k = dom_next(d, k) }
+}
+fn html_write_node(d, n, o, deep) {
+    k = dom_kind(d, n)
+    if k == 3 {
+        p = dom_tag(d, dom_up(d, n))
+        if p > 0 and p <= LAST_TYPES { if get4(d[DC_SETS], p * 4) & TF_RAW { return html_out(o, dom_data(d, n)) } }
+        return html_escape(o, dom_data(d, n), 0)
+    }
+    if k == 8 { html_out(o, "<!--") html_out(o, dom_data(d, n)) return html_out(o, "-->") }
+    if k == 7 { html_out(o, "<?") html_out(o, atom_text(d, dom_name(d, n))) html_out(o, " ") html_out(o, dom_data(d, n)) return html_out(o, "?>") }
+    if k == 10 { html_out(o, "<!DOCTYPE ") html_out(o, atom_text(d, dom_name(d, n))) return html_out(o, ">") }
+    if k != 1 { return html_write_all(d, n, o, deep + 1) }
+    t = dom_name(d, n)
+    html_out(o, "<")
+    html_out(o, atom_text(d, t))
+    a = dom_attr_first(d, n)
+    while a > 0 { html_out(o, " ") html_out(o, atom_text(d, dom_attr_name(d, a))) html_out(o, "=\"") html_escape(o, dom_value(d, a), 1) html_out(o, "\"") a = dom_attr_next(d, a) }
+    html_out(o, ">")
+    if dom_space(d, n) == 0 and t <= LAST_TYPES { if get4(d[DC_SETS], t * 4) & TF_VOID { return 0 } }
+    if deep < MOSTDEEP + 20 { html_write_all(d, n, o, deep + 1) }
+    html_out(o, "</")
+    html_out(o, atom_text(d, t))
+    html_out(o, ">")
+}
+fn html_escape(o, b, value) {
+    a = 0
+    for i in 0 .. len(b) {
+        c = b[i]
+        s = ""
+        if c == '&' { s = "&amp;" } else if c == '<' and not value { s = "&lt;" } else if c == '>' and not value { s = "&gt;" } else if c == '"' and value { s = "&quot;" }
+        else if c == 0xa0 and i > 0 { if b[i - 1] == 0xc2 { html_out(o, b[a : i - 1]) html_out(o, "&nbsp;") a = i + 1 } }
+        if len(s) > 0 { html_out(o, b[a : i]) html_out(o, s) a = i + 1 }
+    }
+    html_out(o, b[a : len(b)])
+}

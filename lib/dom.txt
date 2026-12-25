@@ -1,0 +1,584 @@
+# A document: a tree of numbered nodes that can be read and changed, by the parser (markup.txt), by the style (css.txt) and by scripts.
+# lib/DOCUMENT.md explains it for whoever connects a language with it.
+#
+# Everything lies in rows of bytes that whoever uses this makes: fn mem_of(n) returns n bytes, all 0 (in the system a sheet, in tests bytes). So nothing
+# is left behind in the memory of the functions, and a document can be given back at once.
+use atoms
+const DC_NODES = 0      # 64 bytes for each node, see DN_
+const DC_NODEN = 1      # the next number that was never used. 0 is no node, 1 the document
+const DC_FREE = 2       # the first of those that were given back
+const DC_ATTRS = 3      # 16 bytes for each attribute: name, where its value lies, its length, the next one of this node
+const DC_ATTRN = 4
+const DC_TEXT = 5       # all values and texts, one behind the other
+const DC_TEXTN = 6
+const DC_ATOMS = 7      # 8 bytes for each name: where it lies in DC_NAMES, its length
+const DC_ATOMN = 8
+const DC_NAMES = 9
+const DC_NAMESN = 10
+const DC_HASH = 11      # u32: which name has this checksum. Always a power of 2
+const DC_CLASSES = 12   # u32: for a node with classes how many there are, and then their names
+const DC_CLASSN = 13
+const DC_SETS = 14      # u32 for each name: what kind of tag it is, TF_
+const DC_DIRTY = 15     # what has changed since the last layout, DD_
+const DC_QUIRKS = 16    # 0 no quirks, 1 a few, 2 all
+const DC_FULL = 17      # 1: there was no room for something. The page is larger than what this can hold
+const DC_FOCUS = 18     # the node that gets the keys, or 0
+const DC_HOVER = 19     # the node under the pointer, or 0
+const DC_ACTIVE = 20    # the node the button went down on, or 0
+const DC_TARGET = 21    # the node named by the # of the address, or 0
+const DC_LOG = 22       # what was changed, for scripts that watch: 16 bytes each, see dom_watch. nil: nobody wants to know
+const DC_LOGN = 23
+const DC_SIZE = 24      # how many fields a document has
+
+const DN = 64           # bytes of a node
+const DN_KIND = 0       # u8: 1 element, 3 text, 7 instruction, 8 comment, 9 document, 10 doctype, 11 fragment
+const DN_SPACE = 1      # u8: 0 HTML, 1 SVG, 2 MathML
+const DN_BITS = 2       # u16: NB_
+const DN_NAME = 4       # the number of its name
+const DN_UP = 8         # parent
+const DN_FIRST = 12     # first and last child
+const DN_LAST = 16
+const DN_PREV = 20      # brothers
+const DN_NEXT = 24
+const DN_ATTR = 28      # its first attribute. Texts: where they lie
+const DN_LONG = 32      # texts: how long
+const DN_ID = 36        # the number of its id, or 0. Texts: for how many bytes there is room
+const DN_CLASS = 40     # where its classes are, or 0
+const DN_STYLE = 44     # the number of its style, or 0: css.txt
+const DN_BOX = 48       # the first of its boxes, or 0: layout.txt
+const DN_MORE = 52      # a template: the fragment with what is in it. A field: its value. A picture: its number
+const DN_HAND = 56      # for scripts: whatever they keep of this node. Nothing here looks at it
+const DN_STATE = 60     # NS_
+
+const NB_IN = 1         # it is in the document
+const NB_STYLE = 2      # its style and the ones below have to be found again
+const NB_BELOW = 4      # somewhere below is a node with NB_STYLE
+const NB_DONE = 8       # a script that has run, or must not
+const NB_LISTEN = 16    # a script listens to events of this node
+const NB_KEPT = 32      # a script knows this node: it is not given back
+
+const NS_HOVER = 1
+const NS_ACTIVE = 2
+const NS_FOCUS = 4
+const NS_CHECKED = 8
+const NS_TOUCHED = 16   # the person or a script has set its value, so the attribute no longer counts
+const NS_OPEN = 32
+const NS_MIXED = 64     # a box that is neither checked nor not
+
+const DD_STYLE = 1      # styles have to be found again
+const DD_BOXES = 2      # nodes came, went or have another text: boxes have to be made again
+const DD_PAINT = 4      # only colours
+const DD_SHEETS = 8     # a style sheet came or went
+
+const TF_SPECIAL = 1
+const TF_SCOPE = 2
+const TF_FORMAT = 4     # b, i and the like, which are opened again
+const TF_ENDS = 8       # its end can be left out
+const TF_ENDS2 = 16     # and these, too, at the end of a template
+const TF_BLOCK = 32     # ends a paragraph that is open
+const TF_HEAD = 64      # belongs into the head
+const TF_VOID = 128     # has nothing in it and no end
+const TF_LEAVES = 256   # is never in SVG or MathML
+const TF_LOST = 512     # makes no sense outside of a table or frameset
+const TF_RAW = 1024     # what is in it is no text of the page
+const TF_HEADING = 2048
+const TF_SHUTS = 4096   # its end tag ends everything in it
+data TAGSETS = "1 address applet area article aside base basefont bgsound blockquote body br button caption center col colgroup dd details dir div dl dt embed fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html iframe img input keygen li link listing main marquee menu meta nav noembed noframes noscript object ol p param plaintext pre script search section select source style summary table tbody td template textarea tfoot th thead title tr track ul wbr xmp 2 applet caption html table td th marquee object select template 4 a b big code em font i nobr s small strike strong tt u 8 dd dt li optgroup option p rb rp rt rtc 16 caption colgroup tbody td tfoot th thead tr 32 address article aside blockquote center details dialog dir div dl fieldset figcaption figure footer header hgroup main menu nav ol p search section summary ul 64 base basefont bgsound link meta noframes script style template title 128 area base br col embed hr img input link meta source track wbr basefont bgsound frame keygen param 256 b big blockquote body br center code dd div dl dt em embed h1 h2 h3 h4 h5 h6 head hr i img li listing menu meta nobr ol p pre ruby s small span strong strike sub sup table tt u ul var 512 caption col colgroup frame head tbody td tfoot th thead tr 1024 style script xmp iframe noembed noframes plaintext 2048 h1 h2 h3 h4 h5 h6 4096 address article aside blockquote button center details dialog dir div dl fieldset figcaption figure footer header hgroup listing main menu nav ol pre search section select summary ul "
+
+# A new document with room for so many nodes
+fn dom_new(nodes) {
+    d = list(DC_SIZE)
+    for i in 0 .. DC_SIZE { d[i] = 0 }
+    d[DC_NODES] = mem_of(nodes * DN)
+    d[DC_NODEN] = 1
+    d[DC_ATTRS] = mem_of(nodes * 2 * 16)
+    d[DC_ATTRN] = 1
+    d[DC_TEXT] = mem_of(nodes * 128)
+    d[DC_ATOMS] = mem_of(8 * 400000)
+    d[DC_ATOMN] = 1
+    d[DC_NAMES] = mem_of(8000000)
+    d[DC_HASH] = mem_of(4 << 20)
+    d[DC_CLASSES] = mem_of(nodes * 16)
+    d[DC_CLASSN] = 1
+    d[DC_SETS] = mem_of(4 * (LAST_TYPES + 1))
+    d[DC_LOG] = nil
+    dom_words(d)
+    n = dom_make(d, 9, 0)
+    dom_bit(d, n, NB_IN, 1)
+    return d
+}
+# The names that are known from the beginning get the numbers they have in atoms.txt.
+fn dom_words(d) {
+    at = 0
+    while at < len(ATOMS) { e = find(ATOMS, ' ', at) atom(d, ATOMS[at : e]) at = e + 1 }
+    at = 0
+    k = 0
+    s = d[DC_SETS]
+    while at < len(TAGSETS) {
+        e = find(TAGSETS, ' ', at)
+        if TAGSETS[at] <= '9' { k = number(TAGSETS[at : e]) } else { a = atom(d, TAGSETS[at : e]) set4(s, a * 4, get4(s, a * 4) | k) }
+        at = e + 1
+    }
+}
+
+# ---- Names. Each name of a tag, an attribute, a class or an id has one number, so names are compared as numbers.
+# The number of the name b. A new one gets a number, or 0 if there is no room.
+fn atom(d, b) {
+    h = 0
+    for i in 0 .. len(b) { h = (h ^ b[i]) * 0x01000193 & 0xffffffff }
+    return atom_as(d, b, h, 1)
+}
+# The same without giving a number to a name nobody knows: 0
+fn atom_known(d, b) {
+    h = 0
+    for i in 0 .. len(b) { h = (h ^ b[i]) * 0x01000193 & 0xffffffff }
+    return atom_as(d, b, h, 0)
+}
+# The same for b in small letters
+fn atom_small(d, b) {
+    h = 0
+    large = 0
+    for i in 0 .. len(b) { c = b[i] if c >= 'A' and c <= 'Z' { c += 32 large = 1 } h = (h ^ c) * 0x01000193 & 0xffffffff }
+    if large { b = small_text(b) }
+    return atom_as(d, b, h, 1)
+}
+fn atom_as(d, b, h, new) {
+    t = d[DC_HASH]
+    a = d[DC_ATOMS]
+    s = d[DC_NAMES]
+    h = (h ^ h >> 15) & (len(t) >> 2) - 1
+    loop {
+        k = get4(t, h * 4)
+        if k == 0 { break }
+        o = get4(a, k * 8)
+        if s[o : o + get4(a, k * 8 + 4)] == b { return k }
+        h = h + 1 & (len(t) >> 2) - 1
+    }
+    if not new { return 0 }
+    return atom_new(d, b, h)
+}
+fn atom_new(d, b, h) {
+    k = d[DC_ATOMN]
+    n = d[DC_NAMESN]
+    if n + len(b) > len(d[DC_NAMES]) or k * 8 + 8 > len(d[DC_ATOMS]) or k * 4 > len(d[DC_HASH]) / 2 { d[DC_FULL] = 1 return 0 }
+    paste(d[DC_NAMES], n, b)
+    set4(d[DC_ATOMS], k * 8, n)
+    set4(d[DC_ATOMS], k * 8 + 4, len(b))
+    set4(d[DC_HASH], h * 4, k)
+    d[DC_NAMESN] = n + len(b)
+    d[DC_ATOMN] = k + 1
+    return k
+}
+fn atom_text(d, a) { o = get4(d[DC_ATOMS], a * 8) return d[DC_NAMES][o : o + get4(d[DC_ATOMS], a * 8 + 4)] }
+fn small_text(b) {
+    o = join(b)
+    for i in 0 .. len(o) { c = o[i] if c >= 'A' and c <= 'Z' { o[i] = c + 32 } }
+    return o
+}
+# a and b are the same, large letters or small. b has only small ones
+fn same_small(a, b) {
+    if len(a) != len(b) { return 0 }
+    for i in 0 .. len(a) { c = a[i] if c >= 'A' and c <= 'Z' { c += 32 } if c != b[i] { return 0 } }
+    return 1
+}
+
+# ---- Texts
+# Keeps b. Where it lies, or -1
+fn dom_keep(d, b) {
+    n = d[DC_TEXTN]
+    if n + len(b) + 8 > len(d[DC_TEXT]) { d[DC_FULL] = 1 return -1 }
+    paste(d[DC_TEXT], n, b)
+    d[DC_TEXTN] = n + len(b)
+    return n
+}
+
+# ---- Nodes
+fn dn(d, n, f) { return get4(d[DC_NODES], n * DN + f) }
+fn dn_set(d, n, f, v) { set4(d[DC_NODES], n * DN + f, v) }
+fn dom_kind(d, n) { return d[DC_NODES][n * DN] }
+fn dom_space(d, n) { return d[DC_NODES][n * DN + DN_SPACE] }
+fn dom_name(d, n) { return get4(d[DC_NODES], n * DN + DN_NAME) }
+fn dom_up(d, n) { return get4(d[DC_NODES], n * DN + DN_UP) }
+fn dom_first(d, n) { return get4(d[DC_NODES], n * DN + DN_FIRST) }
+fn dom_last(d, n) { return get4(d[DC_NODES], n * DN + DN_LAST) }
+fn dom_next(d, n) { return get4(d[DC_NODES], n * DN + DN_NEXT) }
+fn dom_prev(d, n) { return get4(d[DC_NODES], n * DN + DN_PREV) }
+# The name of its tag if it is an element of HTML, otherwise 0
+fn dom_tag(d, n) { if get2(d[DC_NODES], n * DN) != 1 { return 0 } return get4(d[DC_NODES], n * DN + DN_NAME) }
+fn dom_has(d, n, bit) { return get2(d[DC_NODES], n * DN + DN_BITS) & bit != 0 }
+fn dom_bit(d, n, bit, on) {
+    at = n * DN + DN_BITS
+    v = get2(d[DC_NODES], at) & (0xffff ^ bit)
+    if on { v = v | bit }
+    set2(d[DC_NODES], at, v)
+}
+fn dom_state(d, n, bit) { return get4(d[DC_NODES], n * DN + DN_STATE) & bit != 0 }
+fn dom_state_set(d, n, bit, on) {
+    v = dn(d, n, DN_STATE)
+    w = v & (0xffffffff ^ bit)
+    if on { w = w | bit }
+    if v == w { return 0 }
+    dn_set(d, n, DN_STATE, w)
+    if bit != NS_TOUCHED { dom_restyle(d, n) }
+    return 1
+}
+# A new node that is nowhere yet, or 0 if there is no room
+fn dom_make(d, kind_, name) {
+    n = d[DC_FREE]
+    b = d[DC_NODES]
+    if n > 0 { d[DC_FREE] = get4(b, n * DN + DN_NEXT) paste(b, n * DN, bytes(DN)) } else {
+        n = d[DC_NODEN]
+        if (n + 1) * DN > len(b) { d[DC_FULL] = 1 return 0 }
+        d[DC_NODEN] = n + 1
+    }
+    b[n * DN] = kind_
+    set4(b, n * DN + DN_NAME, name)
+    return n
+}
+fn dom_element(d, name, space) {
+    n = dom_make(d, 1, name)
+    if n > 0 { d[DC_NODES][n * DN + DN_SPACE] = space if name == AT_TEMPLATE and space == 0 { dn_set(d, n, DN_MORE, dom_make(d, 11, 0)) } }
+    return n
+}
+# kind_: 3 text, 7 instruction (name: its target), 8 comment
+fn dom_text_node(d, kind_, name, b) {
+    n = dom_make(d, kind_, name)
+    if n > 0 { dom_store(d, n, b) }
+    return n
+}
+fn dom_store(d, n, b) {
+    o = n * DN
+    s = d[DC_NODES]
+    if len(b) <= get4(s, o + DN_ID) { paste(d[DC_TEXT], get4(s, o + DN_ATTR), b) } else {
+        at = dom_keep(d, b)
+        if at < 0 { return 0 }
+        set4(s, o + DN_ATTR, at)
+        set4(s, o + DN_ID, len(b))
+    }
+    set4(s, o + DN_LONG, len(b))
+    return 1
+}
+# What is in a text, a comment or an instruction. A view: whoever keeps it copies it
+fn dom_data(d, n) { b = d[DC_NODES] a = get4(b, n * DN + DN_ATTR) return d[DC_TEXT][a : a + get4(b, n * DN + DN_LONG)] }
+fn dom_data_set(d, n, b) {
+    if not dom_store(d, n, b) { return 0 }
+    dom_logged(d, 3, n, 0)
+    if dom_has(d, n, NB_IN) and dom_kind(d, n) == 3 { d[DC_DIRTY] = d[DC_DIRTY] | DD_BOXES dom_filled(d, dom_up(d, n)) }
+    return 1
+}
+# Node p has something else in it: :empty can hold now, and a style sheet says something else.
+fn dom_filled(d, p) {
+    if p == 0 { return 0 }
+    if dom_tag(d, p) == AT_STYLE { d[DC_DIRTY] = d[DC_DIRTY] | DD_SHEETS }
+    return 1
+}
+
+# ---- The tree
+# n becomes a child of p, in front of `before`, or the last one if that is 0. If n is somewhere else it leaves that place. A fragment gives what is
+# in it. 0 if that cannot be: n would be inside of itself, or `before` is no child of p.
+fn dom_insert(d, p, n, before) {
+    if n == 0 or p == 0 { return 0 }
+    if before > 0 { if dom_up(d, before) != p { return 0 } }
+    a = p
+    while a > 0 { if a == n { return 0 } a = dom_up(d, a) }
+    if dom_kind(d, n) == 11 {
+        loop { c = dom_first(d, n) if c == 0 { break } dom_insert(d, p, c, before) }
+        return 1
+    }
+    if before == n { before = dom_next(d, n) }
+    if dom_up(d, n) > 0 { dom_remove(d, n) }
+    dom_link(d, p, n, before)
+    dom_logged(d, 1, p, n)
+    if dom_has(d, p, NB_IN) { dom_enters(d, n, 1) dom_moved(d, p, n) }
+    return 1
+}
+fn dom_append(d, p, n) { return dom_insert(d, p, n, 0) }
+fn dom_link(d, p, n, before) {
+    b = d[DC_NODES]
+    set4(b, n * DN + DN_UP, p)
+    set4(b, n * DN + DN_NEXT, before)
+    if before > 0 { q = get4(b, before * DN + DN_PREV) set4(b, before * DN + DN_PREV, n) } else { q = get4(b, p * DN + DN_LAST) set4(b, p * DN + DN_LAST, n) }
+    set4(b, n * DN + DN_PREV, q)
+    if q > 0 { set4(b, q * DN + DN_NEXT, n) } else { set4(b, p * DN + DN_FIRST, n) }
+}
+# n leaves its place. It stays there for whoever knows its number.
+fn dom_remove(d, n) {
+    b = d[DC_NODES]
+    p = get4(b, n * DN + DN_UP)
+    if p == 0 { return 0 }
+    if dom_has(d, n, NB_IN) { dom_enters(d, n, 0) dom_moved(d, p, n) }
+    q = get4(b, n * DN + DN_PREV)
+    x = get4(b, n * DN + DN_NEXT)
+    if q > 0 { set4(b, q * DN + DN_NEXT, x) } else { set4(b, p * DN + DN_FIRST, x) }
+    if x > 0 { set4(b, x * DN + DN_PREV, q) } else { set4(b, p * DN + DN_LAST, q) }
+    paste(b, n * DN + DN_UP, "\0\0\0\0")
+    set4(b, n * DN + DN_PREV, 0)
+    set4(b, n * DN + DN_NEXT, 0)
+    dom_logged(d, 2, p, n)
+    return 1
+}
+# n and all below are in the document now, or no longer.
+fn dom_enters(d, n, in) {
+    k = n
+    loop {
+        dom_bit(d, k, NB_IN, in)
+        if not in {
+            dn_set(d, k, DN_BOX, 0)
+            if d[DC_FOCUS] == k { d[DC_FOCUS] = 0 }
+            if d[DC_HOVER] == k { d[DC_HOVER] = 0 }
+            if d[DC_ACTIVE] == k { d[DC_ACTIVE] = 0 }
+        }
+        t = dom_tag(d, k)
+        if t == AT_STYLE or t == AT_LINK { d[DC_DIRTY] = d[DC_DIRTY] | DD_SHEETS }
+        k = dom_after(d, k, n)
+        if k == 0 { return 0 }
+    }
+}
+# Something changed among the children of p: brothers of n can look different (:first-child, a + b).
+fn dom_moved(d, p, n) {
+    d[DC_DIRTY] = d[DC_DIRTY] | DD_BOXES | DD_STYLE
+    dom_filled(d, p)
+    dom_restyle(d, n)
+    dom_restyle(d, p)
+}
+# The styles of n and of all below have to be found again.
+fn dom_restyle(d, n) {
+    d[DC_DIRTY] = d[DC_DIRTY] | DD_STYLE
+    if dom_has(d, n, NB_STYLE) { return 0 }
+    dom_bit(d, n, NB_STYLE, 1)
+    n = dom_up(d, n)
+    while n > 0 { if dom_has(d, n, NB_BELOW) { break } dom_bit(d, n, NB_BELOW, 1) n = dom_up(d, n) }
+}
+# The node behind n in the order of the page, but only below `root`; 0 at the end
+fn dom_after(d, n, root) {
+    b = d[DC_NODES]
+    k = get4(b, n * DN + DN_FIRST)
+    if k > 0 { return k }
+    return dom_past(d, n, root)
+}
+# The same without going into n
+fn dom_past(d, n, root) {
+    b = d[DC_NODES]
+    while n != root and n > 0 {
+        k = get4(b, n * DN + DN_NEXT)
+        if k > 0 { return k }
+        n = get4(b, n * DN + DN_UP)
+    }
+    return 0
+}
+fn dom_next_element(d, n) { n = dom_next(d, n) while n > 0 { if dom_kind(d, n) == 1 { return n } n = dom_next(d, n) } return 0 }
+fn dom_prev_element(d, n) { n = dom_prev(d, n) while n > 0 { if dom_kind(d, n) == 1 { return n } n = dom_prev(d, n) } return 0 }
+fn dom_first_element(d, n) { n = dom_first(d, n) while n > 0 { if dom_kind(d, n) == 1 { return n } n = dom_next(d, n) } return 0 }
+# Is n inside of p, or p itself?
+fn dom_inside(d, n, p) { while n > 0 { if n == p { return 1 } n = dom_up(d, n) } return 0 }
+fn dom_child_of(d, n, tag) { k = dom_first(d, n) while k > 0 { if dom_tag(d, k) == tag { return k } k = dom_next(d, k) } return 0 }
+fn dom_html(d) { return dom_child_of(d, 1, AT_HTML) }
+fn dom_body(d) { h = dom_html(d) if h == 0 { return 0 } b = dom_child_of(d, h, AT_BODY) if b == 0 { b = dom_child_of(d, h, AT_FRAMESET) } return b }
+fn dom_head(d) { h = dom_html(d) if h == 0 { return 0 } return dom_child_of(d, h, AT_HEAD) }
+# The nearest element with this tag above n, or n itself
+fn dom_around(d, n, tag) { while n > 0 { if dom_tag(d, n) == tag { return n } n = dom_up(d, n) } return 0 }
+# The first element with this id below root
+fn dom_by_id(d, root, id) {
+    a = atom_known(d, id)
+    if a == 0 { return 0 }
+    n = root
+    while n > 0 { if dn(d, n, DN_ID) == a { if dom_kind(d, n) == 1 { return n } } n = dom_after(d, n, root) }
+    return 0
+}
+# Takes everything out of n.
+fn dom_empty(d, n) { loop { k = dom_first(d, n) if k == 0 { return 0 } dom_remove(d, k) } }
+# All text below n
+fn dom_words_in(d, n) {
+    l = 0
+    k = n
+    while k > 0 { if dom_kind(d, k) == 3 { l += dn(d, k, DN_LONG) } k = dom_after(d, k, n) }
+    o = bytes(l)
+    l = 0
+    k = n
+    while k > 0 { if dom_kind(d, k) == 3 { t = dom_data(d, k) paste(o, l, t) l += len(t) } k = dom_after(d, k, n) }
+    return o
+}
+# Like textContent = b
+fn dom_words_set(d, n, b) {
+    if dom_kind(d, n) == 3 or dom_kind(d, n) == 8 { return dom_data_set(d, n, b) }
+    dom_empty(d, n)
+    if len(b) > 0 { dom_append(d, n, dom_text_node(d, 3, 0, b)) }
+    return 1
+}
+# A copy of n, with everything below it if deep
+fn dom_copy(d, n, deep) {
+    k = dom_copy_one(d, n)
+    if k == 0 { return 0 }
+    if dom_tag(d, n) == AT_TEMPLATE and deep { a = dom_first(d, dn(d, n, DN_MORE)) while a > 0 { dom_append(d, dn(d, k, DN_MORE), dom_copy(d, a, 1)) a = dom_next(d, a) } }
+    if not deep { return k }
+    a = dom_first(d, n)
+    while a > 0 { c = dom_copy(d, a, 1) if c > 0 { dom_link(d, k, c, 0) } a = dom_next(d, a) }
+    return k
+}
+fn dom_copy_one(d, n) {
+    if dom_kind(d, n) != 1 {
+        if dom_kind(d, n) == 11 { return dom_make(d, 11, 0) }
+        k = dom_make(d, dom_kind(d, n), dom_name(d, n))
+        if k > 0 { dom_store(d, k, join(dom_data(d, n))) }
+        return k
+    }
+    k = dom_element(d, dom_name(d, n), dom_space(d, n))
+    if k == 0 { return 0 }
+    a = dn(d, n, DN_ATTR)
+    while a > 0 {
+        b = d[DC_ATTRS]
+        dom_attr_add(d, k, get4(b, a * 16), get4(b, a * 16 + 4) | get4(b, a * 16 + 8) << 32)
+        a = get4(b, a * 16 + 12)
+    }
+    dn_set(d, k, DN_ID, dn(d, n, DN_ID))
+    dn_set(d, k, DN_CLASS, dn(d, n, DN_CLASS))
+    dn_set(d, k, DN_STATE, dn(d, n, DN_STATE) & (NS_CHECKED | NS_OPEN))
+    return k
+}
+# n and everything below it will never be used again: their numbers can be given to others.
+fn dom_free(d, n) {
+    if dom_up(d, n) > 0 { return 0 }
+    loop {
+        k = dom_first(d, n)
+        if k == 0 { break }
+        dom_remove(d, k)
+        dom_free(d, k)
+    }
+    dn_set(d, n, DN_NEXT, d[DC_FREE])
+    d[DC_NODES][n * DN] = 0
+    d[DC_FREE] = n
+    return 1
+}
+
+# ---- Attributes. A name is the number of its text: atom(d, "href").
+fn dom_attr_at(d, n, name) {
+    if dom_kind(d, n) != 1 { return 0 }
+    b = d[DC_ATTRS]
+    a = get4(d[DC_NODES], n * DN + DN_ATTR)
+    while a > 0 { if get4(b, a * 16) == name { return a } a = get4(b, a * 16 + 12) }
+    return 0
+}
+# The value of attribute a as it is kept: bytes, a view
+fn dom_value(d, a) { b = d[DC_ATTRS] o = get4(b, a * 16 + 4) return d[DC_TEXT][o : o + get4(b, a * 16 + 8)] }
+# The value, or nil if it has no such attribute. A view: whoever keeps it copies it
+fn dom_attr(d, n, name) { a = dom_attr_at(d, n, name) if a == 0 { return nil } return dom_value(d, a) }
+fn dom_has_attr(d, n, name) { return dom_attr_at(d, n, name) > 0 }
+# All of them, one after the other: the first one, and the one behind a. 0 at the end. Name: dom_attr_name
+fn dom_attr_first(d, n) { if dom_kind(d, n) != 1 { return 0 } return dn(d, n, DN_ATTR) }
+fn dom_attr_next(d, a) { return get4(d[DC_ATTRS], a * 16 + 12) }
+fn dom_attr_name(d, a) { return get4(d[DC_ATTRS], a * 16) }
+# One more, at the end. v: where its value lies in DC_TEXT | its length << 32
+fn dom_attr_add(d, n, name, v) {
+    b = d[DC_ATTRS]
+    k = d[DC_ATTRN]
+    if k * 16 + 16 > len(b) { d[DC_FULL] = 1 return 0 }
+    d[DC_ATTRN] = k + 1
+    set4(b, k * 16, name)
+    set4(b, k * 16 + 4, v & 0xffffffff)
+    set4(b, k * 16 + 8, v >> 32)
+    set4(b, k * 16 + 12, 0)
+    a = dn(d, n, DN_ATTR)
+    if a == 0 { dn_set(d, n, DN_ATTR, k) return k }
+    loop { x = get4(b, a * 16 + 12) if x == 0 { break } a = x }
+    set4(b, a * 16 + 12, k)
+    return k
+}
+fn dom_attr_set(d, n, name, v) {
+    if dom_kind(d, n) != 1 { return 0 }
+    a = dom_attr_at(d, n, name)
+    b = d[DC_ATTRS]
+    if a > 0 {
+        # the same value changes nothing
+        if dom_value(d, a) == v { return 1 }
+        if len(v) <= get4(b, a * 16 + 8) and name != AT_ID { paste(d[DC_TEXT], get4(b, a * 16 + 4), v) } else { at = dom_keep(d, v) if at < 0 { return 0 } set4(b, a * 16 + 4, at) }
+        set4(b, a * 16 + 8, len(v))
+    } else {
+        at = dom_keep(d, v)
+        if at < 0 { return 0 }
+        if dom_attr_add(d, n, name, at | len(v) << 32) == 0 { return 0 }
+    }
+    dom_attr_changed(d, n, name)
+    return 1
+}
+fn dom_attr_remove(d, n, name) {
+    a = dom_attr_at(d, n, name)
+    if a == 0 { return 0 }
+    b = d[DC_ATTRS]
+    next_ = get4(b, a * 16 + 12)
+    k = dn(d, n, DN_ATTR)
+    if k == a { dn_set(d, n, DN_ATTR, next_) } else { while get4(b, k * 16 + 12) != a { k = get4(b, k * 16 + 12) } set4(b, k * 16 + 12, next_) }
+    dom_attr_changed(d, n, name)
+    return 1
+}
+fn dom_attr_changed(d, n, name) {
+    if name == AT_ID or name == AT_CLASS { dom_names_of(d, n) }
+    if name == AT_CHECKED or name == AT_SELECTED { if not dom_state(d, n, NS_TOUCHED) { dom_state_set(d, n, NS_CHECKED, dom_has_attr(d, n, name)) } }
+    if name == AT_OPEN { dom_state_set(d, n, NS_OPEN, dom_has_attr(d, n, name)) }
+    dom_logged(d, 4, n, name)
+    if not dom_has(d, n, NB_IN) { return 0 }
+    dom_restyle(d, n)
+    t = dom_tag(d, n)
+    if t == AT_LINK or t == AT_STYLE { d[DC_DIRTY] = d[DC_DIRTY] | DD_SHEETS }
+    if name == AT_SRC or name == AT_SRCSET or name == AT_VALUE or name == AT_PLACEHOLDER or name == AT_TYPE or dom_space(d, n) == 1 { d[DC_DIRTY] = d[DC_DIRTY] | DD_BOXES }
+    return 1
+}
+# Its id and classes as numbers, after the attributes were set
+fn dom_names_of(d, n) {
+    a = dn(d, n, DN_ATTR)
+    id = 0
+    c = 0
+    while a > 0 {
+        k = dom_attr_name(d, a)
+        if k == AT_ID { v = dom_value(d, a) if len(v) > 0 { id = dom_named(d, v) } } else if k == AT_CLASS { c = dom_classes(d, dom_value(d, a)) }
+        else if k == AT_CHECKED or k == AT_SELECTED or k == AT_OPEN { m = NS_CHECKED if k == AT_OPEN { m = NS_OPEN } if not dom_state(d, n, NS_TOUCHED) { dn_set(d, n, DN_STATE, dn(d, n, DN_STATE) | m) } }
+        a = dom_attr_next(d, a)
+    }
+    dn_set(d, n, DN_ID, id)
+    dn_set(d, n, DN_CLASS, c)
+}
+# The number of an id or a class. Old pages do not tell large letters from small ones.
+fn dom_named(d, v) { if d[DC_QUIRKS] == 2 { return atom_small(d, v) } return atom(d, v) }
+fn dom_classes(d, v) {
+    o = d[DC_CLASSES]
+    k = d[DC_CLASSN]
+    n = 0
+    i = 0
+    while i < len(v) {
+        if v[i] <= ' ' { i += 1 continue }
+        e = i
+        while e < len(v) { if v[e] <= ' ' { break } e += 1 }
+        if (k + n + 2) * 4 > len(o) { d[DC_FULL] = 1 return 0 }
+        n += 1
+        set4(o, (k + n) * 4, dom_named(d, v[i : e]))
+        i = e
+    }
+    if n == 0 { return 0 }
+    set4(o, k * 4, n)
+    d[DC_CLASSN] = k + n + 1
+    return k
+}
+fn dom_has_class(d, n, c) {
+    k = dn(d, n, DN_CLASS)
+    if k == 0 { return 0 }
+    b = d[DC_CLASSES]
+    e = k + get4(b, k * 4)
+    while k < e { k += 1 if get4(b, k * 4) == c { return 1 } }
+    return 0
+}
+
+# ---- For scripts that watch what is changed (MutationObserver)
+# From now on every change is written down: kind (1 b was put into a, 2 b was taken out of a, 3 the text a is another one, 4 attribute b of a), a, b, 0: u32 each.
+# dom_seen gives them and begins anew. At most 65,536 between two of those.
+fn dom_watch(d) { if kind(d[DC_LOG]) == 0 { d[DC_LOG] = mem_of(16 << 16) d[DC_LOGN] = 0 } }
+fn dom_seen(d) { if kind(d[DC_LOG]) == 0 { return "" } n = d[DC_LOGN] d[DC_LOGN] = 0 return d[DC_LOG][0 : n * 16] }
+fn dom_logged(d, what, a, b) {
+    l = d[DC_LOG]
+    if kind(l) == 0 { return 0 }
+    n = d[DC_LOGN]
+    if n * 16 + 16 > len(l) { return 0 }
+    set4(l, n * 16, what)
+    set4(l, n * 16 + 4, a)
+    set4(l, n * 16 + 8, b)
+    set4(l, n * 16 + 12, 0)
+    d[DC_LOGN] = n + 1
+}
