@@ -84,9 +84,12 @@ fn drain(s) {
         # all in one file
         page = a / PAGE
         n = smaller(n, (page + 1) * PAGE - a)
+        f = join("/journal/", started(s), "/", decimal(page))
         if a % PAGE == 0 or s[S_SEEN] == 0 { paste(s[S_PAGE], 0, bytes(PAGE * 128)) }
+        # The checkweighman may have been started again in the middle of a file. What stands in it already is forgotten by the kernel, and stays
+        if a % PAGE > 0 and s[S_SEEN] == 0 { b = read(f) if kind(b) == 2 { paste(s[S_PAGE], 0, b[0 : smaller(len(b), a % PAGE * 128)]) } }
         paste(s[S_PAGE], a % PAGE * 128, d[0 : n * 128])
-        if kind(write(join("/journal/", started(s), "/", decimal(page)), s[S_PAGE][0 : (a % PAGE + n) * 128])) == 0 { return 0 }
+        if kind(write(f, s[S_PAGE][0 : (a % PAGE + n) * 128])) == 0 { return 0 }
         s[S_SEEN] = a + n - 1
         host(5, 32, s[S_SEEN])
     }
@@ -460,8 +463,9 @@ fn path_for(a, target) {
     b = b[third_line(b) + 1 : len(b)]
     d = changes(b, a[A_TEXT])
     a[A_ROLL] = 0
-    a[A_NEW] = 0
-    a[A_GONE] = 0
+    # not compared: all of it is new, and all of it is shown
+    a[A_NEW] = count(a[A_TEXT], '\n')
+    a[A_GONE] = count(b, '\n')
     if kind(d) == 3 { a[A_LINES] = d[0] a[A_NEW] = d[1] a[A_GONE] = d[2] }
 }
 fn free_file(f, n, e) {
@@ -1127,7 +1131,11 @@ fn paint_use(s, a, g) {
     face(g, SANS | 13 << 8)
     left(c, box(104, 54, 516, 22), join("It works in stall ", decimal(a[A_ROOM][R_STALL] & 255), ". The tool belongs to somebody else, and does what it wants."), tint(g, T_FAINT))
     flowing(g, box(24, 92, 592, 44), a[A_ABOUT], ink_ | 19 << 32)
-    left(c, box(24, 138, 300, 20), "What is sent there", tint(g, T_FAINT))
+    # empty lines can push the rest out of sight, so it is said how much there is
+    n = count(a[A_LINES], '\n')
+    t = "What is sent there"
+    if n > 13 { t = join(t, ": ", decimal(n), " lines, more than fit here. Look at all of them") }
+    left(c, box(24, 138, 590, 20), t, tint(g, T_FAINT))
     b = box(20, 162, 600, 236)
     card(g, b)
     r = inner(b, 6)

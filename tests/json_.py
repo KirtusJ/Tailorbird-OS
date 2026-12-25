@@ -24,17 +24,17 @@ def paths(v, p=()):
 def strict(t):
     try: json.loads(t, parse_constant=lambda c: 1 / 0); return True
     except Exception: return False
-wrong = said = 0
+wrong = 0
 for i in range(N):
     v = value(4); t = json.dumps(v, ensure_ascii=random.random() < .5, indent=random.choice([None, 1]))
     if i % 3 == 0:
-        # damaged somewhere: only the reader and Python have to agree, except about how numbers and the marks behind \ may look
-        b = bytearray(t.encode()); [b.__setitem__(random.randrange(len(b)), random.choice(b'{}[],:"x1 ')) for _ in range(random.randrange(1, 3)) if b]; b = bytes(b)
+        # damaged somewhere: the reader and Python have to agree
+        b = bytearray(t.encode()); [b.__setitem__(random.randrange(len(b)), random.choice(b'{}[],:"x1 \\u0/-+.eE')) for _ in range(random.randrange(1, 3)) if b]; b = bytes(b)
         try: s = b.decode()
         except UnicodeDecodeError: continue
         r = run(b, '?') == b'1'
         if strict(s) and not r: wrong += 1; print('good, and refused:', s[:200])
-        if r and not strict(s): said += 1
+        if r and not strict(s): wrong += 1; print('damaged, and taken:', s[:200])
         continue
     p, w = random.choice(list(paths(v)))
     if any('.' in x for x in p): continue
@@ -43,4 +43,4 @@ for i in range(N):
     if i % 5 == 0:
         q = (random.choice(S) + random.choice(S)).encode()
         if json.loads(run(q, 'q')) != q.decode(): wrong += 1; print('quoted wrong', q)
-print(f'{N} texts, {wrong} wrong; {said} damaged ones taken that Python refuses'); sys.exit(wrong > 0)
+print(f'{N} texts, {wrong} wrong'); sys.exit(wrong > 0)

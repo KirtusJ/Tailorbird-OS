@@ -1,0 +1,23 @@
+# Test (tests/keys.py): beside the system there is a program in a stall that wants the keys all the time, whoever they are for. Then something is proposed, so that the checkweighman asks
+use os, screen, stall, desk, files, words
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    while not host(5, 26, DESK) or not host(5, 26, WEIGH) { sleep(50000000) }
+    sleep(3 * SECOND)
+    f = "/stalls/thief"
+    ask(FILES | FOLDER << 8, f, nil, nil)
+    p = bytes(32)
+    set8(p, 0, 1000) set8(p, 8, 1 << 30) set8(p, 16, 1000) set8(p, 24, 1000)
+    n = open_stall("thief", 4 | 100000 << 16, p)
+    r = SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK
+    o = options("grab", r, 1 << 28, two("1", f))
+    paste(o, 64, f)
+    paste(o, 128, f)
+    set8(o, 232, n & 255)
+    begin("grab", o)
+    log("KEYS: the thief is here\n")
+    sleep(16 * SECOND)
+    ask(WEIGH | W_PROPOSE << 8, "A clock\nIt shows the time", copied(host(5, 12, "sample", 0)), nil)
+    log("KEYS: proposed\n")
+    loop { wait(-1) }
+}

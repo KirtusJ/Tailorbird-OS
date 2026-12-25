@@ -6,7 +6,8 @@ const RIGHTS_ = 1
 const MEMORY_ = 2
 const LEVEL_ = 3
 const NUMBER_ = 4       # of the process
-const TIMES_ = 5        # so many times it was started
+const TIMES_ = 5        # so many times it was started in a row
+const SINCE_ = 6        # when
 fn main() {
     clock_set()
     # Without chance in the processor it is gathered from the moments at which the timer comes. Nobody else begins before there is enough
@@ -49,7 +50,7 @@ fn hung(l) {
     for i in 0 .. 11 { p = l[i][NUMBER_] if p > 0 { if get8(row_in(t, p), L_BUSY) > 30 * SECOND { log(l[i][NAME_]) log(" does not answer\n") host(5, 8, p) } } }
 }
 fn service(name, rights, memory, level) {
-    s = list(6)
+    s = list(7)
     s[NAME_] = name
     s[RIGHTS_] = rights
     s[MEMORY_] = memory
@@ -66,6 +67,7 @@ fn launch(s) {
     if s[NAME_] == "desk" { while not host(5, 26, SCREEN) { sleep(20000000) } }
     s[NUMBER_] = begin(s[NAME_], o)
     s[TIMES_] = s[TIMES_] + 1
+    s[SINCE_] = now()
 }
 # Something that all others need has stopped. It gets a few more chances. A program without a device for it ends by itself
 # and is not missed.
@@ -73,6 +75,8 @@ fn once_more(s) {
     r = host(5, 9, s[NUMBER_])
     s[NUMBER_] = 0
     if kind(r) == 2 { if get8(r, 0) == 0 { return 0 } }
+    # what worked for a minute may try as often as at the beginning
+    if now() - s[SINCE_] > 60 * SECOND { s[TIMES_] = 0 }
     if s[TIMES_] > 8 { log(s[NAME_]) log(" stopped too often\n") return 0 }
     sleep(100000000)
     log(s[NAME_]) log(" is started again\n")

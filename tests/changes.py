@@ -13,6 +13,8 @@ for n in range(HOW):
     a = [r.choice(pool) for _ in range(size)]; b = list(a)
     for _ in range(r.randrange(7)):
         i = r.randrange(len(b) + 1); b[i:i + r.randrange(3)] = [r.choice(pool) for _ in range(r.randrange(4))]
+    # now and then nearly all of a large file: more than 400,000 bytes to show
+    if n % 100 == 50: a = [f'old line {i} ' + 'x' * r.randrange(60, 90) for i in range(3500)]; b = [x.replace('old', 'new') if r.random() < .99 else x for x in a]
     ta, tb = ('\n'.join(x) + '\n' * bool(x and (r.random() < .7 or x[-1] == '')) for x in (a, b))
     for f, t in (('a', ta), ('b', tb)): open(d + '/' + f, 'w').write(t)
     p = subprocess.run([H, 'run', 't.txt', 'a', 'b', '--allow', 'functions', '--allow', 'random', '--steps', '10000000000', '--memory', '900000000'], cwd=d, capture_output=True, text=True)

@@ -1,0 +1,21 @@
+# Test (tests/keys.py): what an application may ask for, over and over: its window in front, and a new one when that does not help
+use os, screen, words
+fn small_window() { return ask(SCREEN | OPEN << 8, 200 | 80 << 16, "small", 20 | 600 << 32) }
+fn main(n, own) {
+    i = small_window()
+    has = 1
+    k = 0
+    loop {
+        e = ask(SCREEN | EVENT << 8, now() + SECOND / 20, nil, nil)
+        if kind(e) == 1 { b = bytes(8) set8(b, 0, e) e = b }
+        if kind(e) == 2 {
+            if e[0] == 1 { log("KEYS: stolen\n") }
+            if e[0] == 6 { has = e[5] & 1 }
+        }
+        if not has {
+            ask(SCREEN | PLACE << 8, i, 0, RAISE)
+            k += 1
+            if k % 40 == 39 { ask(SCREEN | CLOSE << 8, i, nil, nil) i = small_window() }
+        }
+    }
+}

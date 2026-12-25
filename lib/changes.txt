@@ -15,8 +15,9 @@ const X_SKIP = 10       # so many were not
 const X_BACK = 11       # where the last three of them begin
 const STAY = 1 << 62
 const ROOM_ = 3000000   # most numbers it gets to work with
+const MOST_ = 3000000   # most bytes it tells. What does not fit is not cut off: then nothing is told at all
 
-# A list: the lines as above, how many are new, how many are gone, 1 if the middle was too large and counts as changed altogether. nil: not compared
+# A list: the lines as above, how many are new, how many are gone, 1 if the middle was too large and counts as changed altogether. nil: not compared, or more than can be told
 fn changes(old, new) {
     a = count(old, '\n') + 2
     b = count(new, '\n') + 2
@@ -39,7 +40,7 @@ fn changes(old, new) {
     o[2] = get8(w, 24)
     o[3] = get8(w, 48)
     drop(w)
-    if n == -1 { return nil }
+    if n == -1 or x[X_LONG] >= MOST_ { return nil }
     return o
 }
 fn random_() { return random(8) }
@@ -49,7 +50,7 @@ fn told_all(x) {
     nb = get8(w, 8)
     a = get8(w, 32)
     b = get8(w, 40)
-    while (x[X_IN] < na or x[X_JN] < nb) and x[X_LONG] < 400000 {
+    while (x[X_IN] < na or x[X_JN] < nb) and x[X_LONG] < MOST_ {
         if x[X_IN] < na { if get8(w, (a + x[X_IN]) * 8) & STAY == 0 { shown(x, '-', x[X_OLD], x[X_I]) x[X_I] = after_line(x[X_OLD], x[X_I]) x[X_IN] = x[X_IN] + 1 continue } }
         if x[X_JN] < nb { if get8(w, (b + x[X_JN]) * 8) & STAY == 0 { shown(x, '+', x[X_NEW], x[X_J]) x[X_J] = after_line(x[X_NEW], x[X_J]) x[X_JN] = x[X_JN] + 1 continue } }
         stays(x)

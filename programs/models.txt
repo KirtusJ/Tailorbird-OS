@@ -293,6 +293,8 @@ fn here_(line, talk, words) {
 }
 fn work(line, talk, words, key) {
     if part_of(line, 1) == "local" { return here_(line, talk, words) }
+    # what a file or a tool said can be anything, and one wrong byte in it would make the whole question no JSON
+    talk = utf8_only(talk)
     u = parts_of(part_of(line, 2))
     if kind(u) == 0 { return over("its address in the list makes no sense", 0, 0) }
     if u[0] == 0 and not nearby(u[1]) { return over("this address is far away and has no encryption (https)", 0, 0) }
