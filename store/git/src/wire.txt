@@ -344,7 +344,7 @@ fn _pack_in(r, v) {
     while _pack_line(r, v) { t = p_now(r) if t > last + 2 { last = t line(r, join("Downloading: ", amount(s[S_SIZE]))) shown(r) } }
     _shut(r, v)
 }
-fn amount(n) { if n < 1000000 { return join(decimal(n / 1000), " KB") } return join(decimal(n / 1000000), ".", decimal(n / 100000 % 10), " MB") }
+fn amount(n) { if n < 1000 { return many(n, "byte", "bytes") } if n < 1000000 { return join(decimal(n / 1000), " KB") } return join(decimal(n / 1000000), ".", decimal(n / 100000 % 10), " MB") }
 fn _pack_line(r, v) {
     p = _pkt(r, v)
     if kind(p) != 2 { return 0 }

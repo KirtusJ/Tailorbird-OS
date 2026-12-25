@@ -931,7 +931,7 @@ fn some_of(s, i, from, n) {
     for k in 0 .. get4(t, i * ITEM + I_RUNS) {
         l = get4(t, i * ITEM + I_RUN + k * 8 + 4) * BLOCK
         while done < n and from + done < at + l {
-            m = one_block(s, get4(t, i * ITEM + I_RUN + k * 8), from + done - at, d[done : n])
+            m = some_blocks(s, get4(t, i * ITEM + I_RUN + k * 8), from + done - at, d[done : smaller_(n, at + l - from)])
             if m == 0 { return nil }
             done += m
         }
@@ -940,12 +940,13 @@ fn some_of(s, i, from, n) {
     return d
 }
 
-# d gets what is in one block, `from` bytes behind the start of block a. How many bytes that were
-fn one_block(s, a, from, d) {
+# d gets what lies `from` bytes behind the start of block a: as much as fits into the buffer at once. How many bytes that were
+fn some_blocks(s, a, from, d) {
     o = from % BLOCK
-    m = smaller_(BLOCK - o, len(d))
+    k = smaller_((o + len(d) + BLOCK - 1) / BLOCK, 256)
+    m = smaller_(k * BLOCK - o, len(d))
     if s[S_GN] > 0 { if not gathered_out(s) { s[S_BAD] = 1 return 0 } }
-    if not blocks(s, READ, a + from / BLOCK | 1 << 40, 0) { return 0 }
+    if not blocks(s, READ, a + from / BLOCK | k << 40, 0) { return 0 }
     paste(d, 0, s[S_BUFFER][o : o + m])
     return m
 }

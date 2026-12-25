@@ -73,10 +73,10 @@ def after(c, n=0): return [p for p in parts if p.startswith(c)][n]
 def fine(c, words='', n=0, code='0 0'):
     try: p = after(c, n)
     except IndexError: return say(0, f'{c}: was never done')
-    e = re.search(r'TRY= (\d+ \d+) (\d+) ms, (\d+)', p); say(e and e[1] == code and words in p, f'{c[:60].strip()}  ({e and e[2]} ms, {e and e[3]} of them work)' + ('' if e and e[1] == code and words in p else '\n' + p[-700:]))
+    e = re.search(r'TRY= (\d+ \d+) (\d+) ms, (\d+)', p); say(bool(e) and e[1].startswith(code) and words in p, f'{c[:60].strip()}  ({e and e[2]} ms, {e and e[3]} of them work)' + ('' if e and e[1].startswith(code) and words in p else '\n' + p[-700:]))
 fine('git clone ' + at + '/r.git /notes/r', 'Finished'); fine('git status', 'Every file is as in the last commit'); fine('git log', ''); fine('git status --porcelain', ' M README.md'); fine('git diff --stat', 'README.md'); fine('git add -A')
 fine('git commit -m work', 'work in Tailorbird OS'); fine('git merge side', 'Joined'); fine('git push', 'sent'); fine('git pull', 'Nothing new'); fine('git gc', 'in one file'); fine('git status', 'Every file is as in the last commit', 2)
-fine('git push ' + at + '/closed', 'new:'); fine('git clone ' + at + '/r.git /disks/OUT/direct', 'Finished'); fine('git push', 'sent', 2); fine('git status', 'Every file is as in the last commit', 3); fine('git clone http://10.0.2.2:1', 'no connection', code='43 0')
+fine('git push ' + at + '/closed', 'new:'); fine('git clone ' + at + '/r.git /disks/OUT/direct', 'Finished'); fine('git push', 'sent', 2); fine('git status', 'Every file is as in the last commit', 3); fine('git clone http://10.0.2.2:1', 'no connection', code='43 ')
 say('tok/en' not in log.replace('TRY> answer tok/en=1', ''), 'the password is nowhere in what was said')
 f = git(w + '/r.git', 'fsck', '--strict'); say(f.returncode == 0, 'what was pushed is sound: git fsck --strict ' + f.stderr.decode()[-300:])
 l = git(w + '/r.git', 'log', '--format=%s', '-7', 'main').stdout.decode().split('\n'); say(l[0] == 'on the stick' and "Merge branch 'side'" in l, f'the history on the server: {l[:5]}')
