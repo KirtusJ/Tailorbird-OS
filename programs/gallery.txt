@@ -122,8 +122,10 @@ fn at_right(g, s, l, r) {
     face(g, SANS | 14 << 8)
     t = wording("get_buttons", here, nil, nil)
     w = width(g[G_C], t) + 32
-    if button(g, box(bx(r) + bw(r) - w, by(r) + (bh(r) - 34) / 2, w, 34), t) { bring(s, name, l) again(g) }
+    if button(g, box(bx(r) + bw(r) - w, by(r) + (bh(r) - 34) / 2, w, 34), t) and seen_there(g) { bring(s, name, l) again(g) }
 }
+# What is scrolled below what is said there cannot be pressed
+fn seen_there(g) { return within(g[G_C][C_CLIP], g[G_X], g[G_Y]) }
 fn standing_there(g, r, t, k) {
     face(g, SANS | 13 << 8)
     n = lines_in(g[G_C], t, bw(r)) * 18
@@ -140,7 +142,7 @@ fn coming_(g, s, v, r) {
     pill(c, box(bx(r), by(q), larger(6, bw(r) * (n >> 16) / larger(1, m >> 16)), 7), tint(g, T_SEA), 3)
     t = wording("get_buttons", 2, nil, nil)
     w = width(c, t) + 24
-    if button(g, box(bx(r) + bw(r) - w, by(r) + 40, w, 26), t) { ask(MODELS | M_GET << 8, "", nil, nil) s[S_SAID] = worded("get_stopped", nil, nil) again(g) }
+    if button(g, box(bx(r) + bw(r) - w, by(r) + 40, w, 26), t) and seen_there(g) { ask(MODELS | M_GET << 8, "", nil, nil) s[S_SAID] = worded("get_stopped", nil, nil) again(g) }
 }
 fn bring(s, name, l) {
     here = bar_(l, 1) == "here"
