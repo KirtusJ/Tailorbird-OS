@@ -30,6 +30,8 @@ fn _is_free(r, f) {
     if kind(x) != 2 { return 1 }
     if x[0] == 1 { return quit(r, join("There is a file called ", f, " already. Give another name: git clone ADDRESS FOLDER")) }
     l = p_list(r, f)
+    # nothing but the beginning of a repository, without the file that makes it one: a download that broke off
+    if kind(l) == 2 { if len(l) == 23 { if listed(l, 0) == ".git" and l[2] == 2 and not has(p_facts(r, join(f, "/.git/HEAD"))) and has(p_facts(r, join(f, "/.git/objects"))) { p_remove(r, join(f, "/.git"), 1) return 1 } } }
     if kind(l) == 2 { if len(l) > 0 { return quit(r, join("There is something in the folder ", f, " already. Nothing was changed. Give another name: git clone ADDRESS FOLDER")) } }
     return 1
 }

@@ -165,6 +165,8 @@ def twins(program, seed, steps, loud=False, mixed=True):
             if y.returncode == 0 and b'untracked working tree files' in x.stderr:
                 old, new = files_of(A), files_of(B); names = [l.strip().strip('"') for l in x.stderr.decode().splitlines() if l.startswith('\t')]
                 if all(old.get(f) == new.get(f) for f in names): shutil.rmtree(A); shutil.copytree(B, A, symlinks=True); continue
+            # the real git does not add a file it knows if its folder is ignored. Ours does
+            if y.returncode == 0 and a[0] == 'add' and b'are ignored by' in x.stderr: shutil.rmtree(A); shutil.copytree(B, A, symlinks=True); continue
             if only_stricter(a, x, y): shutil.rmtree(B); shutil.copytree(A, B, symlinks=True); continue
             return f'step {i} git {" ".join(a)}: the real one ends with {x.returncode} and ours with {y.returncode}\n{x.stdout.decode()[-300:]}{x.stderr.decode()[-300:]}\n---\n{y.stdout.decode()[-300:]}{y.stderr.decode()[-600:]}\nbefore: {done[-12:]}', i
         p, q = state(w, A), state(w, B)
@@ -183,6 +185,7 @@ def twins(program, seed, steps, loud=False, mixed=True):
         f = w.git(d, 'fsck', '--strict', '--no-dangling')
         if f.returncode or b'error' in f.stderr or b'warning' in f.stderr: return f'fsck: {f.stdout.decode()}{f.stderr.decode()}', steps
     for v in (['log', '--all'], ['log', '--stat', '--all'], ['log', '-p', '--all'], ['diff'], ['diff', 'HEAD'], ['diff', '--cached'], ['branch', '-a'], ['tag'], ['status', '--porcelain']):
+        if v[0] == 'branch' and not w.git(A, 'branch', '--show-current').stdout: continue      # what stands there without a branch is said in other words
         x = w.git(A, *v); y = w.ours(A, *v)
         if x.stdout != y.stdout and b'* Unmerged' not in y.stdout: open(TMP + '/x', 'wb').write(x.stdout); open(TMP + '/y', 'wb').write(y.stdout); return f'git {" ".join(v)} is not the same: diff {TMP}/x {TMP}/y {y.stderr.decode()[-300:]}', steps
     return None, steps

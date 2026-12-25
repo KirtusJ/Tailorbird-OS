@@ -13,7 +13,6 @@ fn begun(words, folder) {
     r[R_PACKS] = list(0)
     r[R_KIND] = 0
     r[R_TICK] = 0
-    r[R_ENDED] = 0
     r[R_USED] = 0
     r[R_CHAIN] = bytes(8 * 4200)
     r[R_HEAD] = bytes(56)

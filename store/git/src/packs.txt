@@ -1,6 +1,6 @@
 # Packs: many objects in one file, most of them written as what is different from another one. Here they are read. sink.txt writes them.
 #
-# A pack is never in memory as a whole: pieces of it lie in eight windows. What was made of it lies in the arena, a ring in which the oldest is written over,
+# A pack is never in memory as a whole: pieces of it lie in up to 64 windows. What was made of it lies in the arena, a ring in which the oldest is written over,
 # because the next object is probably built from it. Where an object is, is one number: which pack << 40 | where in it.
 use base, zip
 const P_NAME = 0        # the name of its file, without .pack
@@ -10,6 +10,7 @@ const P_SIZE = 3
 const P_FAR = 40
 const ARENA_LEAST = 2097152
 const ARENA_MOST = 50331648
+const PANE = 131072     # how large a window is
 const SLOTS = 4096      # 32 bytes each: where the object is and 1 more, its place on the ring (which only grows), how long, what it is
 
 # All packs that have an index
@@ -103,45 +104,38 @@ fn piece_at(r, w, need) {
     if at + need > p[P_SIZE] { need = p[P_SIZE] - at }
     if need < 1 { return "" }
     if kind(r[R_WINDOWS]) != 2 { _windows(r) }
-    size = len(r[R_WINDOWS]) / 8
-    if need > size - 65536 { return _large(r, p, w, need) }
+    if need > PANE - 32768 { return _large(r, p, w, need) }
     t = r[R_WINDOW]
     r[R_TICK] = r[R_TICK] + 1
     old = 0
-    for i in 0 .. 8 {
+    for i in 0 .. len(t) / 32 {
         if get8(t, i * 32) == k + 1 {
             a = get8(t, i * 32 + 8)
             e = get8(t, i * 32 + 16)
-            if at >= a and at + need <= e { set8(t, i * 32 + 24, r[R_TICK]) return r[R_WINDOWS][i * size + at - a : i * size + e - a] }
+            if at >= a and at + need <= e { set8(t, i * 32 + 24, r[R_TICK]) return r[R_WINDOWS][i * PANE + at - a : i * PANE + e - a] }
         }
         if get8(t, i * 32 + 24) < get8(t, old * 32 + 24) { old = i }
     }
-    _window(r, p, old | k + 1 << 8 | need << 40, at)
+    _window(r, p, old | k + 1 << 8, at)
     a = get8(t, old * 32 + 8)
-    return r[R_WINDOWS][old * size + at - a : old * size + get8(t, old * 32 + 16) - a]
+    return r[R_WINDOWS][old * PANE + at - a : old * PANE + get8(t, old * 32 + 16) - a]
 }
 fn _windows(r) {
     n = 0
     for i in 0 .. r[R_PACKN] { n += r[R_PACKS][i][P_SIZE] }
-    k = 262144
-    if n > 8388608 { k = 1048576 }
-    r[R_WINDOWS] = bytes(k * 8)
-    r[R_WINDOW] = bytes(256)
+    k = least(n / PANE + 2, 64)
+    r[R_WINDOWS] = bytes(k * PANE)
+    r[R_WINDOW] = bytes(k * 32)
 }
 fn _window(r, p, w, at) {
     i = w & 255
-    size = len(r[R_WINDOWS]) / 8
-    a = at & -65536
-    # whoever reads on where the last piece ended gets a large one, and whoever jumps gets little
-    n = size
-    if a > r[R_ENDED] or a + size < r[R_ENDED] { n = most(65536 + (w >> 40), 131072) }
-    b = p_some(r, join(p[P_NAME], ".pack"), a, least(least(n, size), p[P_SIZE] - a))
+    a = at & -32768
+    b = p_some(r, join(p[P_NAME], ".pack"), a, least(PANE, p[P_SIZE] - a))
     if kind(b) != 2 { return _lost(r, p) }
     if a + len(b) <= at { return _lost(r, p) }
-    r[R_ENDED] = a + len(b)
-    paste(r[R_WINDOWS], i * size, b)
+    paste(r[R_WINDOWS], i * PANE, b)
     t = r[R_WINDOW]
-    set8(t, i * 32, w >> 8 & 0xffffffff)
+    set8(t, i * 32, w >> 8)
     set8(t, i * 32 + 8, a)
     set8(t, i * 32 + 16, a + len(b))
     set8(t, i * 32 + 24, r[R_TICK])
