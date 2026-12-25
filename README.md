@@ -6,12 +6,12 @@
 
 # An operating system where a model works, and you decide
 
-For x86-64 computers with UEFI. **0.9.3 is a release for trying out.** It has only run in emulators, and nobody outside has reviewed it. Do not keep the only copy of anything on it.
+For x86-64 computers with UEFI. **0.9.4 is a release for trying out.** It has only run in emulators. Somebody outside reviewed the code of 0.9.3, and [what they found](acr/0.9.4/findings.md) decided what 0.9.4 repairs. Nobody outside has reviewed 0.9.4. Do not keep the only copy of anything on it.
 
 | | Get it | |
 |---|---|---|
-| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 90 MB, version 0.9.3, at the front of this repository | no model inside. Use one over the network, or none at all. Bringing one with the window *Models* [does not work yet](#with-a-model-on-this-computer) |
-| **With Qwen3.5 9B** | [release 0.9.3](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.3), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2. It is the same system, made from the same state of this repository |
+| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 90 MB, version 0.9.4, at the front of this repository | no model inside. Use one over the network, [bring one](#with-a-model-on-this-computer) with the window *Models*, or use none at all |
+| **With Qwen3.5 9B** | [release 0.9.4](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.4), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2. It is the same system, made from the same state of this repository |
 
 With [Rufus](https://rufus.ie): choose the file, press Start, take **DD image**. Then start the computer from the stick, with Secure Boot off. [More about sticks](#on-a-stick).
 
@@ -70,7 +70,7 @@ qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -cpu max -drive if=pflash,format=
 
 The image is a disk, a CD and an unpackable folder in one, so it can be called `tailorbird.iso`. With [Rufus](https://rufus.ie): choose the file, press Start, and take **DD image** when it asks. Then the system keeps your files on the stick and uses all of it. With **ISO image** it starts too, but keeps nothing, and says so in the bar; for the one with the model take DD image in any case. With Linux: `cp tailorbird.iso /dev/sdX`. The computer needs UEFI, and Secure Boot has to be off. `python3 tests/release.py tailorbird.iso` tries all of this in an emulator, with programs of others as judges. **It was not tried on a real computer.**
 
-The disks of the computer itself stay as they are, unless you save something there: `python3 tests/other_disks.py tailorbird.iso` starts it from a stick beside four other disks and compares their bytes. **One exception:** a disk or stick that holds another Tailorbird is changed at the start. Take it out first, and leave card readers empty. [Why, and what else is known to be wrong](RELEASE).
+The disks of the computer itself stay as they are, unless you save something there: `python3 tests/other_disks.py tailorbird.iso` starts it from a stick beside four other disks and compares their bytes. `python3 tests/two_birds.py NEW.iso OLD.iso` does the same with another Tailorbird. [What is known to be wrong](RELEASE).
 
 **On a laptop:** there is no Wi-Fi yet. A network cable works with common cards, and a network over USB if the computer has no card the system knows: an adapter that speaks CDC-ECM, or an Android phone with USB tethering (RNDIS), which brings its own Wi-Fi along. An iPhone speaks neither. Take a mouse for USB with you, because most new trackpads are connected in a way that no driver here speaks. No sleep, no sound, no state of the battery. The bar always says in words whether you are connected, and Settings says why not.
 
@@ -84,7 +84,7 @@ Tailorbird can be used in lines of text as well: `tailorbird a shopping list wit
 
 The window **Models** has four that were chosen for this system, and each was compared with llama.cpp for sixteen words (three gave the same each time, the 9B fourteen times): [Qwen3.5](https://huggingface.co/Qwen) with 9, 4, 2 and 0.8 billion numbers. They are brought from Hugging Face in pieces, go on where they stopped, and are kept only if their checksum is the one in [the list](assets/gallery.txt). What calculates them is [in Canary and Humboldt](lamp) as everything else here, on all cores, and needs AVX2. Nothing you write leaves the computer.
 
-**In 0.9.3 no model can be brought this way:** a download stops at about 130 MB, and the smallest model has 533 MB. A repair is written. Until it is in, use a model over the network, or the release with Qwen inside.
+Up to 0.9.3 no model could be brought this way: every download ended at about 130 MB.
 
 They answer, summarize and write. For building programs a larger model over the network is needed. **A small model is often wrong, and says it well.** On a machine with four rented cores the 9B read a question in about 80 seconds and wrote about two words a second.
 
@@ -106,7 +106,7 @@ The journal of the kernel is on a page of its own. A click, or `journal /notes/j
 - [What changed from version to version](CHANGES.md), with the commit and the checksum of each
 - [Design](DESIGN.md), and [the kernel](kernel/README.md)
 - [The review](acr/README.md): what is claimed, and what would count against it. It was written before the code
-- [Where the review stands with 0.9](acr/06_Closing_0.9.0.md), claim by claim, and [the second review](acr/round-2/README.md), which is open
+- [Where the review stands with 0.9](acr/06_Closing_0.9.0.md), claim by claim, [the second review](acr/round-2/README.md), which is open, and [what an outside review found](acr/0.9.4/README.md)
 - [Tests](tests/README.md)
 - [Artwork](design/README.md)
 - [Notices](NOTICES.md): what comes from others

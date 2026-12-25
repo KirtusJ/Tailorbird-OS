@@ -24,6 +24,12 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `image_with.sh HUMBOLDT KERNEL tests/programs/mcp_door.txt OUT`, then `mcp_.py OUT` | the MCP server, asked from outside: 66 questions, among them damaged ones, lengths that are no length, wrong tokens and names of files elsewhere |
 | `net_state.py IMAGE [CARD]`, image from `console.sh` | is there a network? This file plays one and takes it apart: cable, addresses, router, names, what is behind them. Each time the system has to say so, soon, and with the right reason |
 | `release.py FILE.iso` | a release as people use it: written to a stick, unpacked onto one, in a drive for CDs, and started each way. sgdisk, fsck.vfat, xorriso and pycdlib say whether it is sound |
+| `two_birds.py NEW.iso [OLD.iso]` | two disks with Tailorbird in one computer. The one it was not started from may not change by one byte. If nobody can tell which is which, neither does |
+| `leaving.py FILE.iso` | switching off, starting again and closing with something unsaved: it asks, and there is a way out |
+| `bad_stick.py`, with `HUMBOLDT` as for `run.py` | sticks that are damaged on purpose: long names, folders in circles, sizes no stick has, deleted files. fsck.vfat and a second reading are the judges |
+| `image_with.sh HUMBOLDT KERNEL tests/programs/odd_places.txt OUT`, then `odd_places.py OUT [KIND]` | orders for a disk that nobody should give: places near the largest number, and memory that begins inside a page |
+| the same with `card_swap.txt`, then `card_swap.py OUT` | a card is changed just before everything is made safe. **The emulator gives the reason twice, so this passes without the repair too** |
+| `image_with.sh HUMBOLDT KERNEL tests/programs/doors.txt OUT`, then `net_doors.py OUT` | closed doors, names with a point at the end, names that lead home, and answers nobody asked for. This file plays the network |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
 | `usb_net.py HUMBOLDT KERNEL` | a network over USB comes and goes, once as CDC-ECM and once as RNDIS. With `NET=usb DISK=usb` in front, `talk.py` and `gallery.py` go over it too |
 | `gallery.py HUMBOLDT KERNEL` | a server that this file plays gives models: whole ones, one that breaks off three times, a wrong one, one that is too large, none. What lies on the disk afterwards is compared |
@@ -31,7 +37,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `with_model.sh HUMBOLDT KERNEL MODEL OUT [console]`, then `lamp_talk.py OUT [MEMORY] [CORES] [SECONDS]` | a release with a model inside, and a conversation with it. Needs KVM, or much patience |
 | `lamp_rows.py`, `lamp_parts.py`, `lamp_model.py CANARY MODEL.gguf` | what calculates the model on this computer, beside llama.cpp and beside a calculation without rounding. `lamp_parts` has nine planted faults |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
-| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 40 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
+| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 44 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
 | `greedy.sh HUMBOLDT KERNEL` | sixteen kinds of greedy programs, four of each at once, and the longest time others have to wait |
 | `hall.sh HUMBOLDT KERNEL` | the functions in Canary that all programs share: results, speed, and 22 wrong calls |
 | `twice.sh HUMBOLDT KERNEL` | a server that answers the same message twice: three who ask and two who have nothing to do with it all come to their end |
@@ -49,6 +55,9 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 
 | | |
 |---|---|
+| `allowed.py HUMBOLDT` | which question a yes answers: more than 11,000, against a second reading, and planted faults |
+| `shelf_alone.py HUMBOLDT` | four things that the file system has to refuse or clean up, on a small disk in memory |
+| `kernel/heap.py CANARY` | does an answer of the kernel ever land outside of the memory of whoever asked? |
 | `wall.py [ROUNDS] [SEED]` | the rules of the firewall against a second reading of them |
 | `look.sh HUMBOLDT KERNEL FOLDER light` or `dark` | a tour through the windows, a picture of each. Somebody has to look at them |
 | `same_version.py` | whether the front page offers both images in the version that `RELEASE` names |

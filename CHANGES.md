@@ -4,12 +4,32 @@ Newest first. "Tried" means in emulated computers, by ourselves. Nothing here ra
 
 | Version | Commit | `tailorbird.iso`, SHA-256 | Where it can be had |
 |---|---|---|---|
+| 0.9.4 | tag `v0.9.4`, when it is published | `SUM_094` | on the branch `review/0.9.4-repairs`. Not released yet |
 | 0.9.3 | `e7ecf2f`, tag `v0.9.3` | `4b18cde894035f5c74ff1d65a37842d6815ec8cef579a2e80f54f0539eb6c287` | on `main`, and as a [release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.3), also with Qwen 9B |
 | 0.9.2 | `3f549ce` | `e2657217813a2d77c4c285a264bbace5219c6524f37d0677cdd05113dbef69e7` | in the history only |
 | 0.9.1 | `4e07ac7` | `c2051bf55c8c9c5da5178ce80f032e9ad222b94e1b408d9dcbfa627f0a669df7` | in the history only |
 | 0.9.0 | `eb7ad3e`, tag `v0.9.0` | `cb534310038e75287542ae113bc0842c5ca37751b141440439426e2ea758e4fd` | [release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.0), also with Qwen 9B. **It can write to a swapped stick and to another loader** |
 
-All four were built with Humboldt `32e42db` and Canary `40454ed`, and GitHub's machines made the same bytes.
+All five were built with Humboldt `32e42db` and Canary `40454ed`, and GitHub's machines made the same bytes of the first four.
+
+## 0.9.4: a yes counts for what stood in the question
+
+Repairs only, no new function. Most of the faults were found by somebody outside the project, whose review of the whole code Kirtus Justus passed on. [Each finding, how it was checked, and what is still open](acr/0.9.4/findings.md).
+
+- **The kernel** writes an answer only into the memory of whoever asked. In 0.9.3 a program in a stall could have written into pages that all programs share. Shown in the kernel's test bench (K-01).
+- **The journal** cannot be filled by a stall until older entries are gone (K-03).
+- **The checkweighman:** a yes to names is none for contents, "all" to a question about the network is none for files, and a new line in a name adds nothing (SB-01, SB-02, SB-07, SB-08).
+- **The firewall:** a point at the end of a name, a name from outside that leads into the network at home, and answers nobody asked for are refused (NW-01, NW-04, NW-05, SB-18). A closed door leaves nobody behind for the next program (NW-03).
+- **Random numbers** of the processor are tried before they are believed (K-16).
+- **Files:** no bytes of others behind the end of a file, no damaged list after a long new name (ST-04, ST-05).
+- **Sticks:** long names, folders in circles and false sizes no longer stop anything, and deleted files stay deleted (ST-07, ST-08, ST-18). The start partitions of other systems can only be read (ST-19).
+- **Disks** with sectors of 4,096 bytes and USB disks above 2 TiB are left alone, instead of read or written wrongly (ST-10, ST-14).
+- **Large downloads** go on to their end. **Another disk with a Tailorbird** stays as it is. **A card that is changed quickly** gets nothing meant for another ([issue 10](https://github.com/KirtusJ/Tailorbird-OS/issues/10)).
+- **Unsaved work:** Drawing asks before it closes. "Switch off" and "Start again" ask every window first.
+- **Damaged pictures** and packed pages do not stop the program that reads them (BP-01 to BP-03).
+- **Publishing** waits for all tests, and a failed conversation stops it (CI-01, CI-02).
+
+TRIED_094
 
 ## 0.9.3, 25 December 2026: files are safer
 

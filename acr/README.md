@@ -54,5 +54,6 @@ There is no real computer in this workshop, only an emulator, and no person exce
 6. [Where the review stands with 0.9.0](06_Closing_0.9.0.md): each claim with its finding, and what is left
 7. [Claude 2's part](claude-2/02_Findings.md): connections, certificates, and the rights of the processor
 8. [The second review](round-2/README.md), opened on 25 December 2026, with [its own findings](round-2/findings.md)
+9. [What an outside review found in 0.9.3](0.9.4/README.md), and what 0.9.4 does about it. **C4 and C7 did not hold for 0.9.3, and its worst finding would have opened C3 and C5 as well**
 
 **The letters:** C claims, R what 1.0.0 needs (in stage 2) or a reviewer (in stage 3), Q comparison with others, F findings of the first review, P claims and S findings of the second. L are the claims about the model on this computer, in stage 6.

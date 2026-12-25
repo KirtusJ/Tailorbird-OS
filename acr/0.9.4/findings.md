@@ -16,7 +16,7 @@ Each finding was compared with the code. "Main" is `f33bc2f`, which is 0.9.3. "R
 
 **Which branch.** Of the files that were repaired, `kernel/begin.txt`, `memory.txt`, `rooms.txt`, `stalls.txt`, and in `programs/` `net`, `files`, `fat`, `disk`, `usb`, `card`, `models`, `maker`, `builder` and `console`, are the same bytes on both branches. So each finding there is true for round 2 as well. `gate.s`, `weigh`, `desk`, `screen` and `http` differ in other places than the ones named here. Round 2 has none of these repairs until this branch is merged into it.
 
-**What our own reviews had seen before.** K-09 (round 2 has the repair), the missing order of the publishing steps (CI-02), the open doors for DHCP and DNS (NW-04, NW-05, in the notes as gaps), and the equal numbers of partitions (ST-09, in the notes). Everything else marked *run* or *read* is new. Two sentences in our own records were wrong because of it: "83 ways, none open" was true for those 83 ways only, and claims C3 to C5 and C7 did not hold for 0.9.3.
+**What our own reviews had seen before.** K-09 (round 2 has the repair), the missing order of the publishing steps (CI-02), the open doors for DHCP and DNS (NW-04, NW-05, in the notes as gaps), and the equal numbers of partitions (ST-09, in the notes). Everything else marked *run* or *read* is new. Two sentences in our own records were wrong because of it: "83 ways, none open" was true for those 83 ways only, claims C4 and C7 did not hold for 0.9.3, and K-01 would have opened C3 and C5 as well.
 
 ## Kernel, gate, hall
 

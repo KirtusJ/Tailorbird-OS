@@ -1,6 +1,8 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 15:30 UTC, with 0.9.3. Delete what is no longer true. What changed from version to version stands in [CHANGES.md](CHANGES.md).
+Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 18:30 UTC, with 0.9.4. Delete what is no longer true. What changed from version to version stands in [CHANGES.md](CHANGES.md).
+
+**0.9.4** has repairs only, most of them for what somebody outside the project found in 0.9.3: [the findings](acr/0.9.4/findings.md). They are on the branch `review/0.9.4-repairs` and **not yet in `round-2`**, where the same faults are.
 
 **In work, not on `main`:** version 0.10 on the branch `round-2`, with [its own review](acr/round-2/README.md). Branches `round-2-…` belong to helpers of that round.
 
@@ -11,21 +13,21 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | | How it was tried |
 |---|---|
 | Kernel: 208 functions in Canary, each accepted and each always ends | `kernel/make.sh` |
-| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 31 planted faults, all noticed (each with up to seven beginnings) |
+| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 41 planted faults, all noticed (each with up to seven beginnings) |
 | The hall: functions in Canary for all programs | 1,400 results, 22 wrong calls (`tests/hall.sh`) |
 | The engine of Tailorbird | all reachable states, 60,000 answers, 20,000 pairs of texts, each against a second reading |
-| Tailorbird in lines | 40 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, tools of others over MCP, the journal, hostile wishes. All of them from a virtio, an NVMe and an AHCI disk and from a USB stick. **No model over the network was asked by us, and no conversation went over TLS.** Others report one (R3 in the findings) |
+| Tailorbird in lines | 44 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, tools of others over MCP, the journal, hostile wishes. All of them from a virtio, an NVMe and an AHCI disk and from a USB stick. **No model over the network was asked by us, and no conversation went over TLS.** Others report one (R3 in the findings) |
 | The model on this computer ("the lamp": `lamp/`, `programs/lamp.txt`, `lib/lamp.txt`) | Qwen 9B answered in the system on GitHub's machines with KVM. Here, without KVM, the smallest needs 4.6 s for each piece. Its numbers beside llama.cpp: `tests/lamp_model.py` |
 | The gallery (`assets/gallery.txt`, `programs/getter.txt`, `programs/gallery.txt`) | `tests/gallery.py`. From the real Hugging Face only outside of the system, to compare the checksums |
 | Both releases | the workflow `release.yml`, four jobs. A push only tries them. **Publishing is for a person:** Actions, release, Run workflow. Sessions like this one may not create releases, and 0.9.0 went out by a push before Claude 1 knew that. 0.9.1 and 0.9.2 were not published. **Why:** in 0.9.1 the test of the release with the 9B failed, and its log does not say why. In 0.9.2 publishing was refused twice with "403 Resource not accessible by integration". Both times a newer commit with another `release.yml` had come to `main` meanwhile, and GitHub refuses a release for a commit that changes a workflow and that no branch or tag points to ([since 2023](https://github.blog/changelog/2023-11-02-github-actions-enforcing-workflow-scope-when-creating-a-release)). A release from a branch `release/N` that stands still, or from a tag, does not meet that rule. The downloads over USB failed in all four runs of 0.9.1 and 0.9.2, because a folder was missing (F54). 0.9.3: all four jobs good, published by Kirtus Justus with the button, and every checksum there was compared with the file here |
 | Macaw | its window test, on this system |
 | Network over USB | `tests/usb_net.py`: plugged in and pulled out while it runs, CDC-ECM and RNDIS. All conversations and all downloads over it (`NET=usb`) |
 | Tailorbird with windows | by eye, with `tests/look.sh`: 32 views by day and by night, among them permissions, changed lines, going back and servers for tools. At one size of screen |
-| Hostile programs | 83 ways, none open |
+| Hostile programs | 83 ways, none open. In 0.9.3 there was one that none of the 83 tried: [K-01](acr/0.9.4/findings.md) |
 | Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
 | Writing files | power cuts, damaged writes and disks that refuse, played by a judge: some hundred disks. The same on a whole system was not tried |
 | Disks that come and go | `tests/plugged.py`: a stick swapped for another with the same name, the system's own stick taken out and put back, a disk that was enlarged, `boot` in a computer with a loader of its own. `tests/bad_reads.py`: a folder and a log that cannot be read once |
-| Drivers for disks | a disk that answers too late, and one with bad places: NVMe, AHCI, virtio, USB stick (`tests/slow_disk.py`, `tests/bad_sector.py`). **These two tests have shown nothing since `93808a1`:** they still ask the disk in the old form, every order is refused at once, and `slow_disk.py` says "0 wrong". Another session put them right in a patch, and there the drivers pass |
+| Drivers for disks | a disk that answers too late, and one with bad places: NVMe, AHCI, virtio, USB stick (`tests/slow_disk.py`, `tests/bad_sector.py`). From `93808a1` to 0.9.3 these two tests showed nothing, because they asked the disk in an old form. They are right again, and the drivers pass |
 | Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
 | Whom the system believes on the network | by Claude 2, and run again by Claude 1: 7,803 questions of Wycheproof, 9,799 chains of x509-limbo (19 wrongly taken, explained), 56 servers that break one rule each, 3,207 keys nobody would make who means well. `run.py tls` and `damaged` |
 | The same bytes from two builds | every release: here and on GitHub's machines, from Humboldt `32e42db` and Canary `40454ed`. Nothing is published if they differ. Not from inside the system yet |
@@ -49,12 +51,13 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 
 ## Known gaps in what is there
 
-- **No model can be downloaded.** `taken` in `programs/getter.txt` keeps every packet until the whole file is there, and ends at its limit of 128 MiB. The largest file in `tests/gallery.py` has 9 MB, so no test sees it.
-- **A disk with an older Tailorbird is changed at the start.** All images have the same partition numbers, so two Tailorbirds cannot be told apart. `boot` can reach such a disk too, when the own stick was pulled out.
-- **A card changed quickly in a reader is not noticed**, and two such reports from the own stick end all saving until the next start.
-- Drawing closes without asking about what is not saved. "Switch off" asks nobody.
-- A DHCP answer nobody asked for changes the address, the router and the name server. DNS answers are not compared with the question. One connection that sends half a line holds the MCP server for ten seconds.
-- The first three have a repair by another session, tried in an emulator and not yet reviewed here. All of these stand in [issue 10](https://github.com/KirtusJ/Tailorbird-OS/issues/10), with the patch.
+- **Two sticks with Tailorbird cannot be told apart.** All images have the same partition numbers. A stick and a disk inside are told apart by their plug. With two that look alike nothing is saved, and the bar says so. A number of its own for each stick would settle it, but the firmware of a computer may remember the old one.
+- A yes to send so many bytes holds for each message. The sum has one limit for the whole work, 64 MiB.
+- Programs that a stall has compiled are tried outside of it, without rights, with 512 MiB and three minutes at most.
+- ARP answers are believed. DNS and DHCP answers are compared with what was asked, but nothing signs them.
+- Disks with sectors of 4,096 bytes and USB disks above 2 TiB are not used.
+- One connection that sends half a line holds the MCP server for ten seconds.
+- What else is open from the outside review stands [there](acr/0.9.4/findings.md), marked with that word.
 - A program in a stall can read all of `/system`. That is meant, since those are the public sources.
 - What a model gets to read with a yes can tell it what to do. The page for models says that such text is material and not orders, but nothing enforces that. What is enforced: every step outside of the stall needs another yes.
 - MCP speaks without encryption. The token can be read on the line. The settings say so.

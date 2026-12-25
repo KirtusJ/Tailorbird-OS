@@ -1,9 +1,9 @@
 v0.9.4
-**A release for trying out, not for the only copy of anything.** Everything below ran in emulated computers. It was never started on a real one, and nobody outside has reviewed it.
+**A release for trying out, not for the only copy of anything.** Everything below ran in emulated computers. It was never started on a real one. Somebody outside the project reviewed the code of 0.9.3, and 0.9.4 repairs what they found worst. Nobody outside has reviewed 0.9.4.
 
 | | |
 |---|---|
-| `tailorbird.iso` | the system, 90 MB. **The default.** No model is in it: use one over the network. Bringing one with the window *Models* does not work yet, see below |
+| `tailorbird.iso` | the system, 90 MB. **The default.** No model is in it: use one over the network. Or bring one with the window *Models*, if there is a network |
 | `tailorbird-qwen9b.iso.0`, `.1`, `.2` | the same system with Qwen3.5 9B inside, about 5.8 GB in three pieces, because a file here may have 2 GB at most. The model is by the Qwen team, its smaller form Q4_K_M by Unsloth, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | `SHA256SUMS` | the checksums of all of them |
 
@@ -20,7 +20,7 @@ Then compare: `certutil -hashfile FILE SHA256` on Windows, `sha256sum FILE` else
 2. Choose the file, press Start, and take **DD image** when Rufus asks. Your files are then kept on the stick.
 3. In the computer: UEFI, and Secure Boot switched off. Start from the stick.
 
-Nothing is written to the disks of the computer unless you do it yourself, with one exception: a disk that holds another Tailorbird, see below.
+Nothing is written to the disks of the computer unless you do it yourself.
 
 ## What to know before
 
@@ -43,7 +43,8 @@ Nothing is written to the disks of the computer unless you do it yourself, with 
 **Known gaps in 0.9.4:**
 
 - A disk with sectors of 4,096 bytes, or a USB disk above 2 TiB, is not used.
-- All images carry the same number for their partition. With two Tailorbirds connected, `boot` refuses.
+- If two sticks with Tailorbird are connected, it cannot tell which one it came from. Then it saves nothing on either, and the bar says so. A stick and a disk inside the computer can be told apart.
+- Started from a CD, it uses the files of a Tailorbird that it finds on a disk.
 - A yes to send bytes to an address holds for each message, up to 64 MiB for the whole work.
 - Whoever sits in your own network can still pretend to be your router.
 - Certificates that were taken back are not noticed.

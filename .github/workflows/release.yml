@@ -63,7 +63,10 @@ jobs:
         run: |
           sh tests/console.sh ../humboldt/humboldt kernel.canary /tmp/con.img; pip install --break-system-packages -q mcp || true
           python3 tests/allowed.py ../humboldt/humboldt && python3 tests/shelf_alone.py ../humboldt/humboldt
-          bad=0; for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=40 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || { tail -30 out.txt; bad=1; }; done; exit $bad
+          bad=0; for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=44 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || { tail -30 out.txt; bad=1; }; done; exit $bad
+      - name: Two Tailorbirds in one computer, and unsaved work
+        run: |
+          r=0; python3 tests/two_birds.py "$PWD/made.iso" > out.txt 2>&1 || r=1; python3 tests/leaving.py "$PWD/made.iso" >> out.txt 2>&1 || r=1; cat out.txt; exit $r
       - name: The network over USB
         run: |
           python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1 && r=0 || r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
