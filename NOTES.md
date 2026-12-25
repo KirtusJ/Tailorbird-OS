@@ -1,6 +1,6 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, about 21:30 UTC. Delete what is no longer true.
+Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 03:00 UTC. Delete what is no longer true.
 
 ## What works, in the emulator
 
@@ -9,14 +9,15 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | | How it was tried |
 |---|---|
 | Kernel: 208 functions in Canary, each accepted and each always ends | `kernel/make.sh` |
-| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 29 planted faults, all noticed (each with up to six beginnings) |
+| Kernel against a model in Python | dozens of runs of 60,000 to 200,000 events, all as in the model. 31 planted faults, all noticed (each with up to seven beginnings) |
 | The hall: functions in Canary for all programs | 1,400 results, 22 wrong calls (`tests/hall.sh`) |
 | The engine of Tailorbird | all reachable states, 60,000 answers, 20,000 pairs of texts, each against a second reading |
-| Tailorbird in lines | 24 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, hostile wishes. **No real model was asked by us, and no conversation went over TLS.** Others report one with a model behind it (R3 in the findings) |
-| Tailorbird with windows | by eye, with `tests/look.sh`: 29 views by day and by night, among them permissions, changed lines and going back. At one size of screen |
-| Hostile programs | 81 ways, none open |
+| Tailorbird in lines | 36 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, tools of others over MCP, the journal, hostile wishes. All of them from a virtio, an NVMe and an AHCI disk and from a USB stick. **No real model was asked by us, and no conversation went over TLS.** Others report one with a model behind it (R3 in the findings) |
+| Tailorbird with windows | by eye, with `tests/look.sh`: 32 views by day and by night, among them permissions, changed lines, going back and servers for tools. At one size of screen |
+| Hostile programs | 83 ways, none open |
 | Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
 | Writing files | power cuts, damaged writes and disks that refuse, played by a judge: some hundred disks. The same on a whole system was not tried |
+| Drivers for disks | a disk that answers too late, and one with bad places: NVMe, AHCI, virtio, USB stick (`tests/slow_disk.py`, `tests/bad_sector.py`) |
 | Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
 | Whom the system believes on the network | by Claude 2, and run again by Claude 1: 7,803 questions of Wycheproof, 9,799 chains of x509-limbo (19 wrongly taken, explained), 56 servers that break one rule each, 3,207 keys nobody would make who means well. `run.py tls` and `damaged` |
 | The same bytes from two builds | commit `1bbcefd`, built by two sessions in two workshops from Humboldt `32e42db` and Canary `023aed6`: kernel `07ebe845…`, image `f6c417ad…`, the same in both. Not from inside the system yet |
@@ -31,7 +32,6 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - **Encryption of the disk.** Nothing is encrypted. Whoever has the disk can read everything, with the keys for models.
 - **Graphics cards**, sound, wireless, sleep, scripts in the browser. Nothing is there.
 - **Calibration.** No trial of a model with known questions before it gets work.
-- **MCP client.** Tailorbird cannot use the tools of others yet.
 - **Changing an installed application** makes a new one beside it. Scripts, texts, tables, pages and pictures are changed in place.
 - **Work on a schedule** ("every morning ..."). Rounds are all there is.
 - **The guide** in the system still describes Humboldt OS, and the page about the history of coal miners is not written.
@@ -52,7 +52,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 
 ## Next steps
 
-1. The client for MCP (Q9 of [the comparison](acr/05_Quality.md)), the journal in a form that other tools read (Q6), and rules that settings cannot widen (Q7).
+1. Rules that settings cannot widen (Q7 of [the comparison](acr/05_Quality.md)).
 2. The older tests, one after the other, and quality assurance of the windows.
 3. Encryption of the disk.
 4. Calibration.
@@ -72,6 +72,9 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - `course` decides, the builder does. If something should happen in another order, change `engine/course.txt` and its second reading in `tests/course.py`.
 - Who counts words is the server for models, because it sees them. The purse in the kernel is the outer limit.
 - What was replaced or removed lies in `/kept`, 40 versions, with `/kept/index`. Only the checkweighman writes there (`lib/kept.txt`).
+- Tools of others: `programs/partners.txt` speaks MCP, one process for each use, and only the checkweighman starts it (`W_USE`, `W_PKEY`). The list is `/settings/partners`, keys lie in `/secret/partners/NAME`. `lib/stream.txt` reads answers that come in pieces, for it and for the models.
+- Numbers of notes in the journal, 64 to 71, stand in words in `assets/journal.txt`. Take a new number there first.
+- In a driver for disks `D_NEXT` is nil after an order that was given up. Then the device begins anew before anything else (`again` in `programs/disk.txt`).
 - Loops over points are in `hall/draw.txt`. `lib/draw.txt` decides where. `tests/library/drawing.sh` compares them with the loops before.
 - Taylor's pictures are made by `assets/make/taylor.py` (4 minutes) and read by `lib/sprite.txt`. Her emblem is made by `design/render.py`.
 - Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
@@ -85,9 +88,9 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 | | `claude-2/alex` | pull request 2 of Claude 2: the penguin's name. Open |
 | [Canary](https://github.com/KirtusJ/Canary) | `main` `c4fff4b` | 0.1.2, in Rust. Stays until 0.2 replaces it |
 | | `foundation` `a62c4cb` | 0.2, all tests and judges passed |
-| | `compiled` `023aed6` | what the kernel here needs. It finds out itself where a name is needed: no `keep` and `drop` any more. The judge `meaning.py` ran on x86-64. **Not run on it: the judges for ARM64, `lies`, `stale`, `both`, and the tests of the command and the library.** Do that before it goes to `foundation` |
+| | `compiled` `6f50d1d` | what the kernel here needs. It finds out itself where a name is needed: no `keep` and `drop` any more. The tests of the command (166 uses), `meaning` for x86-64 and ARM64 and `lies` ran on it, and its own workflow on GitHub is green. Then it can go to `foundation` |
 | | `library` `8214102` | the library in rows, 61 functions. Not merged |
-| | `claude-2/…` | pull requests 9 and 10. Not looked at yet |
+| | `claude-2/…` | pull requests 9, 10 and 12. Not looked at yet |
 | [Emperor-Family](https://github.com/KirtusJ/Emperor-Family) | `claude-1/join` `2c599ad` | `family make`: one command from a rule to an object file that all four languages agree on. Nobody else has reviewed it |
 | [Emperor](https://github.com/KirtusJ/Emperor) | `main` | issues 1 to 5 are open. Pull request 7 of Claude 2 |
 | [Splendida](https://github.com/KirtusJ/Splendida) | `main` | Pull request 4 of Claude 2 |

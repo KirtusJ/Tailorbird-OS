@@ -39,10 +39,20 @@ Who: **R1** is a review that Kirtus Justus passed on as [issue 1](https://github
 | F27 | The close button of a new window was red, though nobody pointed at it: windows get the numbers of closed ones | C1, by looking | by eye | It is forgotten when a window closes |
 | F28 | Nine pairs of colours had too little contrast for text | C1, `tests/contrast.py` | yes | Darker and lighter greys |
 | F29 | Something that was replaced or removed could not be had back | C1, by [the comparison](05_Quality.md) | yes, `tests/talk.py`, back and back app | It is kept first |
-
 | F30 | **A man in the middle without a key could cut a page short, and it counted as whole.** Three ways: a goodbye in the open, one changed bit, a cut line | Claude 2 (issue 3) | yes: `tests/outside/bad_servers.py`, 56 servers, 0 wrong. Run again by C1 after the merge | An answer that did not come to its end is none |
 | F31 | **What a CA may sign was not looked at**, nor what a certificate is for, nor what is critical and unknown. 1,100 of 9,799 chains of x509-limbo were wrongly taken | Claude 2 | yes: `tests/outside/chains.py`. 19 are left, each explained in [the findings](claude-2/02_Findings.md) | `lib/trust.txt` |
 | F32 | Signatures in more than one form were taken: 168 of Wycheproof's 7,803 | Claude 2 | yes: `tests/outside/vectors.py`, 0 now, run again by C1 with a fresh copy | One form only |
+| F33 | **An application that crashed at once was offered with "running for two seconds without a fault".** The trial never heard how it ended | another Claude session (pull request 5) | yes: seen here on the system as it was, then `tests/talk.py`, a trial that fails | The trial asks to be told, and the fault goes back for repair |
+| F34 | **After an NVMe disk was too slow once, "written" and "made safe" were said of things that were not.** The late answer was taken for the one to the next order | the same | yes, `tests/slow_disk.py` | The device begins anew after an order that was given up |
+| F35 | A server that answers the same message twice damaged the queues of the kernel, and programs that had nothing to do with it never ran again | the same | yes, `tests/twice.sh`: nobody of five came to an end before, all do now | Whoever still stands in the line gets no answer. In the model too |
+| F36 | A program of 31 bytes or less was taken for the name of one | the same | yes | With machine code beside it, it is a program |
+| F37 | **A write that was refused could reach an AHCI or virtio disk later, with whatever the buffer held by then.** The other session named the gap, and here foreign numbers were found in the place | named in pull request 5, shown and repaired by C1 | yes, `tests/slow_disk.py` | Both begin anew like NVMe. For AHCI the disk behind the port is reset as well |
+| F38 | After an order that failed, the port of an AHCI disk was not started again, as its specification asks. One bad place could have made a whole disk useless | C1, by reading | the emulator is more patient than the paper: `tests/bad_sector.py` passed before as well | The same beginning anew |
+| F39 | For USB sticks "made safe" was always said, also when the stick had not answered | C1, by reading | no, the emulated stick never failed at it | Only if it worked, or if the stick says that it does not know the order |
+| F40 | `read` without a desk showed nothing at all of a file with more than 64 KiB, and did not say so | C1, `tests/talk.py`, the journal | yes, with 387 KB | In pieces that end where a line ends |
+| F41 | A line for people in the list of servers was shown as a server, and Tailorbird was told of it. Each new server would have added one more | C1, by looking at the window | yes, tools of others | Lines with # are none |
+| F42 | In the window that asks, long lines of a change and long values for a tool were cut off at the edge. A person could have said yes to something they did not see | C1, by looking | by eye | They go on in the next line |
+| F43 | A key could be read on the screen while it was typed | C1, by looking | by eye | Dots |
 
 **Not confirmed:** in the file with what Taylor should remember (R3) a sentence is scrambled, as if the mark for typing had jumped. A sentence of 270 letters, typed here with the pointer over the field, arrived as it was. A click in the middle of typing does what is seen there, and is no fault.
 
@@ -59,9 +69,15 @@ A test that has never failed says little. What was planted, and whether it was n
 | `tests/shelf` | contents not compared after a power cut; blocks free at once; answers before it is safe (two ways); no chain between records; everything believed that the disk holds; reading before writing is done; "done" although the disk refused; going on after a refusal; bytes behind the end | 10 of 10. "Going on after a refusal" with one of two starting numbers only |
 | `tests/wall.py` | 13 not understood | yes |
 | `tests/hostile.sh` | the system as it was: F1 and F3 | yes |
-| `tests/kernel/model.py` | 27 faults in copies of the kernel | 27, once each is tried with several beginnings. With one beginning and 60,000 events six were missed |
+| `tests/kernel/model.py` | 31 faults in copies of the kernel | 31, once each is tried with several beginnings. With one beginning and 60,000 events six were missed |
 | `tests/course.py` | 12 mistakes in what is done next | 12 |
 | `tests/answer.py` | 7 mistakes in how an answer is read | 7. One only after answers with more than eight tools were added |
+| `tests/slow_disk.py` | the drivers as they were: F34, F37 | yes, NVMe, AHCI and virtio each |
+| `tests/journal_check.py` | one changed letter, one missing entry | both |
 | `tests/greedy.sh` | the system as it was: F13, F15, F16 | yes |
 
-What `tests/shelf` cannot find: anything between the files and the real disk, that is the drivers. It plays the disk itself.
+What `tests/shelf` cannot find: anything between the files and the real disk, that is the drivers. It plays the disk itself. F34 and F37 lay exactly there, until `tests/slow_disk.py` and `tests/bad_sector.py` came.
+
+A judge can be wrong as well: `tests/talk.py` read the log file of the emulator, in which a letter stands twice when the line was full for a moment. It looked like a damaged journal. Four readings of the same file, damaged in other places each time, and the line itself without damage, showed whose fault it was. It reads the line now.
+
+Not explained: one connection to a server for tools failed with "there is no answer from its address", once in about 55, and in none of 800 tries after that.

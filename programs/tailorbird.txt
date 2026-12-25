@@ -877,6 +877,7 @@ fn partner_rows(s, y) {
         e = find(d, '\n', at)
         l = d[at : e]
         at = e + 1
+        if remark(l) { continue }
         i += 1
         b = box(16, y, g[G_WIDE] - 32, 46)
         k = PANEL
@@ -894,11 +895,13 @@ fn partner_rows(s, y) {
     return y
 }
 # The server n gets this address, or goes if that is nil
+# A line that is empty or begins with # says nothing
+fn remark(l) { l = trim(l) if len(l) == 0 { return 1 } return l[0] == '#' }
 fn change_partners(s, n, address, key) {
     d = s[S_PARTNERS]
     o = "# name|address: servers with tools of others, over MCP\n"
     at = 0
-    while at < len(d) { e = find(d, '\n', at) if piece_(d[at : e], 0) != n { o = join(o, d[at : e], "\n") } at = e + 1 }
+    while at < len(d) { e = find(d, '\n', at) if piece_(d[at : e], 0) != n and not remark(d[at : e]) { o = join(o, d[at : e], "\n") } at = e + 1 }
     if kind(address) == 2 { o = join(o, n, "|", address, "\n") }
     if kind(write("/settings/partners", o)) == 0 { ask(DESK | NOTIFY << 8, "It could not be kept.", nil, nil) return 0 }
     # an empty key takes away the old one. With an address and no key the old one stays
@@ -907,8 +910,8 @@ fn change_partners(s, n, address, key) {
 fn keep_model(s) {
     f = s[S_FIELDS]
     n = trim(line_text(f[0]))
-    for i in 0 .. len(n) { if n[i] == '/' or n[i] == '|' or n[i] == ' ' { n = "" break } }
-    if len(n) == 0 or n[0 : smaller(1, len(n))] == "." { ask(DESK | NOTIFY << 8, "It needs a name without spaces, / and |", nil, nil) return 0 }
+    for i in 0 .. len(n) { if n[i] == '/' or n[i] == '|' or n[i] == ' ' or n[i] == '#' { n = "" break } }
+    if len(n) == 0 or n[0 : smaller(1, len(n))] == "." { ask(DESK | NOTIFY << 8, "It needs a name without spaces, #, / and |", nil, nil) return 0 }
     if starts(line_text(f[1]), "tools") {
         a = trim(line_text(f[2]))
         if not starts(a, "http://") and not starts(a, "https://") or find(a, '|', 0) < len(a) { ask(DESK | NOTIFY << 8, "Its address begins with https://", nil, nil) return 0 }

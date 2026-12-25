@@ -40,7 +40,7 @@ def pages():
     for i, n in ((1, 'with-you'), (2, 'made'), (3, 'models'), (4, 'journal')): tab(i); shot(n, 1)
     tab(0)
 def servers():
-    tab(3); v.click(X + 100, Y + 328 + 54); v.type('yard'); v.click(X + 230, Y + 382); time.sleep(.4); v.click(X + 230, Y + 382); time.sleep(.4); shot('server-form', .3); v.click(X + 600, Y + 382); v.type('https://yard.example/mcp'); v.click(X + 300, Y + 426); v.type('sesame'); shot('server-typed', .5); v.click(X + 90, Y + 474); shot('server-kept', 1); tab(0)
+    tab(3); v.click(X + 100, Y + 304); v.type('yard'); time.sleep(.5); v.click(X + 230, Y + 304); time.sleep(.4); v.click(X + 230, Y + 304); time.sleep(.4); shot('server-form', .3); v.click(X + 600, Y + 304); v.type('https://yard.example/mcp'); time.sleep(1); v.click(X + 300, Y + 349); v.type('sesame'); time.sleep(.5); shot('server-typed', .5); v.click(X + 90, Y + 396); shot('server-kept', 1); tab(0)
 def programs():
     v.click(X + 980, Y - 17); time.sleep(.8)
     for n in ('terminal', 'files', 'text', 'web', 'pictures', 'drawing', 'calculator', 'clock', 'system', 'settings', 'guide'): v.open(n); shot(n, 2.5); v.key('alt-f4'); time.sleep(.8)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Conversations with Tailorbird in a system without a desk, and with a stand-in for a model that says what each of them needs: with tools, wrong
-answers, broken ones, hostile ones, and both interfaces. talk.py IMAGE (from console.sh) [WORDS of the names of some]"""
+answers, broken ones, hostile ones, and both interfaces. talk.py IMAGE (from console.sh) [WORDS of the names of some]. DISK=nvme or ahci: the kind of disk it starts from"""
 import http.server, json, os, re, sys, threading, time
 from vm import VM, disk
 import model_server as M
@@ -11,7 +11,7 @@ class W(http.server.BaseHTTPRequestHandler):
     def do_GET(s): b = b'the tide is high at 14:05\n'; s.send_response(200); s.send_header('Content-Type', 'text/plain'); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
     def do_POST(s): posts.append((s.path, s.rfile.read(int(s.headers['Content-Length'])))); b = b'taken'; s.send_response(200); s.send_header('Content-Type', 'text/plain'); s.send_header('Content-Length', '5'); s.end_headers(); s.wfile.write(b)
 for port, h in ((8080, M.H), (8081, W), (8082, P.H)): threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0', port), h).serve_forever, daemon=True).start()
-v = VM(disk(image), name='talk')
+v = VM(disk(image, os.environ.get('DISK', 'virtio')), name='talk')
 if not v.until('console ready', 90): sys.exit('it did not start')
 v.connect()
 def piece(kind, title, text, about='what it is'): return f'KIND: {kind}\nTITLE: {title}\nABOUT: {about}\n```\n{text}\n```\n'
@@ -55,7 +55,7 @@ def no_means_no(t=None):
     t = Talk('no means no', ['USE: read /notes/plan.txt\nUSE: list /notes\n', 'I could not look at it.\n']); t.say('what does my plan say?'); t.asks('May Tailorbird read'); t.say('no'); t.asks('May Tailorbird see what lies'); t.say('no'); t.see('^I could not look'); x = talks(Q(1))[-1]; t.check('buy rope' not in x and x.count('Not allowed') == 2, x)
 @case
 def a_folder_once(t=None):
-    t = Talk('a whole folder is asked for once', ['USE: read /notes/plan.txt\n', 'USE: read /notes/two.txt\nUSE: list /notes\n', 'USE: read /settings/models\n', 'Done looking.\n']); t.say('write /notes/two.txt second'); t.see('written'); t.say('look at my notes'); t.asks('May Tailorbird read'); t.say('all'); m = t.asks(r'May Tailorbird read this file\?\n\s+(\S+)'); t.check(m and m.group(1) == '/settings/models', 'asked again for the folder, or not for another one'); t.check('second' in talks(Q(2))[-1] and 'plan.txt' in talks(Q(2))[-1], 'the folder'); t.say('no'); t.see('^Done looking')
+    t = Talk('a whole folder is asked for once', ['USE: read /notes/plan.txt\n', 'USE: read /notes/two.txt\nUSE: list /notes\n', 'USE: read /settings/models\n', 'Done looking.\n']); t.say('write /notes/plan.txt buy rope'); t.see('written'); t.say('write /notes/two.txt second'); t.see('written'); t.say('look at my notes'); t.asks('May Tailorbird read'); t.say('all'); m = t.asks(r'May Tailorbird read this file\?\n\s+(\S+)'); t.check(m and m.group(1) == '/settings/models', 'asked again for the folder, or not for another one'); t.check('second' in talks(Q(2))[-1] and 'plan.txt' in talks(Q(2))[-1], 'the folder'); t.say('no'); t.see('^Done looking')
 @case
 def the_system_is_open(t=None):
     t = Talk('the sources of the system can be read without asking', ['USE: find fn button in /system/lib/gui.txt\nUSE: read /system/kits/critic.txt\nUSE: method\n', 'I see.\n']); t.say('how are buttons made?'); t.see('^I see'); x = talks(Q(1))[-1]; t.check('fn button(' in x and 'SERIOUS' in x and 'what would count against it' in x, x[:300])
@@ -134,6 +134,7 @@ def tools_of_others(t=None):
     t, r = tool_talk('new', 'tools new'); t.check('http://10.0.2.2:8082/new' in t.asked and 'tide: When the water is high at a place.' in r and '"place"' in r and 'only.data' in r, r); t.check('"' not in ''.join(re.findall(r'^bad_\w+: ', r, re.M)) and len(re.findall('described wrongly', r)) == 5 and not re.search('^bad_', r, re.M), r)
     t, r = tool_talk('pages', 'tools pages'); t.check(all(x in r for x in ('tide', 'store', 'fails', 'asks', 'shapes', 'only.data')) and len(P.seen) == 3, (len(P.seen), r))
     t = Talk('no list without yes', ['USE: tools new\n', 'Good.\n']); P.seen.clear(); t.say('look'); t.asks('May Tailorbird'); t.check(not P.seen, 'asked before the yes'); t.say('no'); t.see('^Good'); t.check(not P.seen and 'the person said no' in talks(Q(1))[-1], P.seen)
+    t = Talk('a line for people is no server', ['USE: tools\n', 'USE: tools #\n', 'Good.\n']); old = t.file('/settings/partners').split('\n\n')[0].strip(); t.say('write /settings/partners # name|address: for people\\n' + old.replace('\n', '\\n')); t.see('^written'); t.say('look'); t.see('^Good'); t.check('new' in talks(Q(1))[-1] and '# name' not in talks(Q(1))[-1] and 'no server with this name' in talks(Q(2))[-1], (talks(Q(1))[-1][-300:], talks(Q(2))[-1][-300:]))
 @case
 def a_tool_is_used(t=None):
     'all values are shown before, and the server gets exactly these'

@@ -954,6 +954,7 @@ const N_END = 3
 fn partner_line(n) {
     d = read("/settings/partners")
     if kind(d) != 2 or len(n) == 0 { return nil }
+    if n[0] == '#' { return nil }
     at = 0
     while at < len(d) { e = find(d, '\n', at) l = d[at : e] if trim(l[0 : find(l, '|', 0)]) == n and find(l, '|', 0) < len(l) { return copied(trim(l)) } at = e + 1 }
     return nil
@@ -1004,7 +1005,7 @@ fn partner_names() {
     o = "+"
     if kind(d) != 2 { return o }
     at = 0
-    while at < len(d) { e = find(d, '\n', at) i = find(d, '|', at) if i < e { o = join(o, trim(d[at : i]), "\n") } at = e + 1 }
+    while at < len(d) { e = find(d, '\n', at) i = find(d, '|', at) if i < e { if d[at] != '#' { o = join(o, trim(d[at : i]), "\n") } } at = e + 1 }
     return o
 }
 # How it stands among what was allowed: a server for its list, or a tool whatever it is given
