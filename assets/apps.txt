@@ -2,7 +2,7 @@
 # The words up to the first full stop stand below its picture in the list of programs, so they have to be short; all of it is shown for the chosen one.
 # files: all files. own: only the file it is given. net: the network. sees: all processes. space: how full the disk is. start: other programs with no
 # more rights than its own. models: it can ask a model. stalls: opens and stops them. mcp: its token. programs: power 6 of the language. manages: settings, and programs in windows with the rights of this list.
-tailorbird|Tailorbird|AI workshop. Say what you need, watch it being made, and decide whether to keep it|files manages sees stalls|256
+tailorbird|Tailorbird|AI assistant. Say what you need, watch it being made, and decide whether to keep it|files manages sees stalls|256
 store|Shop|Get programs. Install more programs, update them, and remove them|files manages shop|128
 gallery|AI models|Add or remove. Download an AI model to this computer, or connect to one on the internet|net manages models|64
 files_|Files|Your documents. Open, copy, rename and delete files, also on USB sticks|files manages|128

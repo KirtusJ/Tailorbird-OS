@@ -244,6 +244,15 @@ fn installed(s) {
         for k in 0 .. len(t) { if t[k] == '|' or t[k] < 32 { t[k] = ' ' } }
         o = join(o, "@", n, "|", t[0 : e], "|", t[smaller(e + 1, i) : i], "||0\n")
     }
+    # and what came from the shop, with + in front
+    l = shop_installed()
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        d = l[at : e]
+        at = e + 1
+        if shop_field(d, 3) == "app" { o = join(join(o, "+", shop_field(d, 0), "|"), shop_field(d, 2), "|", shop_field(d, 4), "||0\n") }
+    }
     if len(o) == len(s[D_APPS]) { if o == s[D_APPS] { return 0 } }
     s[D_APPS] = o
     pictures(s)
@@ -252,8 +261,15 @@ fn launch(s, name, a) {
     if len(name) == 0 { return nil }
     i = app_called(s, name)
     # it may have been put in since the menu was opened last
-    if i < 0 and name[0] == '@' { installed(s) i = app_called(s, name) }
+    if i < 0 and (name[0] == '@' or name[0] == '+') { installed(s) i = app_called(s, name) }
     if i < 0 { return nil }
+    if name[0] == '+' {
+        x = none()
+        if kind(a) == 2 { x = one(a) }
+        p = shop_start(shop_line(shop_installed(), name[1 : len(name)]), x)
+        if kind(p) == 2 { notify(s, p) return nil }
+        return p
+    }
     if name[0] == '@' {
         # The checkweighman starts it, in a stall. The desk does not wait for him: he may just be telling the desk something
         o = options("open", SYSTEM | MANAGES | 1 << 8 + WEIGH | 1 << 8 + DESK, 1 << 20, one(name[1 : len(name)]))
@@ -528,7 +544,12 @@ fn paint_icon(c, n) {
         pill(c, box(4, 4, 44, 44), 0x1d4058, 11)
         return put_sprite(c, sprite(host(5, 12, "taylor/mark44.sprite", 0)), 4, 4)
     }
-    d = host(5, 12, join3(n, ".icon", ""), 0)
+    if n[0] == '+' {
+        l = shop_line(shop_installed(), n[1 : len(n)])
+        d = nil
+        if kind(l) == 2 { if len(shop_field(l, 8)) > 0 { d = read(join(shop_folder(shop_field(l, 0), shop_field(l, 1)), "/", shop_field(l, 8))) } }
+        if kind(d) != 2 { d = host(5, 12, "program.icon", 0) }
+    } else { d = host(5, 12, join3(n, ".icon", ""), 0) }
     if kind(d) == 2 { icon(c, d, box(0, 0, 52, 52)) }
 }
 # Behind all windows lies a picture of the place where tailorbirds live, by day or by night: brand/tailorbird/habitat.md. Reading it takes a moment, and
@@ -731,16 +752,46 @@ fn menu_off(s) {
     paint_bar(s)
 }
 # Does line l have what is typed?
-fn fits(l, t) {
-    if len(t) == 0 { return 1 }
-    for i in 0 .. len(l) - len(t) + 1 {
-        k = 0
-        while k < len(t) { if small(l[i + k]) != small(t[k]) { break } k += 1 }
-        if k == len(t) { return 1 }
-    }
-    return 0
-}
 fn small(c) { if c >= 'A' and c <= 'Z' { return c + 32 } return c }
+# What stands below the programs. -1, or how to leave: 0 restart, 2 shut down
+fn below_tiles(s, g, n, about) {
+    c = g[G_C]
+    how = -1
+    if n > 0 and s[D_CHOICE] >= n { s[D_CHOICE] = n - 1 again(g) }
+    if s[D_ROLL] > larger(0, (n + 4) / 5 - 4) { s[D_ROLL] = larger(0, (n + 4) / 5 - 4) again(g) }
+    # more than fit: the bar beside them says so, and moves them
+    k = scroll(g, box(20, 70, 606, 450), s[D_ROLL] * 112, (n + 4) / 5 * 112 | 448 << 32)
+    if (k + 56) / 112 != s[D_ROLL] { s[D_ROLL] = (k + 56) / 112 again(g) }
+    fill(c, box(20, 526, 592, 1), tint(g, T_LINE))
+    face(g, SANS | 13 << 8)
+    if n == 0 { centred(c, box(20, 80, 592, 60), join("No program fits to \"", line_text(s[D_FIND]), "\"."), tint(g, T_FAINT)) } else { flowing(g, box(24, 536, 360, 40), about, tint(g, T_FAINT) | 18 << 32) }
+    if link(g, box(404, 540, 96, 34), "Restart") { how = 0 }
+    if link(g, box(508, 540, 104, 34), "Shut down") { how = 2 }
+    return how
+}
+# Which programs fit to what was typed, the best first: its name begins with it, a word of its name does, a word that says what it is, anything else
+fn in_order(s, t) {
+    o = bytes(N_APPS)
+    n = 0
+    for k in 0 .. 4 {
+        for i in 0 .. N_APPS {
+            l = app(s, i)
+            if kind(l) == 0 { break }
+            if how_well(l, t) == k { o[n] = i n += 1 }
+        }
+    }
+    return o[0 : n]
+}
+fn how_well(l, t) {
+    if len(t) == 0 { return 0 }
+    a = piece_of(l, 1)
+    if where_is(a, t, 0, 1) == 0 { return 0 }
+    if where_is(a, join(" ", t), 0, 1) >= 0 { return 1 }
+    b = join(" ", piece_of(l, 2))
+    if where_is(b, join(" ", t), 0, 1) >= 0 { return 2 }
+    if where_is(a, t, 0, 1) >= 0 or where_is(b, t, 0, 1) >= 0 { return 3 }
+    return 4
+}
 fn paint_menu(s) {
     g = s[D_MENU]
     c = g[G_C]
@@ -760,28 +811,18 @@ fn paint_menu(s) {
     if g[G_EVENT] == E_WHEEL { s[D_ROLL] = larger(0, s[D_ROLL] + g[G_BUTTON] - 128) }
     if g[G_EVENT] == E_KEY { s[D_ROLL] = larger(smaller(s[D_ROLL], s[D_CHOICE] / 5), s[D_CHOICE] / 5 - 3) }
     n = 0
-    how = -1
     about = ""
     start_ = nil
-    for i in 0 .. N_APPS {
+    order_ = in_order(s, t)
+    for j in 0 .. len(order_) {
+        i = order_[j]
         l = app(s, i)
-        if kind(l) == 0 { break }
-        if not fits(piece_of(l, 1), t) and not fits(piece_of(l, 2), t) { continue }
         if tile(s, g, l, i | n << 32) or go and n == s[D_CHOICE] { start_ = piece_of(l, 0) }
         # what the pointer is on, or else what the keys chose
         if n == s[D_CHOICE] and len(about) == 0 or g[G_HOT] > 0 and within(tile_box(s, n), g[G_X], g[G_Y]) { about = piece_of(l, 2) }
         n += 1
     }
-    if n > 0 and s[D_CHOICE] >= n { s[D_CHOICE] = n - 1 again(g) }
-    if s[D_ROLL] > larger(0, (n + 4) / 5 - 4) { s[D_ROLL] = larger(0, (n + 4) / 5 - 4) again(g) }
-    # more than fit: the bar beside them says so, and moves them
-    k = scroll(g, box(20, 70, 606, 450), s[D_ROLL] * 112, (n + 4) / 5 * 112 | 448 << 32)
-    if (k + 56) / 112 != s[D_ROLL] { s[D_ROLL] = (k + 56) / 112 again(g) }
-    fill(c, box(20, 526, 592, 1), tint(g, T_LINE))
-    face(g, SANS | 13 << 8)
-    if n == 0 { centred(c, box(20, 80, 592, 60), join("No program fits to \"", t, "\"."), tint(g, T_FAINT)) } else { flowing(g, box(24, 536, 360, 40), about, tint(g, T_FAINT) | 18 << 32) }
-    if link(g, box(404, 540, 96, 34), "Restart") { how = 0 }
-    if link(g, box(508, 540, 104, 34), "Shut down") { how = 2 }
+    how = below_tiles(s, g, n, about)
     show(g)
     if how >= 0 { menu_off(s) return leave(s, how) }
     if kind(start_) == 2 { menu_off(s) launch(s, start_, nil) }

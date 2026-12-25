@@ -225,3 +225,8 @@ file programs/mcp.txt programs/mcp.txt
 file programs/tailorbird.txt programs/tailorbird.txt
 file programs/web.txt programs/web.txt
 file gate/gate.s gate/gate.s
+file lib/bring.txt lib/bring.txt
+file lib/sha.txt lib/sha.txt
+file lib/shop.txt lib/shop.txt
+file lib/version.txt lib/version.txt
+file lib/zone.txt lib/zone.txt
