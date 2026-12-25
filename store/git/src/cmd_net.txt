@@ -421,7 +421,7 @@ fn cmd_pull(r) {
     no_more_options(r)
     n = names(r)
     b = branch_now(r)
-    if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) or conflicts(index(r)) > 0 { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort. Then pull again.") }
+    if has(merging(r)) or conflicts(index(r)) > 0 { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort. Then pull again.") }
     o = _server_for(r)
     if n > 0 { o = word(r, 1) }
     only = nil

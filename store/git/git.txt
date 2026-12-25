@@ -1,7 +1,7 @@
 # Made by tools/gather.txt out of these files. Change them and not this:
 # store/git/src/base.txt,store/git/src/zip.txt,store/git/src/packs.txt,store/git/src/objects.txt,store/git/src/config.txt,store/git/src/refs.txt,store/git/src/rev.txt,store/git/src/history.txt,store/git/src/table.txt,store/git/src/index.txt,store/git/src/paths.txt,store/git/src/walk.txt,store/git/src/words.txt,store/git/src/dates.txt,store/git/src/diff.txt,store/git/src/show.txt,store/git/src/renames.txt,store/git/src/cmd_look.txt,store/git/src/work.txt,store/git/src/cmd_make.txt,store/git/src/merge.txt,store/git/src/sink.txt,store/git/src/wire.txt,store/git/src/cmd_net.txt,store/git/src/main.txt,store/git/src/system.txt
 use os,files,net,url,tls
-data git_texts = "\n\x01\x02\x03\x04\x051 git_sha1\0mc_adlermc_z_headmc_z_run    mc_lz_writemc_lz_slide/objects/pack.idx.packthis file cannot be read: this index of a pack is damaged: this index of a pack has a form that is not known here: this file cannot be read, or it is too short: a pack ends in the middle of an object. It is damageda pack makes no sense. It is damageda pack has an object of a kind that is not known. It is damageda pack makes no sense: an object is built from others without endan object is missing that others are built from: an object in a pack cannot be unpacked. The pack is damagedan object in a pack does not fit to the one it is built from. The pack is damagedthis object is damaged: /objects/info/alternatesthe object  is not in this repository. It borrows objects from another one (objects/info/alternates), and that is not supportedan object is missing: . The repository is damaged, or it was not copied whole is a  and not a the disk does not take it. Nothing of what was there has changedtreeparent4b825dc642cb6eb9a060e54bf8d69288fbee4904this tree is damaged: /configtrueyesthis file makes no sense as settings: []\n \"\"]\n\x09 = this file makes no sense as settings, so it is not changed: this file could not be written: packed-refsref:this file should hold an id, and does not: refs/HEADrefs/heads/.lock@..//@{ was changed by somebody else in the meantime. Nothing of it was touchedthere is  already, so there cannot be ref: packed-refs could not be writtenlogs/HEAD could not be writtencore.logallrefupdatesrefs/remotes/user.nameuser.emailWho are you? A commit says who made it, and everybody who gets the repository can read that. Say it once:\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.orgnowhere <> core.abbrev0000000000000000000000000000000000000000several objects begin with . Write more letters of the one you meanbranch..remote.merge.fetch/shallowupstreamthere is no commit here yetthere is no commit, branch or tag called committerthis commit is damaged: /indexDIRCit does not begin like oneits form is , and only 2, 3 and 4 are known hereits checksum is wrongit makes no senseit uses something that is not known here: it is not in orderthe index of this repository cannot be used: somebody else changed the index of this repository in the meantime. Nothing of it was touched. Please try it againthe index could not be written:]digitalphaalnumupperlowerspaceblankpunctxdigitcntrlprintgraph:/this lies outside of the repository: /info/excludefolders lie too deep in each other here.gitignoregit~1.git:core.quotepathabtnvfr/.gitsomething is missing behind  does not know  here. See: git help Subproject commit a/b/* Unmerged path diff --git new file mode deleted file mode old mode \nnew mode similarity index %renamecopy/dev/nullBinary files  differ--- \n+++ @@ - +,0\x01\x04\x05 -+\n\\ No newline at end of file\n => } 0 files changedfile changedinsertion(+)insertions(+)deletion(-)deletions(-)... |  ->  bytesdiff.renamessbvu-s--short--porcelain--porcelain=v1-b--branch-uall--untracked-files=all-uno--untracked-files=no## HEAD (no branch)## No commits yet on  [gone] [ahead , behind  [behind refs/tags/?? DDAUUDUAAAOn branch On no branch, at . What is committed here belongs to no branch until you make one: git switch -c NAME\nIn the next commit (take one out again with git restore --staged FILE):\nBoth sides changed these. Put them right, and then say so with git add FILE:\nChanged, but not in the next commit yet (git add FILE puts it in, git restore FILE throws the change away):\nNot known to git (git add FILE):Nothing to commit. Every file is as in the last commit.both removed it:       only we have it:       only they have it:     they removed it:       we removed it:         both made it new:      both changed it:       changed:   new:       removed:   renamed:   other kind:It belongs to , which is not there any more.The same as  when it was last fetched. ahead of . Send with: git push. Bring them with: git pull here that  does not have, and  there that are not here. Join them with: git pullMERGE_HEADA merge is not finished. Put the files below right, git add them, then git commit. Or give it up: git merge --abortA merge is not finished: git commit ends it. Or give it up: git merge --abort was begun with another git and is not finished.rebase-mergerebase-applyA rebaseCHERRY_PICK_HEADA cherry-pickREVERT_HEADA revert--stat--shortstat--name-only--name-status--raw--patch--patch-with-stat--no-patch--no-renames--cached--exit-code--quietgit diff compares two commits at most is a single file and no commit, so it cannot be compared here have no commit in common, so there is nothing to compare from^there is no commit and no file called . For a file that is not there any more write -- in front of it--oneline--format--prettyformat:tformat:medium--max-counta number is missing behind -n--skip--author--grep--no-merges--merges--decorate--no-decorate--all--branches--tags--remotes--reverse\nThere are more. git log -n 1000 shows a thousand.Merge:Author: \nDate:    (HEAD -> tag: this is not known here in --format: %taggerTagger: This is a merge. Besides joining two commits it changed these files in a way that is in neither of them:See what the merge changed with: git diff ^1 Writing files:    (git does not know this file)\n  and Nothing was changed, because these files have changes that are in no commit and would be lost:\nCommit them first (git add, git commit), or give the changes up with: git restore FILEfile wasfiles were not written into the folder, because this system cannot hold a file with such a name (too long, or with special characters):They are safe in the repository, and commits you make here keep them.This repository wants to write a file where none may be written: \nThat can be an attack. Nothing was changed.This file could not be deleted: \nThe files before it are done. Run the same command again to do the rest.This file could not be written: \nThe disk is full, or cannot be written to. The files before it are done. When there is room, run the same command again to do the rest.--initial-branch--bareThe whole disk cannot be one repository. Go into a folder first: cd FOLDERinit.defaultbranchmainA branch cannot be called There is a repository in  already. It was left as it is.A new, empty repository is in . Next: git add FILE, then git commit -m \"what it is\"/refs/heads/refs/tags[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = false\n\x09logallrefupdates = true\n\x09symlinks = false\n[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = true\n/descriptionUnnamed repository; edit this file 'description' to name the repository.\n# Names of files that git should never show, only on this computer. One in each line, * stands for anything\nref: refs/heads/The repository could not be made in . The disk is full, or cannot be written to.Aufvn-A--update--force--interactivegit add cannot ask about single changes here. It adds whole files: git add FILEWrite all names of files behind --, or none of themWhich files? git add FILE, or everything in this folder: git add .There is no file that fits . Nothing was added.There is no file or folder called  is ignored: a line in a file .gitignore says so. Nothing was added. If you want it all the same: git add -f  is a repository of its own. It was left out. belongs to the large files that this repository keeps elsewhere (Git LFS, see .gitattributes). That is not supported here, and as an ordinary file it would stay in the repository for ever. Nothing was added.This file cannot be read:  is a repository inside of this one (a submodule). That cannot be changed here. Nothing was added.filter=lfsrfqnWhich files? git rm FILE is a folder. To delete it with everything in it: git rm -r git knows no file called . Nothing was deleted. has changes that are in no commit. Nothing was deleted. If it should go all the same: git rm -f fkvnFrom where, and to where? git mv OLD NEWThis lies outside of the repository: Several files can only go into a folder, and this is none: git knows no file or folder called . Nothing was moved. cannot be moved into itself. Nothing was moved.A file cannot be called This file is not there any more: There is something called  already. Nothing was moved. To replace it: git mv -fThis could not be moved: aqsvnmCF--message\n\n-F--file--amend--allow-empty--no-editgit commit takes no names of files here. Choose them first with git add, then commit. was begun with another git and is not finished. Please finish it there, or end it by deleting its files in .git.A merge is not finished. Finish it first: git commitSome files still have conflicts. git status names them. Put them right, git add them, and commit again.There is no commit yet that could be changedMERGE_MSGWhat did you change? Say it in a few words: git commit -m \"what you changed\"The text is empty. Say in a few words what you changed: git commit -m \"what you changed\"\nThere is nothing to commit. git add FILE puts a changed file into the next commit.Write the author like this: --author=\"Name <address@example.org>\"commit: commit (amend): commit (initial): commit (merge):  (first commit)parent \ncommitter MERGE_HEAD MERGE_MSG MERGE_MODE AUTO_MERGE--soft--hard--mixed--keepgit reset knows --soft, --mixed and --hard hereThere is no commit and no file called --soft and --hard are about whole commits and take no names of files. For the contents of a file: git restore FILEA merge is not finished. Finish it with git commit, or give it up with git merge --abortORIG_HEADreset: moving to The last commit is now SWq-S-W--worktree--sourceWhich files? git restore FILE throws away what you changed in it since the last git add. Everything in this folder: git restore .Some of these files have a conflict that is not solved. git status names them. For one side: git checkout --ours FILE, or --theirsNo file may be written here: There is a folder where this file should be: qfbB-B--detach--trackgit checkout -b NAME [COMMIT] makes one branchTo which branch? git checkout BRANCH. To throw away what you changed in a file: git restore FILEgit checkout takes one commit, and then names of files behind --cC--create-C--force-create--discard-changesTo which branch? git switch BRANCH, or git switch -c NEW-BRANCHTo which branch? git switch BRANCH. Which ones there are: git branch is no branch. To look at that commit without a branch: git switch --detach There is no branch called . To make it: git switch -c It is not known where you were beforeYou are on branch checkout: moving from  now.You are at \nThis is no branch. To go on working from here, make one: git switch -c NAME. To go back: git switch - has changes that are in no commit and would be lost. Commit them first, or give them up: git restore --staged --worktree branch: Created from You are on the new branch  now. It goes with There is a branch called  already. To go there: git switch The branch is called None of these files has a conflict with something on that sidefile has the contents of that side now. Say that this is right with: git add FILEarvfq-v--verbose-vv--delete-D--move-M--set-upstream-to--show-current--listWhich branch? git branch -d NAMEWhat should it be called? git branch -m NEW, or git branch -m OLD NEWgit branch NAME [COMMIT] makes one branch. To move it to another commit: git resetYou are on no branchBranch * (no branch, at : gone] , so it cannot be deleted. Go to another one first: git switch BRANCH has commits that are nowhere else, and they would be lost. It was not deleted. If you are sure: git branch -D Deleted branch  (it was at Branch: renamed adflq--annotateThere is no tag called Deleted tag git tag NAME [COMMIT] makes one tagA tag cannot be called There is no commit called There is a tag called  already. To move it: git tag -f What does it stand for? git tag -a  -m \"a few words\"\ntype \ntag \ntagger --pushset-url.urlget-urlgit remote [-v] lists the servers this repository knows. git remote add NAME ADDRESS, remove NAME, rename OLD NEW, get-url NAME, set-url NAME ADDRESSThis repository knows no server called . Which ones there are: git remote -v (fetch).pushurl (push)://There is a password in this address. It would lie in the repository, where everybody can read it who gets the folder. Write the address without it. You are asked for the password when the server wants one.A server cannot be called This repository knows a server called  already. For another address: git remote set-url +refs/heads/*:refs/remotes/There is a server called The settings of the repository could not be writtenref: refs/remotes/--local--unset--unset-all--add--getgit config NAME shows a setting, git config NAME VALUE changes it. With --global it counts for all repositoriesThis is no name of a setting: . They look like user.nameThis folder is in no repository. For a setting that counts everywhere: git config --globalThis file makes no sense as settings, so it is not changed: These two cannot be joined here: on one side  is a file, and on the other side a folder. Nothing was changed. Rename one of them first and commit that, then try it again.CONFLICT:  was deleted in  and changed in . It was left in the folder. It is in the folder again is something else on each side (a file, a link, or a repository of its own). Ours was left in the folderCONFLICT: both sides changed , and it is no text. Ours was left in the folder. Take the other one with: git checkout --theirs . Look for <<<<<<< in itCONFLICT: both sides made  new. Look for <<<<<<< in it\x0d\n=======>>>>>>> Temporary merge branch 1Temporary merge branch 2--no-ff--ff-only--no-commit--continue--squashgit merge --squash is not supported hereThere is no merge that could go onOnly one branch at a time can be merged here: git merge BRANCHWhich branch? git merge BRANCHmaster into HEADMerge commit 'Merge remote-tracking branch 'Merge tag 'Merge branch 'There is no merge that could be given upThe merge was given up. Everything is as it was before it.Another merge is not finished. Finish it with git commit, or give it up with git merge --abort was begun with another git and is not finished. Please finish it there first.: Fast-forwardThere is nothing to do: everything from  is here already.Both sides have commits that the other one does not have, so your branch cannot simply move on to . Nothing was changed. To join them: git merge  and your branch have no commit in common. They are not joined, because every file would be a conflict.: Merge made by the 'ort' strategy.Joined with . The new commit is Your branch moved on from Nothing was changed, because the next commit has changes already that would get mixed up with the merge, for example . Commit them first: git commit -m \"what you changed\"The files are joined, and nothing was committed yet, as you wished. When it is right: git commitNot everything could be joined by itself. Put these files right (between <<<<<<< and >>>>>>> stand both versions), then: git add FILE, and git commit. Or give it up: git merge --abort\n# Conflicts:\n#\x09The disk is full, or cannot be written to. Nothing was changed.tmp_part_tmp_new.pack/objects/pack/tmp_part_The disk is full, or cannot be written to. Nothing in the repository has changed.A file that was just written cannot be readPACK\0\0\0\x02\0\0\0\0crc32pack-There is not enough room on the disk for this. Nothing in the repository has changed.A file that was just written cannot get its nameWhat came is damaged: its checksum is wrong. Nothing in the repository has changed. Please try it again.What came is no pack. Nothing in the repository has changed.it is no packit is longer than what is in itobjects are built from others that are not in itan object cannot be unpacked--auto--prune=nowThere is nothing to tidy up. in one file now, and no longer in single ones./objects/17An object cannot be read back from the new file. The single files were left as they are.https://http://git@ssh://This address is for SSH, and only addresses that begin with https:// work here. For many servers the same repository is at https://Only addresses that begin with https:// or http:// work here, and this one does not: There is no connection to . Look at the network and at the address, and try it again. does not accept this name and passwordThe server does not accept this name and password. Once more: does not allow this (403). Either you may only read this repository, or your token has no right to do this.There is no repository at , or you may not see it. Is the address right? does not take so much at once (413) says that too many questions came in a short time (429). Try it again later. has a problem of its own ( answers in a way that is not expected here (The address leads in circleslocationThe server says that the repository is somewhere else, but not where. The server sends us to The server sends us to an address without encryption. That is not done.The repository is at The server wants a password, but the address has no encryption (http://). Everybody on the way could read it, so it is not sent. Use an address that begins with https:// wants to know who you are, and nothing was typed. Either the repository is private, or there is none at this address.Authorization: Basic 0123456789abcdefThe connection to  broke. Nothing in the repository has changed. Please try it again.The answer of the server makes no senseThe answer of the server breaks offWhat answers at  is no server for git/info/refs?service=git-upload-packGit-Protocol: version=2\x0d\nGETapplication/x-git-upload-pack-advertisement# service=version 2 speaks only an older form of git's protocol, and only version 2 is known hereobject-formatThis repository names its objects with . Only SHA-1 is supported.content-type is a website and no repository. Is the address right?/git-upload-packGit-Protocol: version=2\x0d\nContent-Type: application/x-git-upload-pack-request\x0d\nAccept: application/x-git-upload-pack-result\x0d\nobject-format=sha1\ncommand=agent=git/tailorbird-0.10001POSTls-refsunbornunborn\npeel\nsymrefs\nref-prefix HEAD\nref-prefix refs/heads/\nref-prefix refs/tags/\nERR  says:  peeled: symref-target:\x09= cannot send only the last commits (--depth)ofs-delta\ninclude-tag\nshallow deepen done\n did not send what was asked foracknowledgmentsACK shallow-infounshallow packfileDownloading:  KB MB/info/refs?service=git-receive-packapplication/x-git-receive-pack-advertisement.have object-format=sha256 This repository names its objects with SHA-256. Only SHA-1 is supported.report-status cannot say whether something arrived, so nothing is sent report-statusside-band-64k side-band-64k object-format=sha1 agent=git/tailorbird-0.1/git-receive-packContent-Type: application/x-git-receive-pack-request\x0d\nAccept: application/x-git-receive-pack-result\x0d\n--no-checkout--single-branch--recursive--recurse-submodulesRepositories inside of this one (submodules) are not fetched here.--mirrorgit clone --mirror is not supported hereWhat should be fetched, and into which folder? git clone ADDRESS [FOLDER]Into which folder? git clone ADDRESS FOLDERThere is a file called  already. Give another name: git clone ADDRESS FOLDERThere is something in the folder  already. Nothing was changed. Give another name: git clone ADDRESS FOLDERAsking  ...originHow many commits? git clone --depth 1 ADDRESS fetches only the last oneThe server has no branch and no tag called refs/heads/mainThe repository is empty. It is here now, and waits for the first commit.clone: from refs/remotes/origin/HEADref: refs/remotes/origin/Finished: Finished: the repository is in It has places for another repository (submodules). They stay empty: that is not supported here.It keeps its large files on another server (Git LFS). That is not supported here: instead of them there are small text files that say what belongs there.# pack-refs with: sorted \nqptf--unshallow. Add one with: git remote add FETCH_HEADNothing new at  HEAD \nNothing here can be called not-for-merge, so fetch cannot move it. Use git pull.fetch: storing head  moved on: fetch: fast-forward  rewritten on the server: fetch: forced-update  not taken:  has commits here that the server does not have  new tag:   deleted on the server: --heads^{}--rebasegit pull --rebase is not supported here. git pull joins both sides with a merge.--no-rebaseA merge is not finished. Finish it with git commit, or give it up with git merge --abort. Then pull again.git pull [SERVER [BRANCH]] brings one branchYou are on no branch, so it is not known what to bring. git pull origin BRANCH goes with no branch of a server yet. Which one do you mean? git pull origin \nTo keep that in mind for later: git branch -u origin/\x09\x09The server does not have the branch any more that goes with To keep in mind that this branch goes with that one: git branch -u ufqdn--dry-run--force-with-leasegit push --force-with-lease is not supported here. git push --force overwrites what is on the server, whatever it is.Which branch of the server should be deleted? git push --delete origin NAMEThere is nothing to send. has all of this already.Sending You are on no branch. Say what to send, and as what: git push origin HEAD:refs/heads/NAMEThere is no commit here yet that could be sent. First: git add FILE, git commit goes with no branch of a server yet. To send it, and to keep that in mind: git push -u  on the server, which is called something else. Say which you mean: git push    or: git push An empty name cannot be sentThere is no branch, tag or commit called You are on no branch. Say what it should be called there: git push origin HEAD:refs/heads/NAME a branch or a tag? Write refs/heads/ or refs/tags/ in front of itNothing can be called  is no commit, so it can be no branch that could be deleteddelete-refs does not allow anything to be deletedThe server has a tag  already, and it stands for something else. Nothing was sent. To replace it: git push --force has commits in  that are not here. Nothing was sent, because they would be lost. Bring them first: git pull that your branch does not have. Nothing was sent, because they would be lost. Join them first: git pull. If they really should go: git push --force  would be deleted:   would be new:   would move: The disk is full, or cannot be written to. Nothing was sent. from now on.unpack okThe server could not use what was sent: \nok it says nothing about itThe server did not take update by push  deleted:   sent:    gitdir:this file does not say where the repository is: /commondirthis folder is a second one for a repository that lies elsewhere (git worktree). That is not supportedcore.repositoryformatversionthis repository has form , and only 0 and 1 are known hereextensions.extensions.noopextensions.preciousobjectsextensions.objectformatthis repository names its objects with extensions.refstorageextensions.worktreeconfigextensions.compatobjectformatthis repository uses something that is not supported here: this folder is in no repository: \nMake one with: git init   or fetch one with: git clone ADDRESSthis repository has no files of its own (it is bare), so this cannot be done herels-remotegcthere is no command basesapart objects,  bad/settings/zone/disks/\x07 wants to know who you are.\n\x02The password is usually not the one you type on the website, but an access token: a long password only for programs, which you make in the settings of the website. It is sent to  and not kept.\n\x01User name for Password or access token for  (what you type is not shown): this address makes no senseit does not answer HTTP/1.1\x0d\nHost: \x0d\nUser-Agent: git/tailorbird-0.1\x0d\nConnection: close\x0d\nContent-Length: \x0d\n\x0d\nthe answer makes no sensethe connection brokeit ended the connection without an answertransfer-encodingchunkedcontent-length"
+data git_texts = "\n\x01\x02\x03\x04\x051 git_sha1\0mc_adlermc_z_headmc_z_run    mc_lz_writemc_lz_slide/objects/pack.idx.packthis file cannot be read: this index of a pack is damaged: this index of a pack has a form that is not known here: this file cannot be read, or it is too short: a pack ends in the middle of an object. It is damageda pack makes no sense. It is damageda pack has an object of a kind that is not known. It is damageda pack makes no sense: an object is built from others without endan object is missing that others are built from: an object in a pack cannot be unpacked. The pack is damagedan object in a pack does not fit to the one it is built from. The pack is damagedthis object is damaged: /objects/info/alternatesthe object  is not in this repository. It borrows objects from another one (objects/info/alternates), and that is not supportedan object is missing: . The repository is damaged, or it was not copied whole is a  and not a the disk does not take it. Nothing of what was there has changedtreeparent4b825dc642cb6eb9a060e54bf8d69288fbee4904this tree is damaged: /configtrueyesthis file makes no sense as settings: []\n \"\"]\n\x09 = this file makes no sense as settings, so it is not changed: this file could not be written: packed-refsref:this file should hold an id, and does not: refs/HEADrefs/heads/.lock@..//@{ was changed by somebody else in the meantime. Nothing of it was touchedthere is  already, so there cannot be ref: packed-refs could not be writtenlogs/HEAD could not be writtencore.logallrefupdatesrefs/remotes/user.nameuser.emailWho are you? A commit says who made it, and everybody who gets the repository can read that. Say it once:\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.orgnowhere <> core.abbrev0000000000000000000000000000000000000000several objects begin with . Write more letters of the one you meanbranch..remote.merge.fetch/shallowupstreamthere is no commit here yetthere is no commit, branch or tag called committerthis commit is damaged: /indexDIRCit does not begin like oneits form is , and only 2, 3 and 4 are known hereits checksum is wrongit makes no senseit uses something that is not known here: it is not in orderthe index of this repository cannot be used: somebody else changed the index of this repository in the meantime. Nothing of it was touched. Please try it againthe index could not be written:]digitalphaalnumupperlowerspaceblankpunctxdigitcntrlprintgraph:/this lies outside of the repository: /info/excludefolders lie too deep in each other here.gitignoregit~1.git:core.quotepathabtnvfr/.gitsomething is missing behind  does not know  here. See: git help Subproject commit a/b/* Unmerged path diff --git new file mode deleted file mode old mode \nnew mode similarity index %renamecopy/dev/nullBinary files  differ--- \n+++ @@ - +,0\x01\x04\x05 -+\n\\ No newline at end of file\n => } 0 files changedfile changedinsertion(+)insertions(+)deletion(-)deletions(-)... |  ->  bytesdiff.renamessbvu-s--short--porcelain--porcelain=v1-b--branch-uall--untracked-files=all-uno--untracked-files=no## HEAD (no branch)## No commits yet on  [gone] [ahead , behind  [behind refs/tags/?? DDAUUDUAAAOn branch On no branch, at . What is committed here belongs to no branch until you make one: git switch -c NAME\nIn the next commit (take one out again with git restore --staged FILE):\nBoth sides changed these. Put them right, and then say so with git add FILE:\nChanged, but not in the next commit yet (git add FILE puts it in, git restore FILE throws the change away):\nNot known to git (git add FILE):Nothing to commit. Every file is as in the last commit.both removed it:       only we have it:       only they have it:     they removed it:       we removed it:         both made it new:      both changed it:       changed:   new:       removed:   renamed:   other kind:It belongs to , which is not there any more.The same as  when it was last fetched. ahead of . Send with: git push. Bring them with: git pull here that  does not have, and  there that are not here. Join them with: git pullMERGE_HEADA merge is not finished. Put the files below right, git add them, then git commit. Or give it up: git merge --abortA merge is not finished: git commit ends it. Or give it up: git merge --abort was begun with another git and is not finished.rebase-mergerebase-applyA rebaseCHERRY_PICK_HEADA cherry-pickREVERT_HEADA revert--stat--shortstat--name-only--name-status--raw--patch--patch-with-stat--no-patch--no-renames--cached--exit-code--quietgit diff compares two commits at most is a single file and no commit, so it cannot be compared here have no commit in common, so there is nothing to compare from^there is no commit and no file called . For a file that is not there any more write -- in front of it--oneline--format--prettyformat:tformat:medium--max-counta number is missing behind -n--skip--author--grep--no-merges--merges--decorate--no-decorate--all--branches--tags--remotes--reverse\nThere are more. git log -n 1000 shows a thousand.Merge:Author: \nDate:    (HEAD -> tag: this is not known here in --format: %taggerTagger: This is a merge. Besides joining two commits it changed these files in a way that is in neither of them:See what the merge changed with: git diff ^1 Writing files:    (git does not know this file)\n  and Nothing was changed, because these files have changes that are in no commit and would be lost:\nCommit them first (git add, git commit), or give the changes up with: git restore FILEfile wasfiles were not written into the folder, because this system cannot hold a file with such a name (too long, or with special characters):They are safe in the repository, and commits you make here keep them.This repository wants to write a file where none may be written: \nThat can be an attack. Nothing was changed.This file could not be deleted: \nThe files before it are done. Run the same command again to do the rest.This file could not be written: \nThe disk is full, or cannot be written to. The files before it are done. When there is room, run the same command again to do the rest.--initial-branch--bareThe whole disk cannot be one repository. Go into a folder first: cd FOLDERinit.defaultbranchmainA branch cannot be called There is a repository in  already. It was left as it is.A new, empty repository is in . Next: git add FILE, then git commit -m \"what it is\"/refs/heads/refs/tags[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = false\n\x09logallrefupdates = true\n\x09symlinks = false\n[core]\n\x09repositoryformatversion = 0\n\x09filemode = false\n\x09bare = true\n/descriptionUnnamed repository; edit this file 'description' to name the repository.\n# Names of files that git should never show, only on this computer. One in each line, * stands for anything\nref: refs/heads/The repository could not be made in . The disk is full, or cannot be written to.Aufvn-A--update--force--interactivegit add cannot ask about single changes here. It adds whole files: git add FILEWrite all names of files behind --, or none of themWhich files? git add FILE, or everything in this folder: git add .There is no file that fits . Nothing was added.There is no file or folder called  is ignored: a line in a file .gitignore says so. Nothing was added. If you want it all the same: git add -f  is a repository of its own. It was left out. belongs to the large files that this repository keeps elsewhere (Git LFS, see .gitattributes). That is not supported here, and as an ordinary file it would stay in the repository for ever. Nothing was added.This file cannot be read:  is a repository inside of this one (a submodule). That cannot be changed here. Nothing was added.filter=lfsrfqnWhich files? git rm FILE is a folder. To delete it with everything in it: git rm -r git knows no file called . Nothing was deleted. has changes that are in no commit. Nothing was deleted. If it should go all the same: git rm -f fkvnFrom where, and to where? git mv OLD NEWThis lies outside of the repository: Several files can only go into a folder, and this is none: git knows no file or folder called . Nothing was moved. cannot be moved into itself. Nothing was moved.A file cannot be called This file is not there any more: There is something called  already. Nothing was moved. To replace it: git mv -fThis could not be moved: aqsvnmCF--message\n\n-F--file--amend--allow-empty--no-editgit commit takes no names of files here. Choose them first with git add, then commit. was begun with another git and is not finished. Please finish it there, or end it by deleting its files in .git.A merge is not finished. Finish it first: git commitSome files still have conflicts. git status names them. Put them right, git add them, and commit again.There is no commit yet that could be changedMERGE_MSGWhat did you change? Say it in a few words: git commit -m \"what you changed\"The text is empty. Say in a few words what you changed: git commit -m \"what you changed\"\nThere is nothing to commit. git add FILE puts a changed file into the next commit.Write the author like this: --author=\"Name <address@example.org>\"commit: commit (amend): commit (initial): commit (merge):  (first commit)parent \ncommitter MERGE_HEAD MERGE_MSG MERGE_MODE AUTO_MERGE--soft--hard--mixed--keepgit reset knows --soft, --mixed and --hard hereThere is no commit and no file called --soft and --hard are about whole commits and take no names of files. For the contents of a file: git restore FILEA merge is not finished. Finish it with git commit, or give it up with git merge --abortORIG_HEADreset: moving to The last commit is now SWq-S-W--worktree--sourceWhich files? git restore FILE throws away what you changed in it since the last git add. Everything in this folder: git restore .Some of these files have a conflict that is not solved. git status names them. For one side: git checkout --ours FILE, or --theirsNo file may be written here: There is a folder where this file should be: qfbB-B--detach--trackgit checkout -b NAME [COMMIT] makes one branchTo which branch? git checkout BRANCH. To throw away what you changed in a file: git restore FILEgit checkout takes one commit, and then names of files behind --cC--create-C--force-create--discard-changesTo which branch? git switch BRANCH, or git switch -c NEW-BRANCHTo which branch? git switch BRANCH. Which ones there are: git branch is no branch. To look at that commit without a branch: git switch --detach There is no branch called . To make it: git switch -c It is not known where you were beforeYou are on branch checkout: moving from  now.You are at \nThis is no branch. To go on working from here, make one: git switch -c NAME. To go back: git switch - has changes that are in no commit and would be lost. Commit them first, or give them up: git restore --staged --worktree branch: Created from You are on the new branch  now. It goes with There is a branch called  already. To go there: git switch The branch is called None of these files has a conflict with something on that sidefile has the contents of that side now. Say that this is right with: git add FILEarvfq-v--verbose-vv--delete-D--move-M--set-upstream-to--show-current--listWhich branch? git branch -d NAMEWhat should it be called? git branch -m NEW, or git branch -m OLD NEWgit branch NAME [COMMIT] makes one branch. To move it to another commit: git resetYou are on no branchBranch * (no branch, at : gone] , so it cannot be deleted. Go to another one first: git switch BRANCH has commits that are nowhere else, and they would be lost. It was not deleted. If you are sure: git branch -D Deleted branch  (it was at Branch: renamed adflq--annotateThere is no tag called Deleted tag git tag NAME [COMMIT] makes one tagA tag cannot be called There is no commit called There is a tag called  already. To move it: git tag -f What does it stand for? git tag -a  -m \"a few words\"\ntype \ntag \ntagger --pushset-url.urlget-urlgit remote [-v] lists the servers this repository knows. git remote add NAME ADDRESS, remove NAME, rename OLD NEW, get-url NAME, set-url NAME ADDRESSThis repository knows no server called . Which ones there are: git remote -v (fetch).pushurl (push)://There is a password in this address. It would lie in the repository, where everybody can read it who gets the folder. Write the address without it. You are asked for the password when the server wants one.A server cannot be called This repository knows a server called  already. For another address: git remote set-url +refs/heads/*:refs/remotes/There is a server called The settings of the repository could not be writtenref: refs/remotes/--local--unset--unset-all--add--getgit config NAME shows a setting, git config NAME VALUE changes it. With --global it counts for all repositoriesThis is no name of a setting: . They look like user.nameThis folder is in no repository. For a setting that counts everywhere: git config --globalThis file makes no sense as settings, so it is not changed: These two cannot be joined here: on one side  is a file, and on the other side a folder. Nothing was changed. Rename one of them first and commit that, then try it again.CONFLICT:  was deleted in  and changed in . It was left in the folder. It is in the folder again is something else on each side (a file, a link, or a repository of its own). Ours was left in the folderCONFLICT: both sides changed , and it is no text. Ours was left in the folder. Take the other one with: git checkout --theirs . Look for <<<<<<< in itCONFLICT: both sides made  new. Look for <<<<<<< in it\x0d\n=======>>>>>>> Temporary merge branch 1Temporary merge branch 2--no-ff--ff-only--no-commit--continue--squashgit merge --squash is not supported hereThere is no merge that could go onOnly one branch at a time can be merged here: git merge BRANCHWhich branch? git merge BRANCHmaster into HEADMerge commit 'Merge remote-tracking branch 'Merge tag 'Merge branch 'There is no merge that could be given upThe merge was given up. Everything is as it was before it.Another merge is not finished. Finish it with git commit, or give it up with git merge --abort was begun with another git and is not finished. Please finish it there first.: Fast-forwardThere is nothing to do: everything from  is here already.Both sides have commits that the other one does not have, so your branch cannot simply move on to . Nothing was changed. To join them: git merge  and your branch have no commit in common. They are not joined, because every file would be a conflict.: Merge made by the 'ort' strategy.Joined with . The new commit is Your branch moved on from Nothing was changed, because the next commit has changes already that would get mixed up with the merge, for example . Commit them first: git commit -m \"what you changed\"The files are joined, and nothing was committed yet, as you wished. When it is right: git commitNot everything could be joined by itself. Put these files right (between <<<<<<< and >>>>>>> stand both versions), then: git add FILE, and git commit. Or give it up: git merge --abort\n# Conflicts:\n#\x09The disk is full, or cannot be written to. Nothing was changed.tmp_part_tmp_new.pack/objects/pack/tmp_part_The disk is full, or cannot be written to. Nothing in the repository has changed.A file that was just written cannot be readPACK\0\0\0\x02\0\0\0\0crc32pack-There is not enough room on the disk for this. Nothing in the repository has changed.A file that was just written cannot get its nameWhat came is damaged: its checksum is wrong. Nothing in the repository has changed. Please try it again.What came is no pack. Nothing in the repository has changed.it is no packit is longer than what is in itobjects are built from others that are not in itan object cannot be unpacked--auto--prune=nowThere is nothing to tidy up. in one file now, and no longer in single ones./objects/17An object cannot be read back from the new file. The single files were left as they are.https://http://git@ssh://This address is for SSH, and only addresses that begin with https:// work here. For many servers the same repository is at https://Only addresses that begin with https:// or http:// work here, and this one does not: There is no connection to . Look at the network and at the address, and try it again. does not accept this name and passwordThe server does not accept this name and password. Once more: does not allow this (403). Either you may only read this repository, or your token has no right to do this.There is no repository at , or you may not see it. Is the address right? does not take so much at once (413) says that too many questions came in a short time (429). Try it again later. has a problem of its own ( answers in a way that is not expected here (The address leads in circleslocationThe server says that the repository is somewhere else, but not where. The server sends us to The server sends us to an address without encryption. That is not done.The repository is at The server wants a password, but the address has no encryption (http://). Everybody on the way could read it, so it is not sent. Use an address that begins with https:// wants to know who you are, and nothing was typed. Either the repository is private, or there is none at this address.Authorization: Basic 0123456789abcdefThe connection to  broke. Nothing in the repository has changed. Please try it again.The answer of the server makes no senseThe answer of the server breaks offWhat answers at  is no server for git/info/refs?service=git-upload-packGit-Protocol: version=2\x0d\nGETapplication/x-git-upload-pack-advertisement# service=version 2 speaks only an older form of git's protocol, and only version 2 is known hereobject-formatThis repository names its objects with . Only SHA-1 is supported.content-type is a website and no repository. Is the address right?/git-upload-packGit-Protocol: version=2\x0d\nContent-Type: application/x-git-upload-pack-request\x0d\nAccept: application/x-git-upload-pack-result\x0d\nobject-format=sha1\ncommand=agent=git/tailorbird-0.10001POSTls-refsunbornunborn\npeel\nsymrefs\nref-prefix HEAD\nref-prefix refs/heads/\nref-prefix refs/tags/\nERR  says:  peeled: symref-target:\x09= cannot send only the last commits (--depth)ofs-delta\ninclude-tag\nshallow deepen done\n did not send what was asked foracknowledgmentsACK shallow-infounshallow packfileDownloading:  KB MB/info/refs?service=git-receive-packapplication/x-git-receive-pack-advertisement.have object-format=sha256 This repository names its objects with SHA-256. Only SHA-1 is supported.report-status cannot say whether something arrived, so nothing is sent report-statusside-band-64k side-band-64k object-format=sha1 agent=git/tailorbird-0.1/git-receive-packContent-Type: application/x-git-receive-pack-request\x0d\nAccept: application/x-git-receive-pack-result\x0d\n--no-checkout--single-branch--recursive--recurse-submodulesRepositories inside of this one (submodules) are not fetched here.--mirrorgit clone --mirror is not supported hereWhat should be fetched, and into which folder? git clone ADDRESS [FOLDER]Into which folder? git clone ADDRESS FOLDERThere is a file called  already. Give another name: git clone ADDRESS FOLDERThere is something in the folder  already. Nothing was changed. Give another name: git clone ADDRESS FOLDERAsking  ...originHow many commits? git clone --depth 1 ADDRESS fetches only the last oneThe server has no branch and no tag called refs/heads/mainThe repository is empty. It is here now, and waits for the first commit.clone: from refs/remotes/origin/HEADref: refs/remotes/origin/Finished: Finished: the repository is in It has places for another repository (submodules). They stay empty: that is not supported here.It keeps its large files on another server (Git LFS). That is not supported here: instead of them there are small text files that say what belongs there.# pack-refs with: sorted \nqptf--unshallow. Add one with: git remote add FETCH_HEADNothing new at  HEAD \nNothing here can be called not-for-merge, so fetch cannot move it. Use git pull.fetch: storing head  moved on: fetch: fast-forward  rewritten on the server: fetch: forced-update  not taken:  has commits here that the server does not have  new tag:   deleted on the server: --heads^{}--rebasegit pull --rebase is not supported here. git pull joins both sides with a merge.--no-rebaseA merge is not finished. Finish it with git commit, or give it up with git merge --abort. Then pull again.git pull [SERVER [BRANCH]] brings one branchYou are on no branch, so it is not known what to bring. git pull origin BRANCH goes with no branch of a server yet. Which one do you mean? git pull origin \nTo keep that in mind for later: git branch -u origin/\x09\x09The server does not have the branch any more that goes with To keep in mind that this branch goes with that one: git branch -u ufqdn--dry-run--force-with-leasegit push --force-with-lease is not supported here. git push --force overwrites what is on the server, whatever it is.Which branch of the server should be deleted? git push --delete origin NAMEThere is nothing to send. has all of this already.Sending You are on no branch. Say what to send, and as what: git push origin HEAD:refs/heads/NAMEThere is no commit here yet that could be sent. First: git add FILE, git commit goes with no branch of a server yet. To send it, and to keep that in mind: git push -u  on the server, which is called something else. Say which you mean: git push    or: git push An empty name cannot be sentThere is no branch, tag or commit called You are on no branch. Say what it should be called there: git push origin HEAD:refs/heads/NAME a branch or a tag? Write refs/heads/ or refs/tags/ in front of itNothing can be called  is no commit, so it can be no branch that could be deleteddelete-refs does not allow anything to be deletedThe server has a tag  already, and it stands for something else. Nothing was sent. To replace it: git push --force has commits in  that are not here. Nothing was sent, because they would be lost. Bring them first: git pull that your branch does not have. Nothing was sent, because they would be lost. Join them first: git pull. If they really should go: git push --force  would be deleted:   would be new:   would move: The disk is full, or cannot be written to. Nothing was sent. from now on.unpack okThe server could not use what was sent: \nok it says nothing about itThe server did not take update by push  deleted:   sent:    gitdir:this file does not say where the repository is: /commondirthis folder is a second one for a repository that lies elsewhere (git worktree). That is not supportedcore.repositoryformatversionthis repository has form , and only 0 and 1 are known hereextensions.extensions.noopextensions.preciousobjectsextensions.objectformatthis repository names its objects with extensions.refstorageextensions.worktreeconfigextensions.compatobjectformatthis repository uses something that is not supported here: this folder is in no repository: \nMake one with: git init   or fetch one with: git clone ADDRESSthis repository has no files of its own (it is bare), so this cannot be done here--help--version of Tailorbird OS. It keeps repositories in the same form as the git that Linus Torvalds began, and shares no code with it.There is no command git  here. What there is: git helpgit -C FOLDER COMMANDls-remotefsckreflogrev-parsels-filesgcgc.auto(Tidied up:  small files of the repository are one file now.)}: --abbrev-ref--show-toplevel--verifyThere is no commit, branch or tag called --strict--full looked at.The repository is sound: every object is what its name says, and nothing is missing.The repository is damaged:  wrong,   wrong:   missing: git keeps every version of the files in a folder, and lets several people work on them. A folder with its versions is a repository.\nBeginclone ADDRESS\0fetch a repository from the internet, for example from GitHub\0init\0make the folder you are in a repository\0Every daystatus\0what is changed, and what the next commit will hold\0add FILE\0put a file into the next commit. A point stands for the whole folder\0commit -m \"TEXT\"\0keep this version, with a few words about it\0diff\0what changed, line by line\0log\0all versions, the newest first. show NAME for one of them\0With otherspull\0bring what is new on the server, and join it with your work\0push\0send your commits to the server\0fetch\0bring what is new, and leave your files alone\0remote -v\0which servers there are\0Branchesbranch\0which lines of work there are. branch NAME makes one\0switch NAME\0go to another one. switch -c NAME makes one and goes there\0merge NAME\0join another one with yours\0tag NAME\0give a commit a name that stays\0Going backrestore FILE\0throw away what you changed in a file since the last git add\0restore --staged FILE\0take a file out of the next commit again\0reset\0move your branch to another commit\0rm, mv\0delete or rename a file\0Careconfig\0settings, such as your name\0gc\0make many small files of the repository one\0fsck\0is the repository sound?\0\nMore about one of them: git help COMMAND. All about git, for people: https://git-scm.com/bookgit clone ADDRESS [FOLDER]\n  Fetches a repository with all its versions, and puts the files of its main branch into a new folder.\n  --depth 1        only the newest version: much less to download\n  -b NAME          begin with this branch or tag\n  -n               fetch it, but write no files\n  --bare           only the repository, without a folder of files\n  Addresses begin with https://. If the server wants to know who you are, you are asked for a name and an access token.\n  Not here: SSH, submodules, Git LFS.git init [FOLDER]\n  Makes the folder a repository. Your files stay as they are.\n  -b NAME          what the first branch is called (otherwise main)\n  --bare           a repository without files of its own, for a servergit status\n  Shows what is different from the last commit.\n  -s, --porcelain  a line for each file. The first letter is about the next commit, the second about the folder: M changed, A new, D deleted, R renamed, ?? not known to git\n  -b               the branch as well\n  -uall, -uno      every file that git does not know, or nonegit add FILE ...\n  Puts files, as they are now, into the next commit.\n  git add .        everything in this folder\n  -A               everything in the repository, deleted files too\n  -u               only files that git knows already\n  -f               also what .gitignore says should be left outgit commit -m \"TEXT\"\n  Keeps what git add chose as a new version. The text says what you changed.\n  -a               add every changed file that git knows first\n  --amend          put it into the last commit instead of making a new one. Not for commits that others have already\n  -F FILE          the text lies in a file\n  --allow-empty    even if nothing changed\n  --author=\"NAME <ADDRESS>\"\n  Hooks are not run here.git log [BRANCH] [-- FILE]\n  Shows the commits, the newest first.\n  --oneline        a line for each\n  -n 20            only so many\n  --stat, -p       with the files that changed, or line by line\n  --all            of all branches\n  A..B             what B has and A does not\n  --author=TEXT, --grep=TEXT, --merges, --no-merges, --reverse, --skip=N, --format=FORMgit show [NAME]\n  Shows a commit and what it changed, or a tag. git show HEAD:FILE shows a file as it was in that commit.git diff [COMMIT [COMMIT]] [-- FILE]\n  Shows line by line what changed since the last git add.\n  --staged         what the next commit will change\n  A B, A..B        from one commit to another. A...B: since both had the same\n  --stat, --name-only, --name-status   only how much, or only namesgit branch [NAME [COMMIT]]\n  Without a name: which branches there are. With one: makes it.\n  -a, -r           also those of the servers, or only those\n  -v, -vv          with the last commit, and what they go with\n  -d NAME          delete one. -D even if its commits are nowhere else\n  -m [OLD] NEW     another name\n  -u origin/NAME   which branch of a server it goes withgit switch BRANCH\n  Puts the files of another branch into the folder. Changes that are in no commit are never lost by that: if they would be, nothing happens and you are told.\n  -c NAME          make a new branch and go there\n  --detach COMMIT  look at an old version, without a branch\n  -                back to the branch before\ngit checkout does the same with -b instead of -c, and git checkout COMMIT -- FILE brings back an old version of a file.git restore FILE ...\n  Throws away what you changed in these files since the last git add. That cannot be undone.\n  --staged         take them out of the next commit instead; the files stay as they are\n  --source=COMMIT  as they were in that commitgit reset [COMMIT]\n  Your branch ends at that commit from now on.\n  --soft           what came after it is in the next commit\n  --mixed          what came after it is only in the files (this is what happens if you say nothing)\n  --hard           what came after it is gone, and so are all changes in the files\n  git reset FILE   the same as git restore --staged FILE\n  Where the branch was before stands in git reflog for a while.git merge BRANCH\n  Joins another branch with yours. Where both changed the same lines, both versions stand in the file between <<<<<<< and >>>>>>>: put it right, git add FILE, git commit.\n  --abort          give it up, and have everything as before\n  --no-ff          a new commit even if your branch could simply move on\n  --ff-only        only if it cangit fetch [SERVER [BRANCH]]\n  Brings what is new on the server. Your branches and files stay as they are.\n  --prune          forget branches that the server does not have any more\n  --tags           all tags\n  --depth N, --unshallow   only the last commits, or now all of them\n  --all            from every servergit pull [SERVER BRANCH]\n  Brings what is new on the server, and joins it with your branch.\n  --ff-only        only if you have no commits of your owngit push [SERVER [NAME ...]]\n  Sends your commits. If the server has commits that you do not have, nothing is sent: git pull first.\n  -u               and remember which branch goes with which\n  --tags, --all    all tags, or all branches\n  --delete NAME    delete a branch on the server\n  --force          overwrite what is there, even if commits of others are lost\n  -n               only show what would happen\n  You are asked for your name and an access token if the server wants them. The token is sent to that server and kept nowhere.git remote [-v]\n  Which servers this repository knows. The first one is usually called origin.\n  git remote add NAME ADDRESS, remove NAME, rename OLD NEW, set-url NAME ADDRESS, get-url NAMEgit tag [NAME [COMMIT]]\n  Without a name: which tags there are. With one: gives a commit that name.\n  -a -m \"TEXT\"     with a text, your name and the time\n  -d NAME          delete one\n  Tags are sent with git push --tags.git rm FILE ...\n  Deletes files, here and in the next commit. If one has changes that are in no commit, nothing is deleted.\n  -r               folders with everything in them\n  --cached         only git forgets it, the file stays\n  -f               even with changesgit mv OLD NEW\n  Renames a file or a folder, or moves it into another folder.git config NAME [VALUE]\n  Shows or changes a setting of this repository, or with --global of all of them.\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.org\n  --list, --unset NAMEgit gc\n  Every version of every file is a small file of its own at first. This makes them one, which takes less room. It happens by itself when there are about a thousand. Nothing is ever thrown away by it.git fsck\n  Reads the whole repository and says whether anything is damaged or missing. It changes nothing.git reflog           where HEAD was, the newest first\ngit ls-remote        the branches and tags of a server\ngit ls-files [-s]    the files that git knows\ngit rev-parse NAME   the id that a name stands for/settings/zone/disks/\x07 wants to know who you are.\n\x02The password is usually not the one you type on the website, but an access token: a long password only for programs, which you make in the settings of the website. It is sent to  and not kept.\n\x01User name for Password or access token for  (what you type is not shown): this address makes no senseit does not answer HTTP/1.1\x0d\nHost: \x0d\nUser-Agent: git/tailorbird-0.1\x0d\nConnection: close\x0d\nContent-Length: \x0d\n\x0d\nthe answer makes no sensethe connection brokeit ended the connection without an answertransfer-encodingchunkedcontent-length"
 const git_R_CWD = 0
 const git_R_ROOT = 1
 const git_R_GIT = 2
@@ -6394,7 +6394,7 @@ fn git_cmd_gc(r) {
 fn git_count_loose(r) { l = git_p_list(r, join(r[git_R_GIT], git_texts[15745 : 15756])) if kind(l) != 2 { return 0 } n = 0 at = 0 while at < len(l) { n += 1 at = git_after(l, at) } return n * 256 }
 fn git_pack_loose(r) {
     s = git_store(32 * 1024)
-    for i in 0 .. 256 { git_22_loose_list(r, i, s) }
+    for i in 0 .. 256 { git_loose_list(r, i, s) }
     if s[1] == 0 { return 0 }
     git_sink_begin(r)
     git_objects_out(r, git_all_in(s))
@@ -6411,7 +6411,7 @@ fn git_pack_loose(r) {
     r[git_R_LOOSE] = nil
     return n
 }
-fn git_22_loose_list(r, i, s) {
+fn git_loose_list(r, i, s) {
     d = bytes(1)
     d[0] = i
     h = git_hex(d)
@@ -7641,70 +7641,244 @@ fn git_25_known_only(r) {
 }
 fn git_needs_repository(r) { if not git_find_repository(r) { return git_quit(r, join(git_texts[22823 : 22856], r[git_R_CWD], git_texts[22856 : 22919])) } return 1 }
 fn git_needs_files(r) { git_needs_repository(r) if kind(r[git_R_ROOT]) != 2 { return git_quit(r, git_texts[22919 : 23000]) } return 1 }
+data git_VERSION = "0.1.0"
 fn git_obey(r) {
     c = ""
     if r[git_R_WORDN] > 0 { c = r[git_R_WORDS][0] }
-    if c == git_texts[2337 : 2340] { return git_try_(r) }
+    if c == git_texts[10141 : 10143] { return git_25_elsewhere_first(r) }
+    x = git_25_look(r, c)
+    if x >= 0 { return x }
+    x = git_25_change(r, c)
+    if x >= 0 { return x }
+    x = git_25_far(r, c)
+    if x >= 0 { return x }
+    if c == "" or c == git_texts[2638 : 2642] or c == git_texts[23000 : 23006] or c == git_texts[9192 : 9194] { return git_cmd_help(r) }
+    if c == git_texts[6391 : 6398] or c == git_texts[23006 : 23015] { return git_line(r, join(git_texts[1646 : 1650], git_VERSION, git_texts[23015 : 23138])) }
+    return git_quit(r, join(git_texts[23138 : 23162], c, git_texts[23162 : 23192]))
+}
+fn git_25_elsewhere_first(r) {
+    if r[git_R_WORDN] < 3 { return git_quit(r, git_texts[23192 : 23213]) }
+    f = r[git_R_WORDS][1]
+    if len(f) == 0 { f = git_texts[81 : 82] }
+    if f[0] != '/' { f = join(r[git_R_CWD], git_texts[68 : 69], f) }
+    r[git_R_CWD] = join(git_texts[68 : 69], git_path_plain(f))
+    l = list(r[git_R_WORDN])
+    for i in 2 .. r[git_R_WORDN] { l[i - 2] = r[git_R_WORDS][i] }
+    r[git_R_WORDS] = l
+    r[git_R_WORDN] = r[git_R_WORDN] - 2
+    return git_obey(r)
+}
+fn git_25_asks_help(r) { for i in 1 .. r[git_R_WORDN] { if r[git_R_WORDS][i] == git_texts[23000 : 23006] or r[git_R_WORDS][i] == git_texts[9192 : 9194] and r[git_R_WORDS][0] != git_texts[23213 : 23222] { return 1 } } return 0 }
+fn git_25_look(r, c) {
+    if len(c) > 0 and git_25_asks_help(r) { r[git_R_WORDS][1] = c r[git_R_WORDN] = 2 return git_cmd_help(r) }
     if c == git_texts[4413 : 4419] { return git_cmd_status(r) }
     if c == git_texts[1455 : 1458] { return git_cmd_log(r) }
     if c == git_texts[4979 : 4983] { return git_cmd_show(r) }
     if c == git_texts[2681 : 2685] { return git_cmd_diff(r) }
+    if c == git_texts[23222 : 23226] { return git_cmd_fsck(r) }
+    if c == git_texts[23226 : 23232] { return git_25_reflog(r) }
+    if c == git_texts[23232 : 23241] { return git_25_rev_parse(r) }
+    if c == git_texts[23241 : 23249] { return git_25_ls_files(r) }
+    return -1
+}
+fn git_25_change(r, c) {
     if c == git_texts[6065 : 6069] { return git_cmd_init(r) }
-    if c == git_texts[1880 : 1885] { return git_cmd_merge(r) }
-    if c == git_texts[18825 : 18830] { return git_cmd_clone(r) }
-    if c == git_texts[1886 : 1891] { return git_cmd_fetch(r) }
-    if c == git_texts[3963 : 3967] { return git_cmd_pull(r) }
-    if c == git_texts[3936 : 3940] { return git_cmd_push(r) }
-    if c == git_texts[23000 : 23009] { return git_cmd_lsremote(r) }
-    if c == git_texts[23009 : 23011] { return git_cmd_gc(r) }
     if c == git_texts[3406 : 3409] { return git_cmd_add(r) }
     if c == git_texts[24 : 26] { return git_cmd_rm(r) }
     if c == git_texts[7908 : 7910] { return git_cmd_mv(r) }
-    if c == git_texts[1553 : 1559] { return git_cmd_commit(r) }
+    if c == git_texts[1553 : 1559] { return git_25_tidied(r, git_cmd_commit(r)) }
     if c == git_texts[9214 : 9219] { return git_cmd_reset(r) }
     if c == git_texts[3315 : 3322] { return git_cmd_restore(r) }
     if c == git_texts[9797 : 9805] { return git_cmd_checkout(r) }
     if c == git_texts[3252 : 3258] { return git_cmd_switch(r) }
     if c == git_texts[1865 : 1871] { return git_cmd_branch(r) }
     if c == git_texts[1964 : 1967] { return git_cmd_tag(r) }
-    if c == git_texts[1511 : 1517] { return git_cmd_remote(r) }
     if c == git_texts[1063 : 1069] { return git_cmd_config(r) }
-    return git_quit(r, join(git_texts[23011 : 23031], c))
+    if c == git_texts[1880 : 1885] { return git_25_tidied(r, git_cmd_merge(r)) }
+    if c == git_texts[23249 : 23251] { return git_cmd_gc(r) }
+    return -1
 }
-fn git_try_(r) {
+fn git_25_far(r, c) {
+    if c == git_texts[18825 : 18830] { return git_cmd_clone(r) }
+    if c == git_texts[1886 : 1891] { return git_25_tidied(r, git_cmd_fetch(r)) }
+    if c == git_texts[3963 : 3967] { return git_25_tidied(r, git_cmd_pull(r)) }
+    if c == git_texts[3936 : 3940] { return git_cmd_push(r) }
+    if c == git_texts[1511 : 1517] { return git_cmd_remote(r) }
+    if c == git_texts[23213 : 23222] { return git_cmd_lsremote(r) }
+    return -1
+}
+fn git_25_tidied(r, s) {
+    if s != 0 { return s }
+    if not git_setting_on(r, git_texts[23251 : 23258], 1) { return s }
+    if git_count_loose(r) >= 1024 { n = git_pack_loose(r) git_line(r, join(git_texts[23258 : 23270], decimal(n), git_texts[23270 : 23319])) }
+    return s
+}
+fn git_25_reflog(r) {
     git_needs_repository(r)
-    w = r[git_R_WORDS]
-    if w[1] == git_texts[4979 : 4983] { id = git_rev(r, w[2]) if kind(id) != 2 { git_line(r, git_texts[5725 : 5729]) return 1 } b = git_object(r, id) git_line(r, join(git_kind_name(r[git_R_KIND]), git_texts[7 : 8], git_short(r, id))) git_say(r, b) return 0 }
-    if w[1] == git_texts[1493 : 1496] { return git_all_(r) }
-    if w[1] == git_texts[2787 : 2792] { t = git_table_of(r, git_tree_at(r, git_commit_called(r, w[2]))) for i in 0 .. t[git_T_N] { git_line(r, join(git_octal(git_mode_at(t, i)), git_texts[7 : 8], git_hex(git_id_at(t, i)), git_texts[7 : 8], git_name_at(t, i))) } return 0 }
-    if w[1] == git_texts[990 : 994] { t = git_table_of(r, git_tree_at(r, git_commit_called(r, w[2]))) git_line(r, git_hex(git_trees_from(r, t))) return 0 }
-    if w[1] == git_texts[121 : 126] { t = git_index(r) for i in 0 .. t[git_T_N] { git_line(r, join(git_octal(git_mode_at(t, i)), git_texts[7 : 8], git_hex(git_id_at(t, i)), git_texts[7 : 8], decimal(git_stage_at(t, i)), git_texts[1122 : 1123], git_name_at(t, i))) } return 0 }
-    if w[1] == git_texts[2344 : 2349] { git_index(r) git_index_write(r) return 0 }
-    if w[1] == git_texts[23031 : 23036] { b = git_bases(r, git_commit_called(r, w[2]), git_commit_called(r, w[3])) i = 0 while i < len(b) { git_line(r, git_hex(b[i : i + 20])) i += 20 } return 0 }
-    if w[1] == git_texts[23036 : 23041] { b = git_apart(r, git_commit_called(r, w[2]), git_commit_called(r, w[3])) git_line(r, join(decimal(b & 0xffffffff), git_texts[1122 : 1123], decimal(b >> 32))) return 0 }
-    if w[1] == git_texts[5334 : 5341] { c = git_table(64) git_tree_changes(r, git_pair(git_tree_at(r, git_commit_called(r, w[2])), git_tree_at(r, git_commit_called(r, w[3]))), c, nil) for i in 0 .. c[git_T_N] { git_line(r, join(git_texts[114 : 115], git_mode_text(git_old_mode(c, i)), git_texts[7 : 8], git_mode_text(git_mode_at(c, i)), git_texts[7 : 8], join(git_hex(git_old_id(c, i)), git_texts[7 : 8], git_hex(git_id_at(c, i)), git_texts[7 : 8], join(git_texts[1549 : 1550][0 : 0], git_letter(git_what_at(c, i)), git_texts[1122 : 1123], git_name_at(c, i))))) } return 0 }
-    if w[1] == git_texts[2681 : 2685] { c = git_table(64) git_tree_changes(r, git_pair(git_tree_at(r, git_commit_called(r, w[2])), git_tree_at(r, git_commit_called(r, w[3]))), c, nil) git_show_changes(r, git_renamed(r, git_in_order(c)), number(w[4])) return 0 }
-    if w[1] == git_texts[10323 : 10327] {
-        c = git_table(64) u = git_table(64)
-        k = git_look_through(r, c, u, list(0))
-        git_look_now(r, k)
-        c = git_in_order(c)
-        for i in 0 .. c[git_T_N] { git_line(r, join(git_texts[7 : 8], git_letter(git_what_at(c, i)), git_texts[7 : 8], git_name_at(c, i))) }
-        for i in 0 .. u[git_T_N] { git_line(r, join(git_texts[3142 : 3145], git_name_at(u, i))) }
-        return 0
+    git_no_more_options(r)
+    n = git_texts[1281 : 1285]
+    if git_names(r) > 0 { n = git_ref_called(r, git_word(r, 1)) if kind(n) != 2 { return git_quit(r, join(git_texts[10381 : 10407], git_word(r, 1))) } }
+    i = 0
+    loop {
+        l = git_note_line(r, n, i)
+        if kind(l) != 2 or r[git_R_MOST] > 0 and i >= r[git_R_MOST] { return 0 }
+        t = find(l, '\t', 0)
+        id = git_unhex(l[41 : 81])
+        git_paint(r, 3)
+        git_say(r, git_short(r, id))
+        git_paint(r, 1)
+        git_line(r, join(git_texts[7 : 8], git_ref_short(n), join(git_texts[1306 : 1308], decimal(i), git_texts[23319 : 23322]), l[git_least(t + 1, len(l)) : len(l)]))
+        i += 1
     }
 }
-fn git_all_(r) {
+fn git_25_rev_parse(r) {
+    git_needs_repository(r)
+    s = git_opt(r, git_texts[2967 : 2974])
+    a = git_opt(r, git_texts[23322 : 23334])
+    if git_opt(r, git_texts[23334 : 23349]) { git_needs_files(r) return git_line(r, r[git_R_ROOT]) }
+    git_opt2(r, git_texts[23349 : 23357], git_texts[4490 : 4492])
+    git_no_more_options(r)
+    for i in 1 .. git_names(r) + 1 {
+        if a and git_word(r, i) == git_texts[1281 : 1285] { b = git_branch_now(r) if kind(b) != 2 { b = git_texts[1281 : 1285] } git_line(r, b) continue }
+        id = git_rev(r, git_word(r, i))
+        if kind(id) != 2 { return git_quit(r, join(git_texts[23357 : 23398], git_word(r, i))) }
+        if s { git_line(r, git_short(r, id)) } else { git_line(r, git_hex(id)) }
+    }
+    return 0
+}
+fn git_25_ls_files(r) {
+    git_needs_files(r)
+    s = git_opt2(r, git_texts[2965 : 2967], git_texts[3323 : 3330])
+    git_no_more_options(r)
+    specs = git_specs_from(r, 1 + git_has_dash(r))
+    t = git_index(r)
+    for i in 0 .. t[git_T_N] {
+        if not git_in_specs(specs, git_name_at(t, i), 0) { continue }
+        if s { git_say(r, join(git_mode_text(git_mode_at(t, i)), git_texts[7 : 8], git_hex(git_id_at(t, i)), join(git_texts[7 : 8], decimal(git_stage_at(t, i)), git_texts[1122 : 1123]))) }
+        git_line(r, git_shown_name(r, git_name_at(t, i)))
+    }
+    return 0
+}
+fn git_cmd_fsck(r) {
+    git_needs_repository(r)
+    git_opt2(r, git_texts[23398 : 23406], git_texts[23406 : 23412])
+    git_no_more_options(r)
     n = 0
     bad = 0
     for i in 0 .. r[git_R_PACKN] {
         p = r[git_R_PACKS][i]
-        for k in 0 .. p[git_P_N] { bad += git_one_(r, i, k) n += 1 }
+        for k in 0 .. p[git_P_N] { bad += git_25_packed_wrong(r, i, k) n += 1 }
     }
-    git_line(r, join(decimal(n), git_texts[23041 : 23051], decimal(bad), git_texts[23051 : 23055]))
+    s = git_store(1024)
+    for i in 0 .. 256 { git_loose_list(r, i, s) }
+    n += s[1] / 32
+    git_line(r, join(git_many(n, git_texts[69 : 75], git_texts[69 : 76]), git_texts[23412 : 23423]))
+    git_shown(r)
+    seen = git_ids(n + 16)
+    m = 0
+    t = join(git_refs_below(r, git_texts[1276 : 1281]), "")
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) m += git_25_reachable(r, git_unhex(t[at : at + 40]), seen) at = e + 1 }
+    h = git_head_id(r)
+    if kind(h) == 2 { m += git_25_reachable(r, h, seen) }
+    if bad + m == 0 { git_line(r, git_texts[23423 : 23507]) return 0 }
+    git_line(r, join(git_texts[23507 : 23534], decimal(bad), git_texts[23534 : 23542], join(decimal(m), git_texts[23498 : 23507])))
+    return 1
+}
+fn git_25_packed_wrong(r, i, k) {
+    p = r[git_R_PACKS][i]
+    b = git_packed_view(r, i << git_P_FAR | git_index_place(p, k))
+    if git_id_of(r[git_R_KIND], b) == git_index_id(p[git_P_IDS], k) { return 0 }
+    git_line(r, join(git_texts[23542 : 23551], git_hex(git_index_id(p[git_P_IDS], k))))
+    return 1
+}
+fn git_25_reachable(r, id, seen) {
+    s = git_store(4096)
+    git_stored(s, id)
+    bad = 0
+    while s[1] > 0 { s[1] = s[1] - 20 bad += git_25_one_reached(r, join(s[0][s[1] : s[1] + 20]), seen, s) }
     return bad
 }
-fn git_one_(r, i, k) { p = r[git_R_PACKS][i] b = git_packed_view(r, i << git_P_FAR | git_index_place(p, k)) return git_id_of(r[git_R_KIND], b) != git_index_id(p[git_P_IDS], k) }
+fn git_25_one_reached(r, id, seen, s) {
+    if git_ids_get(seen, id) >= 0 { return 0 }
+    git_ids_put(seen, id, 1)
+    b = git_object_or(r, id)
+    if kind(b) != 2 { git_line(r, join(git_texts[23551 : 23562], git_hex(id))) return 1 }
+    k = r[git_R_KIND]
+    if k == git_TAG { x = git_unhex(git_field(b, git_texts[69 : 75], 0)) if kind(x) == 2 { git_stored(s, x) } return 0 }
+    if k == git_COMMIT {
+        git_stored(s, git_tree_of(b))
+        if git_is_cut(r, id) { return 0 }
+        n = 0
+        loop { x = git_parent_of(b, n) if kind(x) != 2 { break } git_stored(s, x) n += 1 }
+        return 0
+    }
+    if k == git_BLOB { return 0 }
+    if not git_is_tree(b) { git_line(r, join(git_texts[23542 : 23551], git_hex(id))) return 1 }
+    at = 0
+    bad = 0
+    while at < len(b) {
+        x = git_entry_id(b, at)
+        m = git_entry_mode(b, at)
+        at = git_entry_next(b, at)
+        if git_is_module(m) { continue }
+        if git_ids_get(seen, x) >= 0 { continue }
+        if git_is_folder(m) { git_stored(s, x) } else { git_ids_put(seen, x, 1) if not git_is_here(r, x) { git_line(r, join(git_texts[23551 : 23562], git_hex(x))) bad += 1 } }
+    }
+    return bad
+}
+fn git_cmd_help(r) {
+    if git_names(r) > 0 { return git_25_help_for(r, git_word(r, 1)) }
+    git_say(r, git_texts[23562 : 23694])
+    git_25_group(r, git_texts[23694 : 23699], git_texts[23699 : 23820])
+    git_25_group(r, git_texts[23820 : 23829], git_texts[23829 : 24122])
+    git_25_group(r, git_texts[24122 : 24133], git_texts[24133 : 24321])
+    git_25_group(r, git_texts[24321 : 24329], git_texts[24329 : 24540])
+    git_25_group(r, git_texts[24540 : 24550], git_texts[24550 : 24759])
+    git_25_group(r, git_texts[24759 : 24763], git_texts[24763 : 24875])
+    git_line(r, git_texts[24875 : 24969])
+    return 0
+}
+fn git_25_group(r, title, t) {
+    git_paint(r, 2)
+    git_line(r, join(git_texts[0 : 1], title))
+    git_paint(r, 1)
+    at = 0
+    while at < len(t) { e = find(t, 0, at) f = find(t, 0, e + 1) git_paint(r, 3) git_say(r, git_padded(join(git_texts[1644 : 1650], t[at : e]), 30)) git_paint(r, 1) git_line(r, t[e + 1 : f]) at = f + 1 }
+}
+fn git_25_help_for(r, c) {
+    t = git_25_more_help(c)
+    if len(t) == 0 { return git_quit(r, join(git_texts[23138 : 23162], c, git_texts[23162 : 23192])) }
+    git_line(r, t)
+    return 0
+}
+fn git_25_more_help(c) {
+    if c == git_texts[18825 : 18830] { return git_texts[24969 : 25485] }
+    if c == git_texts[6065 : 6069] { return git_texts[25485 : 25703] }
+    if c == git_texts[4413 : 4419] { return git_texts[25703 : 26034] }
+    if c == git_texts[3406 : 3409] { return git_texts[26034 : 26332] }
+    if c == git_texts[1553 : 1559] { return git_texts[26332 : 26749] }
+    if c == git_texts[1455 : 1458] { return git_texts[26749 : 27113] }
+    if c == git_texts[4979 : 4983] { return git_texts[27113 : 27234] }
+    if c == git_texts[2681 : 2685] { return git_texts[27234 : 27526] }
+    if c == git_texts[1865 : 1871] { return git_texts[27526 : 27899] }
+    if c == git_texts[3252 : 3258] or c == git_texts[9797 : 9805] { return git_texts[27899 : 28349] }
+    if c == git_texts[3315 : 3322] { return git_texts[28349 : 28597] }
+    if c == git_texts[9214 : 9219] { return git_texts[28597 : 29027] }
+    if c == git_texts[1880 : 1885] { return git_texts[29027 : 29382] }
+    if c == git_texts[1886 : 1891] { return git_texts[29382 : 29695] }
+    if c == git_texts[3963 : 3967] { return git_texts[29695 : 29845] }
+    if c == git_texts[3936 : 3940] { return git_texts[29845 : 30384] }
+    if c == git_texts[1511 : 1517] { return git_texts[30384 : 30573] }
+    if c == git_texts[1964 : 1967] { return git_texts[30573 : 30795] }
+    if c == git_texts[24 : 26] { return git_texts[30795 : 31061] }
+    if c == git_texts[7908 : 7910] { return git_texts[31061 : 31138] }
+    if c == git_texts[1063 : 1069] { return git_texts[31138 : 31359] }
+    if c == git_texts[23249 : 23251] { return git_texts[31359 : 31565] }
+    if c == git_texts[23222 : 23226] { return git_texts[31565 : 31671] }
+    if c == git_texts[23226 : 23232] or c == git_texts[23213 : 23222] or c == git_texts[23241 : 23249] or c == git_texts[23232 : 23241] { return git_texts[31671 : 31876] }
+    return ""
+}
 const git_NT_SECURE = 0
 const git_NT_C = 1
 const git_NT_BUF = 2
@@ -7737,7 +7911,7 @@ fn git_p_now(r) { return host(0) / 1000 }
 fn git_p_zone(r) {
     p = r[git_R_PLACE]
     if kind(p[git_NT_ZONE]) == 2 { return p[git_NT_ZONE] }
-    d = read(git_texts[23055 : 23069])
+    d = read(git_texts[31876 : 31890])
     m = 0
     if kind(d) == 2 { m = number(git_trim(d)) }
     a = m
@@ -7759,7 +7933,7 @@ fn git_p_rename(r, a, b) { return kind(ask(FILES | RENAME << 8, a, b, nil)) == 1
 fn git_p_big(r, name, size) {
     p = r[git_R_PLACE]
     p[git_NT_BIG] = nil
-    if git_starts_at(name, 0, git_texts[23069 : 23076]) {
+    if git_starts_at(name, 0, git_texts[31890 : 31897]) {
         b = sheet(size)
         if kind(b) != 2 { return 0 }
         l = list(3)
@@ -7782,16 +7956,16 @@ fn git_p_big_end(r) {
     if kind(l) == 3 { ok = l[2] == len(l[1]) if ok { ok = kind(write(l[0], l[1])) == 1 } drop(l[1]) p[git_NT_BIG] = nil return ok }
     return kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) == 1
 }
-fn git_26_question(t, secret) { k = git_texts[1549 : 1550] if secret { k = git_texts[2665 : 2666] } return log(join(git_texts[23076 : 23077], k, t)) }
+fn git_26_question(t, secret) { k = git_texts[1549 : 1550] if secret { k = git_texts[2665 : 2666] } return log(join(git_texts[31897 : 31898], k, t)) }
 fn git_p_secret(r, host_, user) {
     git_shown(r)
     if len(user) == 0 {
-        log(join(git_texts[1 : 2], host_, git_texts[23077 : 23284], host_, git_texts[23284 : 23300]))
-        user = git_26_question(join(git_texts[23300 : 23314], host_, git_texts[114 : 116]), 0)
+        log(join(git_texts[1 : 2], host_, git_texts[31898 : 32105], host_, git_texts[32105 : 32121]))
+        user = git_26_question(join(git_texts[32121 : 32135], host_, git_texts[114 : 116]), 0)
         if kind(user) != 2 { return nil }
         if len(user) == 0 { return nil }
     }
-    w = git_26_question(join(git_texts[23314 : 23343], user, git_texts[23343 : 23374]), 1)
+    w = git_26_question(join(git_texts[32135 : 32164], user, git_texts[32164 : 32195]), 1)
     if kind(w) != 2 { return nil }
     if len(w) == 0 { return nil }
     return join(git_trim(user), git_texts[16 : 17], git_trim(w))
@@ -7813,20 +7987,20 @@ fn git_26_tell(p, b) { if p[git_NT_SECURE] { return tell_(p[git_NT_C], b) } retu
 fn git_p_ask(r, q) {
     p = r[git_R_PLACE]
     u = parts_of(q[git_Q_URL])
-    if kind(u) != 2 and kind(u) != 3 { return git_texts[23374 : 23401] }
+    if kind(u) != 2 and kind(u) != 3 { return git_texts[32195 : 32222] }
     until = now() + 30 * SECOND
     p[git_NT_SECURE] = u[0]
     if u[0] { t = secure(u[1], u[2], until) if kind(t[T_WHY]) == 2 { return t[T_WHY] } p[git_NT_C] = t }
-    else { p[git_NT_C] = connect(u[1], u[2], until) if kind(p[git_NT_C]) != 1 { return git_texts[23401 : 23419] } }
+    else { p[git_NT_C] = connect(u[1], u[2], until) if kind(p[git_NT_C]) != 1 { return git_texts[32222 : 32240] } }
     p[git_NT_AT] = 0
     p[git_NT_N] = 0
     p[git_NT_HOW] = 0
     host_ = u[1]
     if u[2] != 80 and u[2] != 443 { host_ = join(host_, git_texts[114 : 115], decimal(u[2])) }
-    h = join(q[git_Q_WAY], git_texts[7 : 8], u[3], join(git_texts[23419 : 23436], host_, git_texts[23436 : 23489], q[git_Q_HEAD]))
+    h = join(q[git_Q_WAY], git_texts[7 : 8], u[3], join(git_texts[32240 : 32257], host_, git_texts[32257 : 32310], q[git_Q_HEAD]))
     n = len(q[git_Q_BODY])
     if q[git_Q_PIECES] { n += r[git_R_SINK][git_S_SIZE] }
-    if q[git_Q_WAY] == git_texts[17917 : 17921] { h = join(h, git_texts[23489 : 23505], decimal(n), git_texts[13475 : 13477]) }
+    if q[git_Q_WAY] == git_texts[17917 : 17921] { h = join(h, git_texts[32310 : 32326], decimal(n), git_texts[13475 : 13477]) }
     ok = git_26_tell(p, join(h, git_texts[13475 : 13477], q[git_Q_BODY]))
     if q[git_Q_PIECES] { k = 0 while ok { x = git_sink_piece(r, k) if len(x) == 0 { break } ok = git_26_tell(p, x) k += 1 } }
     s = git_26_head(p)
@@ -7836,22 +8010,22 @@ fn git_p_ask(r, q) {
 fn git_26_head(p) {
     loop {
         b = p[git_NT_BUF][p[git_NT_AT] : p[git_NT_N]]
-        i = git_where(b, git_texts[23505 : 23509], 0)
+        i = git_where(b, git_texts[32326 : 32330], 0)
         if i >= 0 { break }
-        if len(b) > 60000 { return git_texts[23509 : 23534] }
+        if len(b) > 60000 { return git_texts[32330 : 32355] }
         x = git_26_more(p)
-        if kind(x) != 1 { return git_texts[23534 : 23554] }
-        if x == 0 { return git_texts[23554 : 23595] }
+        if kind(x) != 1 { return git_texts[32355 : 32375] }
+        if x == 0 { return git_texts[32375 : 32416] }
     }
     h = join(b[0 : i + 2])
     p[git_NT_HEAD] = h
     p[git_NT_AT] = p[git_NT_AT] + i + 4
-    if len(h) < 13 { return git_texts[23509 : 23534] }
-    if h[0 : 5] != git_texts[23420 : 23425] { return git_texts[23509 : 23534] }
-    v = git_26_line_in(h, git_texts[23595 : 23612])
-    if kind(v) == 2 { if git_where(git_lower(v), git_texts[23612 : 23619], 0) >= 0 { p[git_NT_HOW] = 2 p[git_NT_LEFT] = 0 return number(h[9 : 12]) } }
-    v = git_26_line_in(h, git_texts[23619 : 23633])
-    if kind(v) == 2 { if not git_is_number(v) { return git_texts[23509 : 23534] } p[git_NT_HOW] = 1 p[git_NT_LEFT] = number(v) }
+    if len(h) < 13 { return git_texts[32330 : 32355] }
+    if h[0 : 5] != git_texts[32241 : 32246] { return git_texts[32330 : 32355] }
+    v = git_26_line_in(h, git_texts[32416 : 32433])
+    if kind(v) == 2 { if git_where(git_lower(v), git_texts[32433 : 32440], 0) >= 0 { p[git_NT_HOW] = 2 p[git_NT_LEFT] = 0 return number(h[9 : 12]) } }
+    v = git_26_line_in(h, git_texts[32440 : 32454])
+    if kind(v) == 2 { if not git_is_number(v) { return git_texts[32330 : 32355] } p[git_NT_HOW] = 1 p[git_NT_LEFT] = number(v) }
     return number(h[9 : 12])
 }
 fn git_26_line_in(h, name) {

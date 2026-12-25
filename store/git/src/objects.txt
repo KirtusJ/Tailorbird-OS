@@ -41,7 +41,7 @@ fn _loose_size(r, d) {
     if len(d) < 8 { return -1 }
     o = bytes(700)
     k = unpacked_start(r, d, o)
-    if k < 8 { return -1 }
+    if k < 7 { return -1 }
     o = o[0 : least(k, 32)]
     e = find(o, 0, 0)
     s = find(o, ' ', 0)

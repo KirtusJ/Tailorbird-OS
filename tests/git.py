@@ -10,6 +10,8 @@ parts:
   server   the same with a server between them: two people with the real git and two with ours clone, commit, push and pull the same things, each pair with a
            server folder of its own behind git http-backend. After each step all of that has to be the same in both worlds. And servers that break off, lie,
            send elsewhere or want a password
+  cuts     the lights go out after the first write of a command, after the second, and so on. Each time the repository has to be sound, no file of the person may be
+           lost, and the same command, given once more, has to bring what it brings without a cut
   faults   the same as twins with mistakes planted into a copy of ours. Each has to be noticed
 
 It makes the program for Linux first, from store/git/src and tests/git/linux.txt, with tools/gather.txt. Needs hall.humboldt in the folder of the system."""
@@ -350,12 +352,71 @@ def rough(program):
         if f.returncode: bad.append('fsck: ' + f.stderr.decode())
     return bad, n
 
+def cuts(program):
+    'what a power cut leaves behind'
+    w = World(f'{TMP}/c{os.getpid()}', program); r = Random(9); A = w.f + '/a'; bad = []; n = 0
+    w.git(w.f, 'init', '-q', A); g = lambda *a: w.git(A, *a, check=True)
+    for i in range(6): put((A,), f'd{i % 2}/f{i}', r.text(30).encode())
+    g('add', '-A'); g('commit', '-qm', 'one'); g('switch', '-qc', 'side')
+    put((A,), 'd0/f0', r.text(30).encode()); put((A,), 'new/x', b'x\n'); os.remove(A + '/d1/f1'); w.now += 9; g('add', '-A'); g('commit', '-qm', 'two'); g('switch', '-q', 'main')
+    put((A,), 'd1/f3', r.text(30).encode()); w.now += 9; g('commit', '-qam', 'three'); put((A,), 'd0/f2', b'mine, in no commit\n'); put((A,), 'unknown', b'nobody knows me\n')
+    for cmd in (['add', '-A'], ['commit', '-am', 'four'], ['switch', 'side'], ['merge', '-m', 'joined', 'side'], ['gc'], ['branch', '-m', 'main', 'other'], ['tag', '-a', 'v1', '-m', 'x'], ['switch', '-c', 'third'], ['rm', 'd1/f5'], ['reset', '--hard', 'HEAD~1']):
+        w.now += 50; B = w.f + '/b'
+        def fresh(): shutil.rmtree(B, ignore_errors=True); shutil.copytree(A, B, symlinks=True)
+        fresh(); y = w.ours(B, *cmd)
+        if y.returncode: bad.append(f'{cmd}: {y.stderr.decode()[-300:]}'); continue
+        end = state(w, B); before = state(w, A)
+        for k in range(200):
+            fresh(); y = w.ours(B, *cmd, more=f'cut {k}'); n += 1
+            if y.returncode == 0: break
+            f = w.git(B, 'fsck', '--strict')
+            if f.returncode: bad.append(f'{cmd} cut after {k} writes: fsck: {f.stderr.decode()[-300:]}'); break
+            h = w.git(B, 'rev-parse', 'HEAD').stdout
+            if h not in (before['head id'], end['head id']): bad.append(f'{cmd} cut after {k}: HEAD is neither the old nor the new commit'); break
+            if cmd[0] != 'reset':
+                for x in ('unknown', 'd0/f2'):
+                    if not os.path.exists(f'{B}/{x}') or open(f'{B}/{x}', 'rb').read() != open(f'{A}/{x}', 'rb').read(): bad.append(f'{cmd} cut after {k}: {x} was lost')
+            y = w.ours(B, *cmd)
+            # a merge that was cut off in the middle is ended by git commit, as git status says
+            if cmd[0] == 'merge' and os.path.exists(B + '/.git/MERGE_HEAD') and b'commit' in y.stderr: y = w.ours(B, 'commit')
+            now = state(w, B)
+            # a commit that was made twice, or a branch that was renamed already, may say no the second time
+            if now['files'] != end['files'] or now['status'] != end['status']: bad.append(f'{cmd} cut after {k}, then done again: {first_difference(now, end)} {y.stderr.decode()[-200:]}'); break
+    return bad, n
+
+FAULTS = [('table.txt', 'if is_folder(mode) { return \'/\' } return 0', 'return 0'), ('history.txt', 'if x != y { return x > y }', 'if x != y { return x < y }'), ('index.txt', 'if ms >= get8(r[R_STOOD], 9) { return -1 }', ''),
+          ('work.txt', 'if x < 0 { if file_id(r, n) == id_at(t, k) { return 0 } }', 'return 0'), ('merge.txt', 'if get4(a, i) <= to {', 'if get4(a, i) < to {'), ('objects.txt', 'e = n + (len(b) - n & -64)', 'e = n + (len(b) - n & -64)') , ('cmd_make.txt', 'if empty > 0 and n > 0 {', 'if empty > 1 and n > 0 {'),
+          ('paths.txt', 'if x >= 0 { return x } }\n        i -= 1', 'if x > 0 { return x } }\n        i -= 1'), ('walk.txt', 'set8(s, i * 8, p | len(x) + 1 << 32)', 'set8(s, i * 8, p | len(x) << 32)'), ('diff.txt', 'if k > before { p += 14', 'if k < before { p += 14'), ('sink.txt', 'if s == 0 { s = 65536 }', ''),
+          ('refs.txt', 'note(r, name, join(old, id), why)', ''), ('renames.txt', 'if s < WHOLE / 2 { continue }', 'if s < WHOLE / 3 { continue }')]
+
+def look(program, repo):
+    'the same words as the real git about a repository with a history'
+    w = World(f'{TMP}/l{os.getpid()}', program); d = repo
+    if not d:
+        d = w.f + '/r'; os.makedirs(d); r = Random(77); w.git(d, 'init', '-q')
+        for i in range(40):
+            for _ in range(r.randint(1, 4)):
+                fs = sorted(files_of(d))
+                if fs and r.random() < .6: f = r.choice(fs); put((d,), f, r.edited(files_of(d)[f].decode('utf8', 'replace')).encode())
+                elif fs and r.random() < .3: f = r.choice(fs); put((d,), r.name(), files_of(d)[f]); os.remove(os.path.join(d, f))
+                else: put((d,), r.name(), r.text().encode())
+            w.now += 5000; w.git(d, 'add', '-A'); w.git(d, 'commit', '-m', r.line() + 'x\n\n' + r.text(4))
+            if i % 9 == 4: w.git(d, 'switch', '-qc', 'b' + str(i), 'HEAD~2')
+            if i % 9 == 8: w.git(d, 'merge', '-q', '-m', 'joined', '-X', 'ours', 'b' + str(i - 4 - 9) if i > 9 else 'main')
+        w.git(d, 'tag', '-a', 'v1', '-m', 'the first tag'); put((d,), 'lamp', b'x\n')
+    bad = []; n = 0
+    for l in 'log|log --oneline --all|log --stat|log -p -8|log --oneline -- lamp coal|log --reverse --oneline|log --no-merges --format=%H_%P_%s_%an_%at|log --oneline HEAD~8..HEAD|show|show v1|show HEAD~2 --stat|diff|diff HEAD~5|diff HEAD~9 HEAD --stat|diff HEAD~9...HEAD --name-status|status --porcelain -b|branch -a|tag|show HEAD^{tree}|ls-files -s|rev-parse HEAD~3 v1'.split('|'):
+        a = l.split(); x = w.git(d, *a); y = w.ours(d, *a); n += 1
+        if x.returncode == 0 and x.stdout != y.stdout:
+            p, q = x.stdout.split(b'\n'), y.stdout.split(b'\n'); i = next((i for i, (g, o) in enumerate(zip(p, q)) if g != o), min(len(p), len(q))); bad.append(f'git {l}: line {i}: {p[i:i + 2]} and ours {q[i:i + 2]} {y.stderr.decode()[-200:]}')
+    return bad, n
+
 def main():
     a = sys.argv[1:]; opt = {'--rounds': '10', '--seed': '1', '--steps': '40', '--repo': ''}
     loud = '-v' in a and not a.remove('-v')
     for k in list(opt):
         if k in a: i = a.index(k); opt[k] = a[i + 1]; del a[i:i + 2]
-    parts = a or ['twins', 'server', 'look', 'faults']; os.makedirs(TMP, exist_ok=True); bad = 0
+    parts = a or ['twins', 'server', 'cuts', 'look', 'faults']; os.makedirs(TMP, exist_ok=True); bad = 0
     program = make(TMP + '/program')
     if 'twins' in parts:
         n = 0
@@ -363,6 +424,19 @@ def main():
             why, k = twins(program, s, int(opt['--steps']), loud); n += k
             if why: bad += 1; print(f'seed {s}: {why}\n')
         print(f'twins: {opt["--rounds"]} pairs of folders, {n} steps, {bad} wrong')
+    if 'cuts' in parts: why, n = cuts(program); bad += len(why); print(f'cuts: {n} times the lights went out, {len(why)} wrong'); [print('  ' + x) for x in why]
+    if 'look' in parts: why, n = look(program, opt['--repo']); bad += len(why); print(f'look: {n} commands, {len(why)} not the same'); [print('  ' + x) for x in why]
+    if 'faults' in parts:
+        k = 0
+        for f in FAULTS:
+            if f[1] == f[2]: continue
+            k += 1; p = make(TMP + '/faulty', f); found = None
+            for s in range(1, 7):
+                found, i = twins(p, s, 60)
+                if found: break
+            if not found: why, i = look(p, ''); found = why and why[0]
+            print(f'fault {k} in {f[0]}: ' + ('noticed: ' + found[:110].replace('\n', ' ') if found else 'NOT NOTICED: ' + f[1])); bad += not found
+        print(f'faults: {k} planted')
     if 'server' in parts:
         n = k = 0
         for s in range(int(opt['--seed']), int(opt['--seed']) + int(opt['--rounds'])):

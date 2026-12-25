@@ -338,7 +338,7 @@ fn cmd_merge(r) {
     if opt(r, "--squash") { return quit(r, "git merge --squash is not supported here") }
     no_more_options(r)
     if end { return _give_up(r) }
-    if go { if not has(p_facts(r, ref_file(r, "MERGE_HEAD"))) { return quit(r, "There is no merge that could go on") } r[R_WORDN] = 1 return cmd_commit(r) }
+    if go { if not has(merging(r)) { return quit(r, "There is no merge that could go on") } r[R_WORDN] = 1 return cmd_commit(r) }
     n = names(r)
     if n > 1 { return quit(r, "Only one branch at a time can be merged here: git merge BRANCH") }
     t = ""
@@ -363,7 +363,7 @@ fn _merge_text(r, t) {
     return join("Merge commit '", t, "'", join(into, "\n"))
 }
 fn _give_up(r) {
-    if not has(p_facts(r, ref_file(r, "MERGE_HEAD"))) { return quit(r, "There is no merge that could be given up") }
+    if not has(merging(r)) { return quit(r, "There is no merge that could be given up") }
     # files that have nothing to do with the merge keep their changes
     t = index(r)
     h = table_of(r, head_tree(r))
@@ -383,7 +383,7 @@ fn _give_up(r) {
 }
 # Commit id is joined with ours. w: what it is called, and the text of the commit
 fn merged(r, id, w, how) {
-    if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) or conflicts(index(r)) > 0 { return quit(r, "Another merge is not finished. Finish it with git commit, or give it up with git merge --abort") }
+    if has(merging(r)) or conflicts(index(r)) > 0 { return quit(r, "Another merge is not finished. Finish it with git commit, or give it up with git merge --abort") }
     x = foreign_work(r)
     if kind(x) == 2 { return quit(r, join(x, " was begun with another git and is not finished. Please finish it there first.")) }
     head = head_id(r)
@@ -404,10 +404,20 @@ fn merged(r, id, w, how) {
     tree_ = tree_with(r, k[1], j[J_CHANGES])
     me = who(r, 1)
     c = commit_new(r, tree_, join(head, id), pair(me, join(me, "\n\n", tidy_text(w[1]))))
+    # if the lights go out while files are written, it is a merge that is not finished, and git commit ends it
+    may_carry(r, j[J_CHANGES])
+    _begun(r, id, tidy_text(w[1]))
     carry_out(r, j[J_CHANGES], 0)
     move_head(r, c, join("merge ", w[0], ": Merge made by the 'ort' strategy."))
+    merge_over(r)
     if not how & M_QUIET { line(r, join("Joined with ", w[0], ". The new commit is ", short(r, c))) _what_came(r, k[1], tree_) }
     return 0
+}
+fn _begun(r, id, text) {
+    ok = p_write(r, ref_file(r, "MERGE_MSG"), text)
+    ok = ok and p_write(r, ref_file(r, "MERGE_MODE"), "")
+    ok = ok and p_write(r, ref_file(r, "MERGE_HEAD"), join(hex(id), "\n"))
+    if not ok { return quit(r, "The disk is full, or cannot be written to. Nothing was changed.") }
 }
 fn _what_came(r, a, b) { c = table(64) tree_changes(r, pair(a, b), c, nil) show_changes(r, renamed(r, in_order(c)), X_STAT) }
 fn _forward_to(r, head, id, w) {
@@ -446,9 +456,7 @@ fn carry_out_marked(r, c, w, j) {
     if len(w[1]) > 0 { if w[1][len(w[1]) - 1] != '\n' { stored(t, "\n") } }
     last = nil
     if s[T_N] > 0 { stored(t, "\n# Conflicts:\n") for i in 0 .. s[T_N] { n = name_at(s, i) if i > 0 { if name_at(s, i - 1) == n { continue } } stored(t, "#\t") stored(t, n) stored(t, "\n") } }
-    if not p_write(r, ref_file(r, "MERGE_MSG"), all_in(t)) { return quit(r, "The disk is full, or cannot be written to. Nothing was changed.") }
-    p_write(r, ref_file(r, "MERGE_MODE"), "")
-    p_write(r, ref_file(r, "MERGE_HEAD"), join(hex(w[0]), "\n"))
+    _begun(r, w[0], all_in(t))
     n = carry_out(r, c, 0)
     if s[T_N] == 0 { return n }
     t = index(r)

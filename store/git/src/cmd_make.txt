@@ -290,20 +290,20 @@ fn cmd_commit(r) {
     if names(r) > 0 or has_dash(r) { return quit(r, "git commit takes no names of files here. Choose them first with git add, then commit.") }
     x = foreign_work(r)
     if kind(x) == 2 { return quit(r, join(x, " was begun with another git and is not finished. Please finish it there, or end it by deleting its files in .git.")) }
-    merging = p_read(r, ref_file(r, "MERGE_HEAD"))
-    if amend and kind(merging) == 2 { return quit(r, "A merge is not finished. Finish it first: git commit") }
+    other = merging(r)
+    if amend and kind(other) == 2 { return quit(r, "A merge is not finished. Finish it first: git commit") }
     if all { _add_known(r) }
     if conflicts(index(r)) > 0 { return quit(r, "Some files still have conflicts. git status names them. Put them right, git add them, and commit again.") }
     head = head_id(r)
     old = nil
     if amend { if kind(head) != 2 { return quit(r, "There is no commit yet that could be changed") } old = object_as(r, head, COMMIT) }
-    if kind(text) != 2 { if amend { text = old[text_from(old) : len(old)] } else if kind(merging) == 2 { text = _without_remarks(p_read(r, ref_file(r, "MERGE_MSG"))) } }
+    if kind(text) != 2 { if amend { text = old[text_from(old) : len(old)] } else if kind(other) == 2 { text = _without_remarks(p_read(r, ref_file(r, "MERGE_MSG"))) } }
     if kind(text) != 2 { return quit(r, "What did you change? Say it in a few words: git commit -m \"what you changed\"") }
     text = tidy_text(text)
     if len(text) == 0 { return quit(r, "The text is empty. Say in a few words what you changed: git commit -m \"what you changed\"") }
     w = list(4)
     w[0] = old
-    w[1] = merging
+    w[1] = other
     w[2] = author
     w[3] = empty
     return _commit(r, text, w, quiet)
@@ -453,7 +453,7 @@ fn cmd_reset(r) {
     id = commit_called(r, t)
     old = head_id(r)
     if not soft { needs_files(r) }
-    if soft and has(p_facts(r, ref_file(r, "MERGE_HEAD"))) { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort") }
+    if soft and has(merging(r)) { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort") }
     if hard { carry_out(r, in_order(to_tree(r, tree_at(r, id), 1)), N_FORCE) }
     if not soft and not hard { index_like(r, tree_at(r, id), list(0)) }
     if kind(old) == 2 { p_write(r, ref_file(r, "ORIG_HEAD"), join(hex(old), "\n")) }
@@ -620,7 +620,7 @@ fn _to(r, t, how) {
     return 0
 }
 fn _where_now(r) { b = branch_now(r) if kind(b) == 2 { return b } return hex(head_id(r)) }
-fn _not_merging(r) { if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) or conflicts(index(r)) > 0 { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort") } return 0 }
+fn _not_merging(r) { if has(merging(r)) or conflicts(index(r)) > 0 { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort") } return 0 }
 # The files of commit id take the place of those of the last commit. Changes that touch none of these files stay
 fn files_to(r, id, how) {
     if how & 1 { return carry_out(r, in_order(to_tree(r, tree_at(r, id), 1)), N_FORCE) }

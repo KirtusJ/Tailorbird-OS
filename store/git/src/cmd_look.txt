@@ -176,12 +176,29 @@ fn how_far(r, b) {
 }
 # Something was begun and not finished, here or by another git
 fn _in_the_middle(r) {
-    if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) {
+    if has(merging(r)) {
         if conflicts(index(r)) > 0 { return line(r, "A merge is not finished. Put the files below right, git add them, then git commit. Or give it up: git merge --abort") }
         return line(r, "A merge is not finished: git commit ends it. Or give it up: git merge --abort")
     }
     x = foreign_work(r)
     if kind(x) == 2 { line(r, join(x, " was begun with another git and is not finished.")) }
+}
+# The other side of a merge that is not finished: the text of MERGE_HEAD, or nil. If the lights went out between the last two steps of a merge, its commit is
+# there and only this file was left over
+fn merging(r) {
+    t = p_read(r, ref_file(r, "MERGE_HEAD"))
+    if kind(t) != 2 { return nil }
+    h = head_id(r)
+    if kind(h) != 2 { return t }
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        x = unhex(t[at : e])
+        if kind(x) == 2 { if not is_here(r, x) { return t } if not is_before(r, x, h) { return t } }
+        at = e + 1
+    }
+    merge_over(r)
+    return nil
 }
 fn foreign_work(r) {
     if has(p_facts(r, ref_file(r, "rebase-merge"))) or has(p_facts(r, ref_file(r, "rebase-apply"))) { return "A rebase" }
