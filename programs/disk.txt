@@ -304,26 +304,14 @@ fn ahci_order(d, order, at, w) {
 fn nvme(s, p) {
     r = pci_memory(p, 0, 0x4000)
     if kind(r) == 0 { return 0 }
-    set4(r, 0x14, 0)
-    end = now() + 5 * SECOND
-    while get4(r, 0x1c) & 1 { if now() > end { return 0 } }
     m = piece(7 * 4096)
     b = physical(m)
-    set4(r, 0x24, 0x3f003f)
-    set8(r, 0x28, b)
-    set8(r, 0x30, b + 4096)
-    set4(r, 0x14, 0x460001)
-    while get4(r, 0x1c) & 1 == 0 { if now() > end or get4(r, 0x1c) & 2 { return 0 } }
     d = list(12)
     d[D_KIND] = 3
     d[D_REGS] = r
     d[D_RINGS] = m
     d[D_BASE] = b
-    # the places of the two queues, and the sign the next answer has
-    d[D_NEXT] = bytes(32)
-    d[D_NEXT][8] = 1
-    d[D_NEXT][24] = 1
-    d[D_PORT] = 4 << (get8(r, 0) >> 32 & 15)
+    if not nvme_begin(d) { return 0 }
     # who are you, and what is the first disk like?
     if not nvme_order(d, 0, nvme_what(6, 0, b + 5 * 4096, 1)) { return 0 }
     d[D_NAME] = text_of(copy_(m[5 * 4096 + 24 : 5 * 4096 + 64]))
@@ -335,13 +323,33 @@ fn nvme(s, p) {
     d[D_SECTORS] = get8(i, 0) << d[D_SHIFT]
     d[D_MOST] = 1024
     if most > 0 and most < 7 { d[D_MOST] = 8 << most }
+    keep_disk(s, d)
+}
+# Off and on again, with empty queues. What was asked before is over then, and nothing of it comes later: neither an answer nor data
+fn nvme_begin(d) {
+    r = d[D_REGS]
+    m = d[D_RINGS]
+    b = d[D_BASE]
+    set4(r, 0x14, 0)
+    end = now() + 5 * SECOND
+    while get4(r, 0x1c) & 1 { if now() > end { return 0 } }
+    paste(m, 0, bytes(5 * 4096))
+    set4(r, 0x24, 0x3f003f)
+    set8(r, 0x28, b)
+    set8(r, 0x30, b + 4096)
+    set4(r, 0x14, 0x460001)
+    while get4(r, 0x1c) & 1 == 0 { if now() > end or get4(r, 0x1c) & 2 { return 0 } }
+    # the places of the two queues, and the sign the next answer has
+    d[D_NEXT] = bytes(32)
+    d[D_NEXT][8] = 1
+    d[D_NEXT][24] = 1
+    d[D_PORT] = 4 << (get8(r, 0) >> 32 & 15)
     q = nvme_what(5, 0, b + 3 * 4096, 0x3f0001)
     set4(q, 44, 1)
     if not nvme_order(d, 0, q) { return 0 }
     q = nvme_what(1, 0, b + 2 * 4096, 0x3f0001)
     set4(q, 44, 0x10001)
-    if not nvme_order(d, 0, q) { return 0 }
-    keep_disk(s, d)
+    return nvme_order(d, 0, q)
 }
 fn copy_(b) { o = bytes(len(b)) paste(o, 0, b) return o }
 fn nvme_what(order, disk, a, w) {
@@ -367,8 +375,9 @@ fn nvme_order(d, i, o) {
     sign = get4(n, i * 16 + 8)
     end = now() + LIMIT
     k = 0
-    while get2(c, 14) & 1 != sign { k += 1 pause(k) if now() > end { return 0 } }
-    ok = get2(c, 14) >> 1 == 0
+    # too late: the queues do not fit any more, and the next order must not take this answer for its own
+    while get2(c, 14) & 1 != sign { k += 1 pause(k) if now() > end { d[D_NEXT] = nil return 0 } }
+    ok = get2(c, 14) >> 1 == 0 and get2(c, 12) == at
     k = (get4(n, i * 16 + 4) + 1) % 64
     if k == 0 { set4(n, i * 16 + 8, sign ^ 1) }
     set4(n, i * 16 + 4, k)
@@ -376,6 +385,7 @@ fn nvme_order(d, i, o) {
     return ok
 }
 fn nvme_run(d, how, at, w) {
+    if kind(d[D_NEXT]) != 2 { if not nvme_begin(d) { d[D_NEXT] = nil return 0 } }
     o = nvme_what("\x02\x01\0"[how], 1, w >> 32, 0)
     n = w & 0xffffffff
     if how < 2 {
@@ -393,5 +403,7 @@ fn nvme_run(d, how, at, w) {
             }
         }
     }
-    return nvme_order(d, 1, o)
+    ok = nvme_order(d, 1, o)
+    if kind(d[D_NEXT]) != 2 { if not nvme_begin(d) { d[D_NEXT] = nil } }
+    return ok
 }

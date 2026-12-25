@@ -199,7 +199,7 @@ class Model:
         q = token & 255
         if not 0 < q < 128: return 0
         a = self.p[q]
-        return q if a.state == ASKS and a.serial == token >> 8 and a.to == p else 0
+        return q if a.state == ASKS and a.serial == token >> 8 and a.to == p and q not in self.p[p].line else 0      # who stands in the line was not heard yet
     # ---- sheets
     def record(self, p, n):
         if not 0 < n <= 0x20000000: return None

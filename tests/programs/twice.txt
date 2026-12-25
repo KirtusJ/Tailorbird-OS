@@ -1,0 +1,37 @@
+# Test: a server answers the same message twice, while who asked has already asked again and stands in its line
+use os, words
+fn main(role) {
+    if kind(role) != 2 { return server() }
+    if role[0] == 'x' { return bystander(role) }
+    id = role[0] - 'a' + 1
+    bad = 0
+    for i in 1 .. 41 { v = ask(14 , id * 1000 + i, nil, nil) if v != id * 1000 + i { bad += 1 } }
+    log(join("client ", role, " is done, wrong answers: ", decimal(bad), "\n"))
+}
+# has nothing to do with any of it
+fn bystander(role) { for i in 0 .. 60 { t = now() while now() - t < 3000000 { } sleep(1000000) } log(join("bystander ", role, " is done\n")) }
+fn one_(role) {
+    x = list(1) x[0] = role
+    o = options(join("t ", role), ALLRIGHTS, 1 << 24, x)
+    return begin("start", o)
+}
+fn server() {
+    log("TWICE: begin\n")
+    serve(14)
+    one_("a") one_("b") one_("c") one_("x1") one_("x2")
+    n = 0
+    until = now() + 6 * SECOND
+    while now() < until {
+        m = wait(now() + SECOND)
+        if kind(m) != 2 { continue }
+        if what(m) < 0 { continue }
+        v = int(m, 0)
+        n += 1
+        reply(m, v)
+        # by now the same one has asked again
+        sleep(2000000)
+        if n % 5 == 0 { reply(m, 999999) }
+    }
+    log(join("TWICE: messages ", decimal(n), "\nTWICE: end\n"))
+    host(5, 22, 2)
+}
