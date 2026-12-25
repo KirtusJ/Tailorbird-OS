@@ -400,7 +400,7 @@ fn said_by(s, page, talk, o) {
     named = 0
     first = 0
     loop {
-        d = ask(MODELS | M_MORE << 8, j, now() + 300 * SECOND, nil)
+        d = ask(MODELS | M_MORE << 8, j, now() + 1800 * SECOND, nil)
         if kind(d) != 2 or len(d) == 0 { break }
         if first == 0 { first = now() }
         if n + len(d) > len(all) { b = bytes((n + len(d)) * 2) paste(b, 0, all[0 : n]) all = b }

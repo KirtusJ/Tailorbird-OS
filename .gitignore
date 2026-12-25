@@ -7,3 +7,8 @@ target/
 hall.humboldt
 hall.humboldt.canary
 tests/tmp/
+made.iso
+made.log
+canary.made
+*.head
+*.tail

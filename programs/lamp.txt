@@ -1,0 +1,321 @@
+# The lamp: a model that runs on this computer and needs no network. Server 15. This process answers and coordinates; the calculating is done by
+# workers, processes of their own, each with its share of the model (lib/lamp.txt). They meet through this one: whoever is at a meeting place asks
+# it, and it answers when all are there. Nothing is loaded before the first question.
+#
+# ask(LAMP | L_ASK << 8, talk, words, where)   talk as in programs/models.txt. where: "" for the model on the partition "Model", or a file. 1, or why not
+# ask(LAMP | L_MORE << 8)                      the next piece of the answer, "" when it is over, nil if something went wrong
+# ask(LAMP | L_HOW << 8)                       how it stands: 1 loading, 2 reading the question, 3 answering, 0 nothing, 4 went wrong; how far, of how much; why
+use os, words, disk, files, stall, lamp, token
+const HEADMOST = 16777216
+const S_STATE = 0
+const S_N = 1           # workers
+const S_KIDS = 2        # their numbers
+const S_BOARD = 3
+const S_G = 4           # facts about the model
+const S_TOKENS = 5
+const S_WHERE = 6
+const S_WHY = 7
+const S_ALL = 8         # what was said and is to be said, u32 for each piece: S_READ of them went through the model, S_LONG are known
+const S_READ = 9
+const S_LONG = 10
+const S_LEFT = 11       # how many words may still be written
+const S_HERE = 12       # tokens of the workers who wait at a meeting, and how many
+const S_HOWMANY = 13
+const S_CLIENT = 14     # who waits for a piece, or 0
+const S_TEXT = 15       # what was written and not taken yet, and how much
+const S_TEXTN = 16
+const S_OVER = 17
+const S_NEXTLOAD = 18   # which worker may load now
+const S_LOADS = 19      # those who wait for that
+const S_START = 20      # numbers of the pieces that begin and end a turn
+const S_END = 21
+const S_LOADED = 22
+const S_ASKED = 23      # so many pieces the question had
+const S_COLD = 24       # 1: always the likeliest word (for tests)
+const S_BOUND = 25      # where what was written before began, for the picture of how far it is
+const S_NOWAVX = 26
+
+fn main(role, i, n, where) {
+    if kind(role) == 2 { return worker(number(i), number(n), where) }
+    s = list(27)
+    for k in 0 .. 27 { s[k] = 0 }
+    s[S_WHERE] = ""
+    s[S_WHY] = ""
+    s[S_KIDS] = bytes(16 * 8)
+    s[S_HERE] = bytes(16 * 8)
+    s[S_LOADS] = bytes(16 * 8)
+    s[S_TEXT] = bytes(65536)
+    serve(LAMP)
+    loop { m = wait(-1) w = what(m) if w == -2 { ended_(s, m) } else if w >= 0 { answer(s, m, w) } }
+}
+fn answer(s, m, w) {
+    if w == L_MEET { return arrived(s, m) }
+    if w == L_BOARD { return lend(m, s[S_BOARD]) }
+    if w == L_TURN { k = int(m, 0) if k == s[S_NEXTLOAD] { return reply(m, 1) } set8(s[S_LOADS], (k & 15) * 8, get8(m, 0)) return 0 }
+    if w == L_LOADED { reply(m, 1) return one_loaded(s, arg(m, 0)) }
+    if w == L_HOW { return reply(m, how(s)) }
+    if w == L_MORE {
+        if s[S_STATE] == 4 { return reply(m, nil) }
+        s[S_CLIENT] = get8(m, 0)
+        return hand_out(s)
+    }
+    if w == L_ASK { return reply(m, asked(s, m)) }
+    return reply(m, nil)
+}
+fn how(s) {
+    o = bytes(32 + len(s[S_WHY]))
+    set8(o, 0, s[S_STATE])
+    if s[S_STATE] == 1 { set8(o, 8, s[S_NEXTLOAD]) set8(o, 16, s[S_N]) } else { set8(o, 8, s[S_READ] - s[S_BOUND]) set8(o, 16, s[S_ASKED] - s[S_BOUND]) }
+    set8(o, 24, s[S_LONG])
+    paste(o, 32, s[S_WHY])
+    return o
+}
+fn fails(s, why) {
+    s[S_STATE] = 4
+    s[S_WHY] = why
+    log(join("lamp: ", why, "\n"))
+    for i in 0 .. s[S_N] { p = get8(s[S_KIDS], i * 8) if p > 0 { host(5, 8, p) } }
+    paste(s[S_KIDS], 0, bytes(128))
+    s[S_N] = 0
+    s[S_G] = 0
+    if s[S_CLIENT] != 0 { host(5, 3, s[S_CLIENT], nil) s[S_CLIENT] = 0 }
+    return why
+}
+# A worker is gone. 6: the processor does not know an instruction
+fn ended_(s, m) {
+    for i in 0 .. s[S_N] { if ended_in(m, get8(s[S_KIDS], i * 8)) {
+        r = host(5, 9, get8(s[S_KIDS], i * 8))
+        k = 0
+        if kind(r) == 2 { k = get8(r, 0) & 255 }
+        set8(s[S_KIDS], i * 8, 0)
+        if k == 6 { return fails(s, "this processor has no AVX2, which a model on this computer needs") }
+        if k == 37 or k == 38 { return fails(s, "there is not enough memory for this model") }
+        return fails(s, join("a part of the lamp stopped: ", decimal(k)))
+    } }
+}
+
+# ---- A question
+fn asked(s, m) {
+    if s[S_STATE] == 1 or s[S_STATE] == 2 or s[S_STATE] == 3 { return "it is still answering somebody else" }
+    talk = arg(m, 0)
+    where = arg(m, 2)
+    if kind(talk) != 2 or kind(where) != 2 { return "that was no question" }
+    if kind(s[S_G]) != 3 or where != s[S_WHERE] { r = opened_(s, copied(where)) if kind(r) == 2 { return r } }
+    cold = 0
+    if len(talk) > 0 { cold = talk[0] == '!' }
+    s[S_COLD] = cold
+    o = bytes(s[S_G][G_ROOM] * 4)
+    n = turns(s, talk, o)
+    if n + 32 > s[S_G][G_ROOM] { return "the question is too long for this model" }
+    s[S_LEFT] = least(int(m, 1), s[S_G][G_ROOM] - n - 1)
+    # what it has already read need not be read again, if the question goes on where the last one ended
+    same = 0
+    while same < s[S_READ] and same < n { if get4(o, same * 4) != get4(s[S_ALL], same * 4) { break } same += 1 }
+    if same < s[S_READ] or same >= n { s[S_READ] = 0 }
+    s[S_BOUND] = s[S_READ]
+    s[S_ALL] = o
+    s[S_LONG] = n
+    s[S_ASKED] = n
+    s[S_TEXTN] = 0
+    s[S_OVER] = 0
+    if s[S_LOADED] == s[S_N] { s[S_STATE] = 2 go_on(s) } else { s[S_STATE] = 1 }
+    return 1
+}
+# The way the family Qwen3.5 was taught: each turn has a beginning, a name and an end. An answer without thinking aloud begins with an empty thought
+fn turns(s, talk, o) {
+    t = s[S_TOKENS]
+    n = 0
+    at = 0
+    k = 0
+    while at < len(talk) {
+        e = find(talk, 30, at)
+        who = "user\n"
+        if k == 0 { who = "system\n" } else if k & 1 == 0 { who = "assistant\n<think>\n\n</think>\n\n" }
+        n = marked(s, o, n, s[S_START])
+        n = named(s, who, o, n)
+        n = tokens(t, trim(talk[at : e]), o, n)
+        n = marked(s, o, n, s[S_END])
+        n = tokens(t, "\n", o, n)
+        at = e + 1
+        k += 1
+    }
+    n = marked(s, o, n, s[S_START])
+    return named(s, "assistant\n<think>\n\n</think>\n\n", o, n)
+}
+fn marked(s, o, n, k) { if n * 4 + 4 <= len(o) { set4(o, n * 4, k) return n + 1 } return n }
+# With <think> and </think>, which are pieces of their own
+fn named(s, w, o, n) {
+    t = s[S_TOKENS]
+    i = find(w, '<', 0)
+    n = tokens(t, w[0 : i], o, n)
+    if i == len(w) { return n }
+    n = marked(s, o, n, token_of(t, "<think>"))
+    n = tokens(t, "\n\n", o, n)
+    n = marked(s, o, n, token_of(t, "</think>"))
+    return tokens(t, "\n\n", o, n)
+}
+
+# ---- Opening a model
+fn opened_(s, where) {
+    fails(s, "")
+    s[S_STATE] = 0
+    s[S_READ] = 0
+    g = list(LAMP_FACTS)
+    r = source(g, where)
+    if kind(r) == 2 { return r }
+    h = bytes(HEADMOST)
+    if kind(read_into(g, h, 0)) != 2 { return "the model cannot be read" }
+    r = model_begin(g, h)
+    if kind(r) == 2 { return r }
+    size = model_size(g)
+    # a program can hold a little less than 800 MB, and more workers than cores do not help otherwise
+    n = 1
+    cores = host(5, 20, 11)
+    while n < 8 and (n * 2 <= cores and n < 4 or size / n > 740000000) { n = n * 2 }
+    if size / n > 740000000 { return "this model is too large for this system" }
+    if size + n * 100000000 + 600000000 > host(5, 20, 5) << 12 { return join("this computer has too little free memory for this model: it needs ", decimal((size + n * 100000000 + 600000000) / 1000000000 + 1), " GB") }
+    t = token_list(h, g[G_WORDS], g[G_VOC])
+    s[S_START] = token_of(t, "<|im_start|>")
+    s[S_END] = token_of(t, "<|im_end|>")
+    if s[S_START] < 0 or s[S_END] < 0 { return "this model has no pieces for the beginning and the end of a turn" }
+    # what is written stands in t. The file is not needed any more
+    t[T_HEAD] = ""
+    g[G_HEAD] = ""
+    s[S_TOKENS] = t
+    s[S_BOARD] = sheet(BOARD)
+    s[S_N] = n
+    s[S_WHERE] = where
+    s[S_LOADED] = 0
+    s[S_NEXTLOAD] = 0
+    s[S_HOWMANY] = 0
+    paste(s[S_LOADS], 0, bytes(128))
+    g[G_ROOM] = room_for(g)
+    g[G_N] = n
+    s[S_G] = g
+    log(join("lamp: a model of ", decimal(size / 1000000), join(" MB for ", decimal(n), " workers\n")))
+    for i in 0 .. n {
+        x = list(4)
+        x[0] = "worker"
+        x[1] = decimal(i)
+        x[2] = decimal(n)
+        x[3] = where
+        q = options("lamp", SYSTEM | TIMES | LOGS | 1 << 8 + DISK | 1 << 8 + FILES | 1 << 8 + LAMP, 1610000000, x)
+        paste(q, 64, "/models")
+        paste(q, 128, "/-")
+        set4(q, 28, 1)
+        p = begin("lamp", q)
+        if p < 0 { return fails(s, "a part of the lamp could not be started") }
+        set8(s[S_KIDS], i * 8, p)
+    }
+    return 1
+}
+fn room_for(g) { if g[G_E] > 2560 { return 2048 } return 4096 }
+fn model_size(g) {
+    t = 0
+    h = g[G_HEAD]
+    at = g[G_TENSORS]
+    for i in 0 .. g[G_PARTS] { n = get8(h, at) e = at + 8 + n d = get4(h, e) o = list(4) o[0] = get8(h, e + 4) o[1] = 1 if d > 1 { o[1] = get8(h, e + 12) } o[2] = get4(h, e + 4 + d * 8) t += row_bytes(o) * o[1] at = e + 4 + d * 8 + 12 }
+    return t
+}
+# Where a model is: a file, or the partition for it, on whichever disk that is
+fn source(g, where) {
+    x = list(3)
+    x[0] = 0
+    g[G_SRC] = x
+    g[G_READ] = 0
+    if len(where) > 0 { x[0] = where if kind(ask(FILES | FACTS << 8, where, nil, nil)) != 2 { return "there is no such model" } return 1 }
+    n = ask(DISK | DISKS << 8, nil, nil, nil)
+    if kind(n) != 1 { return "there is no disk" }
+    b = ask(DISK | BUFFER << 8, nil, nil, nil)
+    if kind(b) != 2 { return "the disk does not answer" }
+    g[G_BUF] = b
+    for d in 0 .. n {
+        if kind(ask(DISK | READ << 8, d | 34 << 8, 0, 0)) != 1 { continue }
+        if b[512 : 520] != "EFI PART" or get4(b, 596) != 128 or get8(b, 584) != 2 { continue }
+        for i in 0 .. 128 { if b[1024 + i * 128 : 1040 + i * 128] == "TAILORBIRD MODEL" { x[1] = d x[2] = get8(b, 1056 + i * 128) return 1 } }
+    }
+    return "there is no model on this computer. Get one under Models, or use the release that brings one"
+}
+fn one_loaded(s, why) {
+    if kind(why) == 2 { return fails(s, copied(why)) }
+    s[S_LOADED] = s[S_LOADED] + 1
+    s[S_NEXTLOAD] = s[S_NEXTLOAD] + 1
+    if s[S_NEXTLOAD] < 16 { p = get8(s[S_LOADS], s[S_NEXTLOAD] * 8) if p != 0 { set8(s[S_LOADS], s[S_NEXTLOAD] * 8, 0) host(5, 3, p, 1) } }
+}
+
+# ---- Meetings. At the end of a step nobody is let go before there is something new to do
+fn arrived(s, m) {
+    set8(s[S_HERE], s[S_HOWMANY] * 8, get8(m, 0))
+    s[S_HOWMANY] = s[S_HOWMANY] + 1
+    if s[S_HOWMANY] < s[S_N] { return 0 }
+    if int(m, 0) { return stepped(s) }
+    all_go(s)
+}
+fn all_go(s) { n = s[S_HOWMANY] s[S_HOWMANY] = 0 h = s[S_HERE] for i in 0 .. n { host(5, 3, get8(h, i * 8), 1) } }
+fn stepped(s) {
+    b = s[S_BOARD]
+    # the first time they come here they have only just loaded
+    if get8(b, 24) == 0 { set8(b, 24, 1) if s[S_STATE] == 1 { s[S_STATE] = 2 log("lamp: lit\n") return go_on(s) } return 0 }
+    s[S_READ] = s[S_READ] + 1
+    if s[S_READ] == s[S_LONG] { chosen(s) }
+    if s[S_OVER] == 0 { go_on(s) }
+}
+# The next piece goes through the model. Only at the end of what is known the answer is wanted
+fn go_on(s) {
+    if s[S_HOWMANY] < s[S_N] { return 0 }
+    b = s[S_BOARD]
+    set8(b, 0, get4(s[S_ALL], s[S_READ] * 4))
+    set8(b, 8, s[S_READ])
+    set8(b, 16, s[S_READ] + 1 == s[S_LONG])
+    all_go(s)
+}
+# One of the 20 likeliest, each as often as it is likely, a little colder than taught
+fn chosen(s) {
+    s[S_STATE] = 3
+    l = s[S_BOARD][B_L : B_L + s[S_G][G_VOC] * 4]
+    if s[S_COLD] { k = host(5, "lamp_best", l) } else { k = host(5, "lamp_draw", l, get8(random(8), 0)) }
+    if k == s[S_END] or token_text(s[S_TOKENS], k) == "<|endoftext|>" or s[S_LEFT] <= 0 { s[S_OVER] = 1 s[S_STATE] = 5 if s[S_LEFT] <= 0 { s[S_WHY] = "the answer became longer than was allowed" } else { s[S_WHY] = "" } return hand_out(s) }
+    s[S_LEFT] = s[S_LEFT] - 1
+    set4(s[S_ALL], s[S_LONG] * 4, k)
+    s[S_LONG] = s[S_LONG] + 1
+    t = token_text(s[S_TOKENS], k)
+    if s[S_TEXTN] + len(t) <= len(s[S_TEXT]) { paste(s[S_TEXT], s[S_TEXTN], t) s[S_TEXTN] = s[S_TEXTN] + len(t) }
+    hand_out(s)
+}
+# Whole letters only: one of several bytes waits for its last
+fn hand_out(s) {
+    if s[S_CLIENT] == 0 { return 0 }
+    n = s[S_TEXTN]
+    t = s[S_TEXT]
+    e = n
+    if not s[S_OVER] { i = n - 1 while i >= 0 and i > n - 4 { if t[i] < 128 { break } if t[i] >= 192 { need = 2 + (t[i] >= 224) + (t[i] >= 240) if n - i < need { e = i } break } i -= 1 } }
+    if e > 0 { host(5, 3, s[S_CLIENT], t[0 : e]) s[S_CLIENT] = 0 paste(t, 0, copied(t[e : n])) s[S_TEXTN] = n - e return 1 }
+    if s[S_OVER] { host(5, 3, s[S_CLIENT], "") s[S_CLIENT] = 0 }
+}
+
+# ---- A worker
+fn worker(i, n, where) {
+    # if the processor does not know this, it ends here and not in the middle of loading
+    host(5, "lamp_blocks", bytes(1024), bytes(292))
+    if ask(LAMP | L_TURN << 8, i, nil, nil) != 1 { return 1 }
+    g = list(LAMP_FACTS)
+    r = source(g, where)
+    if kind(r) != 2 {
+        h = bytes(HEADMOST)
+        r = "the model cannot be read"
+        if kind(read_into(g, h, 0)) == 2 { r = model_begin(g, h) }
+    }
+    g[G_I] = i
+    g[G_N] = n
+    if kind(r) != 2 { g[G_ROOM] = room_for(g) r = model_hold(g) }
+    g[G_BOARD] = ask(LAMP | L_BOARD << 8, nil, nil, nil)
+    ask(LAMP | L_LOADED << 8, r, nil, nil)
+    if kind(r) == 2 or kind(g[G_BOARD]) != 2 { return 1 }
+    loop {
+        if ask(LAMP | L_MEET << 8, 1, nil, nil) != 1 { return 1 }
+        if get8(g[G_BOARD], 8) == 0 { model_forget(g) }
+        model_step(g)
+    }
+}
+fn meet(g) { ask(LAMP | L_MEET << 8, 0, nil, nil) }
+fn big(n) { if n > 65536 { return sheet(n) } return bytes(n) }

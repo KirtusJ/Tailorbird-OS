@@ -856,3 +856,95 @@ fn lamp_best(l: write f32[n], n) -> u64
     return b
   link none
     return 0
+fn largest(l: read f32[n], n) -> u64
+    b = 0
+    if n == 0 -> done
+    x: f32 = l[0]
+    i = 0
+  link next
+    y: f32 = l[i]
+    if y <= x -> less
+    x = y
+    b = i
+  link less
+    i += 1
+    if i < n -> next
+  link done
+    return b
+fn drawn(share: write f64[20], which: read u64[20], r) -> u64
+    room: local f64[2]
+    x: f64 = share[0]
+    room[0] = x
+    i = 0
+  link weigh
+    x: f64 = share[i]
+    y: f64 = room[0]
+    x = x - y
+    x = x * 1.4285714285714286
+    e: f64 = ex(x)
+    share[i] = e
+    i += 1
+    if i < 20 -> weigh
+    s: f64 = 0.0
+    i = 0
+  link sum
+    x = share[i]
+    s = s + x
+    i += 1
+    if i < 20 -> sum
+    s = s * 0.8
+    # up to where 80 % are reached
+    t: f64 = 0.0
+    i = 0
+  link most
+    x = share[i]
+    t = t + x
+    if t >= s -> enough
+    i += 1
+    if i < 20 -> most
+  link enough
+    r = r >> 12
+    y: f64 = r
+    y = y * 0.0000000000000002
+    y = y * 1.1102230246251565
+    y = y * t
+    t = 0.0
+    i = 0
+  link find
+    x = share[i]
+    t = t + x
+    if t > y -> found
+    i += 1
+    if i < 19 -> find
+  link found
+    k = which[i]
+    return k
+# The largest goes to place i of the two lists, and is made the smallest
+fn one_more(l: write f32[n], n, share: write f64[20], which: write u64[20], i) -> u64 gives result <= 1
+    k = largest(l, n)
+    if k >= n -> none
+    if i >= 20 -> none
+    which[i] = k
+    x: f32 = l[k]
+    y: f64 = x
+    share[i] = y
+    x = -1000000000.0
+    l[k] = x
+    return 1
+  link none
+    return 0
+# One of the 20 largest, drawn by r, a number of chance: each as often as e^(its value / 0.7) says, and only of those that make up the first 80 % of
+# that. They are made the smallest on the way
+fn lamp_draw(l: write f32[n], n, r) -> u64
+    share: local f64[20]
+    which: local u64[20]
+    i = 0
+  link next
+    k = one_more(l, n, share, which, i)
+    if k == 0 -> none
+    i += 1
+    if i < 20 -> next
+    k = drawn(share, which, r)
+    return k
+  link none
+    return 0

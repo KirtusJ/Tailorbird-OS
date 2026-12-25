@@ -2,6 +2,7 @@
 # puts the key into the request, for the one address that belongs to that model. What comes back is text, and only text.
 #
 # /settings/models has a line for each model: name | kind | address | what it is called there | tokens at most in an answer
+#   kind local: a model on this computer (programs/lamp.txt). The address is a file, or - for the one the release brings
 #   kind anthropic: the Messages interface of Anthropic, kind openai: the chat interface that OpenAI began and that most servers for
 #   models on a computer of one's own offer too (llama.cpp, Ollama, vLLM, LM Studio)
 # /secret/models/NAME has the key, if it needs one. The file server shows that folder to nobody but this program.
@@ -151,7 +152,10 @@ fn begun(s, m, name, talk) {
     x[1] = talk
     x[2] = decimal(words)
     x[3] = trim(key)
-    o = options("model", SYSTEM | RANDOMS | TIMES | 1 << 8 + NET | 1 << 8 + MODELS, 1 << 27, x)
+    # one that runs here never gets near the network
+    to = NET
+    if part_of(l, 1) == "local" { to = LAMP }
+    o = options("model", SYSTEM | RANDOMS | TIMES | 1 << 8 + to | 1 << 8 + MODELS, 1 << 27, x)
     paste(o, 64, "/-")
     paste(o, 128, "/-")
     p = begin("models", o)
@@ -206,7 +210,27 @@ fn from_worker(s, m, w) {
 
 # ---- The other half: a process of its own for each question, which knows the key and one address, and no files
 fn over(why, a, b) { ask(MODELS | M_END << 8, why, a, b) return 0 }
+# A model on this computer gets a page of its own about how to answer: the one for large models would take it many minutes to read
+fn here_(line, talk, words) {
+    w = part_of(line, 2)
+    if w == "-" { w = "" }
+    e = find(talk, 30, 0)
+    r = ask(LAMP | L_ASK << 8, join(host(5, 12, "lamp.txt", 0), talk[e : len(talk)]), words, w)
+    if kind(r) == 0 { return over("the part of the system for it does not answer", 0, 0) }
+    if kind(r) == 2 { return over(r, 0, 0) }
+    n = 0
+    loop {
+        d = ask(LAMP | L_MORE << 8, nil, nil, nil)
+        h = ask(LAMP | L_HOW << 8, nil, nil, nil)
+        if kind(h) != 2 { return over("the part of the system for it stopped", 0, n) }
+        if kind(d) != 2 { return over(h[32 : len(h)], 0, n) }
+        if len(d) == 0 { return over(h[32 : len(h)], get8(h, 16), n) }
+        n += 1
+        on(d)
+    }
+}
 fn work(line, talk, words, key) {
+    if part_of(line, 1) == "local" { return here_(line, talk, words) }
     u = parts_of(part_of(line, 2))
     if kind(u) == 0 { return over("its address in the list makes no sense", 0, 0) }
     if u[0] == 0 and not nearby(u[1]) { return over("this address is far away and has no encryption (https)", 0, 0) }

@@ -17,8 +17,8 @@ const LIMIT = 10000000000    # nanoseconds
 fn main() {
     s = list(13)
     # for each program that asks its number, a buffer, and where that is
-    s[8] = list(4)
-    s[9] = bytes(64)
+    s[8] = list(PLACES)
+    s[9] = bytes(PLACES * 16)
     s[10] = 0
     s[11] = 0
     find_all(s)
@@ -94,25 +94,22 @@ fn turn(s) {
     }
     reply(m, 1)
 }
-# Every program that asks has a buffer of its own, up to 4 of them.
+# Every program that asks has a buffer of its own, up to 16 of them. A place is given to somebody else only when its program is no longer there
+const PLACES = 16
 fn buffer(s, m) {
     t = s[9]
     who = get8(m, 0)
     free = -1
-    for i in 0 .. 4 {
-        o = get8(t, i * 16)
-        if o == who { return lend(m, s[8][i]) }
-        # one that is no longer there leaves its place to the next of its kind
-        if o == 0 or free < 0 and o & 63 == who & 63 { free = i }
-    }
-    if free < 0 { free = 3 }
+    for i in 0 .. PLACES { o = get8(t, i * 16) if o == who { return lend(m, s[8][i]) } if o == 0 and free < 0 { free = i } }
+    if free < 0 { l = listing() for i in 0 .. PLACES { if free < 0 and get8(row_in(l, get8(t, i * 16)), L_TOKEN) != get8(t, i * 16) { free = i } } }
+    if free < 0 { return reply(m, nil) }
     if kind(s[8][free]) == 0 { s[8][free] = piece(1 << 20) }
     if kind(s[8][free]) == 0 { return reply(m, nil) }
     set8(t, free * 16, who)
     set8(t, free * 16 + 8, physical(s[8][free]))
     return lend(m, s[8][free])
 }
-fn buffer_of(s, m) { for i in 0 .. 4 { if get8(s[9], i * 16) == get8(m, 0) { return get8(s[9], i * 16 + 8) } } return -1 }
+fn buffer_of(s, m) { for i in 0 .. PLACES { if get8(s[9], i * 16) == get8(m, 0) { return get8(s[9], i * 16 + 8) } } return -1 }
 fn done(r) { if r { return 1 } return nil }
 # how: 0 read, 1 write, 2 make safe. at: first sector. w: how many | physical address << 32. 1 if it worked
 fn run(d, how, at, w) {

@@ -1,0 +1,66 @@
+# Both releases, made again from their sources and started, on machines with support for emulators. What it finds stands in the notes of each run.
+name: release
+on:
+  push:
+    branches: [main, claude-1/release]
+    paths: ['.github/workflows/release.yml', 'tailorbird.iso', 'RELEASE']
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  HUMBOLDT: 32e42db
+  CANARY: 40454ed08d8c0da3f647e7894f0ff05c27acad36
+  MODEL: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf
+  MODEL_SHA256: 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8
+  ACCEL: kvm
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          sudo chmod 666 /dev/kvm && ls -l /dev/kvm
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 ovmf xorriso gdisk mtools dosfstools
+          pip install --break-system-packages -q pillow pycdlib
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1; nproc; free -g | sed -n 2p; grep -m1 'model name' /proc/cpuinfo
+      - name: From the sources
+        run: |
+          git clone -q https://github.com/KirtusJ/Humboldt ../humboldt && git -C ../humboldt checkout -q $HUMBOLDT
+          git clone -q https://github.com/KirtusJ/Canary ../canary && git -C ../canary checkout -q $CANARY
+          sh tools/make.sh ../humboldt ../canary
+          A=$(sha256sum < made.iso | cut -c1-64); B=$(sha256sum < tailorbird.iso | cut -c1-64)
+          if [ $A = $B ]; then echo "::notice title=The same bytes::tailorbird.iso $A"; else echo "::warning title=Other bytes::made here $A, in the repository $B"; fi
+      - name: The release without a model
+        run: |
+          python3 tests/release.py "$PWD/tailorbird.iso" 2048 > out.txt 2>&1; r=$?; cat out.txt
+          echo "::notice title=tailorbird.iso::$(grep -v '^good.*sgdisk' out.txt | tail -22 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
+      - name: Conversations
+        run: |
+          sh tests/console.sh ../humboldt/humboldt kernel.canary /tmp/con.img; pip install --break-system-packages -q mcp || true
+          for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1; r=$?; echo "::notice title=36 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || tail -30 out.txt; done
+      - name: The model
+        run: curl -sSL --fail --retry 5 -o model.gguf "$MODEL" && echo "$MODEL_SHA256  model.gguf" | sha256sum -c
+      - name: The release with a model, a conversation in lines
+        run: |
+          sh tests/with_model.sh ../humboldt/humboldt kernel.canary model.gguf /tmp/lines.iso console
+          for q in 'what is a canary in a coal mine?' 'a shopping list with bread, milk and three more things for a breakfast'; do
+            ASK="$q" timeout 1500 python3 tests/lamp_talk.py /tmp/lines.iso 11000 4 1400 > out.txt 2>&1; cat out.txt
+            echo "::notice title=Qwen 9B::$(tail -c 3000 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          done; rm /tmp/lines.iso
+      - name: The release with a model, as people use it
+        run: |
+          sh tests/with_model.sh ../humboldt/humboldt kernel.canary model.gguf /tmp/tailorbird-qwen9b.iso && rm model.gguf
+          timeout 1500 python3 tests/release.py /tmp/tailorbird-qwen9b.iso 4096 forms exact drive > out.txt 2>&1; r=$?; cat out.txt
+          echo "::notice title=tailorbird-qwen9b.iso::$(tail -22 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
+      - name: Into the release
+        if: hashFiles('RELEASE') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T=$(head -1 RELEASE); cd /tmp; split -b 1900M -d -a 1 tailorbird-qwen9b.iso tailorbird-qwen9b.iso.; sha256sum tailorbird-qwen9b.iso tailorbird-qwen9b.iso.* $GITHUB_WORKSPACE/tailorbird.iso | sed "s|$GITHUB_WORKSPACE/||" > SHA256SUMS; cat SHA256SUMS
+          rm tailorbird-qwen9b.iso
+          gh release view "$T" -R $GITHUB_REPOSITORY > /dev/null 2>&1 || gh release create "$T" -R $GITHUB_REPOSITORY --prerelease --target $GITHUB_SHA --title "Tailorbird OS $T" --notes-file $GITHUB_WORKSPACE/RELEASE
+          gh release upload "$T" -R $GITHUB_REPOSITORY --clobber $GITHUB_WORKSPACE/tailorbird.iso SHA256SUMS tailorbird-qwen9b.iso.*
+          echo "::notice title=Published::$(awk '{printf "%s%%0A", $0}' SHA256SUMS)"

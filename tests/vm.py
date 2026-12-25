@@ -5,6 +5,7 @@ As a program: vm.py IMAGE [--opt "more for QEMU"] ACTION...
   m:X,Y move    c:X,Y click    d:X,Y double click    g:X,Y,X,Y drag    b:N state of the buttons
 WAIT is how long r waits, OUT the folder for pictures and the log."""
 import atexit, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+ACCEL = os.environ.get('ACCEL', 'tcg,thread=multi')      # kvm where there is /dev/kvm
 OUT = os.environ.get('OUT', tempfile.gettempdir() + '/tailorbird-os') + '/'
 os.makedirs(OUT, exist_ok=True)
 def firmware():
@@ -23,7 +24,7 @@ class VM:
         s.name = OUT + name; code, vars = firmware(); shutil.copy(vars, s.name + '.vars'); s.serial = s.name + '.log'
         for f in (s.name + '.mon', s.name + '.ser', s.serial):
             if os.path.exists(f): os.remove(f)
-        s.p = subprocess.Popen(f'qemu-system-x86_64 -machine {machine} -m {memory} -smp {cores} -accel tcg,thread=multi -cpu {cpu} -drive if=pflash,format=raw,readonly=on,file={code} -drive if=pflash,format=raw,file={s.name}.vars -display none -vga {vga} -chardev socket,id=s0,path={s.name}.ser,server=on,wait=off,logfile={s.serial} -serial chardev:s0 -monitor unix:{s.name}.mon,server,nowait -no-reboot {disk} {more}'.split(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE); atexit.register(lambda: s.on() and s.p.kill())
+        s.p = subprocess.Popen(f'qemu-system-x86_64 -machine {machine} -m {memory} -smp {cores} -accel {ACCEL} -cpu {cpu} -drive if=pflash,format=raw,readonly=on,file={code} -drive if=pflash,format=raw,file={s.name}.vars -display none -vga {vga} -chardev socket,id=s0,path={s.name}.ser,server=on,wait=off,logfile={s.serial} -serial chardev:s0 -monitor unix:{s.name}.mon,server,nowait -no-reboot {disk} {more}'.split(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE); atexit.register(lambda: s.on() and s.p.kill())
         for _ in range(200):
             try: s.m = socket.socket(socket.AF_UNIX); s.m.connect(s.name + '.mon'); break
             except OSError: time.sleep(.05)

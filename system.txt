@@ -14,6 +14,7 @@ program fetch programs/fetch.txt
 program web programs/web.txt
 program weigh programs/weigh.txt
 program models programs/models.txt
+program lamp programs/lamp.txt
 program partners programs/partners.txt
 program builder programs/builder.txt
 program kitmaker programs/kitmaker.txt
@@ -120,6 +121,8 @@ file lib/jpeg.txt lib/jpeg.txt
 file lib/make.txt lib/make.txt
 file lib/json.txt lib/json.txt
 file lib/stall.txt lib/stall.txt
+file lib/lamp.txt lib/lamp.txt
+file lib/token.txt lib/token.txt
 file lib/net.txt lib/net.txt
 file lib/online.txt lib/online.txt
 file lib/mark.txt lib/mark.txt
@@ -134,6 +137,7 @@ file lib/journal.txt lib/journal.txt
 file lib/tools.txt lib/tools.txt
 file lib/voice.txt lib/voice.txt
 file lib/talk.txt lib/talk.txt
+file lamp.txt assets/lamp.txt
 file voice.txt assets/voice.txt
 file journal.txt assets/journal.txt
 file starters.txt assets/starters.txt

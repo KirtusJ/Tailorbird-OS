@@ -3,6 +3,14 @@ use os
 const WEIGH = 10        # servers
 const MODELS = 11
 const TAILOR = 12
+const LAMP = 15        # a model on this computer, programs/lamp.txt
+const L_ASK = 1
+const L_MORE = 2
+const L_HOW = 3
+const L_MEET = 4        # these are for its own workers
+const L_BOARD = 5
+const L_TURN = 6
+const L_LOADED = 7
 # What can be allowed (kernel/layout.txt)
 const A_WRITE = 1
 const A_REMOVE = 2
