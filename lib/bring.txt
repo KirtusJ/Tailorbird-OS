@@ -1,0 +1,99 @@
+# Brings something from an address on the web whose size and checksum are known before. If the connection breaks it goes on where it was.
+# Whoever uses this has a function bring_told(d): it is called about twice a second.
+use os, words, url, http, crypto, version
+const B_WHERE = 0       # the address now, after others pointed there
+const B_SIZE = 1
+const B_GOT = 2
+const B_INTO = 3        # as much memory as it is large
+const B_TOLD = 4
+const B_WHY = 5         # a sentence for people, if it did not work
+# The bytes, or nil. w[0]: the address, w[1]: how many bytes, w[2]: SHA-256 of them as 64 letters. On nil w[3] says why
+fn bring(w) {
+    d = list(6)
+    d[B_WHERE] = w[0]
+    d[B_SIZE] = w[1]
+    d[B_GOT] = 0
+    d[B_TOLD] = 0
+    d[B_INTO] = sheet(w[1] + 1)
+    if kind(d[B_INTO]) != 2 { w[3] = "There is not enough free memory to download it. Close some programs and try again." return nil }
+    tries = 0
+    loop {
+        before_ = d[B_GOT]
+        why = bring_go(d)
+        if d[B_GOT] == d[B_SIZE] { break }
+        if starts(why, "!") { drop(d[B_INTO]) w[3] = copied(why[1 : len(why)]) return nil }
+        if d[B_GOT] > before_ { tries = 0 }
+        tries += 1
+        if tries > 5 { drop(d[B_INTO]) w[3] = join("The download stopped, and trying again did not help: ", why, ". Check the network, then try again.") return nil }
+        sleep(tries * SECOND)
+    }
+    b = d[B_INTO][0 : w[1]]
+    if bring_sum(b) != w[2] { drop(d[B_INTO]) w[3] = "What was downloaded is not what the shop's list describes: its checksum is a different one. It was thrown away. Try again later." return nil }
+    return b
+}
+fn bring_sum(b) { h = sha256(b) o = bytes(64) for i in 0 .. 32 { paste(o, i * 2, hex_text(h[i], 2)) } return o }
+# From where it is up to the end, or until something breaks. Why it ended. ! : trying again is no use
+fn bring_go(d) {
+    for hops in 0 .. 6 {
+        u = parts_of(d[B_WHERE])
+        if kind(u) == 0 { return "!The shop's list has an address in it that makes no sense." }
+        until = now() + 30 * SECOND
+        c = list(2)
+        c[0] = u[0]
+        if u[0] { c[1] = secure(u[1], u[2], until) if kind(c[1][T_WHY]) == 2 { return c[1][T_WHY] } }
+        else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return join(u[1], " does not answer") } }
+        r = bring_ask(d, c, u)
+        if u[0] { hang_up(c[1][T_C]) } else { hang_up(c[1]) }
+        if r != "again" { return r }
+    }
+    return "!The address of the download leads in circles."
+}
+fn bring_ask(d, c, u) {
+    at = u[1]
+    if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
+    q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/", VERSION, "\r\nAccept: */*\r\nConnection: close\r\n")
+    if d[B_GOT] > 0 { q = join(q, "Range: bytes=", decimal(d[B_GOT]), "-\r\n") }
+    q = join(q, "\r\n")
+    if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
+    if not ok { return "the connection broke" }
+    return bring_take(d, c)
+}
+fn bring_take(d, c) {
+    b = bytes(65536)
+    n = 0
+    head = -1
+    while head < 0 {
+        p = some_from(c, now() + 60 * SECOND)
+        if kind(p) != 2 { return "nothing came for a minute" }
+        if len(p) == 0 or n + len(p) > len(b) { return "the answer broke off" }
+        paste(b, n, p)
+        n += len(p)
+        head = where_is(b[0 : n], "\r\n\r\n", 0, 0)
+    }
+    h = b[0 : head + 2]
+    code = 0
+    if n > 12 { code = number(b[9 : 12]) }
+    if code >= 301 and code <= 308 and code != 304 {
+        l = header(h, "location")
+        if kind(l) != 2 { return "!The address of the download leads nowhere." }
+        if len(l) == 0 { return "!The address of the download leads nowhere." }
+        d[B_WHERE] = copied(whole_url(d[B_WHERE], l))
+        return "again"
+    }
+    if code != 206 and not (code == 200 and d[B_GOT] == 0) { return join("!The server does not have this file any more, or does not give it out (answer ", decimal(code), "). Try again later.") }
+    bring_keep(d, b[head + 4 : n])
+    while d[B_GOT] < d[B_SIZE] {
+        p = some_from(c, now() + 60 * SECOND)
+        if kind(p) != 2 { return "nothing came for a minute" }
+        if len(p) == 0 { return "the connection broke" }
+        bring_keep(d, p)
+        if now() - d[B_TOLD] > SECOND / 2 { d[B_TOLD] = now() bring_told(d) }
+    }
+    return ""
+}
+# More than was announced is not taken
+fn bring_keep(d, p) {
+    if len(p) > d[B_SIZE] - d[B_GOT] { p = p[0 : d[B_SIZE] - d[B_GOT]] }
+    paste(d[B_INTO], d[B_GOT], p)
+    d[B_GOT] = d[B_GOT] + len(p)
+}
