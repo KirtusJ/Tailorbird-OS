@@ -57,6 +57,7 @@ fn cmd_add(r) {
     k[K_ALL] = 1
     look_now(r, k)
     if known { u = table(1) }
+    _conflicts_too(r, c, specs)
     _are_there(r, specs, u, force)
     _add_all(r, in_order(c), u)
     return 0
@@ -375,10 +376,26 @@ fn _add_known(r) {
     c = table(64)
     k = look_through(r, c, nil, list(0))
     look_now(r, k)
-    if conflicts(index(r)) > 0 { _add_conflicts(r, c) }
+    _conflicts_too(r, c, list(0))
     _add_all(r, in_order(c), table(1))
 }
-fn _add_conflicts(r, c) { return 0 }
+# Whoever adds a file with a conflict says that it is right as it lies there now, or that it should be gone
+fn _conflicts_too(r, c, specs) {
+    t = index(r)
+    last = -1
+    for i in 0 .. in_place(t) {
+        if stage_at(t, i) == 0 or flags_at(t, i) & GONE { continue }
+        n = name_at(t, i)
+        if last >= 0 { if name_at(t, last) == n { if stage_at(t, i) == 2 { _mode_of(c, n, mode_at(t, i)) } continue } }
+        last = i
+        if not in_specs(specs, n, 0) { continue }
+        f = p_facts(r, work_name(r, n))
+        new = nil
+        if kind(f) == 2 { if f[0] == 1 { new = both(mode_at(t, i), no_id()) } }
+        change(c, n, both(mode_at(t, i), id_at(t, i)), new)
+    }
+}
+fn _mode_of(c, n, m) { i = c[T_N] - 1 if i >= 0 { if name_at(c, i) == n { set4(row(c, i), D_MODE, m) } } }
 fn _without_remarks(t) {
     if kind(t) != 2 { return nil }
     o = store(len(t) + 1)

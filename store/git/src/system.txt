@@ -1,0 +1,211 @@
+# git in Tailorbird OS: what it needs of the system, and nothing else. All other files know nothing about it.
+# The terminal gives it the words of the person, each with a 0 behind it, and the folder. It answers with log(), which the terminal shows at once. A question
+# to the person is a log(), too: it begins with a byte 7 and ? or *, and * means that nobody should see what is typed. What was typed is the answer to it.
+use os, files, net, url, words, tls
+const NT_SECURE = 0      # the connection: 1 with TLS, and what the library made of it
+const NT_C = 1
+const NT_BUF = 2         # what came and nobody has taken yet
+const NT_AT = 3
+const NT_N = 4
+const NT_HEAD = 5        # the head of the answer
+const NT_LEFT = 6        # so much is still to come, of the whole or of this chunk
+const NT_HOW = 7         # 0 until the server ends it, 1 it said how long it is, 2 in chunks, 3 it is over
+const NT_BIG = 8         # a file in pieces for a disk that takes only whole ones: [name, bytes, how many are there], or nil
+const NT_ZONE = 9
+data SETTINGS = "/packages/git/files/config"
+fn main(words_, folder) {
+    if kind(words_) != 2 { words_ = "" }
+    if kind(folder) != 2 { folder = "/" }
+    # tried by hand: one text with spaces between the words
+    if len(words_) > 0 { if words_[len(words_) - 1] != 0 { words_ = join(words_) for i in 0 .. len(words_) { if words_[i] == ' ' { words_[i] = 0 } } words_ = join(words_, "\0") } }
+    r = begun(words_, folder)
+    p = list(10)
+    p[NT_BUF] = bytes(131072)
+    p[NT_HOW] = 3
+    r[R_PLACE] = p
+    r[R_COLOUR] = 1
+    r[R_MOST] = 100
+    s = obey(r)
+    shown(r)
+    return s
+}
+fn p_say(r, b) { log(b) }
+fn p_quit(r, why) { log(join("\x04", why, "\n")) host(5, 8, 0) }
+fn p_now(r) { return host(0) / 1000 }
+fn p_zone(r) {
+    p = r[R_PLACE]
+    if kind(p[NT_ZONE]) == 2 { return p[NT_ZONE] }
+    d = read("/settings/zone")
+    m = 0
+    if kind(d) == 2 { m = number(trim(d)) }
+    a = m
+    s = "+"
+    if m < 0 { a = 0 - m s = "-" }
+    z = join(s, digits(a / 60, 2), digits(a % 60, 2))
+    p[NT_ZONE] = z
+    return z
+}
+fn p_global(r) { return SETTINGS }
+
+# ---- Files
+fn p_read(r, name) { return read(name) }
+fn p_some(r, name, from, n) { return ask(FILES | SOME << 8, name, from, n) }
+fn p_facts(r, name) { if len(name) == 0 { name = "/" } f = ask(FILES | FACTS << 8, name, nil, nil) if kind(f) != 2 { return nil } return f }
+fn p_list(r, name) { if len(name) == 0 { name = "/" } l = ask(FILES | LIST << 8, name, nil, nil) if kind(l) != 2 { return nil } return l }
+fn p_write(r, name, b) { return kind(write(name, b)) == 1 }
+fn p_remove(r, name, all) { return kind(ask(FILES | REMOVE << 8, name, all, nil)) == 1 }
+fn p_folder(r, name) { return kind(ask(FILES | FOLDER << 8, name, nil, nil)) == 1 }
+fn p_rename(r, a, b) { return kind(ask(FILES | RENAME << 8, a, b, nil)) == 1 }
+# A large file comes in pieces. Disks of other systems (/disks) take only whole files: for them it is gathered in memory
+fn p_big(r, name, size) {
+    p = r[R_PLACE]
+    p[NT_BIG] = nil
+    if starts_at(name, 0, "/disks/") {
+        b = sheet(size)
+        if kind(b) != 2 { return 0 }
+        l = list(3)
+        l[0] = join(name)
+        l[1] = b
+        l[2] = 0
+        p[NT_BIG] = l
+        return 1
+    }
+    return kind(ask(FILES | COMING << 8, name, size, nil)) == 1
+}
+fn p_piece(r, b) {
+    l = r[R_PLACE][NT_BIG]
+    if kind(l) == 3 { paste(l[1], l[2], b) l[2] = l[2] + len(b) return 1 }
+    return kind(ask(FILES | PIECE_OF << 8, b, nil, nil)) == 1
+}
+fn p_big_end(r) {
+    p = r[R_PLACE]
+    l = p[NT_BIG]
+    if kind(l) == 3 { ok = l[2] == len(l[1]) if ok { ok = kind(write(l[0], l[1])) == 1 } drop(l[1]) p[NT_BIG] = nil return ok }
+    return kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) == 1
+}
+
+# ---- The person
+fn _question(t, secret) { k = "?" if secret { k = "*" } return log(join("\x07", k, t)) }
+fn p_secret(r, host_, user) {
+    shown(r)
+    if len(user) == 0 {
+        log(join("\x01", host_, " wants to know who you are.\n\x02The password is usually not the one you type on the website, but an access token: a long password only for programs, which you make in the settings of the website. It is sent to ", host_, " and not kept.\n\x01"))
+        user = _question(join("User name for ", host_, ": "), 0)
+        if kind(user) != 2 { return nil }
+        if len(user) == 0 { return nil }
+    }
+    w = _question(join("Password or access token for ", user, " (what you type is not shown): "), 1)
+    if kind(w) != 2 { return nil }
+    if len(w) == 0 { return nil }
+    return join(trim(user), "\0", trim(w))
+}
+
+# ---- The network
+fn p_near(r, h) { i = find(h, ':', 0) return nearby(h[0 : i]) }
+fn _more(p) {
+    if p[NT_AT] == p[NT_N] { p[NT_AT] = 0 p[NT_N] = 0 }
+    until = now() + 120 * SECOND
+    if p[NT_SECURE] { p[NT_C][T_UNTIL] = until b = hear_(p[NT_C]) } else { b = receive(p[NT_C], until) }
+    if kind(b) != 2 { return nil }
+    if len(b) == 0 { return 0 }
+    if p[NT_N] + len(b) > len(p[NT_BUF]) { paste(p[NT_BUF], 0, p[NT_BUF][p[NT_AT] : p[NT_N]]) p[NT_N] = p[NT_N] - p[NT_AT] p[NT_AT] = 0 }
+    if p[NT_N] + len(b) > len(p[NT_BUF]) { return nil }
+    paste(p[NT_BUF], p[NT_N], b)
+    p[NT_N] = p[NT_N] + len(b)
+    return 1
+}
+fn _tell(p, b) { if p[NT_SECURE] { return tell_(p[NT_C], b) } return send_all(p[NT_C], b) }
+# Asks, and reads the head of the answer. The number of the answer, or why there is none
+fn p_ask(r, q) {
+    p = r[R_PLACE]
+    u = parts_of(q[Q_URL])
+    if kind(u) != 2 and kind(u) != 3 { return "this address makes no sense" }
+    until = now() + 30 * SECOND
+    p[NT_SECURE] = u[0]
+    if u[0] { t = secure(u[1], u[2], until) if kind(t[T_WHY]) == 2 { return t[T_WHY] } p[NT_C] = t }
+    else { p[NT_C] = connect(u[1], u[2], until) if kind(p[NT_C]) != 1 { return "it does not answer" } }
+    p[NT_AT] = 0
+    p[NT_N] = 0
+    p[NT_HOW] = 0
+    host_ = u[1]
+    if u[2] != 80 and u[2] != 443 { host_ = join(host_, ":", decimal(u[2])) }
+    h = join(q[Q_WAY], " ", u[3], join(" HTTP/1.1\r\nHost: ", host_, "\r\nUser-Agent: git/tailorbird-0.1\r\nConnection: close\r\n", q[Q_HEAD]))
+    n = len(q[Q_BODY])
+    if q[Q_PIECES] { n += r[R_SINK][S_SIZE] }
+    if q[Q_WAY] == "POST" { h = join(h, "Content-Length: ", decimal(n), "\r\n") }
+    ok = _tell(p, join(h, "\r\n", q[Q_BODY]))
+    if q[Q_PIECES] { k = 0 while ok { x = sink_piece(r, k) if len(x) == 0 { break } ok = _tell(p, x) k += 1 } }
+    # a server that says no may do so before it has heard everything
+    s = _head(p)
+    if kind(s) != 1 { p_done(r) }
+    return s
+}
+fn _head(p) {
+    loop {
+        b = p[NT_BUF][p[NT_AT] : p[NT_N]]
+        i = where(b, "\r\n\r\n", 0)
+        if i >= 0 { break }
+        if len(b) > 60000 { return "the answer makes no sense" }
+        x = _more(p)
+        if kind(x) != 1 { return "the connection broke" }
+        if x == 0 { return "it ended the connection without an answer" }
+    }
+    h = join(b[0 : i + 2])
+    p[NT_HEAD] = h
+    p[NT_AT] = p[NT_AT] + i + 4
+    if len(h) < 13 { return "the answer makes no sense" }
+    if h[0 : 5] != "HTTP/" { return "the answer makes no sense" }
+    v = _line_in(h, "transfer-encoding")
+    if kind(v) == 2 { if where(lower(v), "chunked", 0) >= 0 { p[NT_HOW] = 2 p[NT_LEFT] = 0 return number(h[9 : 12]) } }
+    v = _line_in(h, "content-length")
+    if kind(v) == 2 { if not is_number(v) { return "the answer makes no sense" } p[NT_HOW] = 1 p[NT_LEFT] = number(v) }
+    return number(h[9 : 12])
+}
+fn _line_in(h, name) {
+    at = find(h, '\n', 0) + 1
+    while at < len(h) { e = find(h, '\n', at) i = find(h, ':', at) if i < e { if lower(h[at : i]) == name { return trim(h[i + 1 : e]) } } at = e + 1 }
+    return nil
+}
+fn p_head(r, name) { return _line_in(r[R_PLACE][NT_HEAD], name) }
+# The next bytes of the answer, "" when it is over, nil if it broke
+fn p_answer(r) {
+    p = r[R_PLACE]
+    loop {
+        if p[NT_HOW] == 3 { return "" }
+        if p[NT_HOW] == 2 and p[NT_LEFT] == 0 { x = _chunk(p) if x < 0 { return nil } if x == 0 { p[NT_HOW] = 3 } continue }
+        if p[NT_HOW] == 1 and p[NT_LEFT] == 0 { p[NT_HOW] = 3 continue }
+        if p[NT_AT] == p[NT_N] {
+            x = _more(p)
+            if kind(x) != 1 { return nil }
+            if x == 0 { if p[NT_HOW] != 0 { return nil } p[NT_HOW] = 3 }
+            continue
+        }
+        n = p[NT_N] - p[NT_AT]
+        if p[NT_HOW] > 0 { n = least(n, p[NT_LEFT]) p[NT_LEFT] = p[NT_LEFT] - n }
+        at = p[NT_AT]
+        p[NT_AT] = at + n
+        return join(p[NT_BUF][at : at + n])
+    }
+}
+# The line with the length of the next chunk, perhaps behind the end of the last one: 1, or 0 for the last one, -1 if it makes no sense
+fn _chunk(p) {
+    loop {
+        b = p[NT_BUF][p[NT_AT] : p[NT_N]]
+        i = 0
+        while i < len(b) { if b[i] != 13 and b[i] != 10 { break } i += 1 }
+        e = find(b, '\n', i)
+        if e < len(b) { break }
+        if len(b) > 1000 { return -1 }
+        x = _more(p)
+        if kind(x) != 1 { return -1 }
+        if x == 0 { return -1 }
+    }
+    v = 0
+    k = i
+    while k < e { d = nibble(b[k]) if d < 0 { break } v = v << 4 | d k += 1 if k - i > 8 { return -1 } }
+    if k == i { return -1 }
+    p[NT_AT] = p[NT_AT] + e + 1
+    p[NT_LEFT] = v
+    return v > 0
+}
+fn p_done(r) { p = r[R_PLACE] if kind(p[NT_C]) == 0 { return 0 } if p[NT_SECURE] { hang_up(p[NT_C][T_C]) } else { hang_up(p[NT_C]) } p[NT_C] = nil p[NT_HOW] = 3 return 0 }

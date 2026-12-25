@@ -429,7 +429,7 @@ fn cmd_pull(r) {
     if n == 2 { only = list(1) only[0] = word(r, 2) }
     else {
         if kind(b) != 2 { return quit(r, "You are on no branch, so it is not known what to bring. git pull origin BRANCH") }
-        if kind(setting(r, join("branch.", b, ".merge"))) != 2 { return quit(r, join("Branch ", b, " goes with no branch of a server yet. Which one do you mean? git pull origin ", b, join("\nTo keep that in mind for later: git branch -u origin/", b))) }
+        if kind(setting(r, join("branch.", b, ".merge"))) != 2 { fetch_from(r, o, pair(nil, 0), how / M_QUIET & 1) return quit(r, join("Branch ", b, " goes with no branch of a server yet. Which one do you mean? git pull origin ", b, join("\nTo keep that in mind for later: git branch -u origin/", b))) }
     }
     f = fetch_from(r, o, pair(only, 0), how / M_QUIET & 1)
     # the line that is meant for this branch, or the only one
