@@ -33,6 +33,7 @@ program taylor programs/taylor.txt
 program desk programs/desk.txt
 program status programs/status.txt
 program backdrop programs/backdrop.txt
+program carry programs/carry.txt
 program terminal programs/terminal.txt
 program files_ programs/folder.txt
 program text programs/text.txt
@@ -89,7 +90,7 @@ file files_.icon assets/icons/files_.icon
 file macaw.icon assets/icons/macaw.icon
 file guide.icon assets/icons/guide.icon
 file gallery.icon assets/icons/gallery.icon
-file alex.icon assets/icons/alex.icon
+file humboldt.icon assets/icons/humboldt.icon
 file taylor/away.sprite assets/taylor/away.sprite
 file taylor/done0.sprite assets/taylor/done0.sprite
 file taylor/done1.sprite assets/taylor/done1.sprite
@@ -225,3 +226,8 @@ file programs/mcp.txt programs/mcp.txt
 file programs/tailorbird.txt programs/tailorbird.txt
 file programs/web.txt programs/web.txt
 file gate/gate.s gate/gate.s
+file lib/bring.txt lib/bring.txt
+file lib/sha.txt lib/sha.txt
+file lib/shop.txt lib/shop.txt
+file lib/version.txt lib/version.txt
+file lib/zone.txt lib/zone.txt

@@ -175,7 +175,7 @@ fn compiled(s, d, f) {
     if not is_saved(join(f, "/program"), p) or not is_saved(join(f, "/code"), r[32 : len(r)]) or not is_saved(join(f, "/sum"), shop_hex(sha256(p))) { return no_room() }
     return ""
 }
-fn end_of(p) { loop { m = wait(EVER) if what(m) == -2 { if is_gone(m, p) { return result_of(p) } } } }
+fn end_of(p) { loop { m = wait(EVER) if what(m) == -2 { if ended_in(m, p) { return result_of(p) } } } }
 
 # ---- The list of what is installed. The version before stands in /packages/NAME/before
 fn listed(d, name, v) {

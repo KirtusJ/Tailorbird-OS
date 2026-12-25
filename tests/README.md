@@ -25,6 +25,9 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `net_state.py IMAGE [CARD]`, image from `console.sh` | is there a network? This file plays one and takes it apart: cable, addresses, router, names, what is behind them. Each time the system has to say so, soon, and with the right reason |
 | `release.py FILE.iso` | a release as people use it: written to a stick, unpacked onto one, in a drive for CDs, and started each way. sgdisk, fsck.vfat, xorriso and pycdlib say whether it is sound |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
+| `shop.py HUMBOLDT KERNEL` | a shop that this file plays: 16 packages, most of them wrong in some way. Installing, updating, going back, uninstalling, stopping, downloads that break, lists that are old or none, and a program that tries to get out of its folder. 57 answers are compared |
+| `windows.py HUMBOLDT KERNEL [--size WxH] [--press]` | every window, looked at by a machine: text that is cut off or lies over other text, buttons that do nothing. `faulty` as a name tries a window with planted faults |
+| `zones.py HUMBOLDT` | the time in 407 places against Python's zoneinfo |
 | `usb_net.py HUMBOLDT KERNEL` | a network over USB comes and goes, once as CDC-ECM and once as RNDIS. With `NET=usb DISK=usb` in front, `talk.py` and `gallery.py` go over it too |
 | `gallery.py HUMBOLDT KERNEL` | a server that this file plays gives models: whole ones, one that breaks off three times, a wrong one, one that is too large, none. What lies on the disk afterwards is compared |
 | `again.sh HUMBOLDT KERNEL` | 1,200 connections by programs that end at once. Does everybody get an answer? |

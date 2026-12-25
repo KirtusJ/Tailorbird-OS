@@ -1064,6 +1064,7 @@ fn one_order(s, m) {
     }
     # an order for a disk that is gone finds out, and perhaps it is back
     if s[S_BAD] and s[S_DISK] >= 0 and now() - s[S_LOOKED] > SECOND / 4 { s[S_LOOKED] = now() if away(s) { back(s) } }
+    if w == VOLUMES or w == EJECT { if stall_of(m) != 0 { return reply(m, nil) } return reply(m, ask(STICKS | w << 8, arg(m, 0), nil, nil)) }
     if w == STARTED_FROM { if stall_of(m) != 0 { return reply(m, nil) } b = ask(STICKS | STARTED_FROM << 8, nil, nil, nil) if kind(b) == 2 { b = join("/disks/", b) } return reply(m, b) }
     if w == PIECE_OF or w == COMPLETE { if stall_of(m) != 0 { return reply(m, nil) } if w == PIECE_OF { return reply(m, piece_came(s, m, a)) } r = nil if completed(s, m) { r = 1 } return reply(m, r) }
     n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER or w == COMING)

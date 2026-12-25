@@ -6,6 +6,7 @@ use os, disk, files, words
 const D_BUF = 0         # 1 MiB, shared with the disk driver
 const D_VOLS = 1        # up to 8
 const D_SEEN = 2        # so many disks were looked at
+const D_OUT = 3         # which of them were taken out by word: a byte for each number
 
 const V_DISK = 0
 const V_FIRST = 1       # its first sector
@@ -26,6 +27,7 @@ const V_HIGH = 15
 const V_FREE = 16       # free clusters
 const V_INFO = 17       # sector that also says how many (32), or 0
 const V_SIGN = 18       # 16 bytes that no other partition has, or fewer
+const V_START = 19      # 1: a part that a computer starts from
 const S_FROM = 13       # an order: which disk was this system started from? Its name, or nil if that is not known, or if two of them look the same
 
 # What was found in a folder
@@ -35,7 +37,8 @@ const E_AT = 2          # where its entry is, 32 bytes
 const E_FROM = 3        # where its long name starts, or the same
 
 fn main() {
-    s = list(3)
+    s = list(4)
+    s[D_OUT] = bytes(1024)
     s[D_VOLS] = list(8)
     s[D_SEEN] = 0
     n = 0
@@ -52,6 +55,8 @@ fn turn(s) {
     n = arg(m, 0)
     if get8(m, 56) & SERVES == 0 { return reply(m, nil) }
     if w == S_FROM { return reply(m, started_from(s)) }
+    if w == VOLUMES { return reply(m, all_volumes(s)) }
+    if w == EJECT { if kind(n) != 2 { return reply(m, nil) } return reply(m, ejected(s, n)) }
     if kind(n) != 2 { return reply(m, nil) }
     if len(n) > 0 { n = n[1 : len(n)] }
     if len(n) == 0 {
@@ -101,6 +106,84 @@ fn sectors(v, how, w, from) { return kind(ask(DISK | how << 8, v[V_DISK] | w >> 
 fn safe(v) { return kind(ask(DISK | FLUSH << 8, v[V_DISK], nil, nil)) == 1 }
 
 # ---- Which disks there are
+data EFIPART = 28 73 2a c1 1f f8 d2 11 ba 4b 00 a0 c9 3e c9 3b
+fn all_volumes(s) {
+    from = started_from(s)
+    if kind(from) != 2 { from = "" }
+    look(s)
+    o = ""
+    for i in 0 .. 8 {
+        v = s[D_VOLS][i]
+        if kind(v) != 3 { continue }
+        k = v[V_START]
+        if v[V_NAME] == from { k = 2 }
+        room = ""
+        if k == 0 { if table_there(s, v) { room = join(decimal((v[V_MOST] - 2) * v[V_EACH] * 512), "|", decimal(v[V_FREE] * v[V_EACH] * 512)) } }
+        if len(room) == 0 { room = join(decimal((v[V_MOST] - 2) * v[V_EACH] * 512), "|0") }
+        o = join(o, v[V_NAME], "|", decimal(k), join("|", disk_called(s, v[V_DISK]), "|", room, join("|FAT", decimal(v[V_BITS]), "|", decimal(plugged(v[V_DISK])), "\n")))
+    }
+    # and those with nothing on them that can be read here
+    for d in 0 .. s[D_SEEN] {
+        a = ask(DISK | ABOUT << 8, d, nil, nil)
+        if kind(a) != 2 { continue }
+        k = 0
+        for i in 0 .. 8 { if kind(s[D_VOLS][i]) == 3 { if s[D_VOLS][i][V_DISK] == d { k = 1 } } }
+        if d < 1024 { if s[D_OUT][d] { continue } }
+        if k == 0 { o = join(o, disk_called(s, d), "|3|", disk_called(s, d), join("|", decimal(get8(a, 0) * 512), "|0|", format_of(s, d), join("|", decimal(plugged(d)), "\n"))) }
+    }
+    return o
+}
+fn plugged(d) { k = ask(DISK | PLUGGED << 8, d, nil, nil) if kind(k) != 1 { return 0 } return k }
+fn disk_called(s, d) {
+    a = ask(DISK | ABOUT << 8, d, nil, nil)
+    if kind(a) != 2 { return "disk" }
+    n = trim(copied(a[8 : len(a)]))
+    for i in 0 .. len(n) { if n[i] == '|' or n[i] < 32 { n[i] = ' ' } }
+    return n
+}
+# What a disk that cannot be read here calls its format, for a sentence about it
+fn format_of(s, d) {
+    b = s[D_BUF]
+    if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { return "" }
+    if get2(b, 510) != 0xaa55 { return "empty" }
+    h = bytes(34 * 512)
+    paste(h, 0, b[0 : 34 * 512])
+    o = format_at(s, d, 0)
+    if h[512 : 520] == "EFI PART" {
+        n = get4(h, 512 + 84)
+        if n < 128 or n > 4096 { return o }
+        for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / n) { if get8(h, 1024 + i * n + 32) > 0 and len(o) == 0 { o = format_at(s, d, get8(h, 1024 + i * n + 32)) } }
+        return o
+    }
+    for i in 0 .. 4 { if h[446 + i * 16 + 4] != 0 and len(o) == 0 { o = format_at(s, d, get4(h, 446 + i * 16 + 8)) } }
+    return o
+}
+fn format_at(s, d, first) {
+    b = s[D_BUF]
+    if kind(ask(DISK | READ << 8, d | 4 << 16, first, 0)) != 1 { return "" }
+    if b[3 : 11] == "NTFS    " { return "NTFS" }
+    if b[3 : 11] == "EXFAT   " { return "exFAT" }
+    if b[3 : 11] == "-FVE-FS-" { return "BitLocker" }
+    if get2(b, 1080) == 0xef53 { return "ext4" }
+    return ""
+}
+# Everything on it is written, then nobody uses it any more. Its number is never looked at again: plugged in anew it gets another one
+fn ejected(s, n) {
+    v = volume(s, n)
+    if kind(v) != 3 { return nil }
+    if v[V_NAME] == started_from(s) { return nil }
+    d = v[V_DISK]
+    for i in 0 .. 8 {
+        v = s[D_VOLS][i]
+        if kind(v) != 3 { continue }
+        if v[V_DISK] != d { continue }
+        if not safe(v) { return nil }
+        if kind(v[V_TABLE]) == 2 { drop(v[V_TABLE]) }
+        s[D_VOLS][i] = nil
+    }
+    if d < 1024 { s[D_OUT][d] = 1 }
+    return 1
+}
 fn started_from(s) {
     first = host(5, 20, 15)
     if first == 0 { return nil }
@@ -143,7 +226,7 @@ fn parts(s, d) {
     if h[512 : 520] == "EFI PART" {
         size = get4(h, 512 + 84)
         if size < 128 or size > 4096 { return 0 }
-        for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / size) { a = get8(h, 1024 + i * size + 32) if a > 0 { v = mount(s, d, a) if kind(v) == 3 { paste(v[V_SIGN], 0, h[1040 + i * size : 1056 + i * size]) } } }
+        for i in 0 .. smaller_(get4(h, 512 + 80), 16384 / size) { a = get8(h, 1024 + i * size + 32) if a > 0 { v = mount(s, d, a) if kind(v) == 3 { paste(v[V_SIGN], 0, h[1040 + i * size : 1056 + i * size]) v[V_START] = h[1024 + i * size : 1040 + i * size] == EFIPART } } }
         return 0
     }
     for i in 0 .. 4 { if h[446 + i * 16 + 4] != 0 { v = mount(s, d, get4(h, 446 + i * 16 + 8)) if kind(v) == 3 { paste(v[V_SIGN], 0, h[440 : 444]) } } }
@@ -155,7 +238,8 @@ fn mount(s, d, first) {
     if get2(b, 510) != 0xaa55 or get2(b, 11) != 512 or b[16] < 1 or b[16] > 2 { return nil }
     each = b[13]
     if each == 0 or each & each - 1 != 0 or get2(b, 14) == 0 { return nil }
-    v = list(19)
+    v = list(20)
+    v[V_START] = 0
     v[V_SIGN] = bytes(16)
     v[V_INFO] = 0
     v[V_DISK] = d

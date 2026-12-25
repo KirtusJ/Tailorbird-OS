@@ -1,73 +1,588 @@
-# Files: look through folders, open, copy, rename and remove what is in them.
-use os, gui, browse, desk, files, words
-const S_B = 0
-const S_FIELD = 1       # for a new name
-const S_ASKS = 2        # 0 nothing, 1 a new folder, 2 a new text, 3 another name, 4 really remove?
-const S_COPIED = 3      # what Ctrl+C took: a path in a sheet, or nil
-const S_LONG = 4
-const S_SAYS = 5        # something went wrong
-data PLACES = "/\0Everything\0/notes\0Notes\0/programs\0Programs\0/pictures\0Pictures\0/settings\0Settings\0/system\0System\0"
+# Files: the window for what a person has saved, on this computer and on USB sticks. Copying, moving and deleting is done by carry.txt, so that this window
+# goes on meanwhile. Deleted things of this computer go into the trash.
+use os, gui, icon, browse, desk, files, words
+const S_AT = 0          # the folder that is shown, or "/trash"
+const S_LIST = 1        # what is in it: a line for each, name|kind|size|time|where. In the trash the name is what it was called, and `where` its number and old place
+const S_ORDER = 2       # where each line begins, sorted, 4 bytes each
+const S_COUNT = 3
+const S_MARKS = 4       # a byte for each, 1: chosen
+const S_LAST = 5        # the one clicked or walked to last, or -1
+const S_ROLL = 6
+const S_SORT = 7        # 0 name, 1 size, 2 time, + 4 the other way round
+const S_FIELD = 8       # for a new name
+const S_ASKS = 9        # what is asked: see below
+const S_FIND = 10
+const S_SAYS = 11       # a sentence about what went wrong, or well
+const S_CHILD = 12      # carry.txt, or 0
+const S_DOING = 13      # what it does, for people
+const S_HOW = 14        # done|all|name
+const S_CUT = 15        # what was cut, as it lies in the clipboard: then inserting moves it
+const S_BACK = 16       # the folders before, each with a 0 behind it
+const S_VOLUMES = 17
+const S_ALL = 18        # 1: also the folders of the system
+const S_SPACE = 19
+const S_LOOKED = 20
+const S_DOES = 21       # what carry.txt was asked to do
+const Q_FOLDER = 1
+const Q_TEXT = 2
+const Q_NAME = 3
+const Q_DELETE = 4      # for good
+const Q_EMPTY = 5
+const SIDE = 196
+const LINE = 32
+data PLACES = "/notes\0Notes\0/pictures\0Pictures\0/downloads\0Downloads\0/programs\0Programs\0/\0All my files\0"
+# What the system keeps for itself. A person who wants to see it can
+data OWN = " /system /settings /stalls /apps /kept /packages /secret /disks /trash /models /shared "
 
 fn main(first) {
-    g = ui("Files", 820, 500, 0)
-    s = list(8)
-    if kind(first) != 2 { first = "/" }
-    s[S_B] = browser(first)
+    g = ui("Files", 940, 600, 0)
+    s = list(22)
+    for i in 0 .. 22 { s[i] = 0 }
     s[S_FIELD] = line_of("", 200)
-    s[S_ASKS] = 0
-    s[S_COPIED] = bytes(300)
-    s[S_LONG] = 0
+    s[S_FIND] = line_of("", 60)
     s[S_SAYS] = ""
-    while step(g, EVER) { picture(g, s) }
+    s[S_CUT] = ""
+    s[S_BACK] = ""
+    s[S_AT] = "/notes"
+    s[S_VOLUMES] = ""
+    looks_for(s)
+    if kind(first) == 2 { s[S_AT] = copied(first) x = ask(FILES | FACTS << 8, first, nil, nil) if kind(x) == 2 { if x[0] == A_FILE { s[S_AT] = copied(folder_of(first)) } } }
+    fresh(s)
+    if kind(first) == 2 { choose_named(s, last_of(first)) }
+    while turn(g, s) { picture(g, s) }
 }
+# Waits for the next event, for news of carry.txt, or for two seconds: a stick may have been plugged in
+fn turn(g, s) {
+    if s[S_CHILD] == 0 { r = step(g, now() + 2 * SECOND) if now() - s[S_LOOKED] > 2 * SECOND { looks_for(s) } return r }
+    loop {
+        if g[G_AGAIN] { return step(g, 0) }
+        r = next_event(g)
+        if r >= 0 { return r }
+        attend(g)
+        m = wait(now() + SECOND)
+        if kind(m) == 0 { g[G_EVENT] = 0 return 1 }
+        w = what(m)
+        if w == 0xffff { if kind(arg(m, 0)) == 2 { s[S_HOW] = copied(arg(m, 0)) } reply(m, nil) g[G_EVENT] = 0 return 1 }
+        if w == -2 { if ended_in(m, s[S_CHILD]) { carried(s) g[G_EVENT] = 0 return 1 } }
+        if w >= 0 { reply(m, nil) }
+    }
+}
+
+# ---- What there is
+fn looks_for(s) {
+    s[S_LOOKED] = now()
+    v = ask(FILES | VOLUMES << 8, nil, nil, nil)
+    if kind(v) != 2 { v = "" }
+    was = s[S_VOLUMES]
+    s[S_VOLUMES] = copied(v)
+    x = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(x) == 2 { s[S_SPACE] = copied(x) } else { s[S_SPACE] = bytes(17) }
+    # the stick that is shown here was pulled out
+    if starts(s[S_AT], "/disks/") { if kind(volume_line(s, disk_in(s[S_AT]))) != 2 { s[S_AT] = "/notes" s[S_SAYS] = "The USB stick was taken out." fresh(s) } }
+}
+fn disk_in(p) { return p[7 : find(p, '/', 7)] }
+fn volume_line(s, n) {
+    v = s[S_VOLUMES]
+    at = 0
+    while at < len(v) { e = find(v, '\n', at) if column(v[at : e], 0) == n { return v[at : e] } at = e + 1 }
+    return nil
+}
+fn column(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return l[at : find(l, '|', at)] }
+fn go_to(s, f) {
+    b = join(s[S_BACK], s[S_AT], "\0")
+    if len(b) > 4000 { b = b[find(b, 0, 0) + 1 : len(b)] }
+    s[S_BACK] = copied(b)
+    s[S_AT] = copied(f)
+    line_set(s[S_FIND], "")
+    s[S_SAYS] = ""
+    s[S_ROLL] = 0
+    fresh(s)
+}
+fn go_back(s) {
+    b = s[S_BACK]
+    if len(b) == 0 { return 0 }
+    i = len(b) - 1
+    while i > 0 { if b[i - 1] == 0 { break } i -= 1 }
+    s[S_AT] = copied(b[i : len(b) - 1])
+    s[S_BACK] = copied(b[0 : i])
+    s[S_ROLL] = 0
+    fresh(s)
+}
+fn is_system(s, p) { return s[S_AT] == "/" and where_is(OWN, join(" ", p, " "), 0, 0) >= 0 }
+# Reads the folder again. Names with | or signs that do something are shown without them, and opened by their place in the list
+fn fresh(s) {
+    s[S_LAST] = -1
+    if s[S_AT] == "/trash" { o = trash_list() } else {
+        l = ask(FILES | LIST << 8, s[S_AT], nil, nil)
+        if kind(l) != 2 {
+            # Notes, Pictures and so on are there when somebody looks for them
+            if where_is(PLACES, join(s[S_AT], "\0"), 0, 0) >= 0 { ask(FILES | FOLDER << 8, s[S_AT], nil, nil) }
+            l = ask(FILES | LIST << 8, s[S_AT], nil, nil)
+            if kind(l) != 2 { l = "" s[S_SAYS] = "This folder cannot be opened. It may have been deleted, or its disk was taken out." }
+        }
+        o = lines_of(s, l)
+    }
+    s[S_LIST] = o
+    n = count(o, '\n')
+    s[S_COUNT] = n
+    s[S_MARKS] = bytes(n + 1)
+    p = bytes(n * 4 + 4)
+    at = 0
+    for i in 0 .. n { set4(p, i * 4, at) at = find(o, '\n', at) + 1 }
+    s[S_ORDER] = p
+    sorted(s)
+}
+fn lines_of(s, l) {
+    o = bytes(len(l) * 3 + 64)
+    n = 0
+    at = 0
+    while at < len(l) {
+        name = name_in(l, at)
+        if s[S_ALL] or not is_system(s, inside_of(s[S_AT], name)) {
+            t = join(safe_name(name), "|", decimal(l[at + 2]), join("|", decimal(get8(l, at + 3)), "|", join(decimal(get8(l, at + 11)), "|\n")))
+            if n + len(t) > len(o) { o = join(o[0 : n], bytes(len(o) + len(t))) }
+            paste(o, n, t)
+            n += len(t)
+        }
+        at = after(l, at)
+    }
+    return o[0 : n]
+}
+fn safe_name(n) { for i in 0 .. len(n) { if n[i] == '|' or n[i] < 32 { n = copied(n) for k in i .. len(n) { if n[k] == '|' or n[k] < 32 { n[k] = '?' } } return n } } return n }
+fn trash_list() {
+    l = read("/trash/list")
+    if kind(l) != 2 { return "" }
+    o = ""
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        w = l[at : e]
+        at = e + 1
+        x = ask(FILES | FACTS << 8, join("/trash/", column(w, 0), "/", last_of(column(w, 1))), nil, nil)
+        if kind(x) != 2 { continue }
+        o = join(o, join(last_of(column(w, 1)), "|", decimal(x[0]), "|"), join(column(w, 3), "|", column(w, 2), "|"), column(w, 0), join(" ", column(w, 1), "\n"))
+    }
+    return o
+}
+fn line_at(s, i) { l = s[S_LIST] at = get4(s[S_ORDER], i * 4) return l[at : find(l, '\n', at)] }
+fn sorted(s) {
+    n = s[S_COUNT]
+    p = s[S_ORDER]
+    # in halves that are put together: a folder can have thousands of files
+    q = bytes(n * 4)
+    k = 1
+    while k < n {
+        a = 0
+        while a < n {
+            m = smaller(a + k, n)
+            e = smaller(a + 2 * k, n)
+            i = a
+            j = m
+            for t in a .. e {
+                left_ = j >= e
+                if i < m and j < e { left_ = not first_of(s, get4(p, j * 4), get4(p, i * 4)) }
+                if i >= m { left_ = 0 }
+                if left_ { set4(q, t * 4, get4(p, i * 4)) i += 1 } else { set4(q, t * 4, get4(p, j * 4)) j += 1 }
+            }
+            a = e
+        }
+        paste(p, 0, q)
+        k = k * 2
+    }
+}
+# Does the line at a come before the one at b? Folders always come first
+fn first_of(s, a, b) {
+    l = s[S_LIST]
+    a = l[a : find(l, '\n', a)]
+    b = l[b : find(l, '\n', b)]
+    fa = column(a, 1) == "2"
+    fb = column(b, 1) == "2"
+    if fa != fb { return fa }
+    w = s[S_SORT]
+    if w & 4 { x = a a = b b = x }
+    w = w & 3
+    if w > 0 { x = number(column(a, w + 1)) y = number(column(b, w + 1)) if x != y { return x > y } }
+    return before_(column(a, 0), column(b, 0))
+}
+# The real path of the i-th thing: from the list of the folder, because what is shown can differ
+fn path_at(s, i) {
+    l = line_at(s, i)
+    if s[S_AT] == "/trash" { w = column(l, 4) return join("/trash/", w[0 : find(w, ' ', 0)]) }
+    n = column(l, 0)
+    if find(n, '?', 0) == len(n) { return inside_of(s[S_AT], n) }
+    r = list_of(s[S_AT])
+    at = 0
+    while at < len(r) { if safe_name(name_in(r, at)) == n { return inside_of(s[S_AT], name_in(r, at)) } at = after(r, at) }
+    return inside_of(s[S_AT], n)
+}
+fn is_folder_at(s, i) { return column(line_at(s, i), 1) == "2" }
+fn many(s) { return count(s[S_MARKS][0 : s[S_COUNT]], 1) }
+fn chosen_names(s) { o = "" for i in 0 .. s[S_COUNT] { if s[S_MARKS][i] { o = join(o, path_at(s, i), "\0") } } return o }
+fn choose_named(s, n) { for i in 0 .. s[S_COUNT] { if column(line_at(s, i), 0) == n { s[S_MARKS][i] = 1 s[S_LAST] = i } } }
+fn seen_here(s, i) { w = trim(line_text(s[S_FIND])) if len(w) == 0 { return 1 } return where_is(column(line_at(s, i), 0), w, 0, 1) >= 0 }
+
+# ---- The work
+fn carry(s, what_, to, names) {
+    if len(names) == 0 and what_ != "empty" { return 0 }
+    if s[S_CHILD] > 0 { s[S_SAYS] = "Wait until the work below is done, or stop it." return 0 }
+    x = list(3)
+    x[0] = what_
+    x[1] = to
+    x[2] = names
+    o = options("carry", SYSTEM | TIMES | LOGS | READS | WRITES | 1 << 8 + FILES, 1 << 27, x)
+    set4(o, 28, 3)
+    p = begin("carry", o)
+    if p < 0 { s[S_SAYS] = "There is not enough free memory for this. Close a program and try again." return 0 }
+    s[S_CHILD] = p
+    s[S_DOES] = copied(what_)
+    s[S_HOW] = "0|0|"
+    s[S_SAYS] = ""
+    s[S_DOING] = "Copying"
+    if what_ == "move" { s[S_DOING] = "Moving" }
+    if what_ == "trash" { s[S_DOING] = "Moving to the trash" }
+    if what_ == "delete" or what_ == "empty" { s[S_DOING] = "Deleting" }
+    if what_ == "back" { s[S_DOING] = "Putting back" }
+}
+fn carried(s) {
+    r = host(5, 9, s[S_CHILD])
+    s[S_CHILD] = 0
+    t = "This stopped before it was finished. Some files may be missing at the new place; nothing was deleted at the old one that is not at the new one."
+    if kind(r) == 2 { if get8(r, 0) == 0 { t = copied(r[32 : len(r)]) } if get8(r, 0) == 43 { t = "Stopped. What was finished before stays." } }
+    s[S_SAYS] = t
+    looks_for(s)
+    fresh(s)
+}
+fn insert_here(s) {
+    t = ask(SCREEN | PASTE << 8, nil, nil, nil)
+    if kind(t) != 2 { return 0 }
+    # every line has to be something that is there
+    o = ""
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        if e > at { if t[at] != '/' or kind(ask(FILES | FACTS << 8, t[at : e], nil, nil)) != 2 { s[S_SAYS] = "There are no copied files to paste. Choose files first and click Copy." return 0 } o = join(o, t[at : e], "\0") }
+        at = e + 1
+    }
+    if t == s[S_CUT] and len(t) > 0 { carry(s, "move", s[S_AT], o) s[S_CUT] = "" } else { carry(s, "copy", s[S_AT], o) }
+}
+fn take_names(s, cut) {
+    n = chosen_names(s)
+    if len(n) == 0 { return 0 }
+    n = copied(n)
+    for i in 0 .. len(n) { if n[i] == 0 { n[i] = '\n' } }
+    ask(SCREEN | COPY << 8, n, nil, nil)
+    s[S_CUT] = ""
+    if cut { s[S_CUT] = copied(n) }
+    k = many(s)
+    t = " items are"
+    if k == 1 { t = " item is" }
+    s[S_SAYS] = join("+", decimal(k), t, " copied. Open another folder and click Paste.")
+}
+fn deletes(s) {
+    if many(s) == 0 { return 0 }
+    if starts(s[S_AT], "/disks/") or s[S_AT] == "/trash" { s[S_ASKS] = Q_DELETE return 0 }
+    carry(s, "trash", "", chosen_names(s))
+}
+fn opens_it(g, s, i) {
+    if s[S_AT] == "/trash" { s[S_SAYS] = "This is in the trash. Click \"Put back\" to use it again." return 0 }
+    p = path_at(s, i)
+    if is_folder_at(s, i) { return go_to(s, p) }
+    if kind(ask(DESK | OPENS << 8, p, nil, nil)) == 0 { s[S_SAYS] = "There is no program for this kind of file yet. The Shop may have one." }
+}
+
+# ---- The window
 fn picture(g, s) {
-    if g[G_EVENT] == E_FOCUS and g[G_FOCUS] { again_(s[S_B]) }
+    if g[G_EVENT] == E_FOCUS and g[G_FOCUS] { keep_marks(s) }
     clear(g)
     c = g[G_C]
-    b = s[S_B]
-    face(g, SANS | 15 << 8)
-    places(g, c, b)
-    # where we are, and what can be done here
-    if link(g, box(170, 10, 34, 32), "\xe2\x86\x90") { up_from(b) again(g) }
-    face(g, BOLD | 15 << 8)
-    left(c, box(212, 10, 10, 32), fitting(c, browsed(b), g[G_WIDE] - 560), tint(g, T_INK))
-    face(g, SANS | 14 << 8)
-    x = g[G_WIDE] - 340
-    ours = starts(browsed(b), "/system")
-    if not ours {
-        if button(g, box(x, 10, 92, 32), "New folder") { ask_for(g, s, 1, "") }
-        if button(g, box(x + 98, 10, 76, 32), "New text") { ask_for(g, s, 2, ".txt") }
-        if b[B_CHOSEN] >= 0 {
-            if button(g, box(x + 180, 10, 70, 32), "Rename") { ask_for(g, s, 3, chosen_name(b)) }
-            if button(g, box(x + 256, 10, 72, 32), "Remove") { ask_for(g, s, 4, "") }
-        }
-    }
-    fill(c, box(161, 51, g[G_WIDE], 1), tint(g, T_LINE))
-    low = 0
-    if s[S_ASKS] != 0 or len(s[S_SAYS]) > 0 { low = 52 }
-    if s[S_ASKS] == 0 { g[G_FIELD] = 0 }
-    if browsing(g, b, box(168, 58, g[G_WIDE] - 176, g[G_HIGH] - 64 - low)) { open_it(g, s) }
-    if low { question(g, s, box(161, g[G_HIGH] - 52, g[G_WIDE] - 161, 52)) }
-    shortcuts(g, s, ours)
+    x = SIDE + 1
+    low = 30
+    if s[S_CHILD] > 0 or len(s[S_SAYS]) > 0 { low += 48 }
+    rows(g, s, box(x, 136, g[G_WIDE] - x, g[G_HIGH] - 136 - low))
+    fill(c, box(x, 0, g[G_WIDE] - x, 136), tint(g, T_PAPER))
+    head(g, s, x)
+    tools(g, s, x)
+    columns(g, s, x)
+    fill(c, box(0, 0, SIDE, g[G_HIGH]), tint(g, T_SHADE))
+    fill(c, box(SIDE, 0, 1, g[G_HIGH]), tint(g, T_LINE))
+    sidebar(g, s)
+    foot(g, s, box(x, g[G_HIGH] - low, g[G_WIDE] - x, low))
+    if s[S_ASKS] != 0 { question(g, s) } else { shortcuts(g, s) }
     show(g)
 }
-fn places(g, c, b) {
-    fill(c, box(0, 0, 160, g[G_HIGH]), tint(g, T_SHADE))
-    fill(c, box(160, 0, 1, g[G_HIGH]), tint(g, T_LINE))
+# Something may have changed while another window was used: the same names stay chosen
+fn keep_marks(s) {
+    n = copied(chosen_names(s))
+    r = s[S_ROLL]
+    fresh(s)
+    s[S_ROLL] = r
     at = 0
-    for i in 0 .. 6 {
+    while at < len(n) { e = find(n, 0, at) choose_named(s, last_of(n[at : e])) at = e + 1 }
+}
+fn side_line(g, s, y, w) {
+    c = g[G_C]
+    r = box(8, y, SIDE - 16, 34)
+    if s[S_AT] == w[0] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
+    if kind(w[2]) == 2 { d = host(5, 12, w[2], 0) if kind(d) == 2 { icon(c, d, box(16, y + 6, 22, 22)) } } else { sign(g, 18, y + 8, 1) }
+    left(c, box(46, y, 10, 34), fitting(c, w[1], SIDE - 60 - 30 * w[3]), tint(g, T_INK))
+    if clicked(g, r) and s[S_ASKS] == 0 { go_to(s, w[0]) again(g) }
+}
+fn sidebar(g, s) {
+    c = g[G_C]
+    face(g, SANS | 15 << 8)
+    at = 0
+    y = 12
+    for i in 0 .. 5 {
         e = find(PLACES, 0, at)
         n = find(PLACES, 0, e + 1)
-        r = box(8, 10 + i * 34, 144, 32)
-        here = browsed(b) == PLACES[at : e]
-        if here { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
-        left(c, box(20, 10 + i * 34, 10, 32), PLACES[e + 1 : n], tint(g, T_INK))
-        if clicked(g, r) { browse(b, PLACES[at : e]) again(g) }
+        side_line(g, s, y, list_of4(PLACES[at : e], PLACES[e + 1 : n], nil, 0))
+        y += 36
         at = n + 1
     }
+    side_line(g, s, y, list_of4("/trash", "Trash", "trash.icon", 0))
+    y += 50
+    v = s[S_VOLUMES]
+    at = 0
+    first = 1
+    while at < len(v) {
+        e = find(v, '\n', at)
+        l = v[at : e]
+        at = e + 1
+        k = column(l, 1)
+        # the part this system starts from is no place for files
+        if k == "1" or k == "2" { continue }
+        if first { face(g, BOLD | 13 << 8) left(c, box(18, y, 10, 24), "USB sticks and disks", tint(g, T_FAINT)) face(g, SANS | 15 << 8) y += 28 first = 0 }
+        y = volume(g, s, y, l)
+    }
 }
-fn ask_for(g, s, what_, t) {
-    s[S_ASKS] = what_
+fn volume(g, s, y, l) {
+    c = g[G_C]
+    usb = column(l, 6) == "1"
+    n = column(l, 0)
+    p = "disk.icon"
+    if usb { p = "usb.icon" }
+    f = join("/disks/", n)
+    if column(l, 1) == "3" {
+        d = host(5, 12, p, 0)
+        if kind(d) == 2 { icon(c, d, box(16, y + 6, 22, 22)) }
+        left(c, box(46, y, 10, 34), fitting(c, n, SIDE - 60), tint(g, T_FAINT))
+        r = box(8, y, SIDE - 16, 34)
+        if clicked(g, r) { s[S_SAYS] = not_readable(l) again(g) }
+        return y + 36
+    }
+    side_line(g, s, y, list_of4(f, n, p, usb))
+    if usb {
+        # a triangle over a line, as everywhere
+        r = box(SIDE - 42, y + 3, 30, 28)
+        k = tint(g, T_FAINT)
+        if hot(g, r) { k = tint(g, T_INK) }
+        for i in 0 .. 7 { fill(c, box(SIDE - 27 - i, y + 10 + i, 2 * i + 1, 1), k) }
+        fill(c, box(SIDE - 33, y + 20, 13, 2), k)
+        if clicked(g, r) and s[S_ASKS] == 0 { takes_out(s, n) again(g) }
+    }
+    return y + 36
+}
+fn not_readable(l) {
+    f = column(l, 5)
+    if f == "empty" { return join("The disk ", column(l, 0), " has no format yet. Tailorbird OS cannot format disks. Format it as FAT32 on another computer to use it here.") }
+    if len(f) == 0 { f = "an unknown one" }
+    return join("The disk ", column(l, 0), join(" cannot be read: its format is ", f, ", and Tailorbird OS reads FAT32 (and FAT16). Nothing on it was changed."))
+}
+fn takes_out(s, n) {
+    n = copied(n)
+    if s[S_CHILD] > 0 { s[S_SAYS] = "Files are still being copied. Wait until that is done, then take the stick out." return 0 }
+    r = ask(FILES | EJECT << 8, n, nil, nil)
+    if starts(s[S_AT], join("/disks/", n)) { s[S_AT] = "/notes" fresh(s) }
+    looks_for(s)
+    if kind(r) == 1 { s[S_SAYS] = join("+You can take out ", n, " now. Everything is written to it.") } else { s[S_SAYS] = join(n, " did not confirm that everything is written. Wait a moment and try again before you take it out.") }
+}
+
+fn head(g, s, x) {
+    c = g[G_C]
+    face(g, SANS | 18 << 8)
+    if len(s[S_BACK]) > 0 { if link(g, box(x + 8, 10, 36, 34), "\xe2\x86\x90") { go_back(s) again(g) } }
+    face(g, BOLD | 16 << 8)
+    t = "Trash"
+    if s[S_AT] != "/trash" { t = folder_name(s[S_AT]) }
+    left(c, box(x + 50, 10, 10, 34), fitting(c, t, g[G_WIDE] - x - 300), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    if s[S_ASKS] == 0 { if field(g, box(g[G_WIDE] - 226, 10, 214, 34), s[S_FIND], "Search in this folder") { g[G_FIELD] = 0 } }
+}
+# One button after the other, each as wide as its word
+fn next_button(g, w, t) {
+    n = width(g[G_C], t) + 26
+    r = button(g, box(w[0], 54, n, 34), t)
+    w[0] = w[0] + n + 8
+    return r
+}
+fn tools(g, s, x) {
+    face(g, SANS | 14 << 8)
+    w = one(x + 14)
+    k = many(s)
+    if s[S_ASKS] != 0 { return 0 }
+    if s[S_AT] == "/trash" {
+        if k > 0 { if next_button(g, w, "Put back") { carry(s, "back", "", chosen_names(s)) again(g) } if next_button(g, w, "Delete permanently ...") { s[S_ASKS] = Q_DELETE again(g) } }
+        if s[S_COUNT] > 0 { if next_button(g, w, "Empty the trash ...") { s[S_ASKS] = Q_EMPTY again(g) } }
+        return 0
+    }
+    if starts(s[S_AT], "/system") { left(g[G_C], box(x + 14, 54, 10, 34), "These files belong to the system and cannot be changed.", tint(g, T_FAINT)) return 0 }
+    if next_button(g, w, "New folder") { asks(g, s, Q_FOLDER, "New folder") }
+    if next_button(g, w, "New text") { asks(g, s, Q_TEXT, "New text.txt") }
+    if next_button(g, w, "Paste") { insert_here(s) again(g) }
+    if k == 0 { return 0 }
+    fill(g[G_C], box(w[0] + 2, 58, 1, 26), tint(g, T_LINE))
+    w[0] = w[0] + 12
+    if k == 1 { if next_button(g, w, "Open") { opens_it(g, s, s[S_LAST]) again(g) } }
+    if next_button(g, w, "Copy") { take_names(s, 0) again(g) }
+    if next_button(g, w, "Cut") { take_names(s, 1) again(g) }
+    if k == 1 { if next_button(g, w, "Rename") { asks(g, s, Q_NAME, last_of(path_at(s, s[S_LAST]))) } }
+    if next_button(g, w, "Delete") { deletes(s) again(g) }
+}
+data HEADS = "Name\0Size\0Changed\0"
+fn columns(g, s, x) {
+    c = g[G_C]
+    face(g, SANS | 13 << 8)
+    at = 0
+    for i in 0 .. 3 {
+        e = find(HEADS, 0, at)
+        r = box(x + 14, 100, g[G_WIDE] - x - 290, 30)
+        if i == 1 { r = box(g[G_WIDE] - 262, 100, 100, 30) }
+        if i == 2 { r = box(g[G_WIDE] - 146, 100, 124, 30) }
+        t = HEADS[at : e]
+        if i == 2 and s[S_AT] == "/trash" { t = "Deleted" }
+        k = tint(g, T_FAINT)
+        if hot(g, r) { k = tint(g, T_INK) }
+        if s[S_SORT] & 3 == i { if s[S_SORT] & 4 { t = join(t, "  \xe2\x86\x93") } else { t = join(t, "  \xe2\x86\x91") } }
+        if i == 1 { text(c, xy(bx(r) + bw(r) - width(c, t), base(c, r)), t, k) } else { left(c, r, t, k) }
+        if clicked(g, r) and s[S_ASKS] == 0 { if s[S_SORT] & 3 == i { s[S_SORT] = s[S_SORT] ^ 4 } else { s[S_SORT] = i } s[S_LAST] = -1 s[S_MARKS] = bytes(s[S_COUNT] + 1) sorted(s) again(g) }
+        at = e + 1
+    }
+    fill(c, box(x, 131, g[G_WIDE] - x, 1), tint(g, T_LINE))
+}
+fn rows(g, s, r) {
+    c = g[G_C]
+    n = 0
+    for i in 0 .. s[S_COUNT] { n += seen_here(s, i) }
+    s[S_ROLL] = scroll(g, r, s[S_ROLL] + wheel(g, r) * LINE * 2, n * LINE + 8 | bh(r) << 32)
+    c[C_CLIP] = r
+    y = by(r) + 4 - s[S_ROLL]
+    hit = 0
+    for i in 0 .. s[S_COUNT] {
+        if not seen_here(s, i) { continue }
+        if y > by(r) - LINE and y < by(r) + bh(r) {
+            b = box(bx(r) + 6, y, bw(r) - 22, LINE)
+            if pressed(g, common(b, r)) and s[S_ASKS] == 0 { hit = 1 clicks(g, s, i) }
+            if twice(g, common(b, r)) and s[S_ASKS] == 0 { opens_it(g, s, i) again(g) return 0 }
+            row(g, s, i, b)
+        }
+        y += LINE
+    }
+    if n == 0 {
+        face(g, SANS | 15 << 8)
+        t = "This folder is empty."
+        if s[S_AT] == "/trash" { t = "The trash is empty. What you delete on this computer waits here until you empty the trash." }
+        if s[S_AT] == "/downloads" { t = "Nothing here yet. What you download with Surfbird is saved here." }
+        if len(line_text(s[S_FIND])) > 0 { t = "Nothing in this folder has a name like this." }
+        flowing(g, box(bx(r) + 24, by(r) + 24, bw(r) - 60, 100), t, tint(g, T_FAINT) | 22 << 32)
+    }
+    if pressed(g, r) and not hit and s[S_ASKS] == 0 { s[S_MARKS] = bytes(s[S_COUNT] + 1) s[S_LAST] = -1 again(g) }
+    c[C_CLIP] = c[C_SIZE]
+}
+# With Ctrl one more or less, with Shift all up to it
+fn clicks(g, s, i) {
+    m = s[S_MARKS]
+    g[G_FIELD] = 0
+    if g[G_KEYS] & CTRL { m[i] = 1 - m[i] s[S_LAST] = i return again(g) }
+    a = i
+    if g[G_KEYS] & SHIFT and s[S_LAST] >= 0 { a = s[S_LAST] }
+    for k in 0 .. s[S_COUNT] { m[k] = k >= smaller(a, i) and k <= larger(a, i) and seen_here(s, k) }
+    if a == i { s[S_LAST] = i }
+    again(g)
+}
+fn row(g, s, i, b) {
+    c = g[G_C]
+    l = line_at(s, i)
+    if s[S_MARKS][i] { pill(c, b, tint(g, T_CHOSEN), 6) } else if hot(g, common(b, c[C_CLIP])) { pill(c, b, mix(tint(g, T_PAPER), tint(g, T_CHOSEN), 90), 6) }
+    n = column(l, 0)
+    folder = column(l, 1) == "2"
+    sign(g, bx(b) + 10, by(b) + 7, sort_of(n, number(column(l, 1))))
+    face(g, SANS | 15 << 8)
+    if s[S_AT] == "/" and folder { n = known_as(n) }
+    w = bw(b) - 310
+    t = fitting(c, n, w)
+    left(c, box(bx(b) + 38, by(b), 10, LINE), t, tint(g, T_INK))
+    face(g, SANS | 13 << 8)
+    if s[S_AT] == "/trash" { v = column(l, 4) k = width(c, t) + 60 if w - k > 60 { left(c, box(bx(b) + 38 + k, by(b), 10, LINE), fitting(c, join("was in ", folder_name(folder_of(v[find(v, ' ', 0) + 1 : len(v)]))), w - k), tint(g, T_FAINT)) } }
+    t = size_text(number(column(l, 2)))
+    if folder and s[S_AT] != "/trash" { t = "Folder" }
+    x = bx(b) + bw(b)
+    text(c, xy(x - 146 - width(c, t), base(c, b)), t, tint(g, T_FAINT))
+    v = number(column(l, 3))
+    if v > 0 { left(c, box(x - 130, by(b), 10, LINE), when_text(v + number(setting("zone", "0")) * 60000), tint(g, T_FAINT)) }
+}
+# Today, 14:05     Yesterday, 9:30     25 Dec 2026
+fn when_text(t) {
+    d = t / 86400000
+    n = (host(0) + number(setting("zone", "0")) * 60000) / 86400000
+    x = date(t)
+    if n - d > 1 or d > n { return date_text(t) }
+    h = join(", ", two_digits(x >> 8 & 255), ":", two_digits(x & 255))
+    if d == n { return join("Today", h) }
+    return join("Yesterday", h)
+}
+# What is being done, or a sentence, and below it how much is chosen and how much room there is
+fn foot(g, s, b) {
+    c = g[G_C]
+    fill(c, b, tint(g, T_PAPER))
+    fill(c, box(bx(b), by(b), bw(b), 1), tint(g, T_LINE))
+    face(g, SANS | 14 << 8)
+    y = by(b)
+    x = bx(b) + 14
+    if s[S_CHILD] > 0 {
+        h = s[S_HOW]
+        a = number(column(h, 0))
+        all = number(column(h, 1))
+        t = join(s[S_DOING], " ", column(h, 2))
+        if all > 0 { t = join(t, "   ", size_text(a), " of ", size_text(all)) }
+        left(c, box(x, y + 4, 10, 24), fitting(c, t, bw(b) - 130), tint(g, T_INK))
+        r = box(x, y + 32, bw(b) - 130, 8)
+        pill(c, r, tint(g, T_SHADE), 4)
+        if all > 0 { pill(c, box(bx(r), by(r), larger(8, bw(r) * smaller(a, all) / all), 8), tint(g, T_SEA), 4) }
+        if button(g, box(bx(b) + bw(b) - 100, y + 8, 88, 32), "Stop") { host(5, 8, s[S_CHILD]) again(g) }
+        y += 48
+    } else if len(s[S_SAYS]) > 0 {
+        t = s[S_SAYS]
+        k = tint(g, T_CORAL)
+        if t[0] == '+' { t = t[1 : len(t)] k = tint(g, T_INK) }
+        flowing(g, box(x, y + 5, bw(b) - 110, 42), t, k | 19 << 32)
+        if link(g, box(bx(b) + bw(b) - 86, y + 8, 76, 32), "Close") { s[S_SAYS] = "" again(g) }
+        y += 48
+    }
+    fill(c, box(bx(b), y, bw(b), 1), tint(g, T_LINE))
+    face(g, SANS | 13 << 8)
+    left(c, box(x, y, 10, 30), counted(s), tint(g, T_FAINT))
+    t = room_text(s)
+    left(c, box(bx(b) + bw(b) - 14 - width(c, t), y, 10, 30), t, tint(g, T_FAINT))
+}
+fn counted(s) {
+    k = many(s)
+    if k == 0 { if s[S_COUNT] == 1 { return "1 item" } return join(decimal(s[S_COUNT]), " items") }
+    n = 0
+    for i in 0 .. s[S_COUNT] { if s[S_MARKS][i] { n += number(column(line_at(s, i), 2)) } }
+    t = join(decimal(k), " chosen")
+    if n > 0 { t = join(t, ", ", size_text(n)) }
+    return t
+}
+fn room_text(s) {
+    if starts(s[S_AT], "/disks/") { l = volume_line(s, disk_in(s[S_AT])) if kind(l) == 2 { return join(size_text(number(column(l, 4))), " free of ", size_text(number(column(l, 3))), " on this disk") } }
+    x = s[S_SPACE]
+    if x[16] == 0 { return "No disk for your files: they are gone when the computer is shut down" }
+    return join(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0)), " on this computer")
+}
+
+# ---- Questions
+fn asks(g, s, q, t) {
+    s[S_ASKS] = q
     s[S_SAYS] = ""
     line_set(s[S_FIELD], t)
     # the name without its end is chosen
@@ -77,77 +592,96 @@ fn ask_for(g, s, what_, t) {
     g[G_FIELD] = s[S_FIELD]
     again(g)
 }
-fn question(g, s, r) {
+fn question(g, s) {
     c = g[G_C]
-    fill(c, r, tint(g, T_SHADE))
-    fill(c, box(bx(r), by(r), bw(r), 1), tint(g, T_LINE))
-    k = s[S_ASKS]
-    if k == 0 { left(c, inner(r, 12), s[S_SAYS], tint(g, T_CORAL)) if button(g, box(bx(r) + bw(r) - 90, by(r) + 10, 80, 32), "All right") { s[S_SAYS] = "" again(g) } return 0 }
-    x = bx(r) + bw(r)
-    if key(g, K_ESC) or button(g, box(x - 90, by(r) + 10, 80, 32), "Leave it") { s[S_ASKS] = 0 g[G_FIELD] = 0 again(g) return 0 }
-    if k == 4 {
-        n = chosen_name(s[S_B])
-        if kind(n) == 0 { s[S_ASKS] = 0 return 0 }
-        t = join3("Remove ", n, "? It cannot be brought back.")
-        if chosen_folder(s[S_B]) { t = join3("Remove ", n, " and everything in it?") }
-        left(c, inner(r, 12), fitting(c, t, bw(r) - 210), tint(g, T_INK))
-        if button_(g, box(x - 176, by(r) + 10, 80, 32), "Remove", tint(g, T_CORAL) | 0xffffff << 32) or key(g, K_ENTER) { done(g, s, ask(FILES | REMOVE << 8, chosen_path(s[S_B]), 1, nil)) }
+    q = s[S_ASKS]
+    veil(c, c[C_SIZE], 0, 90)
+    b = box((g[G_WIDE] - 460) / 2, (g[G_HIGH] - 190) / 2, 460, 190)
+    plate(c, b, tint(g, T_LINE) | tint(g, T_PAPER) << 32, 10)
+    x = bx(b) + 24
+    y = by(b)
+    t = "Name of the new folder"
+    if q == Q_TEXT { t = "Name of the new text" }
+    if q == Q_NAME { t = "New name" }
+    k = many(s)
+    if q == Q_DELETE { t = join("Delete ", decimal(k), " items permanently?") if k == 1 { t = join("Delete ", column(line_at(s, s[S_LAST]), 0), " permanently?") } }
+    if q == Q_EMPTY { t = "Empty the trash?" }
+    face(g, BOLD | 17 << 8)
+    text(c, xy(x, y + 38), fitting(c, t, 412), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    go = 0          # Enter does not answer this one: what cannot be brought back needs a click
+    if q >= Q_DELETE {
+        t = "It cannot be brought back."
+        if k > 1 or q == Q_EMPTY { t = "They cannot be brought back." }
+        if starts(s[S_AT], "/disks/") { t = join("What is deleted on a USB stick or another disk does not go into the trash. ", t) }
+        if q == Q_EMPTY { t = join("Everything in it will be deleted. ", t) }
+        flowing(g, box(x, y + 58, 412, 60), t, tint(g, T_INK) | 21 << 32)
+        if button_(g, box(x + 212, y + 134, 200, 36), "Delete permanently", tint(g, T_CORAL) | 0xffffff << 32) { go = 1 }
+        if button(g, box(x + 106, y + 134, 98, 36), "Cancel") or key(g, K_ESC) { s[S_ASKS] = 0 return again(g) }
+        if go { s[S_ASKS] = 0 if q == Q_EMPTY { carry(s, "empty", "", "") } else { carry(s, "delete", "", for_good(s)) } again(g) }
         return 0
     }
-    go = field(g, box(bx(r) + 12, by(r) + 10, bw(r) - 206, 32), s[S_FIELD], "a name")
-    if main_button(g, box(x - 176, by(r) + 10, 80, 32), "Do it") or go { named(g, s, k) }
+    if field(g, box(x, y + 62, 412, 36), s[S_FIELD], "Name") { go = 1 }
+    t = "Create"
+    if q == Q_NAME { t = "Rename" }
+    if main_button(g, box(x + 302, y + 134, 110, 36), t) { go = 1 }
+    if button(g, box(x + 196, y + 134, 98, 36), "Cancel") or key(g, K_ESC) { s[S_ASKS] = 0 g[G_FIELD] = 0 return again(g) }
+    if len(s[S_SAYS]) > 0 { flowing(g, box(x, y + 102, 412, 30), s[S_SAYS], tint(g, T_CORAL) | 16 << 32) }
+    if go { named(g, s, q) again(g) }
 }
-fn named(g, s, k) {
-    n = line_text(s[S_FIELD])
+# From the trash a thing goes with the folder it lies in, and out of the list
+fn for_good(s) { return chosen_names(s) }
+fn named(g, s, q) {
+    n = trim(line_text(s[S_FIELD]))
+    s[S_SAYS] = "Type a name first."
     if len(n) == 0 { return 0 }
-    b = s[S_B]
-    p = inside_of(browsed(b), n)
-    if find(n, '/', 0) < len(n) { s[S_SAYS] = "A name cannot have / in it" s[S_ASKS] = 0 again(g) return 0 }
-    if k != 3 or p != chosen_path(b) { if kind(ask(FILES | FACTS << 8, p, nil, nil)) == 2 { s[S_SAYS] = "There is something with this name already" s[S_ASKS] = 0 g[G_FIELD] = 0 again(g) return 0 } }
-    r = nil
-    if k == 1 { r = ask(FILES | FOLDER << 8, p, nil, nil) }
-    if k == 2 { r = write(p, "") }
-    if k == 3 { r = ask(FILES | RENAME << 8, chosen_path(b), p, nil) }
-    m = copied(n)
-    done(g, s, r)
-    choose(b, m)
-}
-fn done(g, s, r) {
+    s[S_SAYS] = "A name cannot have a / in it."
+    if find(n, '/', 0) < len(n) { return 0 }
+    p = inside_of(s[S_AT], n)
+    old = ""
+    if q == Q_NAME { old = path_at(s, s[S_LAST]) }
+    s[S_SAYS] = ""
+    if p != old {
+        s[S_SAYS] = "There is already something with this name in this folder. Choose another name."
+        if kind(ask(FILES | FACTS << 8, p, nil, nil)) == 2 { return 0 }
+        r = 0
+        if q == Q_FOLDER { r = ask(FILES | FOLDER << 8, p, nil, nil) }
+        if q == Q_TEXT { r = write(p, "") }
+        if q == Q_NAME { r = ask(FILES | RENAME << 8, old, p, nil) }
+        s[S_SAYS] = "This did not work: the disk is full, cannot be written to, or does not take a name like this."
+        if kind(r) != 1 { return 0 }
+        s[S_SAYS] = ""
+    }
+    n = copied(n)
     s[S_ASKS] = 0
     g[G_FIELD] = 0
-    s[S_SAYS] = ""
-    if kind(r) == 0 { s[S_SAYS] = "That did not work" }
-    again_(s[S_B])
+    fresh(s)
+    choose_named(s, n)
+}
+fn shortcuts(g, s) {
+    if g[G_EVENT] != E_KEY or g[G_FIELD] != 0 { return 0 }
+    if chord(g, 'c') { take_names(s, 0) }
+    if chord(g, 'x') and s[S_AT] != "/trash" { take_names(s, 1) }
+    if chord(g, 'v') and s[S_AT] != "/trash" and not starts(s[S_AT], "/system") { insert_here(s) }
+    if chord(g, 'a') { for i in 0 .. s[S_COUNT] { s[S_MARKS][i] = seen_here(s, i) } }
+    if key(g, K_DELETE) and not starts(s[S_AT], "/system") { deletes(s) }
+    if key(g, K_BACK) { go_back(s) }
+    if key(g, 60) and many(s) == 1 and s[S_AT] != "/trash" { asks(g, s, Q_NAME, last_of(path_at(s, s[S_LAST]))) }
+    if key(g, K_ENTER) and s[S_LAST] >= 0 and many(s) == 1 { opens_it(g, s, s[S_LAST]) }
+    k = g[G_KEY]
+    d = (k == K_DOWN) - (k == K_UP) + 10 * ((k == K_PAGEDOWN) - (k == K_PAGEUP))
+    if d != 0 and s[S_COUNT] > 0 { walk(g, s, smaller(larger(s[S_LAST] + d, 0), s[S_COUNT] - 1)) }
+    v = g[G_CHAR]
+    if v > 32 and v < 127 and g[G_KEYS] & (CTRL | SUPER | ALT) == 0 {
+        for n in 1 .. s[S_COUNT] + 1 { i = (larger(s[S_LAST], 0) + n) % s[S_COUNT] x = column(line_at(s, i), 0) if len(x) > 0 { if small_(x[0]) == small_(v) { walk(g, s, i) break } } }
+    }
     again(g)
 }
-fn open_it(g, s) {
-    p = chosen_path(s[S_B])
-    if kind(ask(DESK | OPENS << 8, p, nil, nil)) == 0 { s[S_SAYS] = "No program knows this kind of file" again(g) }
-}
-fn shortcuts(g, s, ours) {
-    b = s[S_B]
-    if s[S_ASKS] != 0 { return 0 }
-    if chord(g, 'c') and b[B_CHOSEN] >= 0 and not chosen_folder(b) { p = chosen_path(b) if len(p) < 300 { paste(s[S_COPIED], 0, p) s[S_LONG] = len(p) } }
-    if chord(g, 'v') and s[S_LONG] > 0 and not ours { insert_copy(g, s, b) }
-    if key(g, K_DELETE) and b[B_CHOSEN] >= 0 and not ours { ask_for(g, s, 4, "") }
-    if key(g, 60) and b[B_CHOSEN] >= 0 and not ours { ask_for(g, s, 3, chosen_name(b)) }
-}
-fn insert_copy(g, s, b) {
-    p = s[S_COPIED][0 : s[S_LONG]]
-    d = read(p)
-    if kind(d) == 0 { s[S_SAYS] = "It is not there any more" again(g) return 0 }
-    n = last_of(p)
-    k = 1
-    # a free name
-    t = n
-    while kind(ask(FILES | FACTS << 8, inside_of(browsed(b), t), nil, nil)) == 2 { k += 1 t = numbered(n, k) }
-    r = write(inside_of(browsed(b), t), d)
-    done(g, s, r)
-    choose(b, t)
-}
-fn numbered(n, k) {
-    i = len(n)
-    while i > 0 { i -= 1 if n[i] == '.' { break } }
-    if i == 0 { i = len(n) }
-    return join4(n[0 : i], " ", decimal(k), n[i : len(n)])
+fn walk(g, s, i) {
+    s[S_MARKS] = bytes(s[S_COUNT] + 1)
+    s[S_MARKS][i] = 1
+    s[S_LAST] = i
+    h = g[G_HIGH] - 230
+    if i * LINE < s[S_ROLL] { s[S_ROLL] = i * LINE }
+    if (i + 1) * LINE > s[S_ROLL] + h { s[S_ROLL] = (i + 1) * LINE - h }
 }
