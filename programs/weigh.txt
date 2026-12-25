@@ -740,6 +740,7 @@ fn from_console(s, m, a) {
         return join(q[A_TITLE], "\n  ", clean(q[A_PATH], 250), "\n  ", q[A_ABOUT], "\n  ", t)
     }
     t = join(title_text(q), "\n  ", who_made(q), "\n  ", says_who(q), " ", q[A_ABOUT], "\n  ")
+    if q[A_NEW] >= 0 { t = join(t, "New: ", so_many(q[A_NEW], "line"), ". Taken away: ", so_many(q[A_GONE], "line"), ".\n  ") }
     return join(t, text_fact(q), "\n  ", wording("check_facts", 1, nil, nil), ": ", q[A_PATH], "\n  Checksum ", hex_of(q[A_SUM]), "\n", some_lines(q[A_LINES]), "  ", worded("check_type_save", nil, nil))
 }
 # The first 60 lines of what changes, for a screen of letters
@@ -799,8 +800,14 @@ fn paint(s) {
     yes = one_button(g, xy(BROAD - 20 - wide_for(g, t), y), t, ready)
     show(g)
     if no or key(g, K_ESC) and ready { return drop_it(s, worded("check_said_no", nil, nil)) }
-    if look { f = join("/weighed/", a[A_NAME], ".txt") if is_saved(f, a[A_TEXT]) { ask(DESK | 8 << 8, f, nil, nil) } }
+    if look { show_all(a) }
     if yes { put_in(s) }
+}
+# All of it, in the text editor. What has another ending than a text gets one more, so that it is shown and not started
+fn show_all(a) {
+    f = join("/checked/", a[A_NAME])
+    if not ends(f, ".txt") { f = join(f, ".txt") }
+    if is_saved(f, a[A_TEXT]) { ask(DESK | 8 << 8, f, nil, nil) }
 }
 # Which of the four questions this is: the end of the names of its texts
 fn which_text(a) {

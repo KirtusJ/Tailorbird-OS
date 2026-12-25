@@ -19,8 +19,8 @@
 3.43|Program {p} was closed
 3.44|Program {p} was closed together with its test area
 4|Test area opened for: {w} (at most {a} programs)
-5|Everything in the test area was stopped: {a} programs. Nothing it was allowed counts any more
-5.1|Everything in the test area was stopped: 1 program. Nothing it was allowed counts any more
+5|Everything in the test area was stopped ({a} programs). Nothing it was allowed counts any more
+5.1|Everything in the test area was stopped (1 program). Nothing it was allowed counts any more
 6|Permission {a} was given: {y}
 7|Permission {a} was used: amount {b}, checksum {c}
 8|Refused: {y}, because {r}
