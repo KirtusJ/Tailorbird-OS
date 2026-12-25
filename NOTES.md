@@ -15,7 +15,7 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | Tailorbird in lines | 36 conversations with a stand-in for a model, over both interfaces: tools, permissions, repairs, a critic, reviews, the network, tools of others over MCP, the journal, hostile wishes. All of them from a virtio, an NVMe and an AHCI disk and from a USB stick. **No model over the network was asked by us, and no conversation went over TLS.** Others report one (R3 in the findings) |
 | The model on this computer ("the lamp": `lamp/`, `programs/lamp.txt`, `lib/lamp.txt`) | Qwen 9B answered in the system on GitHub's machines with KVM. Here, without KVM, the smallest needs 4.6 s for each piece. Its numbers beside llama.cpp: `tests/lamp_model.py` |
 | The gallery (`assets/gallery.txt`, `programs/getter.txt`, `programs/gallery.txt`) | `tests/gallery.py`. From the real Hugging Face only outside of the system, to compare the checksums |
-| Both releases | the workflow `release.yml`, four jobs. It publishes what is on `main` under the tag in the first line of `RELEASE` when that file or the image changes |
+| Both releases | the workflow `release.yml`, four jobs. A push only tries them. **Publishing is for a person:** Actions, release, Run workflow. Sessions like this one may not create releases, and 0.9.0 went out by a push before Claude 1 knew that. 0.9.1 and 0.9.2 passed the tests with the 9B or without, and their last step, publishing, failed |
 | Macaw | its window test, on this system |
 | Network over USB | `tests/usb_net.py`: plugged in and pulled out while it runs, CDC-ECM and RNDIS. All conversations and all downloads over it (`NET=usb`) |
 | Tailorbird with windows | by eye, with `tests/look.sh`: 32 views by day and by night, among them permissions, changed lines, going back and servers for tools. At one size of screen |
@@ -84,7 +84,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - Taylor's pictures are made by `assets/make/taylor.py` (4 minutes) and read by `lib/sprite.txt`. Her emblem is made by `design/render.py`.
 - Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
 
-- To make a release: change the version (`grep -rn "0\.9\.2" programs lib tests RELEASE README.md`), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing is published.
+- To make a release: change the version (`grep -rn "0\.9\.2" programs lib tests RELEASE README.md`), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing can be published. Then ask Kirtus to press the button.
 - Who has really ended is asked with `lives` and `is_gone` in `lib/os.txt`, never by the number of a process alone.
 - Only small and finished texts go into `guide/`: they are in the image.
 

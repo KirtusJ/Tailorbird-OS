@@ -1,8 +1,9 @@
 # Both releases, made again from their sources and started, on machines with support for emulators. What it finds stands in the notes of each run.
+# A push only tries them. They are published when a person starts this by hand: Actions, release, Run workflow. The tag is the first line of RELEASE.
 name: release
 on:
   push:
-    branches: [main, claude-1/release]
+    branches: [main]
     paths: ['.github/workflows/release.yml', 'tailorbird.iso', 'RELEASE']
   workflow_dispatch:
 permissions:
@@ -116,7 +117,8 @@ jobs:
           timeout 1500 python3 tests/release.py /tmp/tailorbird-qwen9b.iso 4096 forms exact sticks drive > out.txt 2>&1 && r=0 || r=$?; cat out.txt
           echo "::notice title=tailorbird-qwen9b.iso::$(tail -26 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
       - name: Into the release
-        if: hashFiles('RELEASE') != ''
+        # only when a person presses "Run workflow", never by a push
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
