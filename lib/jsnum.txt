@@ -1,0 +1,346 @@
+# Numbers of JavaScript as text and back. Both directions are exact: the shortest digits that give the same number again, and the number
+# nearest to the digits. Where a few machine steps do it, hall/jsnum.txt does it, otherwise whole numbers of any length do.
+use jsmem
+
+fn jsint(n) { if n >= -0x80000000 and n < 0x80000000 { return JINT | n & JLOW } return host(5, "jsn_from", n) }
+fn jsbool(x) { if x { return JTRUE } return JFALSE }
+fn jsisnum(v) { t = v >> 48 return t < 0xfff9 or t == 0xffff }
+# The whole number in a value that is one of 32 bits
+fn jsi(v) { return signed(v, 32) }
+
+# ---- whole numbers without a sign, of any length: how many pieces of 32 bits, then the pieces, lowest first, 8 bytes each
+fn _big(n) { return bytes(8 * n + 8) }
+fn _set(b, x) { n = 0 set8(b, 8, 0) while x != 0 { set8(b, 8 + n * 8, x & JLOW) x = x >> 32 n += 1 } set8(b, 0, n) return b }
+# b = b * m + c, m and c below 2^31
+fn _mul(b, m, c) {
+    n = get8(b, 0)
+    i = 8
+    end = 8 + n * 8
+    while i < end { x = get8(b, i) * m + c set8(b, i, x & JLOW) c = x >> 32 i += 8 }
+    if c { set8(b, end, c) set8(b, 0, n + 1) }
+}
+# b = b << k
+fn _shift(b, k) {
+    n = get8(b, 0)
+    if n == 0 { return 0 }
+    w = k >> 5
+    k = k & 31
+    c = 0
+    if k { for i in 0 .. n { x = get8(b, 8 + i * 8) << k | c set8(b, 8 + i * 8, x & JLOW) c = x >> 32 } if c { set8(b, 8 + n * 8, c) n += 1 } }
+    if w { i = n while i > 0 { i -= 1 set8(b, 8 + (i + w) * 8, get8(b, 8 + i * 8)) } for i in 0 .. w { set8(b, 8 + i * 8, 0) } n += w }
+    set8(b, 0, n)
+}
+fn _cmp(a, b) {
+    n = get8(a, 0)
+    m = get8(b, 0)
+    if n != m { return 1 - 2 * (n < m) }
+    while n > 0 { x = get8(a, n * 8) y = get8(b, n * 8) if x != y { return 1 - 2 * (x < y) } n -= 1 }
+    return 0
+}
+# a + c against b
+fn _cmp_sum(a, c, b) {
+    m = get8(a, 0)
+    if get8(c, 0) > m { m = get8(c, 0) }
+    s = _big(m + 1)
+    r = 0
+    for i in 0 .. m { x = r if i < get8(a, 0) { x += get8(a, 8 + i * 8) } if i < get8(c, 0) { x += get8(c, 8 + i * 8) } set8(s, 8 + i * 8, x & JLOW) r = x >> 32 }
+    if r { set8(s, 8 + m * 8, r) m += 1 }
+    set8(s, 0, m)
+    return _cmp(s, b)
+}
+# a = a - b, a is not smaller
+fn _sub(a, b) {
+    n = get8(a, 0)
+    m = get8(b, 0)
+    c = 0
+    for i in 0 .. n {
+        x = get8(a, 8 + i * 8) - c
+        if i < m { x -= get8(b, 8 + i * 8) }
+        c = x < 0
+        set8(a, 8 + i * 8, x & JLOW)
+    }
+    while n > 0 { if get8(a, n * 8) { break } n -= 1 }
+    set8(a, 0, n)
+}
+
+# The digits of the positive fraction with the bits x in this base, as bytes: digits, and in the last 8 bytes where the point stands: before
+# digit 0 it is 0. how: -1 the shortest that give x again, or how many digits, or with 1000 added how many behind the point. Halves go up
+fn jsdigits(x, base, how) {
+    f = x & 0xfffffffffffff
+    e = x >> 52 & 0x7ff
+    if e == 0 { e = -1074 } else { f = f | 1 << 52 e -= 1075 }
+    room = 40
+    if e > 0 { room += e / 32 } else { room += -e / 32 }
+    r = _set(_big(room * 2 + 40), f)
+    s = _set(_big(room * 2 + 40), 1)
+    up = _set(_big(room * 2 + 40), 1)
+    low = _set(_big(room * 2 + 40), 1)
+    edge = f == 1 << 52 and e > -1074
+    if e >= 0 { _shift(r, e + 1 + edge) _shift(s, 1 + edge) _shift(up, e + edge) _shift(low, e) } else { _shift(r, 1 + edge) _shift(s, -e + 1 + edge) _shift(up, edge) }
+    # How many digits stand before the point: found by trying, from a guess that is never too large by much
+    k = 0
+    bits_ = e + 53
+    if base == 10 { k = bits_ * 1233 >> 12 if bits_ < 0 { k = -(-bits_ * 1233 >> 12) } } else { k = bits_ / (_log2(base) + 1) }
+    if k > 0 { for i in 0 .. k { _mul(s, base, 0) } }
+    if k < 0 { for i in 0 .. -k { _mul(r, base, 0) _mul(up, base, 0) _mul(low, base, 0) } }
+    even = f & 1 == 0
+    loop {
+        if how < 0 { c = _cmp_sum(r, up, s) big_ = c > 0 or c == 0 and even } else { big_ = _cmp(r, s) >= 0 }
+        if not big_ { break }
+        _mul(s, base, 0)
+        k += 1
+    }
+    loop {
+        # one less, if ten times as much would still be below
+        t = join(r)
+        _mul(t, base, 0)
+        if how < 0 { u = join(up) _mul(u, base, 0) c = _cmp_sum(t, u, s) big_ = c > 0 or c == 0 and even } else { big_ = _cmp(t, s) >= 0 }
+        if big_ { break }
+        _mul(r, base, 0) _mul(up, base, 0) _mul(low, base, 0)
+        k -= 1
+    }
+    return _digits_out(r, s, up, list_of(low, k, base | even << 8, how))
+}
+fn list_of(a, b, c, d) { l = list(4) l[0] = a l[1] = b l[2] = c l[3] = d return l }
+fn _log2(b) { n = 0 while b > 1 { b = b >> 1 n += 1 } return n }
+fn _digits_out(r, s, up, l) {
+    low = l[0]
+    k = l[1]
+    base = l[2] & 255
+    even = l[2] >> 8
+    how = l[3]
+    most = how
+    if how >= 1000 { most = how - 1000 + k }
+    if how < 0 { most = 1200 }
+    o = bytes(1300)
+    n = 0
+    if most < 0 { most = 0 r = _set(_big(2), 0) }
+    loop {
+        if n >= most and how >= 0 { break }
+        _mul(r, base, 0)
+        d = 0
+        while _cmp(r, s) >= 0 { _sub(r, s) d += 1 }
+        if how < 0 {
+            _mul(up, base, 0)
+            _mul(low, base, 0)
+            c = _cmp(r, low)
+            a = c < 0 or c == 0 and even
+            c = _cmp_sum(r, up, s)
+            b = c > 0 or c == 0 and even
+            if a or b {
+                if b and not a { d += 1 } else if a and b { c = _cmp_sum(r, r, s) if c > 0 or c == 0 and d & 1 { d += 1 } }
+                o[n] = d
+                n += 1
+                break
+            }
+        }
+        o[n] = d
+        n += 1
+    }
+    if how >= 0 {
+        # the rest decides whether the last digit goes up
+        if _cmp_sum(r, r, s) >= 0 and get8(r, 0) > 0 {
+            i = n - 1
+            while i >= 0 { o[i] = o[i] + 1 if o[i] < base { break } o[i] = 0 i -= 1 }
+            if i < 0 { paste(o, 1, o[0 : n]) o[0] = 1 k += 1 if how >= 1000 { n += 1 } if n == 0 { n = 1 } }
+        }
+    }
+    q = bytes(n + 8)
+    paste(q, 0, o[0 : n])
+    set8(q, n, k)
+    return q
+}
+# d digits at place `at` as letters, and the point at k: what Number::toString writes
+fn _written(q, base) {
+    n = len(q) - 8
+    k = get8(q, n)
+    while n > 1 { if q[n - 1] { break } n -= 1 }
+    s = bytes(n)
+    for i in 0 .. n { s[i] = jsdigit(q[i]) }
+    if base != 10 {
+        if k <= 0 { return join("0.", _zeros(-k), s) }
+        if k >= n { return join(s, _zeros(k - n)) }
+        return join(s[0 : k], ".", s[k : n])
+    }
+    if k >= n and k <= 21 { return join(s, _zeros(k - n)) }
+    if k > 0 and k <= 21 { return join(s[0 : k], ".", s[k : n]) }
+    if k > -6 and k <= 0 { return join("0.", _zeros(-k), s) }
+    return jspower(s, k - 1)
+}
+# d.ddde+x
+fn jspower(s, e) {
+    sign = "+"
+    if e < 0 { sign = "-" e = -e }
+    if len(s) == 1 { return join(s, "e", sign, decimal(e)) }
+    return join(s[0 : 1], ".", s[1 : len(s)], join("e", sign, decimal(e)))
+}
+fn jsdigit(d) { if d < 10 { return '0' + d } return 'a' + d - 10 }
+fn _zeros(n) { b = bytes(n) for i in 0 .. n { b[i] = '0' } return b }
+
+# A number as bytes, in this base
+fn jsnumber_bytes(v, base) {
+    if v >> 48 == 0xffff {
+        n = jsi(v)
+        if base == 10 { return decimal(n) }
+        return jsbase_out(n, base)
+    }
+    if v == JNAN { return "NaN" }
+    m = ""
+    if v < 0 { m = "-" v = v & 0x7fffffffffffffff }
+    if v == 0 { return "0" }
+    if v == 0x7ff0000000000000 { return join(m, "Infinity") }
+    if base != 10 {
+        x = host(5, "jsn_whole", v)
+        if x < 1 << 53 and host(5, "jsn_one", v, 8) { return join(m, jsbase_out(x, base)) }
+        return join(m, _written(jsdigits(v, base, -1), base))
+    }
+    s = host(5, "jsn_short", v)
+    if s {
+        k = s >> 56
+        d = decimal(s & 0xffffffffffffff)
+        q = bytes(len(d) + 8)
+        for i in 0 .. len(d) { q[i] = d[i] - '0' }
+        set8(q, len(d), len(d) - k)
+        return join(m, _written(q, 10))
+    }
+    return join(m, _written(jsdigits(v, 10, -1), 10))
+}
+fn jsbase_out(n, base) {
+    o = bytes(66)
+    i = 66
+    m = n < 0
+    if m { n = -n }
+    loop { i -= 1 o[i] = jsdigit(n % base) n = n / base if n == 0 { break } }
+    if m { i -= 1 o[i] = '-' }
+    return join(o[i : 66])
+}
+
+# ---- text to number. t[i : j] is digits, perhaps with a point and an exponent, and already known to be right. Bits of a fraction
+fn jsdecimal(t, i, j) {
+    w = 0
+    n = 0
+    e = 0
+    point = 0
+    more = 0
+    first = i
+    while i < j {
+        c = t[i]
+        if c == '.' { point = 1 i += 1 continue }
+        if c < '0' or c > '9' { break }
+        if w < 900000000000000 { w = w * 10 + c - '0' e -= point } else { more = 1 e += 1 - point }
+        if w > 0 { n += 1 }
+        i += 1
+    }
+    x = 0
+    if i < j {
+        i += 1
+        m = 0
+        if t[i] == '-' { m = 1 i += 1 } else if t[i] == '+' { i += 1 }
+        while i < j { if x < 100000 { x = x * 10 + t[i] - '0' } i += 1 }
+        if m { x = -x }
+    }
+    if w == 0 { return 0 }
+    if not more and e + x >= -22 and e + x <= 22 { return host(5, "jsn_ten", w, e + x) }
+    # n digits from the first that is not 0
+    if n + e + x > 400 and not more or e + x + 16 > 320 { return 0x7ff0000000000000 }
+    if e + x + 17 < -340 { return 0 }
+    return _exactly(t, first, j, x)
+}
+fn _exactly(t, i, j, x) {
+    # all digits as one whole number, up to 800 of them. What stands behind can only say that there is a little more
+    b = _big(140 + 60)
+    set8(b, 0, 0) set8(b, 8, 0)
+    n = 0
+    e = x
+    point = 0
+    rest = 0
+    while i < j {
+        c = t[i]
+        i += 1
+        if c == '.' { point = 1 continue }
+        if c < '0' or c > '9' { break }
+        if n < 800 {
+            if get8(b, 0) == 0 and c > '0' { set8(b, 0, 1) set8(b, 8, c - '0') } else if get8(b, 0) { _mul(b, 10, c - '0') }
+            if get8(b, 0) { n += 1 }
+            e -= point
+        } else { if c > '0' { rest = 1 } e += 1 - point }
+    }
+    if rest { _mul(b, 10, 1) e -= 1 }
+    d = _big(200)
+    _set(d, 1)
+    if e > 0 { u = _big(200) paste(u, 0, b[0 : get8(b, 0) * 8 + 8]) for k in 0 .. e { _mul(u, 10, 0) } b = u } else { for k in 0 .. -e { _mul(d, 10, 0) } }
+    return jsratio(b, d, rest)
+}
+# The fraction nearest to b / d. b and d are numbers as above, with room for what is needed here
+fn jsratio(b, d, rest) {
+    # b shifted so that the quotient has 54 or 55 bits
+    k = 55 - (_bits(b) - _bits(d))
+    r = _big(get8(b, 0) + 40 + get8(d, 0))
+    paste(r, 0, b[0 : get8(b, 0) * 8 + 8])
+    s = _big(get8(b, 0) + 40 + get8(d, 0))
+    paste(s, 0, d[0 : get8(d, 0) * 8 + 8])
+    if k > 0 { _shift(r, k) } else { _shift(s, -k) }
+    # one bit after the other
+    q = 0
+    _shift(s, 56)
+    i = 56
+    loop {
+        c = _cmp(r, s)
+        q = q << 1
+        if c >= 0 { _sub(r, s) q = q | 1 }
+        if i == 0 { break }
+        i -= 1
+        _shift(r, 1)
+    }
+    # r was shifted with the steps, q holds floor(b * 2^k / d)
+    sticky = get8(r, 0) > 0 or rest
+    e = -k
+    return jsround(q, e, sticky)
+}
+fn _bits(b) { n = get8(b, 0) if n == 0 { return 0 } x = get8(b, n * 8) k = (n - 1) * 32 while x { x = x >> 1 k += 1 } return k }
+# q * 2^e as the nearest fraction, q below 2^62. sticky: there was a little more
+fn jsround(q, e, sticky) {
+    if q == 0 { return 0 }
+    n = 0
+    x = q
+    while x { x = x >> 1 n += 1 }
+    # so many bits have to go
+    cut_ = n - 53
+    if e + cut_ < -1074 { cut_ = -1074 - e }
+    if cut_ <= 0 {
+        q = q << -cut_
+        e += cut_
+    } else {
+        if cut_ > 60 { return 0 }
+        half = 1 << cut_ - 1
+        low = q & (half * 2) - 1
+        q = q >> cut_
+        e += cut_
+        if low > half or low == half and (sticky or q & 1) { q += 1 }
+        if q == 1 << 53 { q = q >> 1 e += 1 }
+    }
+    if q < 1 << 52 { return q }
+    if e + 1075 >= 2047 { return 0x7ff0000000000000 }
+    return q & 0xfffffffffffff | e + 1075 << 52
+}
+# Digits in a base that is a power of two, or any other for up to 53 bits exactly: t[i : j]
+fn jsradix(t, i, j, base) {
+    b = _big((j - i) / 4 + 60)
+    set8(b, 0, 0) set8(b, 8, 0)
+    while i < j {
+        c = jshex(t[i])
+        i += 1
+        if get8(b, 0) == 0 { if c { set8(b, 0, 1) set8(b, 8, c) } continue }
+        _mul(b, base, c)
+    }
+    if get8(b, 0) == 0 { return 0 }
+    d = _set(_big(60), 1)
+    return jsratio(b, d, 0)
+}
+# The value of a letter as a digit, or 99
+fn jshex(c) {
+    if c >= '0' and c <= '9' { return c - '0' }
+    c = c | 32
+    if c >= 'a' and c <= 'z' { return c - 'a' + 10 }
+    return 99
+}

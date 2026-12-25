@@ -1,0 +1,647 @@
+# The memory of a JavaScript program: one large `bytes`, h, that holds everything the program makes, and a collector of our own for it.
+# Nothing in here knows the language yet. lib/JS.md says how the parts fit together.
+#
+# h is counted in words of 8 bytes. A word is a value:
+#   0x0000 to 0xfff8 in the upper 16 bits: a fraction (IEEE 754, 64 bits) as it is. The only one that is no number is 0x7ff8 << 48
+#   0xffff a whole number of 32 bits with a sign, 0xfffe an object, 0xfffd text, 0xfffc a BigInt, 0xfffb a symbol, 0xfffa undefined, null, false, true
+#   0xfff9 something of the engine itself that no script ever sees
+# The lower 32 bits say where in h it stands.
+const JCELL = -0x7000000000000 const JSPEC = -0x6000000000000 const JSYM = -0x5000000000000 const JBIG = -0x4000000000000
+const JSTR = -0x3000000000000 const JOBJ = -0x2000000000000 const JINT = -0x1000000000000
+const JUNDEF = -0x6000000000000 const JNULL = -0x5ffffffffffff const JFALSE = -0x5fffffffffffe const JTRUE = -0x5fffffffffffd
+const JNAN = 0x7ff8000000000000 const JLOW = 0xffffffff
+# Marks: nothing is here (a hole, a name that has no value yet), and an error is under way
+const JHOLE = -0x7000000000000 const JEXC = -0x6ffffffffffff
+# A cell begins with a word: 32 bits its size in words, 8 bits what it is, 8 bits the class of an object, 14 bits of flags, and one for the collector
+const JK_FREE = 0 const JK_STR8 = 1 const JK_STR16 = 2 const JK_ROPE = 3 const JK_SLICE = 4 const JK_SYM = 5 const JK_BIG = 6 const JK_OBJ = 7
+const JK_SHAPE = 8 const JK_TABLE = 9 const JK_VALS = 10 const JK_RAW = 11 const JK_PAIR = 12 const JK_SPARSE = 13 const JK_CODE = 14 const JK_CTX = 15
+const JMARK = 0x4000000000000000
+const JATOMFLAG = 0x1000000000000
+# Words at fixed places, here as places in bytes
+const J_SP = 8          # first free word of the stack of the program
+const J_FP = 16 const J_PC = 24
+const J_TOP = 32        # from here on nothing was ever used
+const J_FREE = 40 const J_END = 48      # new cells come out of this run
+const J_N = 56          # how many words h has, without the reserve at its end
+const J_USED = 64 const J_LIMIT = 72    # words given out since the last collection, and after how many the next one is due
+const J_WANT = 80       # 1: a collection is due. It happens where the program loops or calls, never in between
+const J_DEEP = 88       # how many functions of the engine are waiting for functions of the script
+const J_DEAD = 96       # 1: no memory left, 2: stopped from outside. The program ends at the next loop or call
+const J_EXC = 104       # the error that is under way
+const J_RUNS = 112      # free runs, each with the place of the next one in its second word
+const J_FLAGS = 120     # what jsown found: the flags of the property
+const J_DV = 128 const J_DG = 136 const J_DS = 144 const J_DF = 152     # a property descriptor: value, getter, setter, flags
+const J_ATOMS = 160 const J_ATOMN = 168         # the table of names, and how many are in it
+const J_FUEL = 176      # jumps back and calls until the host is asked whether to go on
+const J_JOBS = 184 const J_JOBAT = 192          # jobs: an array of the script's kind, and the first that has not run
+const J_GLOBAL = 200 const J_LEX = 208          # the global object, and an object with what let, const and class made outside of functions
+const J_EPOCH = 216     # goes up when an object that others inherit from changes its shape
+const J_NEWT = 224      # new.target for a function of the engine
+const J_RET = 232       # what a function gave back
+const J_BASE = 240      # the lowest frame of this run
+const J_SYMN = 248      # symbols made so far
+const J_FNSHAPE = 256   # shape of a function whose own properties nobody has asked for
+const J_OBSHAPE = 264   # shape of {}
+const J_ARSHAPE = 272   # shape of []
+const J_CLOCK = 280 const J_HOSTWANTS = 288
+const J_ITERSHAPE = 296 # shape of { value, done }
+const J_ITEROK = 304    # 1 while nobody changed how arrays are walked through
+const J_KEEP = 312      # an array with what the host wants to keep
+const J_KEEPFREE = 320
+const J_REJECTED = 328  # promises that failed and nobody listens to
+const J_TAGS = 336 const J_LASTRE = 344
+const JP = 64           # word: objects every program has. See JP_ in jsbase.txt
+const JNAMEAT = 256     # word: names the engine itself needs. See JN_ in jsbase.txt
+const JONE = 1024       # word: the 256 texts of one letter
+const JSTACK = 2048 const JSTACKEND = 526336 const JHEAP = 526336
+const JRESERVE = 65536
+# in vm, a list
+const JV_H = 0 const JV_MARKS = 1 const JV_ZERO = 2 const JV_WEAK = 3 const JV_OPTS = 4 const JV_HOST = 5 const JV_OUT = 6 const JV_OUTN = 7
+const JV_RE = 8 const JV_GCS = 9 const JV_NAMES = 10 const JV_TEXTS = 11 const JV_STRESS = 12 const JV_MODULES = 13
+
+# ---- cells
+# A new cell of `size` words. Its first word is written, all others hold what was there before and have to be set
+fn jsalloc(h, size, head) {
+    a = get8(h, J_FREE)
+    b = a + size
+    if b > get8(h, J_END) { a = _more(h, size) } else { set8(h, J_FREE, b) }
+    set8(h, a << 3, head | size)
+    return a
+}
+fn _more(h, size) {
+    top = get8(h, J_TOP)
+    n = get8(h, J_N)
+    if size > 256 {
+        used(h, size)
+        if top + size <= n { set8(h, J_TOP, top + size) return top }
+        a = _fits(h, size)
+        if a { return a }
+        return _none(h, n)
+    }
+    # What is left of the run is lost until the next collection
+    a = get8(h, J_FREE)
+    left = get8(h, J_END) - a
+    if left > 0 { set8(h, a << 3, left) }
+    a = get8(h, J_RUNS)
+    while a {
+        k = get8(h, a << 3) & JLOW
+        next = get8(h, a + 1 << 3)
+        if k >= size {
+            set8(h, J_RUNS, next)
+            set8(h, J_FREE, a + size)
+            set8(h, J_END, a + k)
+            used(h, k)
+            return a
+        }
+        used(h, k)
+        a = next
+    }
+    set8(h, J_RUNS, 0)
+    k = 4096
+    if top + k > n { k = n - top }
+    if k < size { set8(h, J_FREE, 0) set8(h, J_END, 0) return _none(h, n) }
+    used(h, k)
+    set8(h, J_TOP, top + k)
+    set8(h, J_FREE, top + size)
+    set8(h, J_END, top + k)
+    return top
+}
+fn used(h, k) { x = get8(h, J_USED) + k set8(h, J_USED, x) if x > get8(h, J_LIMIT) { set8(h, J_WANT, 1) } }
+# The first free run with this much room, for something large when the end is reached
+fn _fits(h, size) {
+    before = 0
+    a = get8(h, J_RUNS)
+    while a {
+        k = get8(h, a << 3) & JLOW
+        next = get8(h, a + 1 << 3)
+        if k >= size + 8 {
+            b = a + size
+            set8(h, b << 3, k - size)
+            set8(h, b + 1 << 3, next)
+            if before { set8(h, before + 1 << 3, b) } else { set8(h, J_RUNS, b) }
+            return a
+        }
+        before = a
+        a = next
+    }
+    return 0
+}
+# Nothing is left. From here on everything lands in the reserve, and the program ends at its next loop or call
+fn _none(h, n) { set8(h, J_DEAD, 1) set8(h, J_WANT, 1) return n }
+# Whether there is room for this many words. To be asked before something whose size a script chooses
+fn jsroom(h, size) {
+    if size < 0 or size > get8(h, J_N) { return 0 }
+    if get8(h, J_TOP) + size + 65536 < get8(h, J_N) { return 1 }
+    if size > 100000 { set8(h, J_WANT, 1) }
+    a = get8(h, J_RUNS)
+    while a { if get8(h, a << 3) & JLOW >= size + 8 { return 1 } a = get8(h, a + 1 << 3) }
+    return 0
+}
+fn jsvals(h, n) { a = jsalloc(h, n + 1, JK_VALS << 32) for i in a + 1 .. a + 1 + n { set8(h, i << 3, JHOLE) } return a }
+fn jspair(h, x, y) { a = jsalloc(h, 3, JK_PAIR << 32) set8(h, a + 1 << 3, x) set8(h, a + 2 << 3, y) return a }
+# Keeps v from being collected until the function of the engine that is running returns
+fn jskeep(h, v) { p = get8(h, J_SP) set8(h, p << 3, v) set8(h, J_SP, p + 1) return v }
+
+# ---- the collector: marks what can be reached, then walks over all cells and joins the others to free runs. Nothing moves
+fn jsgc(vm) {
+    h = vm[JV_H]
+    sp = get8(h, J_SP)
+    # Old values above the stack could name cells that are gone by now
+    z = vm[JV_ZERO]
+    a = sp
+    while a < JSTACKEND { k = JSTACKEND - a if k > len(z) >> 3 { k = len(z) >> 3 } if a > sp + 4096 and get8(h, a + 7 << 3) == 0 and get8(h, a + k - 1 << 3) == 0 and h[a << 3 : a + k << 3] == z[0 : k << 3] { break } paste(h, a << 3, z[0 : k << 3]) a += k }
+    a = get8(h, J_FREE)
+    k = get8(h, J_END) - a
+    if k > 0 { set8(h, a << 3, k) }
+    set8(h, J_FREE, 0) set8(h, J_END, 0) set8(h, J_RUNS, 0)
+    m = vm[JV_MARKS]
+    set8(m, 0, 0) set8(m, 8, 0)
+    wk = vm[JV_WEAK]
+    set8(wk, 0, 0)
+    _scan(h, m, 13, JSTACK)
+    _marks(h, m, wk)
+    _scan(h, m, JSTACK, sp)
+    _marks(h, m, wk)
+    # Too much at once for the list: look at all cells that are marked again
+    while get8(m, 8) { set8(m, 8, 0) _again(h, m, wk) }
+    # Maps that hold weakly: a value counts if its key does
+    loop {
+        more = 0
+        for i in 0 .. get8(wk, 0) { more = more | _weak(h, m, get4(wk, 8 + i * 4)) }
+        if not more { break }
+        _marks(h, m, wk)
+        while get8(m, 8) { set8(m, 8, 0) _again(h, m, wk) }
+    }
+    for i in 0 .. get8(wk, 0) { _weak_out(h, get4(wk, 8 + i * 4)) }
+    _atoms(h)
+    live = _sweep(h)
+    n = get8(h, J_N)
+    set8(h, J_USED, 0)
+    set8(h, J_WANT, 0)
+    k = live
+    if k < 1048576 { k = 1048576 }
+    room = n - JHEAP - live
+    if k > room / 2 { k = room / 2 }
+    set8(h, J_LIMIT, k)
+    # Almost nothing came back: the next one would find nothing either
+    if room < (n - JHEAP) / 50 { set8(h, J_DEAD, 1) }
+    vm[JV_GCS] = vm[JV_GCS] + 1
+    return live
+}
+# Notes the cells that the words from a up to b name
+fn _scan(h, m, a, b) {
+    n = get8(m, 0)
+    most = len(m) / 4 - 8
+    i = a << 3
+    b = b << 3
+    while i < b {
+        v = get8(h, i)
+        i += 8
+        t = v >> 48
+        if t < 0xfff9 or t == 0xffff or t == 0xfffa { continue }
+        v = (v & JLOW) << 3
+        if v < JHEAP << 3 { continue }
+        x = get8(h, v)
+        if x & JMARK { continue }
+        set8(h, v, x | JMARK)
+        # What holds no values is done
+        t = x >> 32 & 255
+        if t < 3 or t == JK_BIG or t == JK_RAW { continue }
+        if n == most { set8(m, 8, 1) continue }
+        set4(m, 16 + n * 4, v >> 3)
+        n += 1
+    }
+    set8(m, 0, n)
+}
+fn _marks(h, m, wk) {
+    loop {
+        n = get8(m, 0)
+        if n == 0 { return 0 }
+        a = get4(m, 16 + n * 4 - 4)
+        set8(m, 0, n - 1)
+        _cell(h, m, wk, a)
+    }
+}
+fn _cell(h, m, wk, a) {
+    x = get8(h, a << 3)
+    size = x & JLOW
+    if x >> 32 & 255 != JK_OBJ { return _scan(h, m, a + 1, a + size) }
+    # an object: its shape, its slots and its elements are plain places
+    _grey(h, m, get8(h, a + 1 << 3))
+    b = get8(h, a + 2 << 3)
+    if b < a or b > a + size { _grey(h, m, b - 1) }
+    b = get8(h, a + 3 << 3)
+    if b { _grey(h, m, b) }
+    c = x >> 40 & 255
+    # WeakMap 14 and WeakSet 15: their table is looked at later
+    if c == 14 or c == 15 { b = get8(wk, 0) if 12 + b * 4 < len(wk) { set4(wk, 8 + b * 4, a) set8(wk, 0, b + 1) return _scan(h, m, a + 5, a + size) } }
+    return _scan(h, m, a + 4, a + size)
+}
+fn _grey(h, m, a) {
+    x = get8(h, a << 3)
+    if x & JMARK { return 0 }
+    set8(h, a << 3, x | JMARK)
+    if x >> 32 & 255 == JK_RAW { return 0 }
+    n = get8(m, 0)
+    if n >= len(m) / 4 - 8 { set8(m, 8, 1) return 0 }
+    set4(m, 16 + n * 4, a)
+    set8(m, 0, n + 1)
+}
+fn _again(h, m, wk) {
+    p = JHEAP
+    top = get8(h, J_TOP)
+    while p < top {
+        x = get8(h, p << 3)
+        if x & JMARK { k = x >> 32 & 255 if k > 2 and k != JK_BIG and k != JK_RAW { _cell(h, m, wk, p) _marks(h, m, wk) } }
+        p += x & JLOW
+    }
+}
+fn _marked(h, v) { return get8(h, (v & JLOW) << 3) & JMARK != 0 }
+# The tables of WeakMap and WeakSet are those of jsmap.txt: entries of three words (key, value, next) from word 6 on, used in word 2
+fn _weak(h, m, o) {
+    t = get8(h, o + 4 << 3) & JLOW
+    if t < JHEAP { return 0 }
+    x = get8(h, t << 3)
+    if x & JMARK == 0 { set8(h, t << 3, x | JMARK) i = get8(h, t + 5 << 3) & JLOW if i { set8(h, i << 3, get8(h, i << 3) | JMARK) } }
+    some = 0
+    for i in 0 .. get8(h, t + 2 << 3) {
+        e = t + 6 + i * 3
+        k = get8(h, e << 3)
+        if k == JHOLE { continue }
+        if not _marked(h, k) { continue }
+        v = get8(h, e + 1 << 3)
+        if v >> 48 < 0xfff9 or v >> 48 == 0xffff or v >> 48 == 0xfffa { continue }
+        if v & JLOW < JHEAP { continue }
+        if _marked(h, v) { continue }
+        _scan(h, m, e + 1, e + 2)
+        some = 1
+    }
+    return some
+}
+fn _weak_out(h, o) {
+    t = get8(h, o + 4 << 3) & JLOW
+    if t < JHEAP { return 0 }
+    for i in 0 .. get8(h, t + 2 << 3) {
+        e = t + 6 + i * 3
+        k = get8(h, e << 3)
+        if k == JHOLE { continue }
+        if _marked(h, k) { continue }
+        set8(h, e << 3, JHOLE) set8(h, e + 1 << 3, JHOLE)
+        set8(h, t + 1 << 3, get8(h, t + 1 << 3) - 1)
+        set8(h, t + 3 << 3, get8(h, t + 3 << 3) + 1)
+    }
+}
+# Names nobody uses any more leave the table
+fn _atoms(h) {
+    t = get8(h, J_ATOMS)
+    x = get8(h, t << 3)
+    set8(h, t << 3, x | JMARK)
+    size = (x & JLOW) - 1
+    n = 0
+    for i in t + 1 .. t + 1 + size { a = get8(h, i << 3) if a { if get8(h, a << 3) & JMARK { n += 1 } else { set8(h, i << 3, -1) } } }
+    set8(h, J_ATOMN, n)
+}
+# Returns how many words are in use
+fn _sweep(h) {
+    p = JHEAP
+    top = get8(h, J_TOP)
+    run = 0
+    last = 0
+    live = 0
+    while p < top {
+        at = p << 3
+        x = get8(h, at)
+        k = x & JLOW
+        if x & JMARK {
+            set8(h, at, x ^ JMARK)
+            live += k
+            if run {
+                set8(h, run << 3, p - run)
+                if p - run > 3 { set8(h, run + 1 << 3, 0) if last { set8(h, last + 1 << 3, run) } else { set8(h, J_RUNS, run) } last = run }
+                run = 0
+            }
+        } else if run == 0 { run = p }
+        p += k
+    }
+    if run { set8(h, J_TOP, run) }
+    return live
+}
+
+# ---- texts. Word 1 of each: 32 bits its length, 31 bits a number made from its letters, 0 if nobody asked yet
+fn jslen(h, s) { return get4(h, ((s & JLOW) << 3) + 8) }
+fn jskind(h, v) { return h[((v & JLOW) << 3) + 4] }
+fn jsstr8(h, n) {
+    if n == 0 { a = jsalloc(h, 2, JK_STR8 << 32) } else { k = (n + 7 >> 3) + 2 a = jsalloc(h, k, JK_STR8 << 32) set8(h, a + k - 1 << 3, 0) }
+    set8(h, a + 1 << 3, n)
+    return a
+}
+fn jsstr16(h, n) { k = (n * 2 + 7 >> 3) + 2 a = jsalloc(h, k, JK_STR16 << 32) if n { set8(h, a + k - 1 << 3, 0) } set8(h, a + 1 << 3, n) return a }
+# Text of bytes that are letters from 0 to 255 each
+fn jslatin(h, b) {
+    n = len(b)
+    if n < 2 { if n == 0 { return get8(h, JONE + 256 << 3) } return get8(h, JONE + b[0] << 3) }
+    a = jsstr8(h, n)
+    paste(h, a + 2 << 3, b)
+    return JSTR | a
+}
+# Text of bytes in UTF-8. What is no UTF-8 becomes U+FFFD. Halves of pairs are let through, as the engine itself writes them (jsutf8)
+fn jstext(h, b) {
+    n = len(b)
+    i = 0
+    while i + 8 <= n { if get8(b, i) & 0x8080808080808080 { break } i += 8 }
+    while i < n { if b[i] > 127 { break } i += 1 }
+    if i == n { return jslatin(h, b) }
+    k = i
+    wide = 0
+    while i < n { r = jsrune(b, i) i += r >> 32 r = r & JLOW if r > 255 { wide = 1 } k += 1 + (r > 0xffff) }
+    if wide { a = jsstr16(h, k) } else { a = jsstr8(h, k) }
+    at = a + 2 << 3
+    i = 0
+    while i < n {
+        r = b[i]
+        if r < 128 { i += 1 } else { r = jsrune(b, i) i += r >> 32 r = r & JLOW }
+        if not wide { h[at] = r at += 1 continue }
+        if r > 0xffff { r -= 0x10000 set2(h, at, 0xd800 | r >> 10) set2(h, at + 2, 0xdc00 | r & 1023) at += 4 continue }
+        set2(h, at, r)
+        at += 2
+    }
+    return JSTR | a
+}
+# The letter that begins at i, and in the upper half how many bytes it has
+fn jsrune(b, i) {
+    c = b[i]
+    if c < 128 { return 1 << 32 | c }
+    n = len(b)
+    if c >= 0xc2 and c < 0xe0 and i + 1 < n { if b[i + 1] & 192 == 128 { return 2 << 32 | (c & 31) << 6 | b[i + 1] & 63 } }
+    if c >= 0xe0 and c < 0xf0 and i + 2 < n {
+        if b[i + 1] & 192 == 128 and b[i + 2] & 192 == 128 { r = (c & 15) << 12 | (b[i + 1] & 63) << 6 | b[i + 2] & 63 if r >= 0x800 { return 3 << 32 | r } }
+    }
+    if c >= 0xf0 and c < 0xf5 and i + 3 < n {
+        if b[i + 1] & 192 == 128 and b[i + 2] & 192 == 128 and b[i + 3] & 192 == 128 {
+            r = (c & 7) << 18 | (b[i + 1] & 63) << 12 | (b[i + 2] & 63) << 6 | b[i + 3] & 63
+            if r >= 0x10000 and r < 0x110000 { return 4 << 32 | r }
+        }
+    }
+    return 1 << 32 | 0xfffd
+}
+# Where the letters of a text begin in h, in bytes, and 1 << 40 with it if each has two bytes. Joined texts are made into one first
+fn jsbase(h, s) {
+    a = s & JLOW
+    k = h[(a << 3) + 4]
+    if k == JK_STR8 { return a + 2 << 3 }
+    if k == JK_STR16 { return a + 2 << 3 | 1 << 40 }
+    if k == JK_ROPE { _flat(h, a) }
+    b = get8(h, a + 2 << 3) & JLOW
+    off = get8(h, a + 3 << 3)
+    if h[(b << 3) + 4] == JK_STR8 { return (b + 2 << 3) + off }
+    return (b + 2 << 3) + off * 2 | 1 << 40
+}
+# Letter i of a text whose letters begin at p (jsbase)
+fn jsat(h, p, i) { if p >> 40 { return get2(h, (p & 0xffffffffff) + i * 2) } return h[p + i] }
+fn jsletter(h, s, i) { p = jsbase(h, s) if p >> 40 { return get2(h, (p & 0xffffffffff) + i * 2) } return h[p + i] }
+# Whether some piece of it has letters of two bytes
+fn _wide(h, s) {
+    k = jskind(h, s)
+    if k == JK_STR8 { return 0 }
+    if k == JK_STR16 { return 1 }
+    if k == JK_SLICE { return jskind(h, get8(h, ((s & JLOW) << 3) + 16)) == JK_STR16 }
+    # the flag of a joined text says it
+    return get8(h, (s & JLOW) << 3) >> 49 & 1
+}
+fn _flat(h, a) {
+    n = get4(h, (a << 3) + 8)
+    wide = get8(h, a << 3) >> 49 & 1
+    if wide { b = jsstr16(h, n) } else { b = jsstr8(h, n) }
+    at = b + 2 << 3
+    # from the end to the beginning. What waits lies behind the stack of the program
+    sp = get8(h, J_SP)
+    p = sp
+    end = n
+    x = JSTR | a
+    loop {
+        k = jskind(h, x)
+        if k == JK_ROPE and p < JSTACKEND - 4 {
+            set8(h, p << 3, get8(h, ((x & JLOW) << 3) + 16))
+            p += 1
+            x = get8(h, ((x & JLOW) << 3) + 24)
+            continue
+        }
+        m = jslen(h, x)
+        end -= m
+        _letters(h, at + (end << wide) | wide << 40, x, m)
+        if p == sp { break }
+        p -= 1
+        x = get8(h, p << 3)
+    }
+    # It becomes a piece of the text that was made
+    set8(h, a << 3, JK_SLICE << 32 | 4)
+    set8(h, a + 2 << 3, JSTR | b)
+    set8(h, a + 3 << 3, 0)
+}
+# Writes the m letters of x to the place `to`, which says as jsbase does how wide they are to be
+fn _letters(h, to, x, m) {
+    p = jsbase(h, x)
+    q = to & 0xffffffffff
+    if to >> 40 == 0 { return paste(h, q, h[p : p + m]) }
+    if p >> 40 { p = p & 0xffffffffff return paste(h, q, h[p : p + m * 2]) }
+    for i in 0 .. m { set2(h, q + i * 2, h[p + i]) }
+}
+# Two texts joined. Long ones are only noted, and written when somebody looks at the letters
+fn jsjoin(h, x, y) {
+    n = jslen(h, x)
+    m = jslen(h, y)
+    if n == 0 { return y }
+    if m == 0 { return x }
+    wide = _wide(h, x) | _wide(h, y)
+    if n + m < 24 {
+        if wide { a = jsstr16(h, n + m) } else { a = jsstr8(h, n + m) }
+        _letters(h, a + 2 << 3 | wide << 40, x, n)
+        _letters(h, (a + 2 << 3) + (n << wide) | wide << 40, y, m)
+        return JSTR | a
+    }
+    a = jsalloc(h, 4, JK_ROPE << 32 | wide << 49)
+    set8(h, a + 1 << 3, n + m)
+    set8(h, a + 2 << 3, x)
+    set8(h, a + 3 << 3, y)
+    return JSTR | a
+}
+# The letters from i up to j
+fn jspart(h, s, i, j) {
+    n = j - i
+    if n <= 0 { return get8(h, JONE + 256 << 3) }
+    if n == jslen(h, s) { return s }
+    p = jsbase(h, s)
+    if n == 1 { return jsone(h, jsat(h, p, i)) }
+    if n < 24 {
+        if p >> 40 { a = jsstr16(h, n) paste(h, a + 2 << 3, h[(p & 0xffffffffff) + i * 2 : (p & 0xffffffffff) + j * 2]) return JSTR | a }
+        a = jsstr8(h, n)
+        paste(h, a + 2 << 3, h[p + i : p + j])
+        return JSTR | a
+    }
+    a = s & JLOW
+    off = i
+    if h[(a << 3) + 4] == JK_SLICE { off += get8(h, a + 3 << 3) a = get8(h, a + 2 << 3) & JLOW }
+    b = jsalloc(h, 4, JK_SLICE << 32)
+    set8(h, b + 1 << 3, n)
+    set8(h, b + 2 << 3, JSTR | a)
+    set8(h, b + 3 << 3, off)
+    return JSTR | b
+}
+fn jsone(h, c) { if c < 256 { return get8(h, JONE + c << 3) } a = jsstr16(h, 1) set2(h, a + 2 << 3, c) return JSTR | a }
+fn jssame(h, x, y) {
+    if x == y { return 1 }
+    n = jslen(h, x)
+    if n != jslen(h, y) { return 0 }
+    p = jsbase(h, x)
+    q = jsbase(h, y)
+    if p >> 40 == q >> 40 { if p >> 40 { p = p & 0xffffffffff q = q & 0xffffffffff n = n * 2 } return h[p : p + n] == h[q : q + n] }
+    for i in 0 .. n { if jsat(h, p, i) != jsat(h, q, i) { return 0 } }
+    return 1
+}
+# -1, 0 or 1, as < sees them
+fn jsorder(h, x, y) {
+    n = jslen(h, x)
+    m = jslen(h, y)
+    k = n
+    if m < n { k = m }
+    p = jsbase(h, x)
+    q = jsbase(h, y)
+    for i in 0 .. k { a = jsat(h, p, i) b = jsat(h, q, i) if a != b { return 1 - 2 * (a < b) } }
+    return (n > m) - (n < m)
+}
+# The text as bytes in UTF-8. Halves of pairs that stand alone get three bytes
+fn jsutf8(h, s) {
+    n = jslen(h, s)
+    p = jsbase(h, s)
+    q = p & 0xffffffffff
+    if p >> 40 == 0 {
+        k = 0
+        for i in q .. q + n { k += h[i] >> 7 }
+        if k == 0 { return join(h[q : q + n]) }
+        o = bytes(n + k)
+        a = 0
+        for i in q .. q + n { c = h[i] if c < 128 { o[a] = c a += 1 } else { o[a] = 0xc0 | c >> 6 o[a + 1] = 0x80 | c & 63 a += 2 } }
+        return o
+    }
+    k = 0
+    i = 0
+    while i < n { c = jspoint(h, p, i | n << 32) i += 1 + (c > 0xffff) k += 1 + (c > 127) + (c > 0x7ff) + (c > 0xffff) }
+    o = bytes(k)
+    a = 0
+    i = 0
+    while i < n { c = jspoint(h, p, i | n << 32) i += 1 + (c > 0xffff) a = jsrune_out(o, a, c) }
+    return o
+}
+fn jsrune_out(o, a, c) {
+    if c < 128 { o[a] = c return a + 1 }
+    if c < 0x800 { o[a] = 0xc0 | c >> 6 o[a + 1] = 0x80 | c & 63 return a + 2 }
+    if c < 0x10000 { o[a] = 0xe0 | c >> 12 o[a + 1] = 0x80 | c >> 6 & 63 o[a + 2] = 0x80 | c & 63 return a + 3 }
+    o[a] = 0xf0 | c >> 18 o[a + 1] = 0x80 | c >> 12 & 63 o[a + 2] = 0x80 | c >> 6 & 63 o[a + 3] = 0x80 | c & 63
+    return a + 4
+}
+# The code point at letter i (the upper half of `where` says how many letters there are)
+fn jspoint(h, p, where) {
+    i = where & JLOW
+    c = jsat(h, p, i)
+    if c < 0xd800 or c > 0xdbff or i + 1 >= where >> 32 { return c }
+    d = jsat(h, p, i + 1)
+    if d < 0xdc00 or d > 0xdfff { return c }
+    return 0x10000 + (c & 1023) << 10 | d & 1023
+}
+# A text whose letters are at most 255 takes one byte for each. For what was built with two: b holds n letters of two bytes
+fn jswide(h, b, n) {
+    wide = 0
+    for i in 0 .. n { if b[i * 2 + 1] { wide = 1 break } }
+    if wide { a = jsstr16(h, n) paste(h, a + 2 << 3, b[0 : n * 2]) return JSTR | a }
+    if n < 2 { if n == 0 { return get8(h, JONE + 256 << 3) } return get8(h, JONE + b[0] << 3) }
+    a = jsstr8(h, n)
+    q = a + 2 << 3
+    for i in 0 .. n { h[q + i] = b[i * 2] }
+    return JSTR | a
+}
+
+# ---- names: of each text that names a property there is one in the table, so two names are the same if they stand at the same place
+fn jshash(h, s) {
+    a = (s & JLOW) << 3
+    x = get4(h, a + 12)
+    if x { return x }
+    n = get4(h, a + 8)
+    p = jsbase(h, s)
+    x = n + 7
+    if p >> 40 { p = p & 0xffffffffff for i in 0 .. n { x = x * 31 + get2(h, p + i * 2) & 0x7fffffff } } else { for i in p .. p + n { x = x * 31 + h[i] & 0x7fffffff } }
+    if x == 0 { x = 1 }
+    set4(h, a + 12, x)
+    return x
+}
+fn jsatom(h, s) {
+    a = s & JLOW
+    if get8(h, a << 3) & JATOMFLAG { return s }
+    x = jshash(h, s)
+    t = get8(h, J_ATOMS)
+    m = (get8(h, t << 3) & JLOW) - 2
+    i = x * 0x9e3779b1 >> 12 & m
+    gap = 0
+    loop {
+        e = get8(h, t + 1 + i << 3)
+        if e == 0 { break }
+        if e < 0 { if gap == 0 { gap = i + 1 } } else if get4(h, (e << 3) + 12) == x { if jssame(h, JSTR | e, s) { return JSTR | e } }
+        i = i + 1 & m
+    }
+    if gap { i = gap - 1 }
+    # a piece of a longer text, or a joined one: a name of its own does not keep the long one alive
+    if h[(a << 3) + 4] > JK_STR16 {
+        p = jsbase(h, s)
+        n = jslen(h, s)
+        if p >> 40 { p = p & 0xffffffffff a = jsstr16(h, n) paste(h, a + 2 << 3, h[p : p + n * 2]) } else { a = jsstr8(h, n) paste(h, a + 2 << 3, h[p : p + n]) }
+        set4(h, (a << 3) + 12, x)
+    }
+    set8(h, a << 3, get8(h, a << 3) | JATOMFLAG)
+    set8(h, t + 1 + i << 3, a)
+    n = get8(h, J_ATOMN) + 1
+    set8(h, J_ATOMN, n)
+    if n * 2 > m { _atoms_grow(h, (m + 1) * 4) }
+    return JSTR | a
+}
+fn _atoms_grow(h, size) {
+    t = get8(h, J_ATOMS)
+    u = jsalloc(h, size + 1, JK_RAW << 32)
+    fill_words(h, u + 1, size)
+    if t {
+        for j in t + 1 .. t + (get8(h, t << 3) & JLOW) {
+            e = get8(h, j << 3)
+            if e <= 0 { continue }
+            i = get4(h, (e << 3) + 12) * 0x9e3779b1 >> 12 & size - 1
+            while get8(h, u + 1 + i << 3) { i = i + 1 & size - 1 }
+            set8(h, u + 1 + i << 3, e)
+        }
+    }
+    set8(h, J_ATOMS, u)
+}
+fn fill_words(h, a, n) { a = a << 3 b = a + (n << 3) while a < b { set8(h, a, 0) a += 8 } }
+# A name from bytes, for the engine itself
+fn jsname(h, b) { return jsatom(h, jstext(h, b)) }
+
+# ---- the beginning
+fn jsmemory(size, zero) {
+    vm = list(32)
+    h = bytes(size & -8)
+    vm[JV_H] = h
+    vm[JV_MARKS] = bytes(size / 64 + 65536)
+    vm[JV_ZERO] = zero
+    vm[JV_WEAK] = bytes(65536)
+    vm[JV_GCS] = 0
+    vm[JV_STRESS] = 0
+    set8(h, J_SP, JSTACK)
+    set8(h, J_TOP, JHEAP)
+    set8(h, J_N, size / 8 - JRESERVE)
+    set8(h, J_LIMIT, 1048576)
+    if size / 8 < JHEAP + JRESERVE + 2000000 { set8(h, J_LIMIT, (size / 8 - JHEAP - JRESERVE) / 2) }
+    set8(h, J_EXC, JUNDEF)
+    # rooms for values that nobody has set yet are no places
+    _atoms_grow(h, 4096)
+    a = jsstr8(h, 0)
+    set8(h, JONE + 256 << 3, JSTR | a)
+    jsatom(h, JSTR | a)
+    for i in 0 .. 256 { a = jsstr8(h, 1) h[a + 2 << 3] = i set8(h, JONE + i << 3, JSTR | a) jsatom(h, JSTR | a) }
+    return vm
+}

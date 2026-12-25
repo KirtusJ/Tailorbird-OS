@@ -1,0 +1,394 @@
+# Numbers of JavaScript for Surfbird's engine (lib/js*.txt). A number arrives and leaves as the engine writes it: a whole one of 32 bits with a sign
+# has 0xffff in its upper 16 bits, everything else is an IEEE 754 fraction of 64 bits. The one that is no number is 7ff8000000000000.
+
+const JSN_NAN = 0x7ff8000000000000
+
+
+# The bits of a fraction as a number of the engine: whole if it is one and fits
+fn jsn_tag(b) -> u64
+    x: f64 = bits b
+    if x != x -> no
+    n: i64 = whole x
+    y: f64 = n
+    if y != x -> as_it_is
+    r: i64 = n << 32
+    r = r >> 32
+    if r != n -> as_it_is
+    if n != 0 -> small
+    # -0 stays a fraction
+    if b != 0 -> as_it_is
+  link small
+    v = n & 0xffffffff
+    t = 0xffff000000000000
+    v |= t
+    return v
+  link as_it_is
+    return b
+  link no
+    return JSN_NAN
+
+# The other way: always the bits of a fraction
+fn jsn_bits(a) -> u64
+    t = a >> 48
+    if t != 0xffff -> out
+    n: i64 = a << 32
+    n = n >> 32
+    x: f64 = n
+    b = bits x
+    return b
+  link out
+    return a
+
+# A whole number of 64 bits
+fn jsn_from(n: i64) -> u64
+    x: f64 = n
+    b = bits x
+    r = jsn_tag(b)
+    return r
+
+# x modulo y as % does it, exactly: both are positive, not 0, and x >= y. Bits of fractions in and out
+fn jsn_rest(x, y) -> u64
+    ex = x >> 52
+    ey = y >> 52
+    mask = 0xfffffffffffff
+    mx = x & mask
+    my = y & mask
+    one = 0x10000000000000
+    if ex == 0 -> small_x
+    mx |= one
+    -> then
+  link small_x
+    ex = 1
+  link then
+    if ey == 0 -> small_y
+    my |= one
+    -> begin
+  link small_y
+    ey = 1
+  link begin
+    if my == 0 -> zero
+    k = ex - ey
+    if ex < ey -> zero
+    if k > 2100 -> zero
+  link more
+    if mx < my -> less
+    mx -= my
+  link less
+    if k == 0 -> done
+    k -= 1
+    mx = mx << 1
+    -> more
+  link done
+    if mx >= my -> last
+    -> shape
+  link last
+    mx -= my
+  link shape
+    if mx == 0 -> zero
+    fuel = 60
+  link up
+    if ey <= 1 -> put
+    if mx >= one -> put
+    if fuel == 0 -> put
+    fuel -= 1
+    mx = mx << 1
+    ey -= 1
+    -> up
+  link put
+    if mx < one -> tiny
+    mx &= mask
+    ey = ey << 52
+    mx |= ey
+    return mx
+  link tiny
+    return mx
+  link zero
+    return 0
+
+# Two numbers: k = 0 +, 1 -, 2 *, 3 /, 4 %, 5 <, 6 <=, 7 ==, 8 the smaller, 9 the larger. The comparisons answer 1 or 0
+fn jsn_two(a, b, k) -> u64
+    p = jsn_bits(a)
+    q = jsn_bits(b)
+    x: f64 = bits p
+    y: f64 = bits q
+    if k == 0 -> plus
+    if k == 1 -> minus
+    if k == 2 -> times
+    if k == 3 -> over
+    if k == 4 -> rest
+    if k == 5 -> below
+    if k == 6 -> most
+    if k == 7 -> same
+    if x != x -> no
+    if y != y -> no
+    if x == y -> zeros
+    if k == 8 -> smaller
+    if x > y -> first
+    -> second
+  link smaller
+    if x < y -> first
+  link second
+    return b
+  link first
+    return a
+  link zeros
+    # 0 and -0 are the same to a comparison, but not here
+    if k == 8 -> or_
+    p = p & q
+    p = jsn_tag(p)
+    return p
+  link or_
+    p = p | q
+    p = jsn_tag(p)
+    return p
+  link no
+    return JSN_NAN
+  link plus
+    x = x + y
+    -> out
+  link minus
+    x = x - y
+    -> out
+  link times
+    x = x * y
+    -> out
+  link over
+    x = x / y
+  link out
+    p = bits x
+    p = jsn_tag(p)
+    return p
+  link below
+    if x < y -> yes
+    return 0
+  link most
+    if x <= y -> yes
+    return 0
+  link same
+    if x == y -> yes
+    return 0
+  link yes
+    return 1
+  link rest
+    if x != x -> no
+    if y != y -> no
+    s = 0x8000000000000000
+    s = s & p
+    m = 0x7fffffffffffffff
+    p &= m
+    q &= m
+    e = 0x7ff0000000000000
+    if p >= e -> no
+    if q == 0 -> no
+    if p < q -> done
+    if q >= e -> done
+    p = jsn_rest(p, q)
+  link done
+    p |= s
+    p = jsn_tag(p)
+    return p
+
+# The whole number of a, cut off towards 0: at most 2^62, 0 if it is no number. For lengths and places
+fn jsn_whole(a) -> i64
+    t = a >> 48
+    if t != 0xffff -> large
+    n: i64 = a << 32
+    n = n >> 32
+    return n
+  link large
+    x: f64 = bits a
+    if x != x -> zero
+    big: u64 = 0x43d0000000000000
+    y: f64 = bits big
+    if x >= y -> high
+    big = 0xc3d0000000000000
+    y = bits big
+    if x <= y -> low_
+    n = whole x
+    return n
+  link high
+    return 0x4000000000000000
+  link low_
+    return -0x4000000000000000
+  link zero
+    return 0
+
+# The lowest 32 bits of a as ToInt32 counts them, without a sign
+fn jsn_word(a) -> u64
+    t = a >> 48
+    if t != 0xffff -> big
+    n = a & 0xffffffff
+    return n
+  link big
+    x: f64 = bits a
+    if x != x -> zero
+    e = a >> 52
+    e &= 0x7ff
+    if e < 1023 -> zero
+    e -= 1023
+    if e < 63 -> plain
+    if e > 83 -> zero
+    m = a & 0xfffffffffffff
+    o = 0x10000000000000
+    m |= o
+    e -= 52
+    m = m << e
+    -> sign
+  link plain
+    s: i64 = whole x
+    m = s & 0xffffffff
+    return m
+  link sign
+    t = a >> 63
+    if t == 0 -> out
+    m = 0 - m
+  link out
+    m &= 0xffffffff
+    return m
+  link zero
+    return 0
+
+# One number: k = 0 -x, 1 without its sign, 2 floor, 3 ceil, 4 trunc, 5 Math.round, 6 the root, 7 the nearest of 32 bits, 8 whether it is whole
+fn jsn_one(a, k) -> u64
+    p = jsn_bits(a)
+    s = 0x8000000000000000
+    if k == 0 -> minus
+    if k == 1 -> plain
+    x: f64 = bits p
+    if x != x -> no
+    if k == 6 -> root
+    if k == 7 -> half
+    # From 2^52 on all are whole
+    m = p >> 52
+    m &= 0x7ff
+    if m >= 1075 -> large
+    s = p & s
+    n: i64 = whole x
+    y: f64 = n
+    if k == 2 -> down
+    if k == 3 -> up
+    if k == 5 -> near
+    if k == 8 -> whole_
+  link signed_
+    # 0 keeps the sign it came with
+    q = bits y
+    m = 0x7fffffffffffffff
+    q &= m
+    if q != 0 -> put
+    q = q | s
+    q = jsn_tag(q)
+    return q
+  link put
+    q = bits y
+    q = jsn_tag(q)
+    return q
+  link down
+    if y <= x -> signed_
+    y = y - 1.0
+    -> signed_
+  link up
+    if y >= x -> signed_
+    y = y + 1.0
+    -> signed_
+  link near
+    # up from the half on, also below 0
+    if y <= x -> floor_
+    y = y - 1.0
+  link floor_
+    z: f64 = x - y
+    if z < 0.5 -> signed_
+    y = y + 1.0
+    -> signed_
+  link whole_
+    if x == y -> yes
+    return 0
+  link large
+    if k != 8 -> same
+    if m == 2047 -> none_
+  link yes
+    return 1
+  link none_
+    return 0
+  link same
+    p = jsn_tag(p)
+    return p
+  link minus
+    p = p ^ s
+    p = jsn_tag(p)
+    return p
+  link plain
+    m = 0x7fffffffffffffff
+    p &= m
+    p = jsn_tag(p)
+    return p
+  link root
+    x = sqrt x
+    p = bits x
+    p = jsn_tag(p)
+    return p
+  link half
+    f: f32 = x
+    x = f
+    p = bits x
+    p = jsn_tag(p)
+    return p
+  link no
+    if k == 8 -> none_
+    return JSN_NAN
+
+# The shortest decimal number for the positive fraction a, if it has at most 15 digits: digits | how many of them behind the point << 56. Otherwise 0
+fn jsn_short(a) -> u64
+    x: f64 = bits a
+    p: f64 = 1.0
+    k = 0
+    big: f64 = 1000000000000000.0
+  link more
+    if k > 22 -> no
+    y: f64 = x * p
+    if y >= big -> no
+    y = y + 0.5
+    n: i64 = whole y
+    y = n
+    y = y / p
+    if y == x -> yes
+    p = p * 10.0
+    k += 1
+    -> more
+  link yes
+    if n <= 0 -> no
+    r = n & 0xffffffffffffff
+    k = k << 56
+    r |= k
+    return r
+  link no
+    return 0
+
+# w * 10^e, for w up to 2^53 and e from -22 to 22: both numbers are exact, so the result is the nearest one. Bits of a fraction
+fn jsn_ten(w, e: i64) -> u64
+    m = w & 0x3fffffffffffff
+    n: i64 = m
+    x: f64 = n
+    p: f64 = 1.0
+    if e < 0 -> down
+    k = e & 31
+  link up
+    if k == 0 -> times
+    k -= 1
+    p = p * 10.0
+    -> up
+  link times
+    x = x * p
+    b = bits x
+    return b
+  link down
+    d: i64 = 0 - e
+    k = d & 31
+  link more
+    if k == 0 -> over
+    k -= 1
+    p = p * 10.0
+    -> more
+  link over
+    x = x / p
+    b = bits x
+    return b
