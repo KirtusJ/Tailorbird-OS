@@ -102,6 +102,19 @@ fn obey(r) {
     if c == "log" { return cmd_log(r) }
     if c == "show" { return cmd_show(r) }
     if c == "diff" { return cmd_diff(r) }
+    if c == "init" { return cmd_init(r) }
+    if c == "add" { return cmd_add(r) }
+    if c == "rm" { return cmd_rm(r) }
+    if c == "mv" { return cmd_mv(r) }
+    if c == "commit" { return cmd_commit(r) }
+    if c == "reset" { return cmd_reset(r) }
+    if c == "restore" { return cmd_restore(r) }
+    if c == "checkout" { return cmd_checkout(r) }
+    if c == "switch" { return cmd_switch(r) }
+    if c == "branch" { return cmd_branch(r) }
+    if c == "tag" { return cmd_tag(r) }
+    if c == "remote" { return cmd_remote(r) }
+    if c == "config" { return cmd_config(r) }
     return quit(r, join("there is no command ", c))
 }
 fn try_(r) {
@@ -139,3 +152,6 @@ fn all_(r) {
     return bad
 }
 fn one_(r, i, k) { p = r[R_PACKS][i] b = packed_view(r, i << P_FAR | index_place(p, k)) return id_of(r[R_KIND], b) != index_id(p[P_IDS], k) }
+fn pack_begin(r) { return 0 }
+fn pack_done(r) { return 0 }
+fn object_kept(r, k, d) { return object_new(r, k, d) }

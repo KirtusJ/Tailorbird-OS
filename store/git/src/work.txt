@@ -1,0 +1,196 @@
+# Writing files into the folder of the person. First everything is looked at, and if one file would lose work that is in no commit, nothing is written at all.
+# Then what goes is deleted, then what comes is written, then the index says so. Whoever calls this lets HEAD or a branch follow after that. If the
+# power goes in between, the same command does the rest: a file that already is what it should become is in nobody's way.
+use base, objects, table, index, paths, walk
+const N_FORCE = 1       # files that git knows may lose their changes: the person said so
+const N_LEFT = 2        # the list of files that this system cannot hold is told
+# c: a table of changes, what is new is what the folder and the index shall have. how: see above. Returns how many files were written or deleted
+fn carry_out(r, c, how) {
+    s = bytes(c[T_N] + 1)
+    bad = store(512)
+    n = 0
+    for i in 0 .. c[T_N] {
+        v = _looked_at(r, c, i, how)
+        s[i] = v & 7
+        if v & 8 { n += 1 if n <= 20 { stored(bad, "\n  ") stored(bad, shown_name(r, name_at(c, i))) if v & 16 { stored(bad, "   (git does not know this file)") } } }
+    }
+    if n > 20 { stored(bad, join("\n  and ", decimal(n - 20), " more")) }
+    if n > 0 { return quit(r, join("Nothing was changed, because these files have changes that are in no commit and would be lost:", all_in(bad), "\nCommit them first (git add, git commit), or give the changes up with: git restore FILE")) }
+    k = 0
+    for i in 0 .. c[T_N] { if mode_at(c, i) == 0 { _taken_away(r, c, i, s[i]) k += 1 } }
+    left = 0
+    told_ = p_now(r)
+    for i in 0 .. c[T_N] {
+        if mode_at(c, i) == 0 { continue }
+        if s[i] == 4 { left += 1 }
+        _written_out(r, c, i, s[i])
+        k += 1
+        if p_now(r) > told_ + 2 { told_ = p_now(r) line(r, join("Writing files: ", decimal(k), " of ", decimal(c[T_N]))) shown(r) }
+    }
+    index_write(r)
+    if left > 0 { _left_out(r, c, s, left) }
+    return k
+}
+fn _left_out(r, c, s, left) {
+    line(r, join(many(left, "file was", "files were"), " not written into the folder, because this system cannot hold a file with such a name (too long, or with special characters):"))
+    n = 0
+    for i in 0 .. c[T_N] { if s[i] == 4 and mode_at(c, i) != 0 { n += 1 if n <= 10 { line(r, join("  ", shown_name(r, name_at(c, i)))) } } }
+    line(r, "They are safe in the repository, and commits you make here keep them.")
+}
+# 0 it has to be done, 1 it is so already, 2 there is an empty folder in the way, 4 this system cannot hold such a name. 8: work would be lost, 16: git does not know it
+fn _looked_at(r, c, i, how) {
+    n = name_at(c, i)
+    if not is_safe(n) { return quit(r, join("This repository wants to write a file where none may be written: ", shown_name(r, n), "\nThat can be an attack. Nothing was changed.")) }
+    full = work_name(r, n)
+    if not _can_be(full) { return 4 }
+    m = mode_at(c, i)
+    f = p_facts(r, full)
+    if kind(f) != 2 {
+        if m == 0 { return 1 }
+        return _way(r, c, n)
+    }
+    if f[0] == 2 {
+        if m == 0 { return 1 }
+        if is_module(m) { return 1 }
+        # everything in that folder has to go with this
+        if _only_known(r, c, n) { return 2 }
+        return 8
+    }
+    t = index(r)
+    k = row_called(t, n)
+    if is_module(m) { return 8 }
+    if k >= 0 {
+        if how & N_FORCE { return 0 }
+        if stage_at(t, k) == 0 {
+            x = stat_same(r, row(t, k), f)
+            if x == 1 { return 0 }
+            if x < 0 { if file_id(r, n) == id_at(t, k) { return 0 } }
+        }
+    }
+    if m != 0 { if file_id(r, n) == id_at(c, i) { return 1 } }
+    if m == 0 and k < 0 { return 1 }
+    if k < 0 { return 8 | 16 }
+    return 8
+}
+fn _can_be(full) { if len(full) > 255 { return 0 } for i in 0 .. len(full) { if full[i] < 32 or full[i] == 127 { return 0 } } return 1 }
+# A file cannot lie in a file. What is in the way there has to be one that goes, too
+fn _way(r, c, n) {
+    e = len(n)
+    loop {
+        e -= 1
+        while e > 0 { if n[e] == '/' { break } e -= 1 }
+        if e <= 0 { return 0 }
+        f = p_facts(r, work_name(r, n[0 : e]))
+        if kind(f) == 2 {
+            if f[0] == 2 { return 0 }
+            i = row_called(c, n[0 : e])
+            if i >= 0 { if mode_at(c, i) == 0 { return 0 } }
+            return 8 | 16 * (row_called(index(r), n[0 : e]) < 0)
+        }
+    }
+}
+# Do all files in this folder go with these changes?
+fn _only_known(r, c, folder) {
+    l = p_list(r, work_name(r, folder))
+    if kind(l) != 2 { return 1 }
+    at = 0
+    while at < len(l) {
+        n = join(folder, "/", listed(l, at))
+        if l[at + 2] == 2 { if not _only_known(r, c, n) { return 0 } } else { i = row_called(c, n) if i < 0 { return 0 } if mode_at(c, i) != 0 { return 0 } }
+        at = after(l, at)
+    }
+    return 1
+}
+fn _taken_away(r, c, i, how) {
+    t = index(r)
+    n = join(name_at(c, i))
+    out_of(t, n)
+    if how != 0 { return 0 }
+    if not p_remove(r, work_name(r, n), 0) { return quit(r, join("This file could not be deleted: ", n, "\nThe files before it are done. Run the same command again to do the rest.")) }
+    empty_folders(r, n)
+}
+# Folders in which nothing is left go, too
+fn empty_folders(r, n) {
+    e = len(n)
+    loop {
+        e -= 1
+        while e > 0 { if n[e] == '/' { break } e -= 1 }
+        if e <= 0 { return 0 }
+        # the person may stand in it
+        if starts(r[R_PRE], join(n[0 : e], "/")) { return 0 }
+        l = p_list(r, work_name(r, n[0 : e]))
+        if kind(l) != 2 { return 0 }
+        if len(l) > 0 { return 0 }
+        if not p_remove(r, work_name(r, n[0 : e]), 0) { return 0 }
+    }
+}
+# All rows of this name, with every stage. The new one is put at the end, and the table comes in order when it is written
+fn out_of(t, n) { i = row_from(t, n) while i < t[T_N] { if name_at(t, i) != n { break } flag_row(t, i, GONE) i += 1 } }
+fn _written_out(r, c, i, how) {
+    t = index(r)
+    n = join(name_at(c, i))
+    m = mode_at(c, i)
+    more = 0
+    if row_called(t, n) >= 0 { more = get4(row(t, row_called(t, n)), W_MORE) & 0x10000 }
+    out_of(t, n)
+    full = work_name(r, n)
+    if how == 4 { k = row_new(t, n, m, id_at(c, i)) set4(row(t, k), W_MORE, 0x4000) return 0 }
+    if is_module(m) { p_folder(r, full) row_new(t, n, m, id_at(c, i)) return 0 }
+    if how == 2 { p_remove(r, full, 1) }
+    if how != 1 {
+        if not p_write(r, full, object_as(r, id_at(c, i), BLOB)) { return quit(r, join("This file could not be written: ", n, "\nThe disk is full, or cannot be written to. The files before it are done. When there is room, run the same command again to do the rest.")) }
+    }
+    k = row_new(t, n, m, id_at(c, i))
+    set4(row(t, k), W_MORE, more)
+    f = p_facts(r, full)
+    if kind(f) == 2 { stat_put(row(t, k), f) }
+}
+# What has to change so that the folder and the index are like this tree. force 1: also where the person changed something since the last commit
+fn to_tree(r, tree_, force) {
+    t = index(r)
+    h = table_of(r, tree_)
+    c = table(64)
+    i = 0
+    j = 0
+    while i < h[T_N] or j < t[T_N] {
+        if i == h[T_N] { d = 1 } else if j == t[T_N] { d = -1 } else { d = order(name_at(h, i), name_at(t, j)) }
+        if d < 0 { change(c, name_at(h, i), nil, both(mode_at(h, i), id_at(h, i))) i += 1 continue }
+        n = name_at(t, j)
+        old = both(mode_at(t, j), id_at(t, j))
+        st = stage_at(t, j)
+        while j < t[T_N] { if name_at(t, j) != n { break } j += 1 }
+        if d > 0 { change(c, n, old, nil) continue }
+        new = both(mode_at(h, i), id_at(h, i))
+        i += 1
+        if st > 0 or old != new { change(c, n, old, new) continue }
+        if force { if not _is_so(r, j - 1) { change(c, n, old, new) } }
+    }
+    return c
+}
+fn _is_so(r, k) {
+    t = index(r)
+    if is_module(mode_at(t, k)) or is_kept(t, k) { return 1 }
+    n = name_at(t, k)
+    f = p_facts(r, work_name(r, n))
+    if kind(f) != 2 { return 0 }
+    if f[0] != 1 { return 0 }
+    s = stat_same(r, row(t, k), f)
+    if s >= 0 { return s }
+    return file_id(r, n) == id_at(t, k)
+}
+# The index like this tree, and the files as they are. Rows that stay the same keep what is known of their files
+fn index_like(r, tree_, specs) {
+    t = index(r)
+    h = table_of(r, tree_)
+    o = table(h[T_N] + 16)
+    for i in 0 .. t[T_N] {
+        n = name_at(t, i)
+        if not in_specs(specs, n, 0) { row_copied(o, t, i) continue }
+        k = row_called(h, n)
+        if k < 0 or stage_at(t, i) > 0 { continue }
+        if mode_at(h, k) == mode_at(t, i) { if id_at(h, k) == id_at(t, i) { row_copied(o, t, i) flag_row(h, k, MARKED) } }
+    }
+    for k in 0 .. h[T_N] { if not flags_at(h, k) & MARKED { if in_specs(specs, name_at(h, k), 0) { row_new(o, name_at(h, k), mode_at(h, k), id_at(h, k)) } } }
+    r[R_INDEX] = o
+    index_write(r)
+}

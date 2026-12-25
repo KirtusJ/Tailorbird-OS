@@ -1,0 +1,1010 @@
+# Commands that change something here: init, add, rm, mv, commit, reset, restore, checkout, switch, branch, tag, remote, config.
+use base, objects, config, refs, rev, history, table, index, paths, walk, words, show, renames, cmd_look, work
+
+# ---- init
+fn cmd_init(r) {
+    b = value2(r, "-b", "--initial-branch")
+    quiet = opt2(r, "-q", "--quiet")
+    bare = opt(r, "--bare")
+    no_more_options(r)
+    f = r[R_CWD]
+    if names(r) > 0 { f = word(r, 1) if len(f) == 0 { f = "." } if f[0] != '/' { f = join(r[R_CWD], "/", f) } }
+    f = join("/", path_plain(f))
+    if f == "/" { return quit(r, "The whole disk cannot be one repository. Go into a folder first: cd FOLDER") }
+    read_settings(r)
+    if kind(b) != 2 { b = setting_or(r, "init.defaultbranch", "main") }
+    if not is_ref_name(b) { return quit(r, join("A branch cannot be called ", b)) }
+    d = f
+    if not bare { d = join(f, "/.git") }
+    if has(p_facts(r, join(d, "/HEAD"))) { line(r, join("There is a repository in ", f, " already. It was left as it is.")) return 0 }
+    repository_new(r, d, b, bare)
+    if not quiet { line(r, join("A new, empty repository is in ", f, ". Next: git add FILE, then git commit -m \"what it is\"")) }
+    return 0
+}
+# HEAD comes last: only with it a folder is a repository
+fn repository_new(r, d, branch, bare) {
+    ok = p_folder(r, join(d, "/objects/info"))
+    ok = ok and p_folder(r, join(d, "/objects/pack"))
+    ok = ok and p_folder(r, join(d, "/refs/heads"))
+    ok = ok and p_folder(r, join(d, "/refs/tags"))
+    # this system has neither marks for programs nor links, and both have to stay as others made them
+    t = "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n"
+    if bare { t = "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = true\n" }
+    ok = ok and p_write(r, join(d, "/config"), t)
+    ok = ok and p_write(r, join(d, "/description"), "Unnamed repository; edit this file 'description' to name the repository.\n")
+    ok = ok and p_write(r, join(d, "/info/exclude"), "# Names of files that git should never show, only on this computer. One in each line, * stands for anything\n")
+    ok = ok and p_write(r, join(d, "/HEAD"), join("ref: refs/heads/", branch, "\n"))
+    if not ok { return quit(r, join("The repository could not be made in ", d, ". The disk is full, or cannot be written to.")) }
+}
+
+# ---- add
+fn cmd_add(r) {
+    needs_files(r)
+    spread(r, "Aufvn", "")
+    all = opt2(r, "-A", "--all")
+    known = opt2(r, "-u", "--update")
+    force = opt2(r, "-f", "--force")
+    if opt2(r, "-p", "--patch") + opt2(r, "-i", "--interactive") { return quit(r, "git add cannot ask about single changes here. It adds whole files: git add FILE") }
+    no_more_options(r)
+    n = names(r)
+    specs = specs_from(r, files_from(r))
+    if not has_dash(r) { specs = specs_from(r, 1) } else if n > 0 { return quit(r, "Write all names of files behind --, or none of them") }
+    if len(specs) == 0 and not all and not known { return quit(r, "Which files? git add FILE, or everything in this folder: git add .") }
+    c = table(64)
+    u = table(64)
+    if known { u = nil }
+    k = look_through(r, c, u, specs)
+    k[K_ALL] = 1
+    look_now(r, k)
+    if known { u = table(1) }
+    _are_there(r, specs, u, force)
+    _add_all(r, in_order(c), u)
+    return 0
+}
+# Every name has to be there, and not be ignored
+fn _are_there(r, specs, u, force) {
+    for i in 0 .. len(specs) {
+        s = specs[i]
+        if len(s) == 0 or find(s, '*', 0) < len(s) { continue }
+        f = p_facts(r, work_name(r, s))
+        if kind(f) != 2 { if row_called(index(r), s) < 0 and row_in(index(r), s) < 0 { return quit(r, join("There is no file or folder called ", s, ". Nothing was added.")) } continue }
+        if row_called(index(r), s) >= 0 or row_in(index(r), s) >= 0 { continue }
+        x = join(s, "/")
+        hit = 0
+        for j in 0 .. u[T_N] { n = name_at(u, j) if n == s or starts(n, x) or n == x { hit = 1 break } }
+        if hit { continue }
+        if f[0] == 2 and not is_ignored(r, s, 1) { continue }
+        if not force { return quit(r, join(s, " is ignored: a line in a file .gitignore says so. Nothing was added. If you want it all the same: git add -f ", s)) }
+        if f[0] == 1 { row_new(u, s, 0x81a4, no_id()) } else { _all_below(r, join(s, "/"), u) }
+    }
+}
+# Is this name ignored, itself or because of a folder it lies in?
+fn is_ignored(r, name, folder) {
+    at = 0
+    depth = 0
+    rules_for(r, 0, "", 1)
+    loop {
+        e = find(name, '/', at)
+        last = e >= len(name)
+        if ignored(r, name[0 : least(e, len(name))], not last or folder, depth) { return 1 }
+        if last { return 0 }
+        depth += 1
+        rules_for(r, depth, name[0 : e + 1], 1)
+        at = e + 1
+    }
+}
+fn _all_below(r, front, u) {
+    l = p_list(r, work_name(r, front[0 : len(front) - 1]))
+    if kind(l) != 2 { return 0 }
+    at = 0
+    while at < len(l) { n = join(front, listed(l, at)) if not is_git_folder(listed(l, at)) { if l[at + 2] == 2 { _all_below(r, join(n, "/"), u) } else { row_new(u, n, 0x81a4, no_id()) } } at = after(l, at) }
+}
+fn _add_all(r, c, u) {
+    t = index(r)
+    large = _large_files(r)
+    many_ = u[T_N] + c[T_N] > 400
+    if many_ { pack_begin(r) }
+    for i in 0 .. c[T_N] {
+        n = join(name_at(c, i))
+        m = old_mode(c, i)
+        out_of(t, n)
+        if what_at(c, i) != 'D' { _add_one(r, n, m, large) }
+    }
+    left = 0
+    for i in 0 .. u[T_N] {
+        n = join(name_at(u, i))
+        if n[len(n) - 1] == '/' { left += 1 line(r, join(n, " is a repository of its own. It was left out.")) continue }
+        out_of(t, n)
+        _add_one(r, n, 0x81a4, large)
+    }
+    if many_ { pack_done(r) }
+    index_write(r)
+}
+fn _add_one(r, n, m, large) {
+    t = index(r)
+    if len(large) > 0 { if _is_large(large, n) { return quit(r, join(n, " belongs to the large files that this repository keeps elsewhere (Git LFS, see .gitattributes). That is not supported here, and as an ordinary file it would stay in the repository for ever. Nothing was added.")) } }
+    d = p_read(r, work_name(r, n))
+    if kind(d) != 2 { return quit(r, join("This file cannot be read: ", n, ". Nothing was added.")) }
+    if is_module(m) { return quit(r, join(n, " is a repository inside of this one (a submodule). That cannot be changed here. Nothing was added.")) }
+    f = p_facts(r, work_name(r, n))
+    k = row_new(t, n, m, object_kept(r, BLOB, d))
+    if kind(f) == 2 { stat_put(row(t, k), f) }
+}
+# Lines of .gitattributes that send files to Git LFS
+fn _large_files(r) {
+    d = p_read(r, work_name(r, ".gitattributes"))
+    if kind(d) != 2 { return "" }
+    o = store(64)
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) if where(d[at : e], "filter=lfs", 0) > 0 { stored(o, d[at : least(find(d, ' ', at), e)]) stored(o, "\n") } at = e + 1 }
+    return all_in(o)
+}
+fn _is_large(l, n) {
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        p = l[at : e]
+        at = e + 1
+        if len(p) == 0 { continue }
+        if find(p, '/', 0) < len(p) { if p[0] == '/' { p = p[1 : len(p)] } if wild(p, n, 1) { return 1 } } else { i = len(n) while i > 0 { if n[i - 1] == '/' { break } i -= 1 } if wild(p, n[i : len(n)], 1) { return 1 } }
+    }
+    return 0
+}
+
+# ---- rm and mv
+fn cmd_rm(r) {
+    needs_files(r)
+    spread(r, "rfqn", "")
+    deep = opt(r, "-r")
+    cached = opt(r, "--cached")
+    force = opt2(r, "-f", "--force")
+    quiet = opt2(r, "-q", "--quiet")
+    no_more_options(r)
+    a = 1
+    if has_dash(r) { a = files_from(r) }
+    specs = specs_from(r, a)
+    if len(specs) == 0 { return quit(r, "Which files? git rm FILE") }
+    for i in 0 .. len(specs) { _rm_named(r, specs[i], deep) }
+    c = _going(r, specs, force, cached)
+    for i in 0 .. c[T_N] { if not quiet { line(r, join("deleted ", name_at(c, i))) } }
+    if cached { for i in 0 .. c[T_N] { out_of(index(r), name_at(c, i)) } index_write(r) return 0 }
+    carry_out(r, c, N_FORCE)
+    return 0
+}
+fn _rm_named(r, s, deep) {
+    t = index(r)
+    k = row_called(t, s)
+    for j in 0 .. t[T_N] {
+        if not spec_meets(s, name_at(t, j), 0) { continue }
+        if k < 0 and not deep and find(s, '*', 0) == len(s) { return quit(r, join(s, " is a folder. To delete it with everything in it: git rm -r ", s)) }
+        return 1
+    }
+    return quit(r, join("git knows no file called ", s, ". Nothing was deleted."))
+}
+fn _going(r, specs, force, cached) {
+    t = index(r)
+    h = table_of(r, head_tree(r))
+    c = table(16)
+    for j in 0 .. t[T_N] {
+        n = name_at(t, j)
+        if not in_specs(specs, n, 0) { continue }
+        if row_called(c, n) >= 0 { continue }
+        if not force and stage_at(t, j) == 0 { _may_go(r, h, j, cached) }
+        change(c, n, both(mode_at(t, j), id_at(t, j)), nil)
+    }
+    return c
+}
+fn _may_go(r, h, j, cached) {
+    t = index(r)
+    n = name_at(t, j)
+    k = row_called(h, n)
+    same_head = 0
+    if k >= 0 { same_head = id_at(h, k) == id_at(t, j) }
+    f = p_facts(r, work_name(r, n))
+    if kind(f) != 2 { return 1 }
+    same_file = _unchanged(r, j)
+    if cached { if same_file or same_head { return 1 } } else if same_file and same_head { return 1 }
+    return quit(r, join(n, " has changes that are in no commit. Nothing was deleted. If it should go all the same: git rm -f ", n))
+}
+# Is the file as the index has it?
+fn _unchanged(r, j) {
+    t = index(r)
+    f = p_facts(r, work_name(r, name_at(t, j)))
+    if kind(f) != 2 { return 0 }
+    s = stat_same(r, row(t, j), f)
+    if s >= 0 { return s }
+    return file_id(r, name_at(t, j)) == id_at(t, j)
+}
+fn cmd_mv(r) {
+    needs_files(r)
+    spread(r, "fkvn", "")
+    force = opt2(r, "-f", "--force")
+    no_more_options(r)
+    n = names(r)
+    if n < 2 { return quit(r, "From where, and to where? git mv OLD NEW") }
+    to = path_named(r, word(r, n))
+    if kind(to) != 2 { return quit(r, join("This lies outside of the repository: ", word(r, n))) }
+    f = p_facts(r, work_name(r, to))
+    folder = 0
+    if kind(f) == 2 { folder = f[0] == 2 }
+    if n > 2 and not folder { return quit(r, join("Several files can only go into a folder, and this is none: ", word(r, n))) }
+    # everything is looked at before anything moves
+    for round in 0 .. 2 { for i in 1 .. n {
+        a = path_named(r, word(r, i))
+        if kind(a) != 2 { return quit(r, join("This lies outside of the repository: ", word(r, i))) }
+        b = to
+        if folder { e = len(a) while e > 0 { if a[e - 1] == '/' { break } e -= 1 } b = join(to, "/", a[e : len(a)]) if len(to) == 0 { b = join(a[e : len(a)]) } }
+        if round == 0 { _can_move(r, a, b, force) } else { _moved(r, a, b) }
+    } }
+    index_write(r)
+    return 0
+}
+fn _can_move(r, a, b, force) {
+    t = index(r)
+    if row_called(t, a) < 0 and row_in(t, a) < 0 { return quit(r, join("git knows no file or folder called ", a, ". Nothing was moved.")) }
+    if a == b or starts(b, join(a, "/")) { return quit(r, join(a, " cannot be moved into itself. Nothing was moved.")) }
+    if not is_safe(b) { return quit(r, join("A file cannot be called ", b, ". Nothing was moved.")) }
+    if not has(p_facts(r, work_name(r, a))) { return quit(r, join("This file is not there any more: ", a, ". Nothing was moved.")) }
+    if has(p_facts(r, work_name(r, b))) and not force { return quit(r, join("There is something called ", b, " already. Nothing was moved. To replace it: git mv -f")) }
+    return 1
+}
+fn _moved(r, a, b) {
+    t = index(r)
+    if has(p_facts(r, work_name(r, b))) { p_remove(r, work_name(r, b), 0) }
+    if not p_rename(r, work_name(r, a), work_name(r, b)) { return quit(r, join("This could not be moved: ", a)) }
+    n = t[T_N]
+    x = join(a, "/")
+    for i in 0 .. n {
+        if flags_at(t, i) & GONE { continue }
+        m = join(name_at(t, i))
+        if m == a { y = b } else if starts(m, x) { y = join(b, m[len(a) : len(m)]) } else { continue }
+        out_of(t, y)
+        flag_row(t, i, GONE)
+        k = row_copied(t, t, i)
+        # the row has its new name, and is not gone
+        at = stored(t[T_NAMES], y)
+        set4(row(t, k), W_NAME, at)
+        set4(row(t, k), W_LONG, len(y))
+        set4(row(t, k), W_FLAGS, 0)
+    }
+    empty_folders(r, a)
+}
+
+# ---- commit
+fn cmd_commit(r) {
+    needs_files(r)
+    spread(r, "aqsvn", "mCF")
+    text = nil
+    loop { m = value2(r, "-m", "--message") if kind(m) != 2 { break } if kind(text) == 2 { text = join(text, "\n\n", m) } else { text = m } }
+    f = value2(r, "-F", "--file")
+    if kind(f) == 2 { p = f if p[0] != '/' { p = join(r[R_CWD], "/", f) } text = p_read(r, p) if kind(text) != 2 { return quit(r, join("This file cannot be read: ", f)) } }
+    all = opt2(r, "-a", "--all")
+    amend = opt(r, "--amend")
+    empty = opt(r, "--allow-empty")
+    quiet = opt2(r, "-q", "--quiet")
+    author = value(r, "--author")
+    opt(r, "--no-edit")
+    no_more_options(r)
+    if names(r) > 0 or has_dash(r) { return quit(r, "git commit takes no names of files here. Choose them first with git add, then commit.") }
+    x = foreign_work(r)
+    if kind(x) == 2 { return quit(r, join(x, " was begun with another git and is not finished. Please finish it there, or end it by deleting its files in .git.")) }
+    merging = p_read(r, ref_file(r, "MERGE_HEAD"))
+    if amend and kind(merging) == 2 { return quit(r, "A merge is not finished. Finish it first: git commit") }
+    if all { _add_known(r) }
+    if conflicts(index(r)) > 0 { return quit(r, "Some files still have conflicts. git status names them. Put them right, git add them, and commit again.") }
+    head = head_id(r)
+    old = nil
+    if amend { if kind(head) != 2 { return quit(r, "There is no commit yet that could be changed") } old = object_as(r, head, COMMIT) }
+    if kind(text) != 2 { if amend { text = old[text_from(old) : len(old)] } else if kind(merging) == 2 { text = _without_remarks(p_read(r, ref_file(r, "MERGE_MSG"))) } }
+    if kind(text) != 2 { return quit(r, "What did you change? Say it in a few words: git commit -m \"what you changed\"") }
+    text = tidy_text(text)
+    if len(text) == 0 { return quit(r, "The text is empty. Say in a few words what you changed: git commit -m \"what you changed\"") }
+    w = list(4)
+    w[0] = old
+    w[1] = merging
+    w[2] = author
+    w[3] = empty
+    return _commit(r, text, w, quiet)
+}
+# w: the commit that is replaced or nil, the text of MERGE_HEAD or nil, another author or nil, 1 if it may change nothing
+fn _commit(r, text, w, quiet) {
+    head = head_id(r)
+    old = w[0]
+    tree_ = trees_from(r, _without_intents(index(r)))
+    parents = ""
+    if kind(old) == 2 { n = 0 loop { p = parent_of(old, n) if kind(p) != 2 { break } parents = join(parents, p) n += 1 } }
+    else if kind(head) == 2 { parents = join(head, _ids_in(w[1])) }
+    before = nil
+    if len(parents) > 0 { before = tree_at(r, parents[0 : 20]) }
+    if not w[3] and kind(w[1]) != 2 and kind(old) != 2 {
+        same = 0
+        if kind(before) == 2 { same = before == tree_ } else { same = index(r)[T_N] == 0 }
+        if same { shown(r) r[R_WORDN] = 1 cmd_status(r) line(r, "\nThere is nothing to commit. git add FILE puts a changed file into the next commit.") return 1 }
+    }
+    me = who(r, 1)
+    a = me
+    if kind(old) == 2 { a = field(old, "author", 0) }
+    if kind(w[2]) == 2 { if find(w[2], '<', 0) == len(w[2]) { return quit(r, "Write the author like this: --author=\"Name <address@example.org>\"") } a = join(trim(w[2]), me[find(me, '>', 0) + 1 : len(me)]) }
+    id = commit_new(r, tree_, parents, pair(a, join(me, "\n\n", text)))
+    title = title_of(text)
+    how = "commit: "
+    if kind(old) == 2 { how = "commit (amend): " } else if len(parents) == 0 { how = "commit (initial): " } else if len(parents) > 20 { how = "commit (merge): " }
+    move_head(r, id, join(how, title))
+    merge_over(r)
+    if quiet { return 0 }
+    b = branch_now(r)
+    if kind(b) != 2 { b = "no branch" }
+    if len(parents) == 0 { b = join(b, " (first commit)") }
+    line(r, join("[", b, " ", short(r, id), "] ", title))
+    if len(parents) > 20 { return 0 }
+    c = table(64)
+    tree_changes(r, pair(before, tree_), c, nil)
+    show_changes(r, renamed(r, in_order(c)), X_SHORT)
+    return 0
+}
+fn commit_new(r, tree_, parents, w) {
+    o = join("tree ", hex(tree_), "\n")
+    i = 0
+    while i < len(parents) { o = join(o, "parent ", hex(parents[i : i + 20]), "\n") i += 20 }
+    return object_new(r, COMMIT, join(o, "author ", w[0], join("\ncommitter ", w[1])))
+}
+# HEAD, or the branch it stands for, leads to id from now on
+fn move_head(r, id, why) {
+    b = head_ref(r)
+    if kind(b) == 2 { ref_set(r, b, id, told(nil, why)) } else { head_set(r, nil, id, why) }
+}
+fn merge_over(r) { for i in 0 .. 4 { f = ref_file(r, part("MERGE_HEAD MERGE_MSG MERGE_MODE AUTO_MERGE", ' ', i)) if has(p_facts(r, f)) { p_remove(r, f, 0) } } }
+fn _ids_in(t) {
+    if kind(t) != 2 { return "" }
+    o = store(64)
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) x = unhex(t[at : e]) if kind(x) == 2 { stored(o, x) } at = e + 1 }
+    return all_in(o)
+}
+# git add -N: the name is known, and nothing of it belongs into a commit
+fn _without_intents(t) {
+    n = 0
+    for i in 0 .. t[T_N] { n += get4(row(t, i), W_MORE) >> 13 & 1 }
+    if n == 0 { return t }
+    o = table(t[T_N])
+    for i in 0 .. t[T_N] { if get4(row(t, i), W_MORE) >> 13 & 1 == 0 { row_copied(o, t, i) } }
+    return o
+}
+fn _add_known(r) {
+    c = table(64)
+    k = look_through(r, c, nil, list(0))
+    look_now(r, k)
+    if conflicts(index(r)) > 0 { _add_conflicts(r, c) }
+    _add_all(r, in_order(c), table(1))
+}
+fn _add_conflicts(r, c) { return 0 }
+fn _without_remarks(t) {
+    if kind(t) != 2 { return nil }
+    o = store(len(t) + 1)
+    at = 0
+    while at < len(t) { e = least(find(t, '\n', at) + 1, len(t)) if t[at] != '#' { stored(o, t[at : e]) } at = e }
+    return all_in(o)
+}
+# Without spaces at the ends of lines, without empty lines at the beginning, at the end, or two in a row, and with one \n behind the last line
+fn tidy_text(t) {
+    o = bytes(len(t) + 2)
+    n = 0
+    empty = 0
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        k = e
+        while k > at { if t[k - 1] > ' ' { break } k -= 1 }
+        if k == at { empty += 1 at = e + 1 continue }
+        if empty > 0 and n > 0 { o[n] = '\n' n += 1 }
+        empty = 0
+        paste(o, n, t[at : k])
+        n += k - at
+        o[n] = '\n'
+        n += 1
+        at = e + 1
+    }
+    return o[0 : n]
+}
+
+# ---- reset and restore
+fn cmd_reset(r) {
+    needs_repository(r)
+    spread(r, "q", "")
+    soft = opt(r, "--soft")
+    hard = opt(r, "--hard")
+    opt(r, "--mixed")
+    quiet = opt2(r, "-q", "--quiet")
+    if opt2(r, "-p", "--patch") + opt(r, "--merge") + opt(r, "--keep") { return quit(r, "git reset knows --soft, --mixed and --hard here") }
+    no_more_options(r)
+    n = names(r)
+    t = "HEAD"
+    a = 1
+    if n > 0 { if kind(rev(r, word(r, 1))) == 2 { t = word(r, 1) a = 2 } else if not has_dash(r) { needs_files(r) if not has(p_facts(r, work_name(r, path_or(r, word(r, 1))))) and row_called(index(r), path_or(r, word(r, 1))) < 0 { return quit(r, join("There is no commit and no file called ", word(r, 1))) } } }
+    if has_dash(r) { a = files_from(r) }
+    specs = specs_from(r, a)
+    if len(specs) > 0 {
+        if soft or hard { return quit(r, "--soft and --hard are about whole commits and take no names of files. For the contents of a file: git restore FILE") }
+        needs_files(r)
+        tree_ = nil
+        if t != "HEAD" or kind(head_id(r)) == 2 { tree_ = tree_at(r, rev(r, t)) }
+        index_like(r, tree_, specs)
+        return 0
+    }
+    if kind(head_id(r)) != 2 and t == "HEAD" { needs_files(r) if soft { return 0 } index_like(r, nil, list(0)) return 0 }
+    id = commit_called(r, t)
+    old = head_id(r)
+    if not soft { needs_files(r) }
+    if soft and has(p_facts(r, ref_file(r, "MERGE_HEAD"))) { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort") }
+    if hard { carry_out(r, in_order(to_tree(r, tree_at(r, id), 1)), N_FORCE) }
+    if not soft and not hard { index_like(r, tree_at(r, id), list(0)) }
+    if kind(old) == 2 { p_write(r, ref_file(r, "ORIG_HEAD"), join(hex(old), "\n")) }
+    move_head(r, id, join("reset: moving to ", t))
+    if not soft { merge_over(r) }
+    if not quiet { b = object_as(r, id, COMMIT) line(r, join("The last commit is now ", short(r, id), " ", title_of(b[text_from(b) : len(b)]))) }
+    return 0
+}
+fn path_or(r, a) { p = path_named(r, a) if kind(p) != 2 { return quit(r, join("This lies outside of the repository: ", a)) } return p }
+fn cmd_restore(r) {
+    needs_files(r)
+    spread(r, "SWq", "s")
+    staged_ = opt2(r, "-S", "--staged")
+    work = opt2(r, "-W", "--worktree")
+    source = value2(r, "-s", "--source")
+    opt2(r, "-q", "--quiet")
+    no_more_options(r)
+    a = 1
+    if has_dash(r) { a = files_from(r) }
+    specs = specs_from(r, a)
+    if len(specs) == 0 { return quit(r, "Which files? git restore FILE throws away what you changed in it since the last git add. Everything in this folder: git restore .") }
+    if not staged_ { work = 1 }
+    restore_files(r, specs, staged_ | work << 1, source)
+    return 0
+}
+# how: 1 the index, 2 the files. source: a commit, or nil: the index for the files, and HEAD for the index
+fn restore_files(r, specs, how, source) {
+    t = index(r)
+    tree_ = nil
+    if kind(source) == 2 { tree_ = tree_at(r, commit_called(r, source)) } else if how & 1 { tree_ = head_tree(r) }
+    if kind(source) != 2 and how == 2 {
+        h = t
+        if _any_conflict(t, specs) { return quit(r, "Some of these files have a conflict that is not solved. git status names them. For one side: git checkout --ours FILE, or --theirs") }
+    } else { h = table_of(r, tree_) }
+    for i in 0 .. len(specs) { if not _meets_any(h, specs[i]) and not _meets_any(t, specs[i]) { return quit(r, join("git knows no file called ", specs[i], ". Nothing was changed.")) } }
+    if how & 2 {
+        c = table(64)
+        for i in 0 .. h[T_N] {
+            n = name_at(h, i)
+            if not in_specs(specs, n, 0) or is_kept(h, i) { continue }
+            f = p_facts(r, work_name(r, n))
+            same = 0
+            if kind(f) == 2 { if f[0] == 1 { k = row_called(t, n) if k >= 0 { if id_at(t, k) == id_at(h, i) { same = _unchanged(r, k) } } } }
+            if not same { change(c, n, nil, both(mode_at(h, i), id_at(h, i))) }
+        }
+        # with a commit as the source, what it does not have goes
+        if h != t { for i in 0 .. t[T_N] { n = name_at(t, i) if in_specs(specs, n, 0) and row_called(h, n) < 0 { change(c, n, both(mode_at(t, i), id_at(t, i)), nil) } } }
+        _write_only(r, in_order(c), how & 1)
+        if how & 1 == 0 { return 0 }
+    }
+    index_like(r, tree_, specs)
+}
+fn _any_conflict(t, specs) { for i in 0 .. t[T_N] { if stage_at(t, i) > 0 { if in_specs(specs, name_at(t, i), 0) { return 1 } } } return 0 }
+fn _meets_any(t, s) { for i in 0 .. t[T_N] { if spec_meets(s, name_at(t, i), 0) { return 1 } } return 0 }
+# The files alone. The index keeps what it has, and learns size and time where the file is as it says
+fn _write_only(r, c, index_follows) {
+    t = index(r)
+    for i in 0 .. c[T_N] {
+        n = join(name_at(c, i))
+        m = mode_at(c, i)
+        if not is_safe(n) { return quit(r, join("No file may be written here: ", n)) }
+        full = work_name(r, n)
+        if m == 0 { f = p_facts(r, full) if kind(f) == 2 { if f[0] == 1 { p_remove(r, full, 0) empty_folders(r, n) } } continue }
+        if is_module(m) { continue }
+        f = p_facts(r, full)
+        if kind(f) == 2 { if f[0] == 2 { return quit(r, join("There is a folder where this file should be: ", n)) } }
+        if not p_write(r, full, object_as(r, id_at(c, i), BLOB)) { return quit(r, join("This file could not be written: ", n, "\nThe disk is full, or cannot be written to.")) }
+        k = row_called(t, n)
+        if k >= 0 { if stage_at(t, k) == 0 and id_at(t, k) == id_at(c, i) { stat_put(row(t, k), p_facts(r, full)) } }
+    }
+    if c[T_N] > 0 and not index_follows { index_write(r) }
+}
+
+# ---- checkout and switch
+fn cmd_checkout(r) {
+    needs_files(r)
+    spread(r, "qf", "bB")
+    new = value(r, "-b")
+    over = value(r, "-B")
+    quiet = opt2(r, "-q", "--quiet")
+    force = opt2(r, "-f", "--force")
+    loose = opt(r, "--detach")
+    side = opt(r, "--ours") * 2 + opt(r, "--theirs") * 3
+    track = opt2(r, "-t", "--track")
+    no_more_options(r)
+    n = names(r)
+    if side { return _one_side(r, side) }
+    if kind(new) == 2 or kind(over) == 2 {
+        if n > 1 { return quit(r, "git checkout -b NAME [COMMIT] makes one branch") }
+        from = "HEAD"
+        if n == 1 { from = word(r, 1) }
+        if kind(over) == 2 { return _to_new(r, over, from, 1 | quiet << 1) }
+        return _to_new(r, new, from, quiet << 1)
+    }
+    if n == 0 and not has_dash(r) { return quit(r, "To which branch? git checkout BRANCH. To throw away what you changed in a file: git restore FILE") }
+    # names of files behind --, or a word that is a file and no branch
+    if has_dash(r) { s = nil if n > 0 { s = word(r, 1) } if n > 1 { return quit(r, "git checkout takes one commit, and then names of files behind --") } restore_files(r, specs_from(r, files_from(r)), 2 + (n > 0), s) return 0 }
+    t = word(r, 1)
+    if n > 1 { if kind(rev(r, t)) == 2 { restore_files(r, specs_from(r, 2), 3, t) } else { restore_files(r, specs_from(r, 1), 2, nil) } return 0 }
+    if t != "-" and kind(rev(r, t)) != 2 {
+        if kind(_only_remote(r, t)) != 2 { p = path_named(r, t) if kind(p) == 2 { if row_called(index(r), p) >= 0 or row_in(index(r), p) >= 0 or len(p) == 0 { restore_files(r, specs_from(r, 1), 2, nil) return 0 } } }
+    }
+    return _to(r, t, force | quiet << 1 | loose << 2)
+}
+fn cmd_switch(r) {
+    needs_files(r)
+    spread(r, "qf", "cC")
+    new = value2(r, "-c", "--create")
+    over = value2(r, "-C", "--force-create")
+    quiet = opt2(r, "-q", "--quiet")
+    force = opt2(r, "-f", "--force") + opt(r, "--discard-changes")
+    loose = opt2(r, "-d", "--detach")
+    no_more_options(r)
+    n = names(r)
+    if n > 1 { return quit(r, "To which branch? git switch BRANCH, or git switch -c NEW-BRANCH") }
+    if kind(new) == 2 or kind(over) == 2 {
+        from = "HEAD"
+        if n == 1 { from = word(r, 1) }
+        if kind(over) == 2 { return _to_new(r, over, from, 1 | quiet << 1) }
+        return _to_new(r, new, from, quiet << 1)
+    }
+    if n == 0 { return quit(r, "To which branch? git switch BRANCH. Which ones there are: git branch") }
+    t = word(r, 1)
+    if t != "-" and not loose { if not has(ref_id(r, join("refs/heads/", t))) and kind(_only_remote(r, t)) != 2 {
+        if kind(rev(r, t)) == 2 { return quit(r, join(t, " is no branch. To look at that commit without a branch: git switch --detach ", t)) }
+        return quit(r, join("There is no branch called ", t, ". To make it: git switch -c ", t))
+    } }
+    return _to(r, t, (force > 0) | quiet << 1 | loose << 2)
+}
+# how: 1 changes may be lost, 2 say nothing, 4 to the commit and to no branch
+fn _to(r, t, how) {
+    if t == "-" { t = _before(r) if kind(t) != 2 { return quit(r, "It is not known where you were before") } }
+    name = join("refs/heads/", t)
+    if how & 4 or kind(ref_id_safe(r, name)) != 2 {
+        if how & 4 == 0 { x = _only_remote(r, t) if kind(x) == 2 and kind(ref_called(r, t)) != 2 { return _follow_remote(r, t, x, how) } }
+        name = nil
+    }
+    if kind(name) == 2 and kind(head_ref(r)) == 2 { if head_ref(r) == name { if how & 1 { carry_out(r, in_order(to_tree(r, head_tree(r), 1)), N_FORCE) } if not how & 2 { line(r, join("You are on branch ", t, " already.")) how_far(r, t) } return 0 } }
+    if kind(name) == 2 { id = ref_id(r, name) } else { id = commit_called(r, t) }
+    _not_merging(r)
+    from = _where_now(r)
+    files_to(r, id, how)
+    if kind(name) == 2 { head_set(r, name, id, join("checkout: moving from ", from, " to ", t)) } else { head_set(r, nil, id, join("checkout: moving from ", from, " to ", t)) }
+    if how & 2 { return 0 }
+    if kind(name) == 2 { line(r, join("You are on branch ", t, " now.")) how_far(r, t) return 0 }
+    b = object_as(r, id, COMMIT)
+    line(r, join("You are at ", short(r, id), " ", title_of(b[text_from(b) : len(b)]), "\nThis is no branch. To go on working from here, make one: git switch -c NAME. To go back: git switch -"))
+    return 0
+}
+fn _where_now(r) { b = branch_now(r) if kind(b) == 2 { return b } return hex(head_id(r)) }
+fn _not_merging(r) { if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) or conflicts(index(r)) > 0 { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort") } return 0 }
+# The files of commit id take the place of those of the last commit. Changes that touch none of these files stay
+fn files_to(r, id, how) {
+    if how & 1 { return carry_out(r, in_order(to_tree(r, tree_at(r, id), 1)), N_FORCE) }
+    c = table(64)
+    tree_changes(r, pair(head_tree(r), tree_at(r, id)), c, nil)
+    c = in_order(c)
+    t = index(r)
+    # what the index has already counts as work that is in no commit, unless it is the same
+    for i in 0 .. c[T_N] {
+        k = row_called(t, name_at(c, i))
+        if k < 0 { if old_mode(c, i) != 0 and mode_at(c, i) != 0 { return _in_index(r, name_at(c, i)) } continue }
+        if id_at(t, k) != old_id(c, i) and id_at(t, k) != id_at(c, i) { return _in_index(r, name_at(c, i)) }
+    }
+    return carry_out(r, c, 0)
+}
+fn _in_index(r, n) { return quit(r, join("Nothing was changed, because ", n, " has changes that are in no commit and would be lost. Commit them first, or give them up: git restore --staged --worktree ", n)) }
+# The branch before this one, from the record of HEAD
+fn _before(r) {
+    for i in 0 .. 1000 {
+        l = note_line(r, "HEAD", i)
+        if kind(l) != 2 { return nil }
+        k = where(l, "checkout: moving from ", 0)
+        if k >= 0 { a = k + 22 return join(l[a : find(l, ' ', a)]) }
+    }
+    return nil
+}
+# Exactly one remote has a branch of this name: its name here, or nil
+fn _only_remote(r, t) {
+    if not is_ref_name(t) { return nil }
+    l = refs_below(r, "refs/remotes/")
+    at = 0
+    x = nil
+    while at < len(l) {
+        e = find(l, '\n', at)
+        n = l[at + 41 : e]
+        at = e + 1
+        k = find(n, '/', 13)
+        if n[least(k + 1, len(n)) : len(n)] == t { if kind(x) == 2 { return nil } x = join(n) }
+    }
+    return x
+}
+fn _follow_remote(r, t, x, how) {
+    k = find(x, '/', 13)
+    id = ref_id(r, x)
+    _not_merging(r)
+    from = _where_now(r)
+    files_to(r, id, how)
+    ref_set(r, join("refs/heads/", t), id, told(nil, join("branch: Created from ", x)))
+    set(r, join("branch.", t, ".remote"), x[13 : k])
+    set(r, join("branch.", t, ".merge"), join("refs/heads/", t))
+    head_set(r, join("refs/heads/", t), id, join("checkout: moving from ", from, " to ", t))
+    if not how & 2 { line(r, join("You are on the new branch ", t, " now. It goes with ", ref_short(x), ".")) }
+    return 0
+}
+fn _to_new(r, name, from, how) {
+    full = join("refs/heads/", name)
+    if not is_ref_name(name) { return quit(r, join("A branch cannot be called ", name)) }
+    if kind(ref_id_safe(r, full)) == 2 and how & 1 == 0 { return quit(r, join("There is a branch called ", name, " already. To go there: git switch ", name)) }
+    # before the first commit there is only a name to change
+    if kind(head_id(r)) != 2 and from == "HEAD" { head_set(r, full, nil, nil) line(r, join("The branch is called ", name, " now.")) return 0 }
+    id = commit_called(r, from)
+    _not_merging(r)
+    old = _where_now(r)
+    if id != head_id(r) { files_to(r, id, 0) }
+    x = ref_called(r, from)
+    ref_set(r, full, id, told(nil, join("branch: Created from ", from)))
+    if kind(x) == 2 { _goes_with(r, name, x) }
+    head_set(r, full, id, join("checkout: moving from ", old, " to ", name))
+    if not how & 2 { line(r, join("You are on the new branch ", name, " now.")) }
+    return 0
+}
+# A branch that was made from one of a server goes with that one from then on
+fn _goes_with(r, name, x) {
+    if not starts(x, "refs/remotes/") { return 0 }
+    k = find(x, '/', 13)
+    if k >= len(x) { return 0 }
+    set(r, join("branch.", name, ".remote"), x[13 : k])
+    set(r, join("branch.", name, ".merge"), join("refs/heads/", x[k + 1 : len(x)]))
+}
+fn _one_side(r, side) {
+    a = 1
+    if has_dash(r) { a = files_from(r) }
+    specs = specs_from(r, a)
+    t = index(r)
+    c = table(8)
+    for i in 0 .. t[T_N] { if stage_at(t, i) == side { if in_specs(specs, name_at(t, i), 0) and len(specs) > 0 { change(c, name_at(t, i), nil, both(mode_at(t, i), id_at(t, i))) } } }
+    if c[T_N] == 0 { return quit(r, "None of these files has a conflict with something on that side") }
+    _write_only(r, c, 1)
+    line(r, join(many(c[T_N], "file has", "files have"), " the contents of that side now. Say that this is right with: git add FILE"))
+    return 0
+}
+
+# ---- branch
+fn cmd_branch(r) {
+    needs_repository(r)
+    spread(r, "arvfq", "u")
+    all = opt2(r, "-a", "--all")
+    far = opt2(r, "-r", "--remotes")
+    much = opt(r, "-v") + opt(r, "--verbose") + opt(r, "-vv") * 2
+    gone = opt2(r, "-d", "--delete") + opt(r, "-D") * 2
+    force = opt2(r, "-f", "--force")
+    name = opt2(r, "-m", "--move") + opt(r, "-M") * 2
+    up = value2(r, "-u", "--set-upstream-to")
+    now = opt(r, "--show-current")
+    opt(r, "--list")
+    opt2(r, "-q", "--quiet")
+    no_more_options(r)
+    n = names(r)
+    if now { b = branch_now(r) if kind(b) == 2 { line(r, b) } return 0 }
+    if gone { for i in 1 .. n + 1 { _branch_gone(r, word(r, i), gone > 1 or force, far) } if n == 0 { return quit(r, "Which branch? git branch -d NAME") } return 0 }
+    if name { if n < 1 or n > 2 { return quit(r, "What should it be called? git branch -m NEW, or git branch -m OLD NEW") } a = nil if n == 2 { a = word(r, 1) } return _branch_named(r, a, word(r, n), name > 1 or force) }
+    if kind(up) == 2 { return _set_upstream(r, up, n) }
+    if n == 0 { return _branches(r, all | far << 1, much) }
+    if n > 2 { return quit(r, "git branch NAME [COMMIT] makes one branch") }
+    from = "HEAD"
+    if n == 2 { from = word(r, 2) }
+    b = word(r, 1)
+    full = join("refs/heads/", b)
+    if not is_ref_name(b) { return quit(r, join("A branch cannot be called ", b)) }
+    if kind(ref_id_safe(r, full)) == 2 and not force { return quit(r, join("There is a branch called ", b, " already.")) }
+    if kind(head_ref(r)) == 2 and force { if head_ref(r) == full { return quit(r, join("You are on branch ", b, ". To move it to another commit: git reset")) } }
+    ref_set(r, full, commit_called(r, from), told(nil, join("branch: Created from ", from)))
+    x = ref_called(r, from)
+    if kind(x) == 2 { _goes_with(r, b, x) }
+    return 0
+}
+fn _set_upstream(r, up, n) {
+    b = branch_now(r)
+    if n > 0 { b = word(r, 1) }
+    if kind(b) != 2 { return quit(r, "You are on no branch") }
+    x = ref_called(r, up)
+    if kind(x) != 2 { return quit(r, join("There is no branch called ", up)) }
+    if starts(x, "refs/remotes/") { _goes_with(r, b, x) } else { set(r, join("branch.", b, ".remote"), ".") set(r, join("branch.", b, ".merge"), x) }
+    line(r, join("Branch ", b, " goes with ", ref_short(x), " now."))
+    return 0
+}
+fn _branches(r, how, much) {
+    here = head_ref(r)
+    if kind(here) != 2 { h = head_id(r) paint(r, 5) if how != 2 { line(r, join("* (no branch, at ", short(r, h), ")")) } paint(r, 1) }
+    w = pair(0, much)
+    # first how wide the names are, then the lines
+    for round in 0 .. 2 {
+        if how != 2 { _branches_in(r, "refs/heads/", "", pair(round, w)) }
+        if how != 0 { f = "remotes/" if how == 2 { f = "" } _branches_in(r, "refs/remotes/", f, pair(round, w)) }
+    }
+    return 0
+}
+fn _branches_in(r, folder, front, w) {
+    l = refs_below(r, folder)
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        n = l[at + 41 : e]
+        x = join(front, n[len(folder) : len(n)])
+        if w[0] == 0 { w[1][0] = most(w[1][0], letters(x)) } else { _branch_line_of(r, pair(n, x), unhex(l[at : at + 40]), w[1]) }
+        at = e + 1
+    }
+}
+fn _branch_line_of(r, w, id, how) {
+    n = w[0]
+    x = w[1]
+    here = head_ref(r)
+    me = 0
+    if kind(here) == 2 { me = here == n }
+    if me { say(r, "* ") paint(r, 5) } else { say(r, "  ") if starts(n, "refs/remotes/") { paint(r, 4) } }
+    say(r, x)
+    paint(r, 1)
+    s = ref_to(r, n)
+    if kind(s) == 2 { say(r, " -> ") return line(r, ref_short(s)) }
+    if how[1] {
+        for i in letters(x) .. how[0] { say(r, " ") }
+        b = object_as(r, id, COMMIT)
+        say(r, join(" ", short(r, id), " "))
+        if starts(n, "refs/heads/") { u = upstream(r, n[11 : len(n)]) if kind(u) == 2 { _track_note(r, u, id, how[1]) } }
+        say_raw(r, title_of(b[text_from(b) : len(b)]))
+    }
+    say(r, "\n")
+}
+fn _track_note(r, u, id, much) {
+    k = ref_id(r, u)
+    if kind(k) != 2 { if much > 1 { say(r, join("[", ref_short(u), ": gone] ")) } return 0 }
+    v = apart(r, id, k)
+    a = v & 0xffffffff
+    z = v >> 32
+    t = ""
+    if a { t = join("ahead ", decimal(a)) if z { t = join(t, ", ") } }
+    if z { t = join(t, "behind ", decimal(z)) }
+    if much > 1 { say(r, join("[", ref_short(u))) if len(t) > 0 { say(r, ": ") say(r, t) } say(r, "] ") return 0 }
+    if len(t) > 0 { say(r, join("[", t, "] ")) }
+}
+fn _branch_gone(r, n, force, far) {
+    full = join("refs/heads/", n)
+    if far { full = join("refs/remotes/", n) }
+    id = ref_id_safe(r, full)
+    if kind(id) != 2 { return quit(r, join("There is no branch called ", n)) }
+    h = head_ref(r)
+    if kind(h) == 2 { if h == full { return quit(r, join("You are on branch ", n, ", so it cannot be deleted. Go to another one first: git switch BRANCH")) } }
+    if not force and not far {
+        u = upstream(r, n)
+        safe = 0
+        if kind(u) == 2 { x = ref_id(r, u) if kind(x) == 2 { safe = is_before(r, id, x) } }
+        if not safe and kind(head_id(r)) == 2 { safe = is_before(r, id, head_id(r)) }
+        if not safe { return quit(r, join("Branch ", n, " has commits that are nowhere else, and they would be lost. It was not deleted. If you are sure: git branch -D ", n)) }
+    }
+    ref_gone(r, full)
+    _forget(r, join("branch.", n))
+    line(r, join("Deleted branch ", n, " (it was at ", short(r, id), ")."))
+}
+fn _forget(r, section) {
+    t = p_read(r, config_file(r))
+    if kind(t) != 2 { return 0 }
+    n = section_changed(t, section, nil)
+    if kind(n) != 2 { return 0 }
+    if n != t { p_write(r, config_file(r), n) r[R_CONF] = settings_in(n) }
+}
+fn _branch_named(r, a, b, force) {
+    if kind(a) != 2 { a = branch_now(r) if kind(a) != 2 { return quit(r, "You are on no branch") } }
+    x = join("refs/heads/", a)
+    y = join("refs/heads/", b)
+    if not is_ref_name(b) { return quit(r, join("A branch cannot be called ", b)) }
+    id = ref_id_safe(r, x)
+    h = head_ref(r)
+    here = 0
+    if kind(h) == 2 { here = h == x }
+    if kind(id) != 2 { if here { head_set(r, y, nil, nil) return 0 } return quit(r, join("There is no branch called ", a)) }
+    if kind(ref_id_safe(r, y)) == 2 and not force { return quit(r, join("There is a branch called ", b, " already.")) }
+    log_ = p_read(r, ref_file(r, join("logs/", x)))
+    # one name can be the folder of the other one, so the old one goes first. HEAD names the commit until the new one is there
+    if here { head_set(r, nil, id, nil) }
+    ref_gone(r, x)
+    if kind(log_) == 2 { p_write(r, ref_file(r, join("logs/", y)), log_) }
+    ref_set(r, y, id, told(nil, join("Branch: renamed ", x, " to ", y)))
+    if here { head_set(r, y, id, join("Branch: renamed ", x, " to ", y)) }
+    t = p_read(r, config_file(r))
+    if kind(t) == 2 { n = section_changed(t, join("branch.", a), join("branch.", b)) if kind(n) == 2 { p_write(r, config_file(r), n) r[R_CONF] = settings_in(n) } }
+    return 0
+}
+
+# ---- tag
+fn cmd_tag(r) {
+    needs_repository(r)
+    spread(r, "adflq", "m")
+    text = nil
+    loop { m = value2(r, "-m", "--message") if kind(m) != 2 { break } if kind(text) == 2 { text = join(text, "\n\n", m) } else { text = m } }
+    a = opt2(r, "-a", "--annotate")
+    gone = opt2(r, "-d", "--delete")
+    force = opt2(r, "-f", "--force")
+    all = opt2(r, "-l", "--list")
+    no_more_options(r)
+    n = names(r)
+    if gone {
+        for i in 1 .. n + 1 { t = word(r, i) x = join("refs/tags/", t) id = ref_id_safe(r, x) if kind(id) != 2 { return quit(r, join("There is no tag called ", t)) } ref_gone(r, x) line(r, join("Deleted tag ", t, " (it was at ", short(r, id), ").")) }
+        return 0
+    }
+    if n == 0 or all { return _tags(r, n) }
+    if n > 2 { return quit(r, "git tag NAME [COMMIT] makes one tag") }
+    t = word(r, 1)
+    if not is_ref_name(t) { return quit(r, join("A tag cannot be called ", t)) }
+    from = "HEAD"
+    if n == 2 { from = word(r, 2) }
+    id = rev(r, from)
+    if kind(id) != 2 { return quit(r, join("There is no commit called ", from)) }
+    x = join("refs/tags/", t)
+    if kind(ref_id_safe(r, x)) == 2 and not force { return quit(r, join("There is a tag called ", t, " already. To move it: git tag -f ", t)) }
+    if a and kind(text) != 2 { return quit(r, join("What does it stand for? git tag -a ", t, " -m \"a few words\"")) }
+    if kind(text) == 2 {
+        object(r, id)
+        id = object_new(r, TAG, join("object ", hex(id), "\ntype ", join(kind_name(r[R_KIND]), "\ntag ", t, join("\ntagger ", who(r, 1), "\n\n", tidy_text(text)))))
+    }
+    ref_set(r, x, id, told(nil, nil))
+    return 0
+}
+
+fn _tags(r, n) {
+    l = refs_below(r, "refs/tags/")
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        t = l[at + 51 : e]
+        ok = n == 0
+        for i in 1 .. n + 1 { ok = ok or wild(word(r, i), t, 0) }
+        if ok { line(r, t) }
+        at = e + 1
+    }
+    return 0
+}
+
+# ---- remote and config
+fn cmd_remote(r) {
+    needs_repository(r)
+    much = opt2(r, "-v", "--verbose")
+    push_ = opt(r, "--push")
+    no_more_options(r)
+    n = names(r)
+    c = ""
+    if n > 0 { c = word(r, 1) }
+    if n == 0 { return _remotes(r, much) }
+    if c == "add" and n == 3 { return remote_new(r, word(r, 2), word(r, 3)) }
+    if (c == "remove" or c == "rm") and n == 2 { return _remote_gone(r, word(r, 2)) }
+    if c == "rename" and n == 3 { return _remote_named(r, word(r, 2), word(r, 3)) }
+    if c == "set-url" and n == 3 { _has_remote(r, word(r, 2)) no_password(r, word(r, 3)) set(r, join("remote.", word(r, 2), ".url"), word(r, 3)) return 0 }
+    if c == "get-url" and n == 2 { return line(r, _has_remote(r, word(r, 2))) }
+    return quit(r, "git remote [-v] lists the servers this repository knows. git remote add NAME ADDRESS, remove NAME, rename OLD NEW, get-url NAME, set-url NAME ADDRESS")
+}
+fn _has_remote(r, n) { v = setting(r, join("remote.", n, ".url")) if kind(v) != 2 { return quit(r, join("This repository knows no server called ", n, ". Which ones there are: git remote -v")) } return v }
+fn _remotes(r, much) {
+    l = r[R_CONF]
+    at = 0
+    o = store(64)
+    while at < len(l) {
+        e = find(l, 0, at)
+        f = find(l, 0, e + 1)
+        n = l[at : e]
+        if starts(n, "remote.") and ends(n, ".url") { stored(o, n[7 : len(n) - 4]) stored(o, "\n") }
+        at = f + 1
+    }
+    o = sorted_lines(all_in(o), 0, 1)
+    at = 0
+    while at < len(o) {
+        e = find(o, '\n', at)
+        n = o[at : e]
+        at = e + 1
+        if not much { line(r, n) continue }
+        u = setting(r, join("remote.", n, ".url"))
+        line(r, join(n, "\t", u, " (fetch)"))
+        line(r, join(n, "\t", setting_or(r, join("remote.", n, ".pushurl"), u), " (push)"))
+    }
+    return 0
+}
+# A password in the address would lie in the repository, where everybody finds it who gets the folder
+fn no_password(r, u) {
+    i = where(u, "://", 0)
+    if i < 0 { return 0 }
+    e = find(u, '/', i + 3)
+    k = find(u, '@', i + 3)
+    if k < e { if find(u, ':', i + 3) < k { return quit(r, "There is a password in this address. It would lie in the repository, where everybody can read it who gets the folder. Write the address without it. You are asked for the password when the server wants one.") } }
+    return 0
+}
+fn remote_new(r, n, u) {
+    if not is_ref_name(n) or find(n, '/', 0) < len(n) { return quit(r, join("A server cannot be called ", n)) }
+    if kind(setting_n(r, join("remote.", n, ".url"), 1)) == 2 { return quit(r, join("This repository knows a server called ", n, " already. For another address: git remote set-url ", n, " ADDRESS")) }
+    no_password(r, u)
+    set(r, join("remote.", n, ".url"), u)
+    set(r, join("remote.", n, ".fetch"), join("+refs/heads/*:refs/remotes/", n, "/*"))
+    return 0
+}
+fn _remote_gone(r, n) {
+    _has_remote(r, n)
+    l = refs_below(r, join("refs/remotes/", n, "/"))
+    at = 0
+    while at < len(l) { e = find(l, '\n', at) ref_gone(r, l[at + 41 : e]) at = e + 1 }
+    _forget(r, join("remote.", n))
+    _branches_without(r, n, nil)
+    return 0
+}
+# Branches that went with the remote n go with `to` now, or with none
+fn _branches_without(r, n, to) {
+    l = join(r[R_CONF])
+    at = 0
+    while at < len(l) {
+        e = find(l, 0, at)
+        f = find(l, 0, e + 1)
+        x = l[at : e]
+        if starts(x, "branch.") and ends(x, ".remote") and l[e + 1 : f] == n { if kind(to) == 2 { set(r, x, to) } else { set(r, x, nil) set(r, join(x[0 : len(x) - 6], "merge"), nil) } }
+        at = f + 1
+    }
+}
+fn _remote_named(r, a, b) {
+    _has_remote(r, a)
+    if kind(setting_n(r, join("remote.", b, ".url"), 1)) == 2 { return quit(r, join("There is a server called ", b, " already")) }
+    if not is_ref_name(b) or find(b, '/', 0) < len(b) { return quit(r, join("A server cannot be called ", b)) }
+    l = refs_below(r, join("refs/remotes/", a, "/"))
+    t = p_read(r, config_file(r))
+    t = section_changed(t, join("remote.", a), join("remote.", b))
+    if not p_write(r, config_file(r), t) { return quit(r, "The settings of the repository could not be written") }
+    r[R_CONF] = settings_in(t)
+    set(r, join("remote.", b, ".fetch"), join("+refs/heads/*:refs/remotes/", b, "/*"))
+    _branches_without(r, a, b)
+    at = 0
+    k = 13 + len(a)
+    while at < len(l) {
+        e = find(l, '\n', at)
+        n = l[at + 41 : e]
+        to = ref_to(r, n)
+        m = join("refs/remotes/", b, n[k : len(n)])
+        if kind(to) == 2 { p_write(r, ref_file(r, m), join("ref: refs/remotes/", b, to[k : len(to)], "\n")) } else { ref_set(r, m, unhex(l[at : at + 40]), told(nil, nil)) }
+        ref_gone(r, n)
+        at = e + 1
+    }
+    return 0
+}
+fn cmd_config(r) {
+    here = find_repository(r)
+    if not here { read_settings(r) }
+    global = opt(r, "--global")
+    opt(r, "--local")
+    all = opt2(r, "-l", "--list")
+    gone = opt(r, "--unset") + opt(r, "--unset-all")
+    more = opt(r, "--add")
+    get = opt(r, "--get")
+    no_more_options(r)
+    n = names(r)
+    if n > 0 { if word(r, 1) == "list" and n == 1 { all = 1 } else if (word(r, 1) == "get" or word(r, 1) == "set" or word(r, 1) == "unset") and n > 1 { gone = word(r, 1) == "unset" _drop_word(r) n -= 1 } }
+    if all { if not here or global { return _settings_shown(r, r[R_GLOBAL]) } _settings_shown(r, r[R_GLOBAL]) return _settings_shown(r, r[R_CONF]) }
+    if n < 1 or n > 2 { return quit(r, "git config NAME shows a setting, git config NAME VALUE changes it. With --global it counts for all repositories") }
+    k = setting_name(word(r, 1))
+    if kind(k) != 2 { return quit(r, join("This is no name of a setting: ", word(r, 1), ". They look like user.name")) }
+    if n == 1 and not gone { v = nil if not global { v = setting(r, k) } else { r[R_CONF] = "" v = setting(r, k) } if kind(v) != 2 { return 1 } line(r, v) return 0 }
+    v = nil
+    if n == 2 { v = word(r, 2) }
+    if not global { if not here { return quit(r, "This folder is in no repository. For a setting that counts everywhere: git config --global") } if ends(k, ".url") and n == 2 { no_password(r, v) } if more { set_more(r, k, v) } else { set(r, k, v) } return 0 }
+    f = p_global(r)
+    t = p_read(r, f)
+    if kind(t) != 2 { t = "" }
+    x = changed(t, k, v, more)
+    if kind(x) != 2 { return quit(r, join("This file makes no sense as settings, so it is not changed: ", f)) }
+    if x != t { if not p_write(r, f, x) { return quit(r, join("This file could not be written: ", f)) } }
+    return 0
+}
+fn _drop_word(r) { w = r[R_WORDS] n = r[R_WORDN] for i in 1 .. n - 1 { w[i] = w[i + 1] } r[R_WORDN] = n - 1 }
+fn _settings_shown(r, l) { at = 0 while at < len(l) { e = find(l, 0, at) f = find(l, 0, e + 1) line(r, join(l[at : e], "=", l[e + 1 : f])) at = f + 1 } return 0 }

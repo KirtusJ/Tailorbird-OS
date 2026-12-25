@@ -112,7 +112,7 @@ fn conflict_letters(r, name) {
 fn _long_status(r, s, c, u) {
     b = branch_now(r)
     if kind(b) == 2 { line(r, join("On branch ", b)) } else { line(r, join("On no branch, at ", short(r, head_id(r)), ". What is committed here belongs to no branch until you make one: git switch -c NAME")) }
-    if kind(head_id(r)) != 2 { line(r, "No commits yet") } else if kind(b) == 2 { _how_far(r, b) }
+    if kind(head_id(r)) != 2 { line(r, "No commits yet") } else if kind(b) == 2 { how_far(r, b) }
     _in_the_middle(r)
     n = 0
     m = 0
@@ -160,7 +160,7 @@ fn _status_line(r, c, i, colour) {
     line(r, shown_name(r, name_at(c, i)))
     paint(r, 1)
 }
-fn _how_far(r, b) {
+fn how_far(r, b) {
     u = upstream(r, b)
     if kind(u) != 2 { return 0 }
     n = ref_short(u)
@@ -209,38 +209,37 @@ fn cmd_diff(r) {
     needs_repository(r)
     how = _how_shown(r)
     cached = opt2(r, "--cached", "--staged")
-    code = opt(r, "--exit-code") + opt2(r, "--quiet", "-q")
+    code = opt(r, "--exit-code") + opt2(r, "--quiet", "-q") * 2
     no_more_options(r)
     if how & 0xffff == 0 { how = how | X_PATCH }
     # names of commits first, then of files
     w = _revs_and_files(r)
-    n = w[0]
-    specs = w[1]
-    a = nil
+    ab = _two_sides(r, w[0])
+    c = _to_compare(r, ab, w[1], cached)
+    if kind(ab[1]) != 2 and not cached { how = how | X_WORK }
+    if kind(ab[0]) == 2 or cached { c = _renamed(r, c, how) } else { c = in_order(c) }
+    if code < 2 { show_changes(r, c, how) }
+    return code > 0 and c[T_N] > 0
+}
+# The trees that the first n words mean: one, two, or nil for what lies in the folder
+fn _two_sides(r, n) {
+    if n > 2 { return quit(r, "git diff compares two commits at most") }
+    if n == 0 { return pair(nil, nil) }
+    t = word(r, 1)
+    i = where(t, "..", 0)
+    if n == 1 and i >= 0 { return _range(r, t[0 : i], t[i + 2 + starts_at(t, i, "...") : len(t)], starts_at(t, i, "...")) }
     b = nil
-    if n == 1 {
-        t = word(r, 1)
-        i = where(t, "..", 0)
-        if i >= 0 {
-            three = starts_at(t, i, "...")
-            x = t[0 : i]
-            y = t[i + 2 + three : len(t)]
-            if len(x) == 0 { x = "HEAD" }
-            if len(y) == 0 { y = "HEAD" }
-            b = commit_called(r, y)
-            a = commit_called(r, x)
-            if three { c = bases(r, a, b) if len(c) == 0 { return quit(r, join(x, " and ", y, " have nothing in common")) } a = c[0 : 20] }
-        } else { a = rev(r, t) }
-    } else if n == 2 { a = rev(r, word(r, 1)) b = rev(r, word(r, 2)) }
-    else if n > 2 { return quit(r, "git diff compares two commits at most") }
-    if kind(a) == 2 { a = tree_at(r, a) if kind(a) != 2 { return quit(r, join(word(r, 1), " has no files in it")) } }
-    if kind(b) == 2 { b = tree_at(r, b) if kind(b) != 2 { return quit(r, "this has no files in it") } }
-    c = _to_compare(r, pair(a, b), specs, cached)
-    if kind(b) != 2 and not cached { how = how | X_WORK }
-    if kind(a) == 2 or cached { c = _renamed(r, c, how) } else { c = in_order(c) }
-    if code { shown_ = c[T_N] > 0 if not opt(r, "-q") { show_changes(r, c, how) } return shown_ }
-    show_changes(r, c, how)
-    return 0
+    if n == 2 { b = _files_of(r, word(r, 2)) }
+    return pair(_files_of(r, t), b)
+}
+fn _files_of(r, t) { x = tree_at(r, rev(r, t)) if kind(x) != 2 { return quit(r, join(t, " is a single file and no commit, so it cannot be compared here")) } return x }
+fn _range(r, x, y, three) {
+    if len(x) == 0 { x = "HEAD" }
+    if len(y) == 0 { y = "HEAD" }
+    a = commit_called(r, x)
+    b = commit_called(r, y)
+    if three { c = bases(r, a, b) if len(c) == 0 { return quit(r, join(x, " and ", y, " have no commit in common, so there is nothing to compare from")) } a = c[0 : 20] }
+    return pair(tree_at(r, a), tree_at(r, b))
 }
 fn _to_compare(r, ab, specs, cached) {
     if kind(ab[1]) == 2 { c = table(64) tree_changes(r, ab, c, specs) return c }
@@ -324,10 +323,12 @@ const L_NAMES = 9       # names of commits, as refs_below gives them, or nil: th
 const L_SKIP = 10
 const L_NOMERGES = 11
 const L_LIMITED = 12    # something is left out, so all commits have to be known before the first is shown
+const L_FIRST = 13      # 1: a merge is shown beside its first parent
 fn cmd_log(r) {
     needs_repository(r)
     spread(r, "", "n")
-    l = list(13)
+    l = list(14)
+    l[L_FIRST] = 0
     l[L_H] = history()
     l[L_HOW] = _how_shown(r)
     l[L_ONE] = opt(r, "--oneline")
@@ -545,9 +546,9 @@ fn show_commit(r, l, id, b) {
     if how & 0xffff == 0 or how >> 20 & 1 { return 0 }
     n = 0
     while kind(field(b, "parent", n)) == 2 { n += 1 }
-    if n > 1 { return 0 }
+    if n > 1 { if not l[L_FIRST] { return 0 } if how & X_PATCH { say(r, "\n") return 0 } }
     p = nil
-    if n == 1 and not is_cut(r, id) { p = tree_at(r, parent_of(b, 0)) }
+    if n > 0 and not is_cut(r, id) { p = tree_at(r, parent_of(b, 0)) }
     c = table(64)
     tree_changes(r, pair(p, tree_of(b)), c, l[L_SPECS])
     c = _renamed(r, c, how)
@@ -579,7 +580,9 @@ fn _text(r, t) {
         e = least(find(t, '\n', at), n)
         say(r, "    ")
         l = t[at : e]
-        if len(trim(l)) == 0 { l = "" }
+        k = len(l)
+        while k > 0 { if l[k - 1] > ' ' { break } k -= 1 }
+        l = l[0 : k]
         if find(l, 9, 0) < len(l) { l = _spaces(l) }
         say_raw(r, l)
         say(r, "\n")
@@ -673,7 +676,8 @@ fn _formed_who(r, b, c, d) {
 # ---- show
 fn cmd_show(r) {
     needs_repository(r)
-    l = list(13)
+    l = list(14)
+    l[L_FIRST] = 1
     l[L_HOW] = _how_shown(r)
     l[L_ONE] = opt(r, "--oneline")
     l[L_FORM] = value2(r, "--format", "--pretty")
@@ -728,7 +732,7 @@ fn _show_one_thing(r, l, t) {
     }
     show_commit(r, l, id, b)
     l[L_SHOWN] = l[L_SHOWN] + 1
-    if kind(field(b, "parent", 1)) == 2 { _merge_note(r, id, b) }
+    if kind(field(b, "parent", 1)) == 2 and l[L_HOW] & X_PATCH { _merge_note(r, id, b) }
 }
 # A merge that did more than put two sides together
 fn _merge_note(r, id, b) {
@@ -739,6 +743,6 @@ fn _merge_note(r, id, b) {
     c = in_order(c)
     d = in_order(d)
     n = 0
-    for i in 0 .. c[T_N] { if row_called(d, name_at(c, i)) >= 0 { if n == 0 { paint(r, 2) line(r, "\nIn this merge these files are neither as in the one parent nor as in the other one:") } n += 1 line(r, join("  ", shown_name(r, name_at(c, i)))) } }
+    for i in 0 .. c[T_N] { if row_called(d, name_at(c, i)) >= 0 { if n == 0 { paint(r, 2) line(r, "This is a merge. Besides joining two commits it changed these files in a way that is in neither of them:") } n += 1 line(r, join("  ", shown_name(r, name_at(c, i)))) } }
     if n > 0 { h = short(r, id) line(r, join("See what the merge changed with: git diff ", h, "^1 ", h)) paint(r, 1) }
 }
