@@ -297,6 +297,8 @@ fn answer(s, m, w) {
 }
 fn run_file(s, f, windows) {
     if find(f, '"', 0) < len(f) or len(f) > 255 { return nil }
+    # a line of its own would be an order of its own
+    for i in 0 .. len(f) { if f[i] < 32 or f[i] == 127 { return nil } }
     if len(f) == 0 { return nil }
     if f[0] != '/' { return nil }
     a = ""
@@ -365,7 +367,8 @@ fn opens(s, f) {
     if ends(f, ".ora") or ends(f, ".macaw") or ends(f, ".shapes") { return launch(s, "macaw", f) }
     if k == 2 or k == 5 { return launch(s, "text", f) }
     if k == 3 { return launch(s, "pictures", f) }
-    if k == 4 { return launch(s, "terminal", join3("run ", f, "")) }
+    # its name stands between quotation marks there, so that nothing in it can be an option
+    if k == 4 { return run_file(s, f, 0) }
     return nil
 }
 # ---- Choosing a file. Only the desk sees all of them. Who asked gets one name, and may use that file from then on.
@@ -373,6 +376,8 @@ fn choose_file(s, m) {
     if kind(s[D_PICK]) == 3 { return reply(m, nil) }
     s[D_FOR] = get8(m, 0)
     s[D_SAVE] = int(m, 0)
+    # What is opened in a window of its own is opened by the system. Nobody in a stall can have that done
+    if stall_of(m) != 0 and s[D_SAVE] != 0 and s[D_SAVE] != 1 { return reply(m, nil) }
     s[D_SURE] = ""
     n = arg(m, 1)
     t = "Open a file"
@@ -384,7 +389,7 @@ fn choose_file(s, m) {
     s[D_LOOK][B_ZONE] = number(get_(s, "zone"))
     if not browse(s[D_LOOK], f) { browse(s[D_LOOK], "/") }
     line_set(s[D_NAME], n)
-    if stall_of(m) != 0 { t = join("Stall ", decimal(stall_of(m)), " wants a file. It gets the one you choose here, and no other") }
+    if stall_of(m) != 0 { t = join("Stall ", decimal(stall_of(m)), " wants a file. It can read and change the one you choose here, and no other") }
     s[D_PICK] = ui(t, 620, 430, FIXED)
     s[D_PICK][G_AGAIN] = 0
     if s[D_SAVE] == 1 { s[D_PICK][G_FIELD] = s[D_NAME] }
