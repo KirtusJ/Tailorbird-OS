@@ -140,7 +140,7 @@ const PK_NUMBER = 4
 const PK_ANY = 5        # several values, kept as they are
 const PK_LENGTH0 = 6    # a length that is not below 0
 data KINDS = "2 letter-spacing word-spacing text-indent margin-top margin-right margin-bottom margin-left top right bottom left outline-offset text-underline-offset 6 width height min-width min-height max-width max-height padding-top padding-right padding-bottom padding-left border-top-width border-right-width border-bottom-width border-left-width outline-width row-gap column-gap flex-basis column-width font-size stroke-width text-decoration-thickness vertical-align 3 color border-top-color border-right-color border-bottom-color border-left-color background-color text-decoration-color outline-color fill stroke stop-color accent-color 4 opacity flex-grow flex-shrink order z-index line-height font-weight fill-opacity stroke-opacity stop-opacity stroke-miterlimit column-count line-clamp tab-size 5 font-family border-spacing quotes stroke-dasharray text-shadow border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius background-image background-position-x background-position-y background-size background-repeat background-origin background-clip background-attachment text-decoration-line grid-template-columns grid-template-rows grid-template-areas grid-auto-flow grid-auto-columns grid-auto-rows grid-row-start grid-row-end grid-column-start grid-column-end transform transform-origin translate rotate scale box-shadow content object-position aspect-ratio clip clip-path filter counter-reset counter-increment mask-image mask-size mask-position mask-repeat will-change contain transition animation animation-name font-variant color-scheme list-style-image container-type cursor "
-data WORDS_OF = "display none block inline inline-block flow flow-root flex inline-flex grid inline-grid contents table table-row table-cell inline-table table-row-group table-header-group table-footer-group table-column table-column-group table-caption list-item -webkit-box -webkit-inline-box -webkit-flex -ms-flexbox ruby ; position static relative absolute fixed sticky -webkit-sticky ; float left right none ; clear left right both none ; font-style normal italic oblique ; font-weight normal bold bolder lighter ; font-size xx-small x-small small medium large x-large xx-large xxx-large smaller larger ; line-height normal ; letter-spacing normal ; word-spacing normal ; text-align left right center justify start end -webkit-center -webkit-left -webkit-right match-parent ; text-transform none capitalize uppercase lowercase full-width ; white-space normal pre nowrap pre-wrap pre-line break-spaces collapse ; list-style-type none disc circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-latin upper-latin lower-roman upper-roman lower-greek disclosure-open disclosure-closed ; list-style-position inside outside ; visibility visible hidden collapse ; direction ltr rtl ; word-break normal break-all keep-all break-word ; overflow-wrap normal break-word anywhere ; border-collapse collapse separate ; caption-side top bottom ; empty-cells show hide ; pointer-events auto none all ; fill none ; stroke none ; fill-rule nonzero evenodd ; clip-rule nonzero evenodd ; stroke-linecap butt round square ; stroke-linejoin miter round bevel ; text-anchor start middle end ; text-wrap wrap nowrap balance pretty stable ; user-select auto none text all ; accent-color auto ; text-underline-offset auto ; width auto min-content max-content fit-content -webkit-fill-available stretch -moz-available ; height auto min-content max-content fit-content -webkit-fill-available stretch ; min-width auto min-content max-content fit-content -webkit-fill-available stretch ; min-height auto min-content max-content fit-content -webkit-fill-available stretch ; max-width none min-content max-content fit-content -webkit-fill-available stretch ; max-height none min-content max-content fit-content -webkit-fill-available stretch ; margin-top auto ; margin-right auto ; margin-bottom auto ; margin-left auto ; top auto ; right auto ; bottom auto ; left auto ; z-index auto ; border-top-width thin medium thick ; border-right-width thin medium thick ; border-bottom-width thin medium thick ; border-left-width thin medium thick ; outline-width thin medium thick ; border-top-style none hidden solid dashed dotted double groove ridge inset outset ; border-right-style none hidden solid dashed dotted double groove ridge inset outset ; border-bottom-style none hidden solid dashed dotted double groove ridge inset outset ; border-left-style none hidden solid dashed dotted double groove ridge inset outset ; outline-style none auto hidden solid dashed dotted double groove ridge inset outset ; outline-color invert ; overflow-x visible hidden scroll auto clip overlay ; overflow-y visible hidden scroll auto clip overlay ; box-sizing border-box content-box ; vertical-align baseline sub super text-top text-bottom middle top bottom -webkit-baseline-middle ; text-decoration-style solid dashed dotted double wavy ; text-decoration-thickness auto from-font ; flex-direction row row-reverse column column-reverse ; flex-wrap nowrap wrap wrap-reverse ; justify-content normal start end center flex-start flex-end left right space-between space-around space-evenly stretch baseline ; align-items normal start end center flex-start flex-end self-start self-end stretch baseline first last ; align-content normal start end center flex-start flex-end space-between space-around space-evenly stretch baseline ; align-self auto normal start end center flex-start flex-end self-start self-end stretch baseline ; justify-items normal start end center flex-start flex-end self-start self-end stretch baseline left right legacy ; justify-self auto normal start end center flex-start flex-end self-start self-end stretch baseline left right ; flex-basis auto content min-content max-content fit-content ; row-gap normal ; column-gap normal ; table-layout auto fixed ; object-fit fill contain cover none scale-down ; text-overflow clip ellipsis ; column-count auto ; column-width auto ; line-clamp none ; box-orient vertical horizontal inline-axis block-axis ; appearance none auto button textfield searchfield menulist checkbox radio listbox meter push-button progress-bar square-button textarea ; isolation auto isolate ; mix-blend-mode normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-lighter ; scroll-behavior auto smooth ; resize none both horizontal vertical block inline ; content-visibility visible auto hidden ; "
+data WORDS_OF = "display none block inline inline-block flow flow-root flex inline-flex grid inline-grid contents table table-row table-cell inline-table table-row-group table-header-group table-footer-group table-column table-column-group table-caption list-item -webkit-box -webkit-inline-box -webkit-flex -ms-flexbox ruby ; position static relative absolute fixed sticky -webkit-sticky ; float left right none ; clear left right both none ; font-style normal italic oblique ; font-weight normal bold bolder lighter ; font-size xx-small x-small small medium large x-large xx-large xxx-large smaller larger ; line-height normal ; letter-spacing normal ; word-spacing normal ; text-align -internal-center left right center justify start end -webkit-center -webkit-left -webkit-right match-parent ; text-transform none capitalize uppercase lowercase full-width ; white-space normal pre nowrap pre-wrap pre-line break-spaces collapse ; list-style-type none disc circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-latin upper-latin lower-roman upper-roman lower-greek disclosure-open disclosure-closed ; list-style-position inside outside ; visibility visible hidden collapse ; direction ltr rtl ; word-break normal break-all keep-all break-word ; overflow-wrap normal break-word anywhere ; border-collapse collapse separate ; caption-side top bottom ; empty-cells show hide ; pointer-events auto none all ; fill none ; stroke none ; fill-rule nonzero evenodd ; clip-rule nonzero evenodd ; stroke-linecap butt round square ; stroke-linejoin miter round bevel ; text-anchor start middle end ; text-wrap wrap nowrap balance pretty stable ; user-select auto none text all ; accent-color auto ; text-underline-offset auto ; width auto min-content max-content fit-content -webkit-fill-available stretch -moz-available ; height auto min-content max-content fit-content -webkit-fill-available stretch ; min-width auto min-content max-content fit-content -webkit-fill-available stretch ; min-height auto min-content max-content fit-content -webkit-fill-available stretch ; max-width none min-content max-content fit-content -webkit-fill-available stretch ; max-height none min-content max-content fit-content -webkit-fill-available stretch ; margin-top auto ; margin-right auto ; margin-bottom auto ; margin-left auto ; top auto ; right auto ; bottom auto ; left auto ; z-index auto ; border-top-width thin medium thick ; border-right-width thin medium thick ; border-bottom-width thin medium thick ; border-left-width thin medium thick ; outline-width thin medium thick ; border-top-style none hidden solid dashed dotted double groove ridge inset outset ; border-right-style none hidden solid dashed dotted double groove ridge inset outset ; border-bottom-style none hidden solid dashed dotted double groove ridge inset outset ; border-left-style none hidden solid dashed dotted double groove ridge inset outset ; outline-style none auto hidden solid dashed dotted double groove ridge inset outset ; outline-color invert ; overflow-x visible hidden scroll auto clip overlay ; overflow-y visible hidden scroll auto clip overlay ; box-sizing border-box content-box ; vertical-align baseline sub super text-top text-bottom middle top bottom -webkit-baseline-middle ; text-decoration-style solid dashed dotted double wavy ; text-decoration-thickness auto from-font ; flex-direction row row-reverse column column-reverse ; flex-wrap nowrap wrap wrap-reverse ; justify-content flow-start flow-end normal start end center flex-start flex-end left right space-between space-around space-evenly stretch baseline ; align-items flow-start flow-end normal start end center flex-start flex-end self-start self-end stretch baseline first last ; align-content flow-start flow-end normal start end center flex-start flex-end space-between space-around space-evenly stretch baseline ; align-self flow-start flow-end auto normal start end center flex-start flex-end self-start self-end stretch baseline ; justify-items flow-start flow-end normal start end center flex-start flex-end self-start self-end stretch baseline left right legacy ; justify-self flow-start flow-end auto normal start end center flex-start flex-end self-start self-end stretch baseline left right ; flex-basis auto content min-content max-content fit-content ; row-gap normal ; column-gap normal ; table-layout auto fixed ; object-fit fill contain cover none scale-down ; text-overflow clip ellipsis ; column-count auto ; column-width auto ; line-clamp none ; box-orient vertical horizontal inline-axis block-axis ; appearance none auto button textfield searchfield menulist checkbox radio listbox meter push-button progress-bar square-button textarea ; isolation auto isolate ; mix-blend-mode normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-lighter ; scroll-behavior auto smooth ; resize none both horizontal vertical block inline ; content-visibility visible auto hidden ; "
 
 fn css_new(d) {
     c = list(CS_SIZE)
@@ -374,6 +374,17 @@ fn css_rules(c, b, i, e) {
     }
     c[CS_DEEP] = c[CS_DEEP] - 1
 }
+# @media and the like inside of a rule: 0 if what is in it does not count
+fn css_queue_at(c, s) {
+    k = css_name(s, 1, len(s))
+    a = atom_small(c[CS_DOC], s[1 : k])
+    w = s[css_blank(s, k, len(s)) : len(s)]
+    if a == AT_MEDIA { c[CS_COND] = css_condition(c, CK_MEDIA, w) return 1 }
+    if a == AT_CONTAINER { c[CS_COND] = css_condition(c, CK_CONTAINER, w) return 1 }
+    if a == AT_SUPPORTS { return css_holds(c, w, 2) }
+    if a == AT_LAYER { c[CS_LAYER] = css_layer(c, w) return 1 }
+    return 0
+}
 # The rules that lay inside of the last one
 fn css_queue(c) {
     l = c[CS_KEYFRAMES]
@@ -390,15 +401,7 @@ fn css_queue(c) {
         above = t[get4(q, o + 16) : get4(q, o + 16) + get4(q, o + 20)]
         c[CS_COND] = get4(q, o + 24)
         c[CS_LAYER] = get4(q, o + 28)
-        if len(s) > 0 { if s[0] == '@' {
-            k = css_name(s, 1, len(s))
-            a = atom_small(c[CS_DOC], s[1 : k])
-            w = s[css_blank(s, k, len(s)) : len(s)]
-            ok = 1
-            if a == AT_MEDIA { c[CS_COND] = css_condition(c, CK_MEDIA, w) } else if a == AT_CONTAINER { c[CS_COND] = css_condition(c, CK_CONTAINER, w) }
-            else if a == AT_SUPPORTS { ok = css_holds(c, w, 2) } else if a == AT_LAYER { c[CS_LAYER] = css_layer(c, w) } else { ok = 0 }
-            if ok { css_rule(c, above, b, "") }
-        } else { css_rule(c, s, b, above) } }
+        if len(s) > 0 { if s[0] == '@' { if css_queue_at(c, s) { css_rule(c, above, b, "") } } else { css_rule(c, s, b, above) } }
         i += 1
     }
     l[0] = 0
@@ -748,6 +751,7 @@ fn css_holds(c, t, how) {
         i = css_blank(t, i, e)
         if i >= e { break }
         neg = 0
+        v = 0
         k = css_name(t, i, e)
         if k > i {
             w = atom_small(c[CS_DOC], t[i : k])
@@ -839,7 +843,7 @@ fn css_sign(t, z) {
     return 5 | 16
 }
 fn css_turned(s) { if s == 5 { return 5 } if s < 3 { return s + 2 } return s - 2 }
-fn css_has_feature(c, a) { return a == AT_COLOR or a == AT_HOVER or a == AT_ANY_HOVER or a == AT_POINTER or a == AT_ANY_POINTER or a == AT_WIDTH or a == AT_HEIGHT or a == AT_SCRIPTING and c[CS_SCRIPTING] }
+fn css_has_feature(c, a) { return a == AT_COLOR or a == AT_HOVER or a == AT_ANY_HOVER or a == AT_POINTER or a == AT_ANY_POINTER or a == AT_WIDTH or a == AT_HEIGHT or a == AT_SCRIPTING and c[CS_SCRIPTING] or a == AT_QUIRKS and c[CS_DOC][DC_QUIRKS] == 2 }
 fn css_compare(c, a, v, s) {
     w = v >> 8
     word = v & 255 == VT_KEY
@@ -862,6 +866,7 @@ fn css_compare(c, a, v, s) {
     if a == AT_DISPLAY_MODE { return w == AT_BROWSER }
     if a == AT_SCRIPTING { return w == AT_ENABLED and c[CS_SCRIPTING] or w == AT_NONE and not c[CS_SCRIPTING] }
     if a == AT_COLOR_GAMUT { return w == AT_SRGB }
+    if a == AT_QUIRKS { return c[CS_DOC][DC_QUIRKS] == 2 }
     if a == AT_GRID { return w == 0 }
     if a == AT_MIN_RESOLUTION or a == AT_MAX_RESOLUTION or a == AT_RESOLUTION or a == AT__WEBKIT_MIN_DEVICE_PIXEL_RATIO or a == AT_MIN_DEVICE_PIXEL_RATIO or a == AT__WEBKIT_MAX_DEVICE_PIXEL_RATIO {
         if a == AT_MAX_RESOLUTION or a == AT__WEBKIT_MAX_DEVICE_PIXEL_RATIO { s = 2 } else if a != AT_RESOLUTION { s = 4 }
@@ -1061,26 +1066,9 @@ fn css_pseudo_list(c, a, t) {
     i = 0
     while i <= len(t) {
         k = css_find(t, i, len(t), ',')
-        x = css_blank(t, i, k)
-        y = css_trim(t, x, k)
-        m = css_say(c, 0)
         c[CS_LEAST] = 0
-        how = 0
-        if a == AT_HAS {
-            how = SO_BELOW
-            if x < y { if t[x] == '>' { how = SO_CHILD } else if t[x] == '+' { how = SO_NEXT } else if t[x] == '~' { how = SO_AFTER } if how != SO_BELOW { x = css_blank(t, x + 1, y) } }
-            css_say(c, how)
-        }
-        ok = 0
-        if x < y { ok = css_complex(c, t, x, y) }
-        if ok == 0 {
-            # a wrong one in :is does not matter, in :not it does
-            if op != SO_ANY { return 0 }
-            c[CS_CODEN] = m
-        } else {
-            set4(c[CS_CODE], m * 4, c[CS_CODEN] - m)
-            if c[CS_LEAST] > most { most = c[CS_LEAST] }
-        }
+        # a wrong one in :is does not matter, in :not it does
+        if not css_pseudo_one(c, a, t, i | k << 32) { if op != SO_ANY { return 0 } } else if c[CS_LEAST] > most { most = c[CS_LEAST] }
         i = k + 1
     }
     set4(c[CS_CODE], at * 4, op | c[CS_CODEN] - at - 1 << 8)
@@ -1088,6 +1076,20 @@ fn css_pseudo_list(c, a, t) {
     c[CS_PSEUDO] = p
     if a != AT_WHERE { css_weighs(c, most) }
     return 1
+}
+fn css_pseudo_one(c, a, t, ik) {
+    k = ik >> 32
+    x = css_blank(t, ik & 0xffffffff, k)
+    y = css_trim(t, x, k)
+    m = css_say(c, 0)
+    if a == AT_HAS {
+        how = SO_BELOW
+        if x < y { if t[x] == '>' { how = SO_CHILD } else if t[x] == '+' { how = SO_NEXT } else if t[x] == '~' { how = SO_AFTER } if how != SO_BELOW { x = css_blank(t, x + 1, y) } }
+        css_say(c, how)
+    }
+    if x < y { if css_complex(c, t, x, y) { set4(c[CS_CODE], m * 4, c[CS_CODEN] - m) return 1 } }
+    c[CS_CODEN] = m
+    return 0
 }
 # 2n+1, odd, even, 3, -n+4, and `of ...`, which is not read
 fn css_nth(c, a, t) {
@@ -1264,6 +1266,8 @@ fn css_unit(c, u, v, k) {
     if len(u) == 2 { if u[0] | 32 == 'p' and u[1] | 32 == 'x' { c[CS_V] = css_pack(VT_PX, sar(v + 512, 10)) return k } }
     u = small_text(u)
     at = 0
+    e = 0
+    z = 0
     while at < len(UNITS) { e = find(UNITS, ' ', at) z = find(UNITS, ' ', e + 1) if UNITS[at : e] == u { break } at = z + 1 }
     if at >= len(UNITS) { return 0 }
     x = number(UNITS[e + 1 : z])
@@ -1518,7 +1522,8 @@ fn css_same_word(p, v) {
     if a == AT_STRETCH or a == AT__MOZ_AVAILABLE { if p == AT_WIDTH or p == AT_MIN_WIDTH or p == AT_MAX_WIDTH or p == AT_HEIGHT or p == AT_MIN_HEIGHT or p == AT_MAX_HEIGHT { return css_word(AT__WEBKIT_FILL_AVAILABLE) } }
     if p == AT_LIST_STYLE_TYPE { if a == AT_LOWER_LATIN { return css_word(AT_LOWER_ALPHA) } if a == AT_UPPER_LATIN { return css_word(AT_UPPER_ALPHA) } }
     if a == AT_OVERLAY and (p == AT_OVERFLOW_X or p == AT_OVERFLOW_Y) { return css_word(AT_AUTO) }
-    if p == AT_WORD_BREAK and a == AT_BREAK_WORD { return v }
+    if a == AT_FLOW_START { return css_word(AT_FLEX_START) }
+    if a == AT_FLOW_END { return css_word(AT_FLEX_END) }
     return v
 }
 fn css_two_words(c, v, w) {
@@ -1600,7 +1605,7 @@ fn css_short(c, p, n) {
         }
         return 1
     }
-    if p == AT_WHITE_SPACE_COLLAPSE or p == AT_TEXT_WRAP_MODE { v = it(c, 0) if is_word(v, AT_NOWRAP) or is_word(v, AT_PRESERVE_) { css_add(c, AT_WHITE_SPACE, css_word(AT_NOWRAP)) } return 1 }
+    if p == AT_WHITE_SPACE_COLLAPSE or p == AT_TEXT_WRAP_MODE { v = it(c, 0) if is_word(v, AT_NOWRAP) or is_word(v, AT_PRESERVE) { css_add(c, AT_WHITE_SPACE, css_word(AT_NOWRAP)) } return 1 }
     if p == AT_CONTAINER { return 0 }
     at = css_parts(c, p)
     if at == 0 { return 0 }
@@ -1619,7 +1624,6 @@ fn css_short(c, p, n) {
     for i in 0 .. k { css_add(c, get4(q, i * 4), get8(o, i * 8)) }
     return 1
 }
-const AT_PRESERVE_ = 0x7fffffff
 fn css_first(c, v) { return v }
 # Property p gets the one value v, if it can have it.
 fn css_one(c, p, v) {
@@ -1802,7 +1806,7 @@ fn css_template(c, p, n) {
     if texts == 0 {
         # auto-flow / columns, rows / auto-flow
         rows_ = css_listed(c, 0, s)
-        for i in 0 .. s { if is_word(it(c, i), AT_AUTO_FLOW_) { rows_ = none_ } }
+        for i in 0 .. s { if is_word(it(c, i), AT_AUTO_FLOW) { rows_ = none_ } }
         css_add(c, AT_GRID_TEMPLATE_ROWS, rows_)
         css_add(c, AT_GRID_TEMPLATE_COLUMNS, cols)
         return css_add(c, AT_GRID_TEMPLATE_AREAS, none_)
@@ -1831,7 +1835,6 @@ fn css_template(c, p, n) {
     c[CS_ITEMN] = was
     return css_add(c, AT_GRID_TEMPLATE_COLUMNS, cols)
 }
-const AT_AUTO_FLOW_ = 0x7ffffffe
 # left 10px top 20px, center, 50%: x and y of one layer, from a to b. Both as values, into o at place at
 fn css_place(c, a, b, o) {
     x = 0
@@ -1911,6 +1914,7 @@ fn css_background(c, n, what) {
     }
     if what == AT_BACKGROUND_IMAGE { if colour == 0 { colour = VT_COLOUR } css_add(c, AT_BACKGROUND_COLOR, colour) }
     o = bytes(8 * 32)
+    x = 0
     for f in 0 .. 8 {
         for i in 0 .. k { set8(o, i * 8, get8(m, i * 64 + f * 8)) }
         v = css_layers_of(c, o, k)
@@ -2041,7 +2045,7 @@ fn css_colour_function(c, name, n) {
         x = sar(v, 8)
         if t == VT_NUM { x = x * 16 } else if t == VT_DEG { x = x * 16 } else if t != VT_PCT { return 0 }
         # what is given in % is noted
-        o[k] = x << 1 | t == VT_PCT
+        o[k] = x << 1 | (t == VT_PCT)
         k += 1
         if x > 1 << 45 or x < -(1 << 45) { return 0 }
     }

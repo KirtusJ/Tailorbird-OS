@@ -1,0 +1,70 @@
+# For style.py: finds the styles of a page and says some properties of every element. Inputs: the page; the sheets, each with u32 length in front; the properties, with a
+# blank behind each; the window and what is meant: "WIDTH HEIGHT DARK". Output: for each element a line: its number, its tag, the values.
+use style, markup
+fn mem_of(n) { return bytes(n) }
+fn asset(name) { b = read(join("assets/surf/", name)) if kind(b) == 0 { stop("no ", name) } return b }
+fn face_for(c, f, w, i) { return 1 }
+fn face_line(c, f, s) { return s * 5 / 4 }
+fn face_zero(c, f, s) { return s / 2 }
+fn main(page, sheets, props, window) {
+    a = time()
+    d = dom_new(200000)
+    c = css_new(d)
+    i = find(window, ' ', 0)
+    c[CS_WIDE] = number(window) * 64
+    c[CS_HIGH] = number(window[i : len(window)]) * 64
+    c[CS_DARK] = window[len(window) - 1] == '1'
+    b = time()
+    h = html_new(d, len(page) * 2 + 16)
+    html_add(h, html_utf8(page, html_set_of(page, "")))
+    html_end(h)
+    loop { r = html_run(h, 1000000) if r == 0 { break } }
+    e = time()
+    css_begin(c)
+    css_sheet(c, asset("page.css"), "", 0)
+    css_static(c)
+    at = 0
+    n = 0
+    while at < len(sheets) { l = get4(sheets, at) css_sheet(c, sheets[at + 4 : at + 4 + l], "http://x.example/", 1) at += 4 + l n += 1 }
+    css_done(c)
+    f = time()
+    style_begin(c)
+    g = time()
+    style_find(c)
+    z = time()
+    log(join("start ", decimal(b - a), " parse ", decimal(e - b), " sheets ", decimal(f - e), " styles ", decimal(z - g), " ms, ", decimal(c[CS_RULEN]), " rules, "))
+    log(join(decimal(d[DC_NODEN]), " nodes, ", decimal(c[CS_STYLEN]), " styles, full ", decimal(d[DC_FULL]), "\n"))
+    n = dom_first(d, 1)
+    while n > 0 { if dom_kind(d, n) == 1 { line(c, d, n, props) } n = dom_after(d, n, 1) }
+    return 0
+}
+fn line(c, d, n, props) {
+    put(atom_text(d, dom_name(d, n)))
+    s = dn(d, n, DN_STYLE)
+    at = 0
+    while at < len(props) {
+        e = find(props, ' ', at)
+        p = atom(d, props[at : e])
+        put("\t")
+        if s == 0 { put("?") } else { value(c, d, s, p) }
+        at = e + 1
+    }
+    put("\n")
+}
+fn say(v) { if v < 0 { put("-") v = 0 - v } put(decimal(v)) }
+# 1/64 points as hundredths
+fn points(v) { parts_100((v * 100 + 32) / 64) put("px") }
+fn parts_100(v) { if v < 0 { put("-") v = 0 - v } put(decimal(v / 100), ".", decimal(v / 10 % 10), decimal(v % 10)) }
+fn value(c, d, s, p) {
+    v = st(c, s, p)
+    k = v & 255
+    x = sar(v, 8)
+    if c[CS_KINDS][p] == PK_COLOUR and not (k == VT_KEY and x == AT_NONE) { put("#") hex(style_colour(c, s, p)) return 0 }
+    if k == VT_KEY { put(atom_text(d, x)) return 0 }
+    if k == VT_PX { points(x) return 0 }
+    if k == VT_PCT { parts_100((x * 10000 + 524288) >> 20) put("%") return 0 }
+    if k == VT_NUM { parts_100(sar(x * 100 + 32768, 16)) return 0 }
+    if k == VT_CALC { put("calc") return 0 }
+    put("kind ", decimal(k))
+}
+fn hex(v) { i = 28 while i >= 0 { d = v >> i & 15 put(d + 48 + (d > 9) * 39) i -= 4 } }

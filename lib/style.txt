@@ -387,31 +387,34 @@ fn style_new(c, n, up_, deep) {
 fn list_of(a, b, x, y) { l = list(5) l[0] = a l[1] = b l[2] = x l[3] = y l[4] = 0 return l }
 fn style_chain(c, n, i, deep) {
     r = c[CS_RULES]
-    o = c[CS_OPEN]
-    d = c[CS_DOC]
-    f = c[CS_FOUND]
+    strange = dom_space(c[CS_DOC], n) > 0
+    if strange { t = dom_name(c[CS_DOC], n) strange = t != AT_SVG and t != AT_SYMBOL }
     while i > 0 {
         q = i * RU
-        i_ = i
         i = get4(r, q + RU_NEXT)
         # what has to be above?
         a = get4(r, q + RU_ABOVE)
-        if a != 0xffffffff { if not style_above(o, deep * 32 - 32, a) { continue } }
+        if a != 0xffffffff { if not style_above(c[CS_OPEN], deep * 32 - 32, a) { continue } }
         k = get4(r, q + RU_COND)
         if k > 0 { if get4(c[CS_CONDS], k * 24 + 16) == 0 { continue } }
+        # what the browser says of <title> is not meant for that of SVG
+        if strange { if get4(r, q + RU_LAYER) >> 24 == 0 { continue } }
         if sel_fits(c, n, get4(r, q + RU_CODE)) != 1 { continue }
         p = get4(r, q + RU_PSEUDO)
         g = 0
         if p > 0 {
             if p == AT_BEFORE { g = 1 } else if p == AT_AFTER { g = 2 } else if p == AT_MARKER { g = 3 } else if p == AT_PLACEHOLDER { g = 4 } else { continue }
         }
-        m = c[CS_FOUNDN]
-        t = m & 0xffffffff
-        if t >= 5999 { return 0 }
-        set8(f, t * 16, style_weight(c, r, q, i_ | g << 32))
-        set8(f, t * 16 + 8, i_)
-        c[CS_FOUNDN] = m + 1
+        if not style_noted(c, r, q, g) { return 0 }
     }
+}
+fn style_noted(c, r, q, g) {
+    t = c[CS_FOUNDN] & 0xffffffff
+    if t >= 5999 { return 0 }
+    set8(c[CS_FOUND], t * 16, style_weight(c, r, q, q / RU | g << 32))
+    set8(c[CS_FOUND], t * 16 + 8, q / RU)
+    c[CS_FOUNDN] = c[CS_FOUNDN] + 1
+    return 1
 }
 fn style_above(o, r, a) {
     while a & 255 != 255 { b = a & 255 if o[r + (b >> 3)] >> (b & 7) & 1 == 0 { return 0 } a = a >> 8 | 0xff000000 }
@@ -494,38 +497,44 @@ fn style_compute(c, up_, f, l) {
     paste(b, o, b[SZ : 2 * SZ])
     paste(b, o + 8, b[up_ * SZ + 8 : up_ * SZ + (LAST_INHERITED + 1) * 8])
     paste(b, o + SX, bytes(SZ - SX))
+    # so that it can be seen whether somebody said how large letters are
+    set8(b, o + AT_FONT_SIZE * 8, VT_NONE)
     set4(b, o + SX_ENV, get4(b, up_ * SZ + SX_ENV))
     style_own(c, s, f, l)
     w = list_of(c, s, up_, 0)
-    who = 0
+    w[4] = l
+    any = style_rules(w, f, 0, 0)
+    style_between(w)
+    if style_rules(w, f, 1, 0) or any { any = 1 }
+    if kind(l) == 3 { style_apply(w, l[2] >> 32, l[3], 0) }
+    # what is important, in the other order: the page first, then the browser
+    if any { style_rules(w, f, 1, 1) if kind(l) == 3 { style_apply(w, l[2] >> 32, l[3], 1) } style_rules(w, f, 0, 1) }
+    style_finish(c, s, up_, l)
+    return s
+}
+# What the browser says by itself is kept for `revert`. Then come the old attributes of the element
+fn style_between(w) {
+    b = w[0][CS_STYLES]
+    o = w[1] * SZ
+    w[3] = join(b[o : o + SX])
+    l = w[4]
+    if kind(l) == 3 { style_apply(w, l[2] & 0xffffffff, l[2] >> 32, 0) }
+}
+# The rules in f that come from `who`: 0 the browser, 1 the page. 1: there is something important in them
+fn style_rules(w, f, who, important) {
+    r = w[0][CS_RULES]
     any = 0
-    r = c[CS_RULES]
     i = 0
     while i < len(f) {
         q = get8(f, i + 8) * RU
-        if get4(r, q + RU_LAYER) >> 24 != who { who = 1 w[3] = join(b[o : o + SX]) if kind(l) == 3 { style_apply(w, l[2] & 0xffffffff, l[2] >> 32, 0) } }
-        n = get4(r, q + RU_DECLN)
-        if n >> 31 { any = 1 n = n & 0x7fffffff }
-        a = get4(r, q + RU_DECL)
-        style_apply(w, a, a + n, 0)
         i += 16
+        if get4(r, q + RU_LAYER) >> 24 != who { continue }
+        n = get4(r, q + RU_DECLN)
+        if n >> 31 { any = 1 } else if important { continue }
+        a = get4(r, q + RU_DECL)
+        style_apply(w, a, a + (n & 0x7fffffff), important)
     }
-    if kind(l) == 3 {
-        if who == 0 { w[3] = join(b[o : o + SX]) style_apply(w, l[2] & 0xffffffff, l[2] >> 32, 0) }
-        style_apply(w, l[2] >> 32, l[3], 0)
-    }
-    # what is important, in the other order: the page first, then the browser
-    if any {
-        for turn in 0 .. 2 { i = 0 while i < len(f) {
-            q = get8(f, i + 8) * RU
-            n = get4(r, q + RU_DECLN)
-            if n >> 31 and get4(r, q + RU_LAYER) >> 24 == 1 - turn { a = get4(r, q + RU_DECL) style_apply(w, a, a + (n & 0x7fffffff), 1) }
-            i += 16
-        } }
-    }
-    if kind(l) == 3 { style_apply(w, l[2] >> 32, l[3], 1) }
-    style_finish(c, s, up_, l)
-    return s
+    return any
 }
 # Declarations a to e of the important or the other kind. w: c, the style, the one above, what the browser alone would say
 fn style_apply(w, a, e, important) {
@@ -623,16 +632,17 @@ fn style_filled(w, p, x) {
     while tries < 8 {
         q = get8(k, i * 24)
         if q == 0 { break }
-        if q == key and get4(k, i * 24 + 8) == e { n = get4(k, i * 24 + 16) if n == 0xffffffff { return set8(b, w[1] * SZ + p * 8 * (p <= LAST_OWN), style_word(w, p * (p <= LAST_OWN), css_word(AT_UNSET))) } a = get4(k, i * 24 + 12) return style_apply(w, a, a + n, 0) }
+        if q == key and get4(k, i * 24 + 8) == e { n = get4(k, i * 24 + 16) if n == 0xffffffff { set8(b, w[1] * SZ + p * 8, style_word(w, p, css_word(AT_UNSET))) return 0 } a = get4(k, i * 24 + 12) return style_apply(w, a, a + n, 0) }
         i = i + 1 & 0xffff
         tries += 1
     }
     a = c[CS_DECLN]
     who = c[CS_WHO]
     c[CS_WHO] = 1
-    o = list(2)
+    o = list(3)
     o[0] = c[CS_SCRATCH]
     o[1] = 0
+    o[2] = 0
     t = css_text(c, x)
     if style_fill(c, o, t, e | 0 << 32) { if css_items(c, o[0][0 : o[1]]) { css_put(c, p) } }
     c[CS_WHO] = who
@@ -648,7 +658,9 @@ fn style_filled(w, p, x) {
 }
 # Writes t to o with the values of all var() in it. ed: the set | how deep << 32. 0: one of them has none
 fn style_fill(c, o, t, ed) {
-    if ed >> 32 > 24 { return 0 }
+    # own properties that name each other could go on for ever
+    o[2] = o[2] + 1
+    if ed >> 32 > 24 or o[2] > 20000 { return 0 }
     i = 0
     a = 0
     n = len(t)
@@ -660,25 +672,30 @@ fn style_fill(c, o, t, ed) {
         if what == 2 and i > 3 { if css_letter(t[i - 4]) { what = 0 } }
         if what == 0 { i += 1 continue }
         if not style_out(o, t[a : i - 3]) { return 0 }
-        z = css_close(t, i, n)
-        y = z - (t[z - 1] == ')')
-        k = css_find(t, i + 1, y, ',')
-        name = t[css_blank(t, i + 1, k) : css_trim(t, i + 1, k)]
-        done = 0
-        if what == 1 {
-            v = style_var(c, ed & 0xffffffff, atom_known(c[CS_DOC], css_bare(name)))
-            if v >= 0 {
-                was = o[1]
-                q = v >> 32
-                done = style_fill(c, o, c[CS_DOC][DC_TEXT][q : q + (v & 0xffffffff)], ed + (1 << 32))
-                if not done { o[1] = was }
-            }
-        }
-        if not done { if k >= y { if what == 1 { return 0 } if not style_out(o, "0px") { return 0 } } else { if not style_fill(c, o, t[css_blank(t, k + 1, y) : y], ed + (1 << 32)) { return 0 } } }
-        i = z
-        a = z
+        a = css_close(t, i, n)
+        if not style_fill_one(c, o, t[i + 1 : a - (t[a - 1] == ')')], ed + (what == 2) * (1 << 40)) { return 0 }
+        i = a
     }
     return style_out(o, t[a : n])
+}
+# What stands between the brackets of var() or env(): a name, and after a comma what counts if it has no value. ed: | 1 << 40 for env()
+fn style_fill_one(c, o, t, ed) {
+    own = ed >> 40 == 0
+    ed = (ed & 0xffffffffff) + (1 << 32)
+    n = len(t)
+    k = css_find(t, 0, n, ',')
+    if own {
+        v = style_var(c, ed & 0xffffffff, atom_known(c[CS_DOC], css_bare(t[css_blank(t, 0, k) : css_trim(t, 0, k)])))
+        if v >= 0 {
+            was = o[1]
+            q = v >> 32
+            if style_fill(c, o, c[CS_DOC][DC_TEXT][q : q + (v & 0xffffffff)], ed) { return 1 }
+            o[1] = was
+        }
+    }
+    if k < n { return style_fill(c, o, t[css_blank(t, k + 1, n) : n], ed) }
+    if own { return 0 }
+    return style_out(o, "0px")
 }
 fn style_out(o, b) { n = o[1] if n + len(b) > 1000000 { return 0 } paste(o[0], n, b) o[1] = n + len(b) return 1 }
 
@@ -687,7 +704,14 @@ fn style_finish(c, s, up_, l) {
     b = c[CS_STYLES]
     o = s * SZ
     u = up_ * SZ
-    size = style_size(c, get8(b, o + AT_FONT_SIZE * 8), get4(b, u + SX_SIZE))
+    size = get4(b, u + SX_SIZE)
+    v = get8(b, o + AT_FONT_SIZE * 8)
+    if v != VT_NONE { size = style_size(c, v, size) } else {
+        # `monospace` alone is smaller by itself, in all browsers
+        x = get8(b, o + AT_FONT_FAMILY * 8) == css_word(AT_MONOSPACE)
+        y = get8(b, u + AT_FONT_FAMILY * 8) == css_word(AT_MONOSPACE)
+        if x > y { size = size * 13 / 16 } else if x < y { size = size * 16 / 13 }
+    }
     set4(b, o + SX_SIZE, size)
     set8(b, o + AT_FONT_SIZE * 8, css_pack(VT_PX, size))
     if up_ == 1 and kind(l) == 3 { c[CS_ROOT] = size }
@@ -774,6 +798,16 @@ fn css_fixed(c, v, e, deep) {
     }
     if changed_ { v = css_pack(t, changed_) }
     if t == VT_CALC { return css_folded_all(c, v, 0) }
+    return v
+}
+# A length in a question about the window: letters have the size they have without any style
+fn css_absolute(c, v, size) {
+    was = c[CS_ROOT]
+    c[CS_ROOT] = size
+    e = list(4)
+    e[0] = size e[1] = 1 e[2] = size e[3] = 0
+    v = css_fixed(c, v, e, 0)
+    c[CS_ROOT] = was
     return v
 }
 fn css_folded_all(c, v, deep) {
@@ -879,9 +913,10 @@ fn style_places(c, b, o, u) {
     }
     # start and end are left and right here
     a = get8(b, o + AT_TEXT_ALIGN * 8) >> 8
-    if a == AT_MATCH_PARENT_ { set8(b, o + AT_TEXT_ALIGN * 8, get8(b, u + AT_TEXT_ALIGN * 8)) }
+    if a == AT_MATCH_PARENT { set8(b, o + AT_TEXT_ALIGN * 8, get8(b, u + AT_TEXT_ALIGN * 8)) }
+    # heads of tables are in the middle, unless something above them says where text goes
+    if a == AT__INTERNAL_CENTER { a = get8(b, u + AT_TEXT_ALIGN * 8) if a == css_word(AT_START) { a = css_word(AT_CENTER) } set8(b, o + AT_TEXT_ALIGN * 8, a) }
 }
-const AT_MATCH_PARENT_ = 0x7ffffffd
 # The colour a property has in style s, 0xAARRGGBB
 fn style_colour(c, s, p) { return colour_in(c, s, st(c, s, p)) }
 fn colour_in(c, s, v) {
@@ -999,13 +1034,9 @@ fn hint_align(c, t, a, big_) {
     if t == AT_LEGEND { return 0 }
     if a == AT_MIDDLE { a = AT_CENTER }
     # they move blocks, too: that is what the words with -webkit- mean
-    if a == AT_CENTER { a = AT__WEBKIT_CENTER_ } else if a == AT_RIGHT { a = AT__WEBKIT_RIGHT_ } else if a == AT_LEFT { a = AT__WEBKIT_LEFT_ } else if a != AT_JUSTIFY { return 0 }
-    return css_add(c, AT_TEXT_ALIGN, css_word(atom_centre(c, a)))
+    if a == AT_CENTER { a = AT__WEBKIT_CENTER } else if a == AT_RIGHT { a = AT__WEBKIT_RIGHT } else if a == AT_LEFT { a = AT__WEBKIT_LEFT } else if a != AT_JUSTIFY { return 0 }
+    return css_add(c, AT_TEXT_ALIGN, css_word(a))
 }
-const AT__WEBKIT_CENTER_ = 1
-const AT__WEBKIT_RIGHT_ = 2
-const AT__WEBKIT_LEFT_ = 3
-fn atom_centre(c, a) { d = c[CS_DOC] if a == 1 { return atom(d, "-webkit-center") } if a == 2 { return atom(d, "-webkit-right") } if a == 3 { return atom(d, "-webkit-left") } return a }
 # Lines and room in the cells of a table with border or cellpadding
 fn hint_cell(c, d, n) {
     t = dom_up(d, n)
