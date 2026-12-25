@@ -819,24 +819,25 @@ fn applications(s) {
 fn made_rows(s, r, d, high) {
     g = s[S_G]
     n = count(d, '\n')
+    w = bw(r) - 18 * (n * high > bh(r))
     s[S_SCROLL] = scroll(g, r, s[S_SCROLL] + wheel(g, r) * 58, n * high | bh(r) << 32)
     c = g[G_C]
     old = c[C_CLIP]
     c[C_CLIP] = common(old, r)
     at = 0
     y = by(r) - s[S_SCROLL] + (n - 1) * high
-    k = 0
+    n = 0
     l = ""
     # the newest is at the top
     while at < len(d) {
         e = find(d, '\n', at)
-        if y > by(r) - high and y < g[G_HIGH] { j = made_row(s, box(16, y, bw(r) - 18 * (n * high > bh(r)), high - 8), d[at : e]) if j > 0 { k = j l = copied(d[at : e]) } }
+        if y > by(r) - high and y < g[G_HIGH] { j = made_row(s, box(16, y, w, high - 8), d[at : e]) if j > 0 { n = j l = copied(d[at : e]) } }
         y -= high
         at = e + 1
     }
     c[C_CLIP] = old
     # what is scrolled out of sight cannot be pressed
-    if k > 0 and within(r, g[G_X], g[G_Y]) { made_do(s, k, l) }
+    if n > 0 and within(r, g[G_X], g[G_Y]) { made_do(s, n, l) }
 }
 # One of them. 1 open it, 2 change it, 3 away with it, 4 the version before, 5 away with it for good, 6 not after all
 fn made_row(s, b, l) {
@@ -1082,11 +1083,21 @@ fn models(s) {
     r = box(16, y, g[G_WIDE] - 32, smaller(f - y - 10, n * 54))
     if n * 54 < f - y - 10 { f = y + larger(n * 54, 10) + 10 }
     s[S_SCROLL] = scroll(g, r, s[S_SCROLL] + wheel(g, r) * 54, n * 54 | bh(r) << 32)
+    model_rows(s, r, n)
+    model_form(s, f)
+}
+fn model_rows(s, r, n) {
+    g = s[S_G]
+    c = g[G_C]
     old = c[C_CLIP]
     c[C_CLIP] = common(old, r)
-    if c[C_CLIP] != 0 { for i in 0 .. n { b = box(16, y + i * 54 - s[S_SCROLL], bw(r) - 16 * (n * 54 > bh(r)), 46) if by(b) > y - 50 and by(b) < y + bh(r) { model_row(s, i, b, within(r, g[G_X], g[G_Y])) } } }
+    w = bw(r) - 16 * (n * 54 > bh(r))
+    there = within(r, g[G_X], g[G_Y])
+    for i in 0 .. n {
+        y = by(r) + i * 54 - s[S_SCROLL]
+        if y > by(r) - 50 and y < by(r) + bh(r) { model_row(s, i, box(16, y, w, 46), there) }
+    }
     c[C_CLIP] = old
-    model_form(s, f)
 }
 # Entry i: first the models, then the servers with tools
 fn model_row(s, i, b, there) {
