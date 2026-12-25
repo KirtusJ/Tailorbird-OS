@@ -1,0 +1,108 @@
+# What time is it there? A rule as in POSIX and at the end of the files of the time zone database:
+#   PST8PDT,M3.2.0,M11.1.0       standard time 8 hours behind, one hour ahead of that from the second Sunday of March on, until the first of November
+#   <+0545>-5:45                 always the same
+# Hours in it count to the west, as they always did there. M3.2.0/2: month 3, week 2 (5: the last), day 0 (Sunday), at 2 o'clock of the time
+# that counts before. tests/zones.py compares it with another reader
+use words, os
+const ZONE_AT = 0
+fn zone_word(r, z) {
+    i = z[ZONE_AT]
+    if i < len(r) { if r[i] == '<' { i = find(r, '>', i) + 1 z[ZONE_AT] = i return 1 } }
+    while i < len(r) { c = small_(r[i]) if c < 'a' or c > 'z' { break } i += 1 }
+    n = i - z[ZONE_AT]
+    z[ZONE_AT] = i
+    return n > 0
+}
+# [+-]hh[:mm[:ss]] in minutes
+fn zone_hours(r, z) {
+    minus = 0
+    if z[ZONE_AT] < len(r) { if r[z[ZONE_AT]] == '-' or r[z[ZONE_AT]] == '+' { minus = r[z[ZONE_AT]] == '-' z[ZONE_AT] = z[ZONE_AT] + 1 } }
+    v = zone_number(r, z) * 60
+    if next_is(r, z, ':') { v += zone_number(r, z) }
+    if next_is(r, z, ':') { zone_number(r, z) }
+    if minus { return 0 - v }
+    return v
+}
+fn zone_number(r, z) {
+    v = 0
+    while z[ZONE_AT] < len(r) { c = r[z[ZONE_AT]] if c < '0' or c > '9' or v > 9999 { break } v = v * 10 + c - '0' z[ZONE_AT] = z[ZONE_AT] + 1 }
+    return v
+}
+fn next_is(r, z, c) { if z[ZONE_AT] < len(r) { if r[z[ZONE_AT]] == c { z[ZONE_AT] = z[ZONE_AT] + 1 return 1 } } return 0 }
+# Minutes between universal time and a place, at t milliseconds since 1970. In the west it is below 0. r: its rule, and behind a | what is an
+# exception from it: assets/make/zones.py. The last of them ends what is said there, and from then on the rule counts
+fn zone_at(r, t) {
+    e = find(r, '|', 0)
+    if e < len(r) { v = by_exception(r[e + 1 : len(r)], t / 1000) if kind(v) == 1 { return v } r = r[0 : e] }
+    z = list(1)
+    z[ZONE_AT] = 0
+    if not zone_word(r, z) { return 0 }
+    normal = 0 - zone_hours(r, z)
+    if z[ZONE_AT] >= len(r) { return normal }
+    if not zone_word(r, z) { return normal }
+    ahead = normal + 60
+    if not next_is(r, z, ',') { ahead = 0 - zone_hours(r, z) if not next_is(r, z, ',') { return normal } }
+    m = t / 60000
+    year = year_of(t + normal * 60000)
+    # where the change lies: said in the time that counts before it
+    a = change_at(r, z, year) - normal
+    if not next_is(r, z, ',') { return normal }
+    b = change_at(r, z, year) - ahead
+    if a < b { if m >= a and m < b { return ahead } return normal }
+    if m >= b and m < a { return normal }
+    return ahead
+}
+fn by_exception(l, t) {
+    at = 0
+    r = nil
+    while at < len(l) {
+        e = find(l, ' ', at)
+        i = find(l, ':', at)
+        if number(l[at : i]) > t { return r }
+        r = number(l[i + 1 : e])
+        at = e + 1
+    }
+    return nil
+}
+fn year_of(t) { return date_of_days(t / 86400000) >> 16 }
+# year << 16 | month << 8 | day
+fn date_of_days(d) {
+    z = d + 719468
+    e = z / 146097
+    o = z % 146097
+    y = (o - o / 1460 + o / 36524 - o / 146096) / 365
+    n = o - (365 * y + y / 4 - y / 100)
+    p = (5 * n + 2) / 153
+    m = p + 3
+    if m > 12 { m -= 12 y += 1 }
+    return y + e * 400 << 16 | m << 8 | n - (153 * p + 2) / 5 + 1
+}
+fn days_of(y, m, d) {
+    if m < 3 { y -= 1 m += 12 }
+    return 365 * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d - 1 - 719468
+}
+# M3.2.0/2 in this year, in minutes since 1970, as if the clock there showed universal time
+fn change_at(r, z, year) {
+    if not next_is(r, z, 'M') { return 0 }
+    month = zone_number(r, z)
+    next_is(r, z, '.')
+    week = zone_number(r, z)
+    next_is(r, z, '.')
+    day = zone_number(r, z)
+    at = 120
+    if next_is(r, z, '/') { at = zone_hours(r, z) }
+    d = days_of(year, month, 1)
+    # 1 January 1970 was a Thursday
+    d += (day + 7 - (d + 4) % 7) % 7 + (week - 1) * 7
+    last = days_of(year + month / 12, month % 12 + 1, 1)
+    while d >= last { d -= 7 }
+    return d * 1440 + at
+}
+# UTC-7, UTC+5:45
+fn zone_text(m) {
+    a = larger_(m, 0 - m)
+    t = decimal(a / 60)
+    if a % 60 > 0 { b = decimal(a % 60) if len(b) < 2 { b = join("0", b) } t = join(t, ":", b) }
+    if m < 0 { return join("UTC\xe2\x88\x92", t) }
+    return join("UTC+", t)
+}
