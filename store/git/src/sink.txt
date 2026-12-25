@@ -478,7 +478,7 @@ fn cmd_gc(r) {
 fn count_loose(r) { l = p_list(r, join(r[R_GIT], "/objects/17")) if kind(l) != 2 { return 0 } n = 0 at = 0 while at < len(l) { n += 1 at = after(l, at) } return n * 256 }
 fn pack_loose(r) {
     s = store(32 * 1024)
-    for i in 0 .. 256 { _loose_list(r, i, s) }
+    for i in 0 .. 256 { loose_list(r, i, s) }
     if s[1] == 0 { return 0 }
     sink_begin(r)
     objects_out(r, all_in(s))
@@ -495,7 +495,7 @@ fn pack_loose(r) {
     r[R_LOOSE] = nil
     return n
 }
-fn _loose_list(r, i, s) {
+fn loose_list(r, i, s) {
     d = bytes(1)
     d[0] = i
     h = hex(d)

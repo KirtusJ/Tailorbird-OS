@@ -94,68 +94,250 @@ fn _known_only(r) {
 }
 fn needs_repository(r) { if not find_repository(r) { return quit(r, join("this folder is in no repository: ", r[R_CWD], "\nMake one with: git init   or fetch one with: git clone ADDRESS")) } return 1 }
 fn needs_files(r) { needs_repository(r) if kind(r[R_ROOT]) != 2 { return quit(r, "this repository has no files of its own (it is bare), so this cannot be done here") } return 1 }
+# ---- Which command
+data VERSION = "0.1.0"
 fn obey(r) {
     c = ""
     if r[R_WORDN] > 0 { c = r[R_WORDS][0] }
-    if c == "try" { return try_(r) }
+    if c == "-C" { return _elsewhere_first(r) }
+    x = _look(r, c)
+    if x >= 0 { return x }
+    x = _change(r, c)
+    if x >= 0 { return x }
+    x = _far(r, c)
+    if x >= 0 { return x }
+    if c == "" or c == "help" or c == "--help" or c == "-h" { return cmd_help(r) }
+    if c == "version" or c == "--version" { return line(r, join("git ", VERSION, " of Tailorbird OS. It keeps repositories in the same form as the git that Linus Torvalds began, and shares no code with it.")) }
+    return quit(r, join("There is no command git ", c, " here. What there is: git help"))
+}
+# git -C FOLDER ...
+fn _elsewhere_first(r) {
+    if r[R_WORDN] < 3 { return quit(r, "git -C FOLDER COMMAND") }
+    f = r[R_WORDS][1]
+    if len(f) == 0 { f = "." }
+    if f[0] != '/' { f = join(r[R_CWD], "/", f) }
+    r[R_CWD] = join("/", path_plain(f))
+    l = list(r[R_WORDN])
+    for i in 2 .. r[R_WORDN] { l[i - 2] = r[R_WORDS][i] }
+    r[R_WORDS] = l
+    r[R_WORDN] = r[R_WORDN] - 2
+    return obey(r)
+}
+fn _asks_help(r) { for i in 1 .. r[R_WORDN] { if r[R_WORDS][i] == "--help" or r[R_WORDS][i] == "-h" and r[R_WORDS][0] != "ls-remote" { return 1 } } return 0 }
+fn _look(r, c) {
+    if len(c) > 0 and _asks_help(r) { r[R_WORDS][1] = c r[R_WORDN] = 2 return cmd_help(r) }
     if c == "status" { return cmd_status(r) }
     if c == "log" { return cmd_log(r) }
     if c == "show" { return cmd_show(r) }
     if c == "diff" { return cmd_diff(r) }
+    if c == "fsck" { return cmd_fsck(r) }
+    if c == "reflog" { return _reflog(r) }
+    if c == "rev-parse" { return _rev_parse(r) }
+    if c == "ls-files" { return _ls_files(r) }
+    return -1
+}
+fn _change(r, c) {
     if c == "init" { return cmd_init(r) }
-    if c == "merge" { return cmd_merge(r) }
-    if c == "clone" { return cmd_clone(r) }
-    if c == "fetch" { return cmd_fetch(r) }
-    if c == "pull" { return cmd_pull(r) }
-    if c == "push" { return cmd_push(r) }
-    if c == "ls-remote" { return cmd_lsremote(r) }
-    if c == "gc" { return cmd_gc(r) }
     if c == "add" { return cmd_add(r) }
     if c == "rm" { return cmd_rm(r) }
     if c == "mv" { return cmd_mv(r) }
-    if c == "commit" { return cmd_commit(r) }
+    if c == "commit" { return _tidied(r, cmd_commit(r)) }
     if c == "reset" { return cmd_reset(r) }
     if c == "restore" { return cmd_restore(r) }
     if c == "checkout" { return cmd_checkout(r) }
     if c == "switch" { return cmd_switch(r) }
     if c == "branch" { return cmd_branch(r) }
     if c == "tag" { return cmd_tag(r) }
-    if c == "remote" { return cmd_remote(r) }
     if c == "config" { return cmd_config(r) }
-    return quit(r, join("there is no command ", c))
+    if c == "merge" { return _tidied(r, cmd_merge(r)) }
+    if c == "gc" { return cmd_gc(r) }
+    return -1
 }
-fn try_(r) {
+fn _far(r, c) {
+    if c == "clone" { return cmd_clone(r) }
+    if c == "fetch" { return _tidied(r, cmd_fetch(r)) }
+    if c == "pull" { return _tidied(r, cmd_pull(r)) }
+    if c == "push" { return cmd_push(r) }
+    if c == "remote" { return cmd_remote(r) }
+    if c == "ls-remote" { return cmd_lsremote(r) }
+    return -1
+}
+# Every object is a file of its own, and this system has places for 32,768 files in all. So when there are many, they become one
+fn _tidied(r, s) {
+    if s != 0 { return s }
+    if not setting_on(r, "gc.auto", 1) { return s }
+    if count_loose(r) >= 1024 { n = pack_loose(r) line(r, join("(Tidied up: ", decimal(n), " small files of the repository are one file now.)")) }
+    return s
+}
+fn _reflog(r) {
     needs_repository(r)
-    w = r[R_WORDS]
-    if w[1] == "show" { id = rev(r, w[2]) if kind(id) != 2 { line(r, "none") return 1 } b = object(r, id) line(r, join(kind_name(r[R_KIND]), " ", short(r, id))) say(r, b) return 0 }
-    if w[1] == "all" { return all_(r) }
-    if w[1] == "files" { t = table_of(r, tree_at(r, commit_called(r, w[2]))) for i in 0 .. t[T_N] { line(r, join(octal(mode_at(t, i)), " ", hex(id_at(t, i)), " ", name_at(t, i))) } return 0 }
-    if w[1] == "tree" { t = table_of(r, tree_at(r, commit_called(r, w[2]))) line(r, hex(trees_from(r, t))) return 0 }
-    if w[1] == "index" { t = index(r) for i in 0 .. t[T_N] { line(r, join(octal(mode_at(t, i)), " ", hex(id_at(t, i)), " ", decimal(stage_at(t, i)), "\t", name_at(t, i))) } return 0 }
-    if w[1] == "again" { index(r) index_write(r) return 0 }
-    if w[1] == "bases" { b = bases(r, commit_called(r, w[2]), commit_called(r, w[3])) i = 0 while i < len(b) { line(r, hex(b[i : i + 20])) i += 20 } return 0 }
-    if w[1] == "apart" { b = apart(r, commit_called(r, w[2]), commit_called(r, w[3])) line(r, join(decimal(b & 0xffffffff), "\t", decimal(b >> 32))) return 0 }
-    if w[1] == "changes" { c = table(64) tree_changes(r, pair(tree_at(r, commit_called(r, w[2])), tree_at(r, commit_called(r, w[3]))), c, nil) for i in 0 .. c[T_N] { line(r, join(":", mode_text(old_mode(c, i)), " ", mode_text(mode_at(c, i)), " ", join(hex(old_id(c, i)), " ", hex(id_at(c, i)), " ", join("?"[0 : 0], letter(what_at(c, i)), "\t", name_at(c, i))))) } return 0 }
-    if w[1] == "diff" { c = table(64) tree_changes(r, pair(tree_at(r, commit_called(r, w[2])), tree_at(r, commit_called(r, w[3]))), c, nil) show_changes(r, renamed(r, in_order(c)), number(w[4])) return 0 }
-    if w[1] == "look" {
-        c = table(64) u = table(64)
-        k = look_through(r, c, u, list(0))
-        look_now(r, k)
-        c = in_order(c)
-        for i in 0 .. c[T_N] { line(r, join(" ", letter(what_at(c, i)), " ", name_at(c, i))) }
-        for i in 0 .. u[T_N] { line(r, join("?? ", name_at(u, i))) }
-        return 0
+    no_more_options(r)
+    n = "HEAD"
+    if names(r) > 0 { n = ref_called(r, word(r, 1)) if kind(n) != 2 { return quit(r, join("There is no branch called ", word(r, 1))) } }
+    i = 0
+    loop {
+        l = note_line(r, n, i)
+        if kind(l) != 2 or r[R_MOST] > 0 and i >= r[R_MOST] { return 0 }
+        t = find(l, '\t', 0)
+        id = unhex(l[41 : 81])
+        paint(r, 3)
+        say(r, short(r, id))
+        paint(r, 1)
+        line(r, join(" ", ref_short(n), join("@{", decimal(i), "}: "), l[least(t + 1, len(l)) : len(l)]))
+        i += 1
     }
 }
-# Every object of every pack, once
-fn all_(r) {
+fn _rev_parse(r) {
+    needs_repository(r)
+    s = opt(r, "--short")
+    a = opt(r, "--abbrev-ref")
+    if opt(r, "--show-toplevel") { needs_files(r) return line(r, r[R_ROOT]) }
+    opt2(r, "--verify", "-q")
+    no_more_options(r)
+    for i in 1 .. names(r) + 1 {
+        if a and word(r, i) == "HEAD" { b = branch_now(r) if kind(b) != 2 { b = "HEAD" } line(r, b) continue }
+        id = rev(r, word(r, i))
+        if kind(id) != 2 { return quit(r, join("There is no commit, branch or tag called ", word(r, i))) }
+        if s { line(r, short(r, id)) } else { line(r, hex(id)) }
+    }
+    return 0
+}
+fn _ls_files(r) {
+    needs_files(r)
+    s = opt2(r, "-s", "--stage")
+    no_more_options(r)
+    specs = specs_from(r, 1 + has_dash(r))
+    t = index(r)
+    for i in 0 .. t[T_N] {
+        if not in_specs(specs, name_at(t, i), 0) { continue }
+        if s { say(r, join(mode_text(mode_at(t, i)), " ", hex(id_at(t, i)), join(" ", decimal(stage_at(t, i)), "\t"))) }
+        line(r, shown_name(r, name_at(t, i)))
+    }
+    return 0
+}
+
+# ---- fsck: is everything there, and is it what its name says?
+fn cmd_fsck(r) {
+    needs_repository(r)
+    opt2(r, "--strict", "--full")
+    no_more_options(r)
     n = 0
     bad = 0
     for i in 0 .. r[R_PACKN] {
         p = r[R_PACKS][i]
-        for k in 0 .. p[P_N] { bad += one_(r, i, k) n += 1 }
+        for k in 0 .. p[P_N] { bad += _packed_wrong(r, i, k) n += 1 }
     }
-    line(r, join(decimal(n), " objects, ", decimal(bad), " bad"))
+    s = store(1024)
+    for i in 0 .. 256 { loose_list(r, i, s) }
+    n += s[1] / 32
+    line(r, join(many(n, "object", "objects"), " looked at."))
+    shown(r)
+    # and everything that a name leads to
+    seen = ids(n + 16)
+    m = 0
+    t = join(refs_below(r, "refs/"), "")
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) m += _reachable(r, unhex(t[at : at + 40]), seen) at = e + 1 }
+    h = head_id(r)
+    if kind(h) == 2 { m += _reachable(r, h, seen) }
+    if bad + m == 0 { line(r, "The repository is sound: every object is what its name says, and nothing is missing.") return 0 }
+    line(r, join("The repository is damaged: ", decimal(bad), " wrong, ", join(decimal(m), " missing.")))
+    return 1
+}
+fn _packed_wrong(r, i, k) {
+    p = r[R_PACKS][i]
+    b = packed_view(r, i << P_FAR | index_place(p, k))
+    if id_of(r[R_KIND], b) == index_id(p[P_IDS], k) { return 0 }
+    line(r, join("  wrong: ", hex(index_id(p[P_IDS], k))))
+    return 1
+}
+fn _reachable(r, id, seen) {
+    s = store(4096)
+    stored(s, id)
+    bad = 0
+    while s[1] > 0 { s[1] = s[1] - 20 bad += _one_reached(r, join(s[0][s[1] : s[1] + 20]), seen, s) }
     return bad
 }
-fn one_(r, i, k) { p = r[R_PACKS][i] b = packed_view(r, i << P_FAR | index_place(p, k)) return id_of(r[R_KIND], b) != index_id(p[P_IDS], k) }
+fn _one_reached(r, id, seen, s) {
+    if ids_get(seen, id) >= 0 { return 0 }
+    ids_put(seen, id, 1)
+    b = object_or(r, id)
+    if kind(b) != 2 { line(r, join("  missing: ", hex(id))) return 1 }
+    k = r[R_KIND]
+    if k == TAG { x = unhex(field(b, "object", 0)) if kind(x) == 2 { stored(s, x) } return 0 }
+    if k == COMMIT {
+        stored(s, tree_of(b))
+        if is_cut(r, id) { return 0 }
+        n = 0
+        loop { x = parent_of(b, n) if kind(x) != 2 { break } stored(s, x) n += 1 }
+        return 0
+    }
+    if k == BLOB { return 0 }
+    if not is_tree(b) { line(r, join("  wrong: ", hex(id))) return 1 }
+    at = 0
+    bad = 0
+    while at < len(b) {
+        x = entry_id(b, at)
+        m = entry_mode(b, at)
+        at = entry_next(b, at)
+        if is_module(m) { continue }
+        if ids_get(seen, x) >= 0 { continue }
+        # of a file it is enough that it is there: what is in it was looked at before
+        if is_folder(m) { stored(s, x) } else { ids_put(seen, x, 1) if not is_here(r, x) { line(r, join("  missing: ", hex(x))) bad += 1 } }
+    }
+    return bad
+}
+
+# ---- help
+fn cmd_help(r) {
+    if names(r) > 0 { return _help_for(r, word(r, 1)) }
+    say(r, "git keeps every version of the files in a folder, and lets several people work on them. A folder with its versions is a repository.\n")
+    _group(r, "Begin", "clone ADDRESS\0fetch a repository from the internet, for example from GitHub\0init\0make the folder you are in a repository\0")
+    _group(r, "Every day", "status\0what is changed, and what the next commit will hold\0add FILE\0put a file into the next commit. A point stands for the whole folder\0commit -m \"TEXT\"\0keep this version, with a few words about it\0diff\0what changed, line by line\0log\0all versions, the newest first. show NAME for one of them\0")
+    _group(r, "With others", "pull\0bring what is new on the server, and join it with your work\0push\0send your commits to the server\0fetch\0bring what is new, and leave your files alone\0remote -v\0which servers there are\0")
+    _group(r, "Branches", "branch\0which lines of work there are. branch NAME makes one\0switch NAME\0go to another one. switch -c NAME makes one and goes there\0merge NAME\0join another one with yours\0tag NAME\0give a commit a name that stays\0")
+    _group(r, "Going back", "restore FILE\0throw away what you changed in a file since the last git add\0restore --staged FILE\0take a file out of the next commit again\0reset\0move your branch to another commit\0rm, mv\0delete or rename a file\0")
+    _group(r, "Care", "config\0settings, such as your name\0gc\0make many small files of the repository one\0fsck\0is the repository sound?\0")
+    line(r, "\nMore about one of them: git help COMMAND. All about git, for people: https://git-scm.com/book")
+    return 0
+}
+fn _group(r, title, t) {
+    paint(r, 2)
+    line(r, join("\n", title))
+    paint(r, 1)
+    at = 0
+    while at < len(t) { e = find(t, 0, at) f = find(t, 0, e + 1) paint(r, 3) say(r, padded(join("  git ", t[at : e]), 30)) paint(r, 1) line(r, t[e + 1 : f]) at = f + 1 }
+}
+fn _help_for(r, c) {
+    t = _more_help(c)
+    if len(t) == 0 { return quit(r, join("There is no command git ", c, " here. What there is: git help")) }
+    line(r, t)
+    return 0
+}
+fn _more_help(c) {
+    if c == "clone" { return "git clone ADDRESS [FOLDER]\n  Fetches a repository with all its versions, and puts the files of its main branch into a new folder.\n  --depth 1        only the newest version: much less to download\n  -b NAME          begin with this branch or tag\n  -n               fetch it, but write no files\n  --bare           only the repository, without a folder of files\n  Addresses begin with https://. If the server wants to know who you are, you are asked for a name and an access token.\n  Not here: SSH, submodules, Git LFS." }
+    if c == "init" { return "git init [FOLDER]\n  Makes the folder a repository. Your files stay as they are.\n  -b NAME          what the first branch is called (otherwise main)\n  --bare           a repository without files of its own, for a server" }
+    if c == "status" { return "git status\n  Shows what is different from the last commit.\n  -s, --porcelain  a line for each file. The first letter is about the next commit, the second about the folder: M changed, A new, D deleted, R renamed, ?? not known to git\n  -b               the branch as well\n  -uall, -uno      every file that git does not know, or none" }
+    if c == "add" { return "git add FILE ...\n  Puts files, as they are now, into the next commit.\n  git add .        everything in this folder\n  -A               everything in the repository, deleted files too\n  -u               only files that git knows already\n  -f               also what .gitignore says should be left out" }
+    if c == "commit" { return "git commit -m \"TEXT\"\n  Keeps what git add chose as a new version. The text says what you changed.\n  -a               add every changed file that git knows first\n  --amend          put it into the last commit instead of making a new one. Not for commits that others have already\n  -F FILE          the text lies in a file\n  --allow-empty    even if nothing changed\n  --author=\"NAME <ADDRESS>\"\n  Hooks are not run here." }
+    if c == "log" { return "git log [BRANCH] [-- FILE]\n  Shows the commits, the newest first.\n  --oneline        a line for each\n  -n 20            only so many\n  --stat, -p       with the files that changed, or line by line\n  --all            of all branches\n  A..B             what B has and A does not\n  --author=TEXT, --grep=TEXT, --merges, --no-merges, --reverse, --skip=N, --format=FORM" }
+    if c == "show" { return "git show [NAME]\n  Shows a commit and what it changed, or a tag. git show HEAD:FILE shows a file as it was in that commit." }
+    if c == "diff" { return "git diff [COMMIT [COMMIT]] [-- FILE]\n  Shows line by line what changed since the last git add.\n  --staged         what the next commit will change\n  A B, A..B        from one commit to another. A...B: since both had the same\n  --stat, --name-only, --name-status   only how much, or only names" }
+    if c == "branch" { return "git branch [NAME [COMMIT]]\n  Without a name: which branches there are. With one: makes it.\n  -a, -r           also those of the servers, or only those\n  -v, -vv          with the last commit, and what they go with\n  -d NAME          delete one. -D even if its commits are nowhere else\n  -m [OLD] NEW     another name\n  -u origin/NAME   which branch of a server it goes with" }
+    if c == "switch" or c == "checkout" { return "git switch BRANCH\n  Puts the files of another branch into the folder. Changes that are in no commit are never lost by that: if they would be, nothing happens and you are told.\n  -c NAME          make a new branch and go there\n  --detach COMMIT  look at an old version, without a branch\n  -                back to the branch before\ngit checkout does the same with -b instead of -c, and git checkout COMMIT -- FILE brings back an old version of a file." }
+    if c == "restore" { return "git restore FILE ...\n  Throws away what you changed in these files since the last git add. That cannot be undone.\n  --staged         take them out of the next commit instead; the files stay as they are\n  --source=COMMIT  as they were in that commit" }
+    if c == "reset" { return "git reset [COMMIT]\n  Your branch ends at that commit from now on.\n  --soft           what came after it is in the next commit\n  --mixed          what came after it is only in the files (this is what happens if you say nothing)\n  --hard           what came after it is gone, and so are all changes in the files\n  git reset FILE   the same as git restore --staged FILE\n  Where the branch was before stands in git reflog for a while." }
+    if c == "merge" { return "git merge BRANCH\n  Joins another branch with yours. Where both changed the same lines, both versions stand in the file between <<<<<<< and >>>>>>>: put it right, git add FILE, git commit.\n  --abort          give it up, and have everything as before\n  --no-ff          a new commit even if your branch could simply move on\n  --ff-only        only if it can" }
+    if c == "fetch" { return "git fetch [SERVER [BRANCH]]\n  Brings what is new on the server. Your branches and files stay as they are.\n  --prune          forget branches that the server does not have any more\n  --tags           all tags\n  --depth N, --unshallow   only the last commits, or now all of them\n  --all            from every server" }
+    if c == "pull" { return "git pull [SERVER BRANCH]\n  Brings what is new on the server, and joins it with your branch.\n  --ff-only        only if you have no commits of your own" }
+    if c == "push" { return "git push [SERVER [NAME ...]]\n  Sends your commits. If the server has commits that you do not have, nothing is sent: git pull first.\n  -u               and remember which branch goes with which\n  --tags, --all    all tags, or all branches\n  --delete NAME    delete a branch on the server\n  --force          overwrite what is there, even if commits of others are lost\n  -n               only show what would happen\n  You are asked for your name and an access token if the server wants them. The token is sent to that server and kept nowhere." }
+    if c == "remote" { return "git remote [-v]\n  Which servers this repository knows. The first one is usually called origin.\n  git remote add NAME ADDRESS, remove NAME, rename OLD NEW, set-url NAME ADDRESS, get-url NAME" }
+    if c == "tag" { return "git tag [NAME [COMMIT]]\n  Without a name: which tags there are. With one: gives a commit that name.\n  -a -m \"TEXT\"     with a text, your name and the time\n  -d NAME          delete one\n  Tags are sent with git push --tags." }
+    if c == "rm" { return "git rm FILE ...\n  Deletes files, here and in the next commit. If one has changes that are in no commit, nothing is deleted.\n  -r               folders with everything in them\n  --cached         only git forgets it, the file stays\n  -f               even with changes" }
+    if c == "mv" { return "git mv OLD NEW\n  Renames a file or a folder, or moves it into another folder." }
+    if c == "config" { return "git config NAME [VALUE]\n  Shows or changes a setting of this repository, or with --global of all of them.\n  git config --global user.name \"Your Name\"\n  git config --global user.email you@example.org\n  --list, --unset NAME" }
+    if c == "gc" { return "git gc\n  Every version of every file is a small file of its own at first. This makes them one, which takes less room. It happens by itself when there are about a thousand. Nothing is ever thrown away by it." }
+    if c == "fsck" { return "git fsck\n  Reads the whole repository and says whether anything is damaged or missing. It changes nothing." }
+    if c == "reflog" or c == "ls-remote" or c == "ls-files" or c == "rev-parse" { return "git reflog           where HEAD was, the newest first\ngit ls-remote        the branches and tags of a server\ngit ls-files [-s]    the files that git knows\ngit rev-parse NAME   the id that a name stands for" }
+    return ""
+}

@@ -1,0 +1,19 @@
+{"index":1,
+ "name":"git",
+ "title":"Git",
+ "version":"0.1.0",
+ "kind":"command",
+ "about":"Keep every version of your files, and work on them together with others, for example on GitHub",
+ "more":"For people who know commands: type git help in the Terminal. It fetches repositories from the internet (git clone), shows what changed, keeps versions (git commit), joins the work of several people (git pull, git merge) and sends yours (git push). Repositories have the same form as everywhere else, so other computers can go on with them. Written for Tailorbird OS; it shares no code with the well-known git. Not in it: SSH addresses, submodules, Git LFS, rebase, stash, hooks.",
+ "rights":"files net",
+ "memory":512,
+ "program":"git.txt",
+ "icon":"git.icon",
+ "by":"Tailorbird OS",
+ "licence":"Not decided yet for this program. The comparing of texts follows imara-diff (Apache 2.0), see NOTICE.txt",
+ "home":"https://github.com/KirtusJ/Tailorbird-OS/tree/main/store/git",
+ "files":[
+  {"path":"git.txt"},
+  {"path":"git.icon"},
+  {"path":"NOTICE.txt"}
+]}

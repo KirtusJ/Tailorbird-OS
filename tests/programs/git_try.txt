@@ -1,0 +1,72 @@
+# Test: git in the system, without anybody at the keys. It starts the system, waits for the network, and then does what the part `git.try` says, line by line:
+#   cd FOLDER | git WORDS | answer TEXT (for the next question) | write FILE TEXT | copy FROM TO | say TEXT        ~ stands for a space in a word
+# What git logs is said on the serial port. See tests/git_vm.py.
+use os, net, words, files
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 26, none()))
+    while not host(5, 26, FILES) or not host(5, 26, NET) { sleep(50000000) }
+    until = now() + 60 * SECOND
+    loop { x = ask(NET | STATE << 8, nil, nil, nil) if kind(x) == 2 { if x[6] != 0 { break } } if now() > until { break } sleep(200000000) }
+    log("TRY begins\n")
+    t = host(5, 12, "git.try", 0)
+    s = list(2)
+    s[0] = "/"
+    s[1] = ""
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) if e > at { step(s, t[at : e]) } at = e + 1 }
+    log("TRY ends\n")
+    loop { wait(-1) }
+}
+fn step(s, l) {
+    i = find(l, ' ', 0)
+    c = l[0 : i]
+    x = l[smaller_(i + 1, len(l)) : len(l)]
+    log(join("TRY> ", l, "\n"))
+    if c == "cd" { s[0] = copied(x) return 0 }
+    if c == "answer" { s[1] = join(s[1], x, "\n") return 0 }
+    if c == "say" { return 0 }
+    k = find(x, ' ', 0)
+    if c == "write" { r = write(x[0 : k], join(spaced(x[k + 1 : len(x)]), "\n")) if kind(r) != 1 { log("TRY not written\n") } return 0 }
+    if c == "copy" { log(join("TRY copied ", decimal(copy_tree(x[0 : k], x[k + 1 : len(x)])), "\n")) return 0 }
+    w = join(x, "\0")
+    for j in 0 .. len(w) { if w[j] == ' ' { w[j] = 0 } }
+    since = now()
+    o = options("git", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + NET, 512 << 20, two(spaced(w), s[0]))
+    set4(o, 28, 3)
+    p = begin("git_", o)
+    if p < 0 { log("TRY it does not start\n") return 0 }
+    loop {
+        m = wait(-1)
+        q = what(m)
+        if q == 0xffff { reply(m, heard(s, arg(m, 0))) continue }
+        if q == -2 { if ended_in(m, p) { break } continue }
+        if q >= 0 { reply(m, nil) }
+    }
+    r = host(5, 9, p)
+    log(join("TRY= ", decimal(get8(r, 0)), " ", decimal(get8(r, 8)), join(" ", decimal((now() - since) / 1000000), " ms, ", decimal(get8(r, 24) / 1000000), " of them work\n")))
+}
+fn spaced(b) { b = copied(b) for i in 0 .. len(b) { if b[i] == '~' { b[i] = ' ' } } return b }
+fn heard(s, b) {
+    if kind(b) != 2 { return nil }
+    if len(b) > 1 { if b[0] == 7 { e = find(s[1], '\n', 0) a = copied(s[1][0 : e]) s[1] = copied(s[1][smaller_(e + 1, len(s[1])) : len(s[1])]) log(join("TRY? ", b[1 : len(b)], "\n")) return a } }
+    # colours are bytes that a serial line does not need
+    o = bytes(len(b))
+    n = 0
+    for i in 0 .. len(b) { if b[i] > 7 { o[n] = b[i] n += 1 } }
+    at = 0
+    while at < n { e = smaller_(at + 4000, n) log(o[at : e]) at = e }
+    return nil
+}
+fn copy_tree(a, b) {
+    ask(FILES | FOLDER << 8, b, nil, nil)
+    l = list_of(a)
+    at = 0
+    n = 0
+    while at < len(l) {
+        x = inside_of(a, name_in(l, at))
+        y = inside_of(b, name_in(l, at))
+        if l[at + 2] == A_FOLDER { n += copy_tree(x, y) } else { d = read(x) if kind(d) == 2 { n += is_saved(y, d) } }
+        at = after(l, at)
+    }
+    return n
+}
