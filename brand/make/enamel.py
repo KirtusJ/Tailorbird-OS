@@ -11,7 +11,7 @@ What it reads: <path>, <g>, <clipPath>, <linearGradient>, <radialGradient>, all 
   data-hole  the name of a <path id> that is left out when the rounded edge is measured (for the line around a bird)
   data-shine how much a plate glosses, 0 to 1
 A blurred shape has filter="url(#soft20)": 20 is the width of the blur in units."""
-import math, re, sys
+import math, os, re, sys
 import xml.etree.ElementTree as ET
 import cairocffi as cairo, cv2, numpy as np
 from scipy.sparse import coo_matrix
@@ -34,7 +34,8 @@ def trace(c, d):
             if i >= len(t) or t[i].isalpha(): break
 
 class Picture:
-    def __init__(self, text):
+    def __init__(self, text, home='.'):
+        self.home = home
         self.root = ET.fromstring(text); self.box = [float(v) for v in self.root.get('viewBox').split()]
         self.ids = {e.get('id'): e for e in self.root.iter() if e.get('id')}; self.forms = {}
     def ref(self, v): return self.ids[re.match(r'url\(#(.+)\)', v).group(1)]
@@ -71,13 +72,11 @@ class Picture:
         """the colours of the plate, everywhere in its box"""
         v = a.get('fill', '#000'); v = a['stroke'] if v == 'none' else v; w, h = self.now[2:]
         if not v.startswith('url'): return np.broadcast_to(np.array(colour(v) + [1], np.float32), (h, w, 4))
-        g = self.ref(v); s, c = self.surface(cairo.FORMAT_ARGB32); f = lambda k, o=0: float(g.get(k, o))
-        if g.tag == SVG + 'linearGradient': p = cairo.LinearGradient(f('x1'), f('y1'), f('x2'), f('y2'))
-        else: p = cairo.RadialGradient(f('cx'), f('cy'), 0, f('cx'), f('cy'), f('r'))
-        for q in g: p.add_color_stop_rgba(float(q.get('offset', 0)), *colour(q.get('stop-color')), float(q.get('stop-opacity', 1)))
-        c.set_source(p); c.set_operator(cairo.OPERATOR_SOURCE); c.paint(); s.flush()
-        q = np.frombuffer(s.get_data(), np.uint8).reshape(h, w, 4).astype(np.float32) / 255; al = np.maximum(q[..., 3:], 1e-6)
-        return np.concatenate([q[..., 2::-1] / al, q[..., 3:]], 2)
+        g = self.ref(v); f = lambda k: float(g.get(k)); x, y = self.now[:2]; gy, gx = np.mgrid[0:h, 0:w].astype(np.float32); gx = (gx + x + .5) / self.z + self.box[0]; gy = (gy + y + .5) / self.z + self.box[1]
+        if g.tag == SVG + 'linearGradient': dx, dy = f('x2') - f('x1'), f('y2') - f('y1'); t = ((gx - f('x1')) * dx + (gy - f('y1')) * dy) / (dx * dx + dy * dy)
+        else: t = np.hypot(gx - f('cx'), gy - f('cy')) / f('r')
+        at = [float(q.get('offset', 0)) for q in g]; c = [colour(q.get('stop-color')) + [float(q.get('stop-opacity', 1))] for q in g]
+        return np.stack([np.interp(t, at, [q[i] for q in c]) for i in range(4)], 2).astype(np.float32)
     def form(self, name):
         """The slope of a cushion with this outline: where the second derivative is the same everywhere, and the root of that"""
         if name in self.forms: return self.forms[name]
@@ -115,7 +114,7 @@ class Picture:
         if a.get('data-hole'):
             for k in a['data-hole'].split(): solid = solid * (self.mask(self.ids[k], {'fill': '#000'}) < .5)
         if r and solid.any():
-            d = cv2.distanceTransform(cv2.copyMakeBorder(solid.astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_CONSTANT), cv2.DIST_L2, 5)[1:-1, 1:-1] / self.z
+            d = cv2.distanceTransform(cv2.copyMakeBorder(solid.astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_REPLICATE), cv2.DIST_L2, 5)[1:-1, 1:-1] / self.z
             r = min(r, max(float(d.max()), .5)); t = np.minimum(d / r, 1); u = (t * (2 - t) * r * .23).astype(np.float32); u = self.inside(u, solid, max(r * .16, .8)); gy, gx = np.gradient(u * self.z)
             gx, gy = gx.astype(np.float32), gy.astype(np.float32)
         for k in a.get('data-form', '').split():
@@ -146,9 +145,14 @@ class Picture:
             for q in e: self.walk(q, a)
         elif e.tag == SVG + 'image': self.image(e, a)
     def image(self, e, a):
-        """another SVG of ours, drawn with the same light at its place"""
-        import base64
-        raise SystemExit('pictures inside of pictures are put together by scene.py')
+        """a finished picture at its place, with its shadow. Its name is a file beside this one"""
+        from PIL import Image
+        p = np.array(Image.open(os.path.join(self.home, e.get('href'))).convert('RGBA').convert('RGBa')).astype(np.float32); z = self.z; f = lambda k: float(e.get(k))
+        x, y = (f('x') - self.box[0]) * z, (f('y') - self.box[1]) * z; w, h = round(f('width') * z), round(f('height') * z); p = cv2.resize(p, (w, h), interpolation=cv2.INTER_AREA if w < p.shape[1] else cv2.INTER_CUBIC).clip(0, 255)
+        m = 160; g = np.zeros((h + 2 * m, w + 2 * m, 4), np.float32); g[m:m + h, m:m + w] = p; x, y = round(x) - m, round(y) - m
+        x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + g.shape[1], self.W), min(y + g.shape[0], self.H); o = self.out[y0:y1, x0:x1]; k = float(a.get('data-lift', 0)) * z
+        if k: s = cv2.GaussianBlur(cv2.warpAffine(g[..., 3], np.float32([[1, 0, k * .5], [0, 1, k * .8]]), (g.shape[1], g.shape[0])), (0, 0), k * .7)[y0 - y:y1 - y, x0 - x:x1 - x, None] / 255 * .55; o[..., :3] = o[..., :3] * (1 - s) + SHADOW * s
+        g = g[y0 - y:y1 - y, x0 - x:x1 - x] * a['op']; o[:] = o * (1 - g[..., 3:] / 255) + g
     def draw(self, w, h=None, over=2):
         self.z = w * over / self.box[2]; self.W = w * over; self.H = round((h or w * self.box[3] / self.box[2]) * over); self.out = np.zeros((self.H, self.W, 4), np.float32); self.forms = {}
         self.walk(self.root, {}); q = cv2.resize(self.out, (self.W // over, self.H // over), interpolation=cv2.INTER_AREA); return q
@@ -161,4 +165,4 @@ def save(q, name, level=9):
     Image.fromarray(q).save(name, optimize=True)
 if __name__ == '__main__':
     if len(sys.argv) < 4: sys.exit(__doc__)
-    save(Picture(open(sys.argv[1]).read()).draw(int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None), sys.argv[2])
+    save(Picture(open(sys.argv[1]).read(), os.path.dirname(sys.argv[1])).draw(int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None), sys.argv[2])

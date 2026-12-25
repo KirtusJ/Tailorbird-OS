@@ -3,7 +3,7 @@ import math, re
 
 # The paints of the family, cool corner and warm corner: they come from design/render.py
 FAMILY = {'line': ('#143754', '#081528'), 'ice': ('#d6f4f5', '#93cacc'), 'white': ('#fffefa', '#f5f9f5'), 'pupil': ('#061726', '#030a20')}
-def n(v): return str(round(v))
+def n(v): return f'{round(v, 1):g}'
 def pts(*p): return ' '.join(f'{n(x)} {n(y)}' for x, y in p)
 def circle(x, y, r, q=None):
     q = q or r; k = .5523; a, b = r * k, q * k
@@ -112,7 +112,10 @@ class Letters:
         return ' '.join(out), q.width * k
     def word(self, t, x, y, size, close=0):
         out = []
-        for ch in t: d, w = self.glyph(ch, x, y, size); out.append(d); x += w - close * size / 1000
+        for i, ch in enumerate(t):
+            d, w = self.glyph(ch, x, y, size); out.append(d); x += w - close * size / 1000
+            # the hook of an f must not touch the letter behind it
+            if t[i:i + 2] == 'fb': x += .03 * size
         return ' '.join(o for o in out if o), x
 def bezier(p, t):
     """a place on a curve through control points p, any number of them"""
