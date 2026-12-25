@@ -348,7 +348,7 @@ fn jslatin(h, b) {
 fn jstext(h, b) {
     n = len(b)
     i = 0
-    while i + 8 <= n { if get8(b, i) & 0x8080808080808080 { break } i += 8 }
+    while i + 8 <= n { if get8(b, i) & -0x7f7f7f7f7f7f7f80 { break } i += 8 }
     while i < n { if b[i] > 127 { break } i += 1 }
     if i == n { return jslatin(h, b) }
     k = i
@@ -442,8 +442,8 @@ fn _flat(h, a) {
 fn _letters(h, to, x, m) {
     p = jsbase(h, x)
     q = to & 0xffffffffff
-    if to >> 40 == 0 { return paste(h, q, h[p : p + m]) }
-    if p >> 40 { p = p & 0xffffffffff return paste(h, q, h[p : p + m * 2]) }
+    if to >> 40 == 0 { paste(h, q, h[p : p + m]) return 0 }
+    if p >> 40 { p = p & 0xffffffffff paste(h, q, h[p : p + m * 2]) return 0 }
     for i in 0 .. m { set2(h, q + i * 2, h[p + i]) }
 }
 # Two texts joined. Long ones are only noted, and written when somebody looks at the letters

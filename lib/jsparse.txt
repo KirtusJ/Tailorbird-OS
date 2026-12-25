@@ -1,0 +1,2485 @@
+# Reads JavaScript: letters to words, words to a tree. What comes out are records of numbers in a few long `bytes`, nothing else:
+#   nodes, 32 bytes each: 0 kind, 1 flags, 2 operator (2 bytes), 4 where in the text, 8 12 16 20 24 five numbers, 28 the next one in a row
+#   functions, 80 bytes; scopes, 48 bytes; what is declared, 32 bytes; names that are used, 16 bytes
+# When a mistake is found, its number and place are noted and the text ends there, so that every loop comes to its end (jsbad_text).
+use jsnum
+const JQ_T = 0 const JQ_I = 1 const JQ_K = 2 const JQ_V = 3 const JQ_A = 4 const JQ_NL = 5 const JQ_LAST = 6 const JQ_ESC = 7
+const JQ_N = 8 const JQ_NN = 9 const JQ_F = 10 const JQ_FN = 11 const JQ_SC = 12 const JQ_SCN = 13 const JQ_D = 14 const JQ_DN = 15
+const JQ_R = 16 const JQ_RN = 17 const JQ_DH = 18 const JQ_SYM = 19 const JQ_SYMN = 20 const JQ_POOL = 21 const JQ_POOLN = 22 const JQ_HT = 23
+const JQ_CLASS = 24     # what each letter can be
+const JQ_ERR = 25 const JQ_ERRAT = 26 const JQ_STRICT = 27 const JQ_FUN = 28 const JQ_SCOPE = 29 const JQ_YIELD = 30 const JQ_AWAIT = 31
+const JQ_NOIN = 32 const JQ_COVER = 33 const JQ_LABELS = 34 const JQ_MODE = 35 const JQ_ASSIGNS = 36 const JQ_H = 37 const JQ_VM = 38
+const JQ_PRIV = 39      # classes around: a list of private names each
+const JQ_LOOPS = 40     # how many loops, and with 65536 each switch, are around
+const JQ_EXPORTS = 41 const JQ_OCTAL = 42 const JQ_OUTER = 43 const JQ_FIELD = 44 const JQ_BODY = 45 const JQ_LAZYAT = 46 const JQ_PATTERN = 47 const JQ_STATIC = 48
+# Kinds of words
+const JT_END = 0 const JT_NUM = 1 const JT_STR = 2 const JT_NAME = 5 const JT_PRIV = 6 const JT_BIG = 7
+const JT_LC = 10 const JT_RC = 11 const JT_LP = 12 const JT_RP = 13 const JT_LB = 14 const JT_RB = 15 const JT_DOT = 16 const JT_DOTS = 17
+const JT_SEMI = 18 const JT_COMMA = 19 const JT_Q = 20 const JT_QDOT = 21 const JT_COLON = 22 const JT_ARROW = 23 const JT_TILDE = 24
+const JT_NOT = 25 const JT_INC = 26 const JT_DEC = 27 const JT_TICK = 28
+const JT_SET = 30       # = and then += -= *= /= %= **= <<= >>= >>>= &= |= ^= &&= ||= ??=
+const JT_ADD = 50 const JT_SUB = 51 const JT_MUL = 52 const JT_DIV = 53 const JT_MOD = 54 const JT_POW = 55 const JT_SHL = 56 const JT_SAR = 57
+const JT_SHR = 58 const JT_AND = 59 const JT_OR = 60 const JT_XOR = 61 const JT_LAND = 62 const JT_LOR = 63 const JT_NULLISH = 64 const JT_EQ = 65
+const JT_NE = 66 const JT_SEQ = 67 const JT_SNE = 68 const JT_LT = 69 const JT_GT = 70 const JT_LE = 71 const JT_GE = 72 const JT_IN = 73 const JT_INSTANCE = 74
+# How tight each of 50 to 74 binds
+data JTIGHT = 0a 0a 0b 0b 0b 0c 09 09 09 06 04 05 03 02 01 07 07 07 07 08 08 08 08 08 08
+# Kinds of nodes
+const JA_CONST = 1 const JA_TEMPLATE = 3 const JA_TAGGED = 4 const JA_REGEX = 5 const JA_ID = 6 const JA_SUPER = 8 const JA_ARRAY = 9 const JA_OBJECT = 10
+const JA_PROP = 11 const JA_FUNC = 12 const JA_CLASS = 13 const JA_DOT = 14 const JA_INDEX = 15 const JA_PDOT = 16 const JA_CALL = 17 const JA_NEW = 18
+const JA_UNARY = 19 const JA_UPDATE = 20 const JA_BINARY = 21 const JA_LOGIC = 22 const JA_ASSIGN = 23 const JA_COND = 24 const JA_SEQ = 25 const JA_SPREAD = 26
+const JA_YIELD = 27 const JA_AWAIT = 28 const JA_CHAIN = 29 const JA_IMPORT = 30 const JA_META = 31 const JA_PIN = 34 const JA_HOLE = 35 const JA_BIG = 36 const JA_STR = 2
+const JA_VAR = 40 const JA_DECL = 41 const JA_EXPR = 42 const JA_BLOCK = 43 const JA_IF = 44 const JA_FOR = 45 const JA_FORIN = 46 const JA_FOROF = 47
+const JA_WHILE = 48 const JA_DO = 49 const JA_CONTINUE = 50 const JA_BREAK = 51 const JA_RETURN = 52 const JA_WITH = 53 const JA_SWITCH = 54 const JA_CASE = 55
+const JA_LABEL = 56 const JA_THROW = 57 const JA_TRY = 58 const JA_EMPTY = 59 const JA_FDECL = 60 const JA_CDECL = 61 const JA_EXPORT = 62 const JA_MEMBER = 63
+# Flags of nodes: 1 with a condition (?.), 2 the right side changes something, 4 computed, 8 static, 16 delegate or await, 128 stood in brackets
+# Kinds of PROP and of MEMBER, in the operator: 0 value, 1 get, 2 set, 3 spread, 4 method, 5 short, 6 short with a value, 7 field, 8 static block
+# A function: 0 kind and flags, 4 name (a word) or 0, 8 parameters, 12 body, 16 scope of parameters, 20 scope of body, 24 its text from, 28 to, 32 length,
+# 36 the function around it, 40 constant name (8 bytes), 48 kind of method, 52 what was made of it, 56 class whose fields it sets
+const JFN_ARROW = 1 const JFN_ASYNC = 2 const JFN_GEN = 4 const JFN_STRICT = 8 const JFN_EXPR = 16 const JFN_ARGS = 32 const JFN_THIS = 64 const JFN_EVAL = 128
+const JFN_COMPLEX = 256 const JFN_METHOD = 512 const JFN_CTOR = 1024 const JFN_DERIVED = 2048 const JFN_FIELDS = 4096 const JFN_GETSET = 8192 const JFN_NAMED = 16384
+const JFN_REST = 32768 const JFN_ASSIGNS = 65536 const JFN_TOP = 131072 const JFN_USES = 262144 const JFN_OWNBODY = 524288
+# A scope: 0 kind, 4 the one around it, 8 function, 12 first declaration, 16 flags, 20 names from here on, 24 how many live in a cell, 28 32 for the compiler
+const JSC_PARAMS = 0 const JSC_BODY = 1 const JSC_BLOCK = 2 const JSC_CATCH = 3 const JSC_CLASS = 4 const JSC_WITH = 5 const JSC_TOP = 6 const JSC_NAME = 7
+# A declaration: 0 name, 4 kind, 8 scope, 12 next, 16 where it lives, 20 node of a function, 24 flags
+const JD_VAR = 1 const JD_LET = 2 const JD_CONST = 3 const JD_CLASS = 4 const JD_FUNC = 5 const JD_PARAM = 6 const JD_CATCH = 7 const JD_IMPORT = 8 const JD_SPECIAL = 9 const JD_FNAME = 10
+const JDF_FAR = 1 const JDF_SET = 2 const JDF_TDZ = 4
+
+# Words the parser knows, by their number: made by tests/js/words.py
+const JW_break = 1 const JW_case = 2 const JW_catch = 3 const JW_class = 4 const JW_const = 5 const JW_continue = 6 const JW_debugger = 7 
+const JW_default = 8 const JW_delete = 9 const JW_do = 10 const JW_else = 11 const JW_enum = 12 const JW_export = 13 const JW_extends = 14 
+const JW_false = 15 const JW_finally = 16 const JW_for = 17 const JW_function = 18 const JW_if = 19 const JW_import = 20 const JW_in = 21 
+const JW_instanceof = 22 const JW_new = 23 const JW_null = 24 const JW_return = 25 const JW_super = 26 const JW_switch = 27 const JW_this = 28 
+const JW_throw = 29 const JW_true = 30 const JW_try = 31 const JW_typeof = 32 const JW_var = 33 const JW_void = 34 const JW_while = 35 
+const JW_with = 36 const JW_implements = 37 const JW_interface = 38 const JW_let = 39 const JW_package = 40 const JW_private = 41 
+const JW_protected = 42 const JW_public = 43 const JW_static = 44 const JW_yield = 45 const JW_await = 46 const JW_async = 47 const JW_of = 48 
+const JW_get = 49 const JW_set = 50 const JW_eval = 51 const JW_arguments = 52 const JW_constructor = 53 const JW_prototype = 54 const JW_target = 55 
+const JW_meta = 56 const JW_from = 57 const JW_as = 58 const JW_accessor = 59 const JW_name = 60 const JW_use = 61 const JW_undefined = 62 
+const JW_P_this = 63 const JW_P_new = 64 const JW_P_func = 65 const JW_P_home = 66 
+const JW_RESERVED = 36 const JW_STRICT = 45
+data JWORDS = "break\0case\0catch\0class\0const\0continue\0debugger\0default\0delete\0do\0else\0enum\0export\0extends\0false\0finally\0for\0function\0if\0import\0in\0instanceof\0new\0null\0return\0super\0switch\0this\0throw\0true\0try\0typeof\0var\0void\0while\0with\0implements\0interface\0let\0package\0private\0protected\0public\0static\0yield\0await\0async\0of\0get\0set\0eval\0arguments\0constructor\0prototype\0target\0meta\0from\0as\0accessor\0name\0use\0undefined\0%this\0%new\0%func\0%home\0"
+
+# ---- the records
+fn jsnode(p, kind_, at) {
+    i = p[JQ_NN]
+    b = p[JQ_N]
+    if (i + 1) * 32 > len(b) { u = bytes(len(b) * 2) paste(u, 0, b) p[JQ_N] = u b = u }
+    p[JQ_NN] = i + 1
+    x = i << 5
+    set8(b, x, kind_ | at << 32) set8(b, x + 8, 0) set8(b, x + 16, 0) set8(b, x + 24, 0)
+    return i
+}
+fn jsk(p, i) { return p[JQ_N][i << 5] }
+fn jsgeta(p, i) { return get4(p[JQ_N], (i << 5) + 8) }
+fn jsgetb(p, i) { return get4(p[JQ_N], (i << 5) + 12) }
+fn jsgetc(p, i) { return get4(p[JQ_N], (i << 5) + 16) }
+fn jsgetd(p, i) { return get4(p[JQ_N], (i << 5) + 20) }
+fn jsgete(p, i) { return get4(p[JQ_N], (i << 5) + 24) }
+fn jsnext(p, i) { return get4(p[JQ_N], (i << 5) + 28) }
+fn jsnflags(p, i) { return p[JQ_N][(i << 5) + 1] }
+fn jsop(p, i) { return get2(p[JQ_N], (i << 5) + 2) }
+fn jsplace(p, i) { return get4(p[JQ_N], (i << 5) + 4) }
+fn _a(p, i, v) { set4(p[JQ_N], (i << 5) + 8, v) return i }
+fn _b(p, i, v) { set4(p[JQ_N], (i << 5) + 12, v) return i }
+fn _c(p, i, v) { set4(p[JQ_N], (i << 5) + 16, v) return i }
+fn _d(p, i, v) { set4(p[JQ_N], (i << 5) + 20, v) return i }
+fn _e(p, i, v) { set4(p[JQ_N], (i << 5) + 24, v) return i }
+fn _link(p, i, v) { set4(p[JQ_N], (i << 5) + 28, v) return v }
+fn _mark(p, i, f) { b = p[JQ_N] b[(i << 5) + 1] = b[(i << 5) + 1] | f return i }
+fn _op(p, i, v) { set2(p[JQ_N], (i << 5) + 2, v) return i }
+fn _node2(p, kind_, at, ab) { i = jsnode(p, kind_, at) set8(p[JQ_N], (i << 5) + 8, ab) return i }
+fn _value(p, kind_, at, v) { i = jsnode(p, kind_, at) set8(p[JQ_N], (i << 5) + 8, v) return i }
+fn jsvalue(p, i) { return get8(p[JQ_N], (i << 5) + 8) }
+fn _grow(p, slot, need_) { b = p[slot] if need_ > len(b) { u = bytes(need_ * 2) paste(u, 0, b) p[slot] = u } }
+# The first mistake counts. The text ends here
+fn jswrong(p, n, at) {
+    if p[JQ_ERR] == 0 { p[JQ_ERR] = n p[JQ_ERRAT] = at }
+    p[JQ_K] = JT_END
+    p[JQ_I] = len(p[JQ_T])
+    p[JQ_V] = 0
+    p[JQ_NL] = 1
+    return 0
+}
+
+# ---- names. Each different one has a number. 24 bytes for each: where in the pool, how long, its hash, a place for the parser, its value in h
+fn _hash(b, i, j) { x = 5381 while i < j { x = x * 33 ^ b[i] x = x & 0xffffffff i += 1 } return x }
+fn jsword(p, b, i, j) {
+    x = _hash(b, i, j)
+    t = p[JQ_HT]
+    m = len(t) / 4 - 1
+    k = x & m
+    s = p[JQ_SYM]
+    pool = p[JQ_POOL]
+    n = j - i
+    loop {
+        e = get4(t, k * 4)
+        if e == 0 { break }
+        q = e * 24
+        if get4(s, q + 8) == x and get4(s, q + 4) == n { a = get4(s, q) if pool[a : a + n] == b[i : j] { return e } }
+        k = k + 1 & m
+    }
+    e = p[JQ_SYMN]
+    p[JQ_SYMN] = e + 1
+    set4(t, k * 4, e)
+    return _word_new(p, e, b[i : j], x)
+}
+fn _word_new(p, e, w, x) {
+    a = p[JQ_POOLN]
+    _grow(p, JQ_POOL, a + len(w))
+    paste(p[JQ_POOL], a, w)
+    p[JQ_POOLN] = a + len(w)
+    _grow(p, JQ_SYM, e * 24 + 24)
+    s = p[JQ_SYM]
+    set4(s, e * 24, a) set4(s, e * 24 + 4, len(w)) set4(s, e * 24 + 8, x) set4(s, e * 24 + 12, 0) set8(s, e * 24 + 16, 0)
+    t = p[JQ_HT]
+    if e * 8 > len(t) {
+        u = bytes(len(t) * 4)
+        m = len(u) / 4 - 1
+        for i in 1 .. e + 1 { k = get4(s, i * 24 + 8) & m while get4(u, k * 4) { k = k + 1 & m } set4(u, k * 4, i) }
+        p[JQ_HT] = u
+    }
+    return e
+}
+fn jsword_bytes(p, e) { s = p[JQ_SYM] a = get4(s, e * 24) return p[JQ_POOL][a : a + get4(s, e * 24 + 4)] }
+# The name as a value of the program
+fn jsword_value(p, e) {
+    s = p[JQ_SYM]
+    v = get8(s, e * 24 + 16)
+    if v == 0 { v = jsname(p[JQ_H], jsword_bytes(p, e)) set8(s, e * 24 + 16, v) }
+    return v
+}
+
+# ---- letters to words
+# 1 a name can begin with it, 2 digit, 4 space, 8 end of a line
+fn _classes() {
+    c = bytes(256)
+    for i in 'a' .. 'z' + 1 { c[i] = 1 c[i - 32] = 1 }
+    c['$'] = 1 c['_'] = 1 c['\\'] = 1
+    for i in '0' .. '9' + 1 { c[i] = 2 }
+    c[' '] = 4 c[9] = 4 c[11] = 4 c[12] = 4 c[10] = 8 c[13] = 8
+    for i in 128 .. 256 { c[i] = 1 }
+    return c
+}
+# Letters above 127 that are space (1) or the end of a line (2)
+fn _space(r) { if r == 0xa0 or r == 0xfeff or r == 0x1680 or r >= 0x2000 and r <= 0x200a or r == 0x202f or r == 0x205f or r == 0x3000 { return 1 } if r == 0x2028 or r == 0x2029 { return 2 } return 0 }
+# The next word. A slash is a sign here: jsread_regex reads what begins with it, where an expression begins
+fn jsadvance(p) {
+    t = p[JQ_T]
+    n = len(t)
+    i = p[JQ_I]
+    q = p[JQ_CLASS]
+    p[JQ_LAST] = i
+    line = 0
+    c = 0
+    loop {
+        if i >= n { p[JQ_K] = JT_END p[JQ_A] = n p[JQ_I] = n p[JQ_NL] = 1 p[JQ_V] = 0 return JT_END }
+        c = t[i]
+        k = q[c]
+        if k == 4 { i += 1 continue }
+        if k == 8 { line = 1 i += 1 continue }
+        if c == '/' and i + 1 < n {
+            d = t[i + 1]
+            if d == '/' { i = _line_end(t, i) continue }
+            if d == '*' { j = _comment(p, t, i) if j < 0 { return jswrong(p, 1, i) } if p[JQ_OCTAL] & 256 { line = 1 p[JQ_OCTAL] = p[JQ_OCTAL] ^ 256 } i = j continue }
+        }
+        if c > 127 { r = jsrune(t, i) k = _space(r & JLOW) if k { if k == 2 { line = 1 } i += r >> 32 continue } k = 1 }
+        # <!-- and --> are comments in old pages
+        if (c == '<' or c == '-') and p[JQ_MODE] & 4 == 0 { j = _old_comment(p, i, line) if j { i = j continue } }
+        break
+    }
+    p[JQ_NL] = line
+    p[JQ_A] = i
+    if k == 1 {
+        j = i + 1
+        if c < 128 and c != '\\' {
+            while j < n { c = t[j] k = q[c] if k == 0 or k > 2 or c > 127 or c == '\\' { break } j += 1 }
+            if j >= n or c < 128 and c != '\\' { p[JQ_K] = JT_NAME p[JQ_ESC] = 0 p[JQ_V] = jsword(p, t, i, j) p[JQ_I] = j return JT_NAME }
+        }
+        return _odd_name(p, i, JT_NAME)
+    }
+    if k == 2 { return _number(p, i) }
+    if c == '"' or c == '\'' { return _string(p, i) }
+    if c == '.' and i + 1 < n { if q[t[i + 1]] == 2 { return _number(p, i) } }
+    if c == '#' { return _odd_name(p, i + 1, JT_PRIV) }
+    return _sign(p, i)
+}
+fn _line_end(t, i) {
+    n = len(t)
+    loop {
+        if i >= n { return i }
+        c = t[i]
+        if c == 10 or c == 13 { return i }
+        if c == 0xe2 and i + 2 < n { if t[i + 1] == 0x80 and (t[i + 2] == 0xa8 or t[i + 2] == 0xa9) { return i } }
+        i += 1
+    }
+}
+fn _comment(p, t, i) {
+    j = i + 2
+    n = len(t)
+    f = p[JQ_OCTAL]
+    loop {
+        j = find(t, '*', j)
+        if j + 1 >= n { return -1 }
+        if t[j + 1] == '/' { break }
+        j += 1
+    }
+    if find(t[i : j], 10, 0) < j - i or find(t[i : j], 13, 0) < j - i { f = f | 256 } else if find(t[i : j], 0xe2, 0) < j - i { k = _line_end(t, i) if k < j { f = f | 256 } }
+    p[JQ_OCTAL] = f
+    return j + 2
+}
+fn _old_comment(p, i, line) {
+    t = p[JQ_T]
+    n = len(t)
+    if t[i] == '<' and i + 3 < n { if t[i : i + 4] == "<!--" { return _line_end(t, i) } }
+    if t[i] == '-' and i + 2 < n and (line or i == 0 or p[JQ_LAST] == 0) { if t[i : i + 3] == "-->" { return _line_end(t, i) } }
+    return 0
+}
+# A name with letters above 127 or with \u in it
+fn _odd_name(p, i, kind_) {
+    t = p[JQ_T]
+    n = len(t)
+    q = p[JQ_CLASS]
+    j = i
+    o = bytes(64)
+    m = 0
+    esc = 0
+    while j < n {
+        c = t[j]
+        k = q[c]
+        if k == 0 or k > 2 { break }
+        if j == i and k == 2 { break }
+        if m + 8 > len(o) { u = bytes(len(o) * 2) paste(u, 0, o) o = u }
+        if c == '\\' {
+            esc = 1
+            r = _escape_u(t, j + 1)
+            if r < 0 { return jswrong(p, 2, j) }
+            j += 1 + (r >> 32)
+            r = r & JLOW
+            if r < 128 { if q[r] == 0 or q[r] > 2 or m == 0 and q[r] == 2 or r == '\\' { return jswrong(p, 2, i) } }
+            m = jsrune_out(o, m, r)
+            continue
+        }
+        if c > 127 { r = jsrune(t, j) if _space(r & JLOW) { break } k = r >> 32 paste(o, m, t[j : j + k]) m += k j += k continue }
+        o[m] = c
+        m += 1
+        j += 1
+    }
+    if m == 0 { return jswrong(p, 3, i) }
+    p[JQ_K] = kind_
+    p[JQ_ESC] = esc
+    p[JQ_V] = jsword(p, o, 0, m)
+    p[JQ_I] = j
+    return kind_
+}
+# What stands behind \ at i as uXXXX or u{X...}: how many letters << 32 | the code point, or -1
+fn _escape_u(t, i) {
+    n = len(t)
+    if i >= n { return -1 }
+    if t[i] != 'u' { return -1 }
+    if i + 1 < n {
+        if t[i + 1] == '{' {
+            j = i + 2
+            r = 0
+            while j < n { d = jshex(t[j]) if d > 15 { break } r = r * 16 + d if r > 0x10ffff { return -1 } j += 1 }
+            if j >= n or j == i + 2 { return -1 }
+            if t[j] != '}' { return -1 }
+            return j + 1 - i << 32 | r
+        }
+    }
+    if i + 5 > n { return -1 }
+    r = 0
+    for j in i + 1 .. i + 5 { d = jshex(t[j]) if d > 15 { return -1 } r = r * 16 + d }
+    return 5 << 32 | r
+}
+fn _number(p, i) {
+    t = p[JQ_T]
+    n = len(t)
+    j = i
+    p[JQ_K] = JT_NUM
+    c = t[i]
+    if c == '0' and i + 1 < n {
+        d = t[i + 1] | 32
+        base = 0
+        if d == 'x' { base = 16 } else if d == 'o' { base = 8 } else if d == 'b' { base = 2 }
+        if base { return _based(p, i, i + 2, base) }
+        if t[i + 1] >= '0' and t[i + 1] <= '9' { return _octal(p, i) }
+        if t[i + 1] == '_' { return jswrong(p, 4, i) }
+    }
+    w = 0
+    while j < n { c = t[j] if c < '0' or c > '9' or j - i > 15 { break } w = w * 10 + c - '0' j += 1 }
+    c = 0
+    if j < n { c = t[j] }
+    # a small whole number, as almost all are
+    if j > i and j - i < 10 and c != '.' and c != '_' and c | 32 != 'e' and c != 'n' and p[JQ_CLASS][c] & 3 == 0 { p[JQ_V] = jsint(w) p[JQ_I] = j return JT_NUM }
+    # everything else goes letter by letter into b, without the lines between digits
+    j = _digits10(p, i)
+    if j < 0 { return jswrong(p, 4, i) }
+    point = 0
+    if j < n { if t[j] == 'n' { if t[i] == '.' { return jswrong(p, 4, i) } b = _without_lines(t, i, j) p[JQ_K] = JT_BIG p[JQ_V] = b p[JQ_I] = j + 1 return _ends(p, i) } }
+    if j < n and t[i] != '.' { if t[j] == '.' { j = _digits10(p, j + 1) } } else if t[i] == '.' { j = _digits10(p, i + 1) }
+    if j < 0 { return jswrong(p, 4, i) }
+    if j < n { if t[j] | 32 == 'e' {
+        j += 1
+        if j < n { if t[j] == '+' or t[j] == '-' { j += 1 } }
+        k = _digits10(p, j)
+        if k <= j { return jswrong(p, 4, i) }
+        j = k
+    } }
+    b = _without_lines(t, i, j)
+    p[JQ_V] = host(5, "jsn_tag", jsdecimal(b, 0, len(b)))
+    p[JQ_I] = j
+    return _ends(p, i)
+}
+# No name and no digit can follow a number at once
+fn _ends(p, i) { j = p[JQ_I] t = p[JQ_T] if j < len(t) { k = p[JQ_CLASS][t[j]] if k == 1 or k == 2 { if t[j] < 128 or _space(jsrune(t, j) & JLOW) == 0 { return jswrong(p, 4, i) } } } return p[JQ_K] }
+# Behind the digits from i on, with single lines between them, or -1
+fn _digits10(p, i) {
+    t = p[JQ_T]
+    n = len(t)
+    last = '_'
+    j = i
+    while j < n { c = t[j] if c == '_' { if last == '_' { return -1 } } else if c < '0' or c > '9' { break } last = c j += 1 }
+    if j > i and last == '_' { return -1 }
+    return j
+}
+fn _without_lines(t, i, j) { if count(t[i : j], '_') == 0 { return t[i : j] } o = bytes(j - i) k = 0 for x in i .. j { if t[x] != '_' { o[k] = t[x] k += 1 } } return o[0 : k] }
+fn _based(p, i, j, base) {
+    t = p[JQ_T]
+    n = len(t)
+    from_ = j
+    last = '_'
+    while j < n { c = t[j] if c == '_' { if last == '_' { return jswrong(p, 4, i) } } else if jshex(c) >= base { break } last = c j += 1 }
+    if j == from_ or last == '_' { return jswrong(p, 4, i) }
+    b = _without_lines(t, from_, j)
+    if j < n { if t[j] == 'n' { p[JQ_K] = JT_BIG p[JQ_V] = join(t[i : i + 2], b) p[JQ_I] = j + 1 return _ends(p, i) } }
+    p[JQ_V] = host(5, "jsn_tag", jsradix(b, 0, len(b), base))
+    p[JQ_I] = j
+    return _ends(p, i)
+}
+# 0 and then digits: a number to the base 8, unless there is an 8 or 9 in it. Not in strict code
+fn _octal(p, i) {
+    if p[JQ_STRICT] { return jswrong(p, 5, i) }
+    t = p[JQ_T]
+    n = len(t)
+    j = i
+    base = 8
+    while j < n { c = t[j] if c < '0' or c > '9' { break } if c > '7' { base = 10 } j += 1 }
+    p[JQ_OCTAL] = p[JQ_OCTAL] | 1
+    if base == 10 {
+        if j < n { if t[j] == '.' { j += 1 while j < n { if t[j] < '0' or t[j] > '9' { break } j += 1 } } }
+        p[JQ_V] = host(5, "jsn_tag", jsdecimal(t, i, j))
+    } else { p[JQ_V] = host(5, "jsn_tag", jsradix(t, i, j, 8)) }
+    p[JQ_I] = j
+    return _ends(p, i)
+}
+fn _string(p, i) {
+    t = p[JQ_T]
+    n = len(t)
+    c = t[i]
+    j = i + 1
+    k = find(t, c, j)
+    if k >= n { return jswrong(p, 6, i) }
+    p[JQ_K] = JT_STR
+    p[JQ_ESC] = 0
+    # without \ and without the end of a line it is there as it is
+    if find(t[j : k], '\\', 0) == k - j {
+        if find(t[j : k], 10, 0) < k - j or find(t[j : k], 13, 0) < k - j { return jswrong(p, 6, i) }
+        p[JQ_I] = k + 1
+        if k - j < 64 { p[JQ_V] = jsword_value(p, jsword(p, t, j, k)) } else { p[JQ_V] = jstext(p[JQ_H], t[j : k]) }
+        return JT_STR
+    }
+    o = bytes(256)
+    m = 0
+    loop {
+        if j >= n { return jswrong(p, 6, i) }
+        d = t[j]
+        if d == c { break }
+        if d == 10 or d == 13 { return jswrong(p, 6, i) }
+        if m + 16 > len(o) { u = bytes(len(o) * 4) paste(u, 0, o) o = u }
+        if d == '\\' {
+            r = jsescape(p, j + 1, 0)
+            if r < 0 { return jswrong(p, 7, j) }
+            j += 1 + (r >> 32)
+            r = r & JLOW
+            if r == 0x7fffffff { continue }
+        } else if d < 128 { set2(o, m, d) m += 2 j += 1 continue } else { r = jsrune(t, j) j += r >> 32 r = r & JLOW }
+        if r > 0xffff { r -= 0x10000 set2(o, m, 0xd800 | r >> 10) m += 2 r = 0xdc00 | r & 1023 }
+        set2(o, m, r)
+        m += 2
+    }
+    p[JQ_ESC] = 1
+    p[JQ_I] = j + 1
+    v = jswide(p[JQ_H], o, m / 2)
+    if m < 128 { v = jsatom(p[JQ_H], v) }
+    p[JQ_V] = v
+    return JT_STR
+}
+# What stands behind \ at i: how many letters << 32 | which code, 0x7fffffff for none (a line goes on), or -1. raw: in a template
+fn jsescape(p, i, raw) {
+    t = p[JQ_T]
+    n = len(t)
+    if i >= n { return -1 }
+    c = t[i]
+    k = find("nrtbvf", c, 0)
+    if k < 6 { return 1 << 32 | "\n\r\t\x08\x0b\x0c"[k] }
+    if c == 13 { if i + 1 < n { if t[i + 1] == 10 { return 2 << 32 | 0x7fffffff } } return 1 << 32 | 0x7fffffff }
+    if c == 10 { return 1 << 32 | 0x7fffffff }
+    if c == 'x' {
+        if i + 2 >= n { return -1 }
+        a = jshex(t[i + 1])
+        b = jshex(t[i + 2])
+        if a > 15 or b > 15 { return -1 }
+        return 3 << 32 | a * 16 + b
+    }
+    if c == 'u' { return _escape_u(t, i) }
+    if c >= '0' and c <= '9' {
+        d = '9' + 1
+        if i + 1 < n { d = t[i + 1] }
+        if c == '0' and (d < '0' or d > '9') { return 1 << 32 }
+        if raw { return -1 }
+        if p[JQ_STRICT] { jswrong(p, 5, i) return -1 }
+        p[JQ_OCTAL] = p[JQ_OCTAL] | 2
+        if c > '7' { return 1 << 32 | c }
+        v = c - '0'
+        k = 1
+        if d >= '0' and d <= '7' { v = v * 8 + d - '0' k = 2 if c < '4' and i + 2 < n { d = t[i + 2] if d >= '0' and d <= '7' { v = v * 8 + d - '0' k = 3 } } }
+        return k << 32 | v
+    }
+    r = jsrune(t, i)
+    if r & JLOW == 0x2028 or r & JLOW == 0x2029 { return r >> 32 << 32 | 0x7fffffff }
+    return r
+}
+data JSIGNS = "{\x0a}\x0b(\x0c)\x0d[\x0e]\x0f;\x12,\x13:\x16~\x18`\x1c"
+fn _sign(p, i) {
+    t = p[JQ_T]
+    n = len(t)
+    c = t[i]
+    k = 0
+    while k < 22 { if JSIGNS[k] == c { p[JQ_I] = i + 1 p[JQ_K] = JSIGNS[k + 1] return p[JQ_K] } k += 2 }
+    d = 0 e = 0 f = 0
+    if i + 1 < n { d = t[i + 1] }
+    if i + 2 < n { e = t[i + 2] }
+    if i + 3 < n { f = t[i + 3] }
+    w = 1
+    k = 0
+    if c == '.' { k = JT_DOT if d == '.' and e == '.' { k = JT_DOTS w = 3 } }
+    else if c == '=' { k = JT_SET if d == '>' { k = JT_ARROW w = 2 } if d == '=' { k = JT_EQ w = 2 if e == '=' { k = JT_SEQ w = 3 } } }
+    else if c == '!' { k = JT_NOT if d == '=' { k = JT_NE w = 2 if e == '=' { k = JT_SNE w = 3 } } }
+    else if c == '+' { k = JT_ADD if d == '+' { k = JT_INC w = 2 } if d == '=' { k = JT_SET + 1 w = 2 } }
+    else if c == '-' { k = JT_SUB if d == '-' { k = JT_DEC w = 2 } if d == '=' { k = JT_SET + 2 w = 2 } }
+    else if c == '*' { k = JT_MUL if d == '=' { k = JT_SET + 3 w = 2 } if d == '*' { k = JT_POW w = 2 if e == '=' { k = JT_SET + 6 w = 3 } } }
+    else if c == '/' { k = JT_DIV if d == '=' { k = JT_SET + 4 w = 2 } }
+    else if c == '%' { k = JT_MOD if d == '=' { k = JT_SET + 5 w = 2 } }
+    else { return _sign2(p, i, c | d << 8 | e << 16 | f << 24) }
+    p[JQ_I] = i + w
+    p[JQ_K] = k
+    return k
+}
+fn _sign2(p, i, x) {
+    c = x & 255
+    d = x >> 8 & 255
+    e = x >> 16 & 255
+    f = x >> 24
+    w = 1
+    k = 0
+    if c == '<' { k = JT_LT if d == '=' { k = JT_LE w = 2 } if d == '<' { k = JT_SHL w = 2 if e == '=' { k = JT_SET + 7 w = 3 } } }
+    else if c == '>' {
+        k = JT_GT
+        if d == '=' { k = JT_GE w = 2 }
+        if d == '>' { k = JT_SAR w = 2 if e == '=' { k = JT_SET + 8 w = 3 } if e == '>' { k = JT_SHR w = 3 if f == '=' { k = JT_SET + 9 w = 4 } } }
+    }
+    else if c == '&' { k = JT_AND if d == '=' { k = JT_SET + 10 w = 2 } if d == '&' { k = JT_LAND w = 2 if e == '=' { k = JT_SET + 13 w = 3 } } }
+    else if c == '|' { k = JT_OR if d == '=' { k = JT_SET + 11 w = 2 } if d == '|' { k = JT_LOR w = 2 if e == '=' { k = JT_SET + 14 w = 3 } } }
+    else if c == '^' { k = JT_XOR if d == '=' { k = JT_SET + 12 w = 2 } }
+    else if c == '?' {
+        k = JT_Q
+        if d == '.' and (e < '0' or e > '9') { k = JT_QDOT w = 2 }
+        if d == '?' { k = JT_NULLISH w = 2 if e == '=' { k = JT_SET + 15 w = 3 } }
+    }
+    else { return jswrong(p, 8, i) }
+    p[JQ_I] = i + w
+    p[JQ_K] = k
+    return k
+}
+fn _raw_out(raw, l, t, jk) { j = jk & JLOW for x in j .. j + (jk >> 32) { if t[x] == 13 { raw[l] = 10 l += 1 } else if t[x] != 10 or t[x - 1] != 13 { raw[l] = t[x] l += 1 } } return l }
+# A piece of a template from i on. Node STR with its text (or JUNDEF), then node STR with the text as it was written. Behind it JQ_I, and
+# JQ_K is JT_TICK if the template ends there or JT_LC if an expression follows
+fn _template_piece(p, i) {
+    t = p[JQ_T]
+    n = len(t)
+    o = bytes(256) m = 0
+    raw = bytes(256) l = 0
+    good = 1
+    j = i
+    loop {
+        if j >= n { return jswrong(p, 9, i) }
+        if m + 16 > len(o) { u = bytes(len(o) * 4) paste(u, 0, o) o = u }
+        if l + 64 > len(raw) { u = bytes(len(raw) * 4) paste(u, 0, raw) raw = u }
+        c = t[j]
+        if c == '`' { p[JQ_K] = JT_TICK p[JQ_I] = j + 1 break }
+        if c == '$' and j + 1 < n { if t[j + 1] == '{' { p[JQ_K] = JT_LC p[JQ_I] = j + 2 break } }
+        if c == '\\' {
+            r = jsescape(p, j + 1, 1)
+            k = 2
+            if r < 0 { good = 0 r = 0x7fffffff } else { k = 1 + (r >> 32) r = r & JLOW }
+            # as it was written, but with \n for the end of a line
+            if j + k > n { k = n - j }
+            l = _raw_out(raw, l, t, j | k << 32)
+            j += k
+            if r == 0x7fffffff { continue }
+        } else {
+            if c == 13 { c = 10 if j + 1 < n { if t[j + 1] == 10 { j += 1 } } }
+            if c < 128 { r = c k = 1 raw[l] = c l += 1 } else { r = jsrune(t, j) k = r >> 32 r = r & JLOW paste(raw, l, t[j : j + k]) l += k }
+            j += k
+        }
+        if r > 0xffff { r -= 0x10000 set2(o, m, 0xd800 | r >> 10) m += 2 r = 0xdc00 | r & 1023 }
+        set2(o, m, r)
+        m += 2
+    }
+    v = JUNDEF
+    if good { v = jswide(p[JQ_H], o, m / 2) }
+    a = _value(p, JA_STR, i, v)
+    _b2(p, a, jstext(p[JQ_H], raw[0 : l]))
+    return a
+}
+# A second value of a node, in the places of its third and fourth number
+fn _b2(p, i, v) { set8(p[JQ_N], (i << 5) + 16, v) return i }
+fn jsvalue2(p, i) { return get8(p[JQ_N], (i << 5) + 16) }
+fn jsread_regex(p) {
+    t = p[JQ_T]
+    n = len(t)
+    i = p[JQ_A]
+    j = i + 1
+    group_ = 0
+    loop {
+        if j >= n { return jswrong(p, 10, i) }
+        c = t[j]
+        if c == 10 or c == 13 { return jswrong(p, 10, i) }
+        if c == 0xe2 { if _line_end(t, j) == j { return jswrong(p, 10, i) } }
+        if c == '\\' { j += 1 if j < n { if t[j] == 10 or t[j] == 13 { return jswrong(p, 10, i) } } } else if c == '[' { group_ = 1 } else if c == ']' { group_ = 0 } else if c == '/' and group_ == 0 { break }
+        j += 1
+    }
+    k = j + 1
+    q = p[JQ_CLASS]
+    while k < n { if q[t[k]] == 0 or q[t[k]] > 2 { break } k += 1 }
+    a = _value(p, JA_REGEX, i, jsatom(p[JQ_H], jstext(p[JQ_H], t[i + 1 : j])))
+    _b2(p, a, jsatom(p[JQ_H], jstext(p[JQ_H], t[j + 1 : k])))
+    p[JQ_I] = k
+    jsadvance(p)
+    return a
+}
+
+# ---- From words to a tree. Each name that is used is bound to its declaration when the scope that
+# declares it ends, so later nothing has to be looked for.
+
+# ---- scopes
+fn _scope(p, kind_) {
+    i = p[JQ_SCN]
+    _grow(p, JQ_SC, i * 48 + 48)
+    b = p[JQ_SC]
+    x = i * 48
+    set4(b, x, kind_) set4(b, x + 4, p[JQ_SCOPE]) set4(b, x + 8, p[JQ_FUN]) set4(b, x + 12, 0) set4(b, x + 16, 0) set4(b, x + 20, p[JQ_RN]) set4(b, x + 24, 0)
+    set8(b, x + 28, 0) set8(b, x + 36, 0) set4(b, x + 44, 0)
+    p[JQ_SCN] = i + 1
+    p[JQ_SCOPE] = i
+    return i
+}
+fn jssc(p, i, f) { return get4(p[JQ_SC], i * 48 + f) }
+fn jssc_set(p, i, f, v) { set4(p[JQ_SC], i * 48 + f, v) return 0 }
+fn jsdecl(p, i, f) { return get4(p[JQ_D], (i << 5) + f) }
+fn jsdecl_set(p, i, f, v) { set4(p[JQ_D], (i << 5) + f, v) return 0 }
+fn jsfn(p, i, f) { return get4(p[JQ_F], i * 80 + f) }
+fn jsfn_set(p, i, f, v) { set4(p[JQ_F], i * 80 + f, v) return 0 }
+fn _fflag(p, f) { x = p[JQ_FUN] * 80 b = p[JQ_F] set4(b, x, get4(b, x) | f) }
+# The declaration of the name in just this scope, or 0
+fn jslookup(p, scope, w) {
+    t = p[JQ_DH]
+    m = len(t) / 4 - 1
+    d = p[JQ_D]
+    n = p[JQ_DN]
+    k = scope * 0x9e3779b1 + w * 31 >> 4 & m
+    loop {
+        e = get4(t, k * 4)
+        if e == 0 { return 0 }
+        if e < n { if get4(d, e << 5) == w and get4(d, (e << 5) + 8) == scope { return e } }
+        k = k + 1 & m
+    }
+}
+fn _declared(p, scope, w, kind_) {
+    i = p[JQ_DN]
+    _grow(p, JQ_D, i * 32 + 32)
+    b = p[JQ_D]
+    x = i << 5
+    set4(b, x, w) set4(b, x + 4, kind_) set4(b, x + 8, scope) set4(b, x + 12, 0) set8(b, x + 16, 0) set8(b, x + 24, 0)
+    p[JQ_DN] = i + 1
+    # in the order in which they were written: word 28 of a scope is the last one
+    last = jssc(p, scope, 32)
+    if last { set4(b, (last << 5) + 12, i) } else { jssc_set(p, scope, 12, i) }
+    jssc_set(p, scope, 32, i)
+    t = p[JQ_DH]
+    if i * 8 > len(t) { t = bytes(len(t) * 4) p[JQ_DH] = t for j in 1 .. i { _dh(t, b, j) } }
+    _dh(t, b, i)
+    return i
+}
+fn _dh(t, b, i) {
+    m = len(t) / 4 - 1
+    k = get4(b, (i << 5) + 8) * 0x9e3779b1 + get4(b, i << 5) * 31 >> 4 & m
+    while get4(t, k * 4) { k = k + 1 & m }
+    set4(t, k * 4, i)
+}
+const _PASSED = 0x40000000     # a name with this: a var of this name goes through this scope
+# Declares a name where it belongs. Returns the declaration
+fn _declare(p, w, kind_, at) {
+    s = p[JQ_SCOPE]
+    if p[JQ_STRICT] and (w == JW_eval or w == JW_arguments) { return jswrong(p, 20, at) }
+    if kind_ == JD_VAR { return _declare_var(p, w, at) }
+    if w == JW_let and (kind_ == JD_LET or kind_ == JD_CONST or kind_ == JD_CLASS) { return jswrong(p, 21, at) }
+    k = jssc(p, s, 0)
+    d = jslookup(p, s, w)
+    if d {
+        old = jsdecl(p, d, 4)
+        if kind_ == JD_PARAM { return d }
+        both = kind_ == JD_FUNC and (old == JD_FUNC or old == JD_VAR or old == JD_PARAM)
+        # functions of the same name: where a function's own names are, or in blocks of code that is not strict
+        if both and (k == JSC_BODY or k == JSC_PARAMS or k == JSC_TOP and p[JQ_MODE] & 4 == 0) { if old != JD_PARAM { jsdecl_set(p, d, 4, JD_FUNC) } return d }
+        if both and old == JD_FUNC and not p[JQ_STRICT] { return d }
+        if not (old == JD_SPECIAL) { return jswrong(p, 22, at) }
+    }
+    if jslookup(p, s, w | _PASSED) and kind_ != JD_PARAM { if not (kind_ == JD_FUNC and (k == JSC_BODY or k == JSC_PARAMS or k == JSC_TOP)) { return jswrong(p, 22, at) } }
+    # let against the parameters of a function whose parameters have a scope of their own, and against the name of catch
+    if k == JSC_BODY and kind_ != JD_FUNC { d = jslookup(p, jssc(p, s, 4), w) if d { if jsdecl(p, d, 4) == JD_PARAM { return jswrong(p, 22, at) } } }
+    if k == JSC_BLOCK { d = jssc(p, s, 4) if jssc(p, d, 0) == JSC_CATCH and jssc(p, d, 16) & 2 { if jslookup(p, d, w) { return jswrong(p, 22, at) } } }
+    return _declared(p, s, w, kind_)
+}
+fn _declare_var(p, w, at) {
+    s = p[JQ_SCOPE]
+    loop {
+        k = jssc(p, s, 0)
+        d = jslookup(p, s, w)
+        if d {
+            old = jsdecl(p, d, 4)
+            if old == JD_LET or old == JD_CONST or old == JD_CLASS or old == JD_IMPORT { return jswrong(p, 22, at) }
+            if old == JD_FUNC and k == JSC_BLOCK { return jswrong(p, 22, at) }
+            # var e in catch (e) is let through, but not if the name came out of a pattern
+            if old == JD_CATCH and jssc(p, s, 16) & 4 { return jswrong(p, 22, at) }
+        }
+        if k == JSC_BODY or k == JSC_PARAMS or k == JSC_TOP { if d { if jsdecl(p, d, 4) != JD_SPECIAL { return d } } return _declared(p, s, w, JD_VAR) }
+        if jslookup(p, s, w | _PASSED) == 0 { h = jssc(p, s, 12) l = jssc(p, s, 32) _declared(p, s, w | _PASSED, 0) jssc_set(p, s, 12, h) jssc_set(p, s, 32, l) if l { jsdecl_set(p, l, 12, 0) } }
+        s = jssc(p, s, 4)
+    }
+}
+# The name w is used by node i
+fn _use(p, w, i) {
+    n = p[JQ_RN]
+    _grow(p, JQ_R, n * 16 + 16)
+    b = p[JQ_R]
+    set4(b, n * 16, w) set4(b, n * 16 + 4, i) set4(b, n * 16 + 8, i) set4(b, n * 16 + 12, 0)
+    p[JQ_RN] = n + 1
+    return i
+}
+fn _id(p, w, at) { i = _node2(p, JA_ID, at, w) return _use(p, w, i) }
+# The end of a scope: names that it declares are bound, the others belong to what is around it
+fn _close(p) {
+    s = p[JQ_SCOPE]
+    k = jssc(p, s, 0)
+    own = k == JSC_PARAMS and jsfn(p, jssc(p, s, 8), 0) & JFN_ARROW == 0
+    out = jssc(p, s, 20)
+    from_ = out
+    b = p[JQ_R]
+    # in scripts what is declared outside of functions belongs to the global object
+    skip = k == JSC_TOP and p[JQ_MODE] & 3 == 0
+    for i in from_ .. p[JQ_RN] {
+        x = i * 16
+        w = get4(b, x)
+        d = jslookup(p, s, w)
+        if d == 0 and own and (w >= JW_P_this and w <= JW_P_home or w == JW_arguments) { d = _special(p, s, w) }
+        if d != 0 and not skip { if _binds(p, d, k) { _bind(p, d, x) continue } }
+        m = get4(p[JQ_SYM], w * 24 + 12) - 1
+        if m >= from_ and m < out {
+            # the same name again: the two rows of nodes become one
+            if get4(b, m * 16) == w { _one_row(p, m * 16, x) continue }
+        }
+        if out < i { paste(b, out * 16, b[x : x + 16]) }
+        _row_at(p, w, out)
+        out += 1
+    }
+    p[JQ_RN] = out
+    if k == JSC_PARAMS { for i in from_ .. out { set4(b, i * 16 + 12, JDF_FAR) } }
+    p[JQ_SCOPE] = jssc(p, s, 4)
+    return s
+}
+# The var of eval in old code live in the function around it, not here
+fn _binds(p, d, k) { if k == JSC_TOP and p[JQ_MODE] & 9 == 1 { x = jsdecl(p, d, 4) if x == JD_VAR or x == JD_FUNC { return 0 } } return 1 }
+fn _row_at(p, w, i) { set4(p[JQ_SYM], w * 24 + 12, i + 1) }
+fn _one_row(p, y, x) { b = p[JQ_R] _d(p, get4(b, y + 8), get4(b, x + 4)) set4(b, y + 8, get4(b, x + 8)) set4(b, y + 12, get4(b, y + 12) | get4(b, x + 12)) }
+fn _bind(p, d, x) {
+    b = p[JQ_R]
+    i = get4(b, x + 4)
+    if get4(b, x + 12) { jsdecl_set(p, d, 24, jsdecl(p, d, 24) | JDF_FAR) }
+    last = get4(b, x + 8)
+    while i { _c(p, i, d) if i == last { break } i = jsgetd(p, i) }
+}
+# this, new.target, the function itself, the object of a method, and arguments: variables that a function has if somebody asks for them
+fn _special(p, s, w) {
+    f = jssc(p, s, 8)
+    if w == JW_arguments { jsfn_set(p, f, 0, jsfn(p, f, 0) | JFN_ARGS) }
+    return _declared(p, s, w, JD_SPECIAL)
+}
+# eval(...) can ask for every name around it, so all of them have to be where it finds them
+fn _open_all(p) {
+    s = p[JQ_SCOPE]
+    loop {
+        jssc_set(p, s, 16, jssc(p, s, 16) | 1)
+        if jssc(p, s, 0) == JSC_PARAMS {
+            f = jssc(p, s, 8)
+            fl = jsfn(p, f, 0)
+            jsfn_set(p, f, 0, fl | JFN_EVAL)
+            if fl & JFN_ARROW == 0 {
+                if jslookup(p, s, JW_P_this) == 0 { _special(p, s, JW_P_this) }
+                if jslookup(p, s, JW_P_new) == 0 { _special(p, s, JW_P_new) }
+                if jslookup(p, s, JW_P_func) == 0 { _special(p, s, JW_P_func) }
+                if fl & JFN_METHOD and jslookup(p, s, JW_P_home) == 0 { _special(p, s, JW_P_home) }
+                if jslookup(p, s, JW_arguments) == 0 and fl & JFN_FIELDS == 0 { _special(p, s, JW_arguments) }
+            }
+        }
+        if s == 0 or jssc(p, s, 0) == JSC_TOP { return 0 }
+        s = jssc(p, s, 4)
+    }
+}
+
+# ---- small steps
+fn _is(p, k) { return p[JQ_K] == k }
+fn _take(p, k) { if p[JQ_K] != k { return 0 } jsadvance(p) return 1 }
+fn _need(p, k) { if p[JQ_K] != k { return jswrong(p, _missing(k), p[JQ_A]) } jsadvance(p) return 1 }
+fn _missing(k) { if k == JT_RP { return 31 } if k == JT_RC { return 32 } if k == JT_RB { return 33 } if k == JT_COLON { return 34 } if k == JT_LP { return 35 } if k == JT_LC { return 36 } return 30 }
+fn _isword(p, w) { return p[JQ_K] == JT_NAME and p[JQ_V] == w and p[JQ_ESC] == 0 }
+fn _takeword(p, w) { if p[JQ_K] == JT_NAME and p[JQ_V] == w and p[JQ_ESC] == 0 { jsadvance(p) return 1 } return 0 }
+fn _semi(p) {
+    k = p[JQ_K]
+    if k == JT_SEMI { return jsadvance(p) }
+    if k == JT_RC or k == JT_END or p[JQ_NL] { return 1 }
+    return jswrong(p, 37, p[JQ_A])
+}
+# Whether the name w can be a variable here
+fn _reserved(p, w) {
+    if w <= JW_RESERVED { return 1 }
+    if w <= JW_STRICT { return p[JQ_STRICT] or w == JW_yield and p[JQ_YIELD] }
+    if w == JW_await { return p[JQ_AWAIT] or p[JQ_MODE] & 4 or p[JQ_STATIC] }
+    return 0
+}
+# A name that is a variable: its number, and the next word is read
+fn _name(p) {
+    if p[JQ_K] != JT_NAME { return jswrong(p, 38, p[JQ_A]) }
+    w = p[JQ_V]
+    if w <= JW_await { if _reserved(p, w) { return jswrong(p, 39, p[JQ_A]) } }
+    jsadvance(p)
+    return w
+}
+# What the parser knows about where it is, to come back to it
+fn _saved(p) {
+    s = list(32)
+    s[0] = p[JQ_I] s[1] = p[JQ_K] s[2] = p[JQ_V] s[3] = p[JQ_A] s[4] = p[JQ_NL] s[5] = p[JQ_LAST] s[6] = p[JQ_ESC] s[7] = p[JQ_NN]
+    s[8] = p[JQ_FN] s[9] = p[JQ_SCN] s[10] = p[JQ_DN] s[11] = p[JQ_RN] s[12] = p[JQ_COVER] s[13] = p[JQ_ASSIGNS] s[14] = p[JQ_OCTAL]
+    s[15] = p[JQ_ERR] s[16] = p[JQ_ERRAT]
+    x = p[JQ_SCOPE]
+    s[17] = jssc(p, x, 12) s[18] = jssc(p, x, 32) s[19] = jssc(p, x, 16)
+    return s
+}
+fn _back(p, s) {
+    p[JQ_I] = s[0] p[JQ_K] = s[1] p[JQ_V] = s[2] p[JQ_A] = s[3] p[JQ_NL] = s[4] p[JQ_LAST] = s[5] p[JQ_ESC] = s[6] p[JQ_NN] = s[7]
+    p[JQ_FN] = s[8] p[JQ_SCN] = s[9] p[JQ_DN] = s[10] p[JQ_RN] = s[11] p[JQ_COVER] = s[12] p[JQ_ASSIGNS] = s[13] p[JQ_OCTAL] = s[14]
+    p[JQ_ERR] = s[15] p[JQ_ERRAT] = s[16]
+    x = p[JQ_SCOPE]
+    jssc_set(p, x, 12, s[17]) jssc_set(p, x, 32, s[18]) jssc_set(p, x, 16, s[19])
+    if s[18] { jsdecl_set(p, s[18], 12, 0) }
+}
+fn _peek(p) { s = list(8) s[0] = p[JQ_I] s[1] = p[JQ_K] s[2] = p[JQ_V] s[3] = p[JQ_A] s[4] = p[JQ_NL] s[5] = p[JQ_LAST] s[6] = p[JQ_ESC] s[7] = p[JQ_ERR]
+    k = jsadvance(p)
+    r = k | p[JQ_NL] << 8
+    if k == JT_NAME { r = r | p[JQ_V] << 16 }
+    p[JQ_I] = s[0] p[JQ_K] = s[1] p[JQ_V] = s[2] p[JQ_A] = s[3] p[JQ_NL] = s[4] p[JQ_LAST] = s[5] p[JQ_ESC] = s[6] p[JQ_ERR] = s[7]
+    return r
+}
+# Whether => stands behind the present word
+fn _then_arrow(p) {
+    t = p[JQ_T]
+    i = p[JQ_I]
+    n = len(t)
+    while i < n { if t[i] == '/' { return _peek(p) & 511 == JT_ARROW } if t[i] != ' ' { break } i += 1 }
+    if i + 1 >= n { return 0 }
+    return t[i] == '=' and t[i + 1] == '>'
+}
+# At a bracket: 1 if => follows its other end, 0 if not, 2 if a short look does not say
+fn _arrow_ahead(p) {
+    t = p[JQ_T]
+    i = p[JQ_I]
+    end = i + 600
+    if end > len(t) { end = len(t) }
+    deep = 1
+    while i < end {
+        c = t[i]
+        if c == '"' or c == '\'' { j = i + 1 while j < end { if t[j] == '\\' { j += 1 } else if t[j] == c { break } j += 1 } i = j + 1 continue }
+        if c == '/' or c == '`' { return 2 }
+        if c == '(' or c == '[' or c == '{' { deep += 1 }
+        if c == ')' or c == ']' or c == '}' { deep -= 1 if deep == 0 { break } }
+        i += 1
+    }
+    if i >= end { return 2 }
+    i += 1
+    n = len(t)
+    while i < n { c = t[i] if c != ' ' { break } i += 1 }
+    if i + 1 >= n { return 0 }
+    if t[i] == '/' or t[i] == 10 or t[i] == 13 or t[i] > 127 { return 2 }
+    return t[i] == '=' and t[i + 1] == '>'
+}
+
+# ---- expressions
+fn _expr(p) {
+    i = _assign(p)
+    if p[JQ_K] != JT_COMMA { return i }
+    s = _node2(p, JA_SEQ, jsplace(p, i), i)
+    last = i
+    while p[JQ_K] == JT_COMMA { jsadvance(p) last = _link(p, last, _assign(p)) }
+    return s
+}
+# An expression that is finished: what could only be a pattern is a mistake now
+fn _whole(p) { old = p[JQ_COVER] p[JQ_COVER] = 0 i = _expr(p) if p[JQ_COVER] { return jswrong(p, 40, p[JQ_COVER]) } p[JQ_COVER] = old return i }
+fn _with_in(p) { old = p[JQ_NOIN] p[JQ_NOIN] = 0 i = _whole(p) p[JQ_NOIN] = old return i }
+fn _one(p) { old = p[JQ_COVER] p[JQ_COVER] = 0 i = _assign(p) if p[JQ_COVER] { return jswrong(p, 40, p[JQ_COVER]) } p[JQ_COVER] = old return i }
+fn _assign(p) {
+    k = p[JQ_K]
+    at = p[JQ_A]
+    s = nil
+    if k == JT_NAME {
+        w = p[JQ_V]
+        if w == JW_yield and p[JQ_YIELD] { return _yield(p) }
+        if w == JW_async and p[JQ_ESC] == 0 { i = _async_arrow(p, at) if i { return i } }
+        if p[JQ_V] > JW_RESERVED { if _then_arrow(p) { return _arrow(p, 0, at) } }
+    } else if k == JT_LP {
+        x = _arrow_ahead(p)
+        if x == 1 { return _arrow(p, 0, at) }
+        if x == 2 { s = _saved(p) }
+    }
+    old = p[JQ_COVER]
+    p[JQ_COVER] = 0
+    i = _cond(p)
+    if s_is(s) { if p[JQ_K] == JT_ARROW and p[JQ_NL] == 0 or p[JQ_ERR] and s[15] == 0 { if _was_arrow(p, s) { _back(p, s) return _arrow(p, 0, at) } } }
+    k = p[JQ_K]
+    if k >= JT_SET and k < JT_ADD {
+        t = jsk(p, i)
+        if k == JT_SET and (t == JA_ARRAY or t == JA_OBJECT) and jsnflags(p, i) & 128 == 0 { _pattern(p, i) p[JQ_COVER] = 0 } else { _target(p, i, k) }
+        if t == JA_ID { _changes(p, i) }
+        jsadvance(p)
+        r = _assign(p)
+        i = _node2(p, JA_ASSIGN, at, i | r << 32)
+        _op(p, i, k)
+        p[JQ_ASSIGNS] = p[JQ_ASSIGNS] + 1
+    }
+    if p[JQ_COVER] == 0 { p[JQ_COVER] = old }
+    return i
+}
+fn s_is(s) { return kind(s) == 3 }
+# After an expression in brackets: was it the head of an arrow function? Also if the text made no sense as an expression
+fn _was_arrow(p, s) {
+    if p[JQ_ERR] == 0 or p[JQ_ERR] == s[15] { return 1 }
+    # The words up to the other end of the bracket, one after the other
+    e = p[JQ_ERR]
+    a = p[JQ_ERRAT]
+    p[JQ_I] = s[0] p[JQ_K] = s[1] p[JQ_ERR] = 0
+    deep = 0
+    r = 0
+    loop {
+        k = p[JQ_K]
+        if k == JT_END { break }
+        if k == JT_LP or k == JT_LB or k == JT_LC { deep += 1 }
+        if k == JT_RP or k == JT_RB or k == JT_RC { deep -= 1 if deep == 0 { r = jsadvance(p) == JT_ARROW break } }
+        jsadvance(p)
+    }
+    if r { return 1 }
+    p[JQ_ERR] = 0
+    jswrong(p, e, a)
+    return 0
+}
+fn _changes(p, i) { _mark(p, i, 1) }
+# What can stand left of = and in for (... of
+fn _target(p, i, k) {
+    t = jsk(p, i)
+    if t == JA_ID {
+        w = jsgeta(p, i)
+        if p[JQ_STRICT] and (w == JW_eval or w == JW_arguments) { return jswrong(p, 20, jsplace(p, i)) }
+        if w >= JW_P_this and w <= JW_P_home { return jswrong(p, 41, jsplace(p, i)) }
+        return 1
+    }
+    if t == JA_DOT or t == JA_INDEX or t == JA_PDOT { return 1 }
+    # f() = 1 is a mistake only when it runs, in old pages
+    if t == JA_CALL and not p[JQ_STRICT] and k < JT_SET + 13 { return 1 }
+    return jswrong(p, 41, jsplace(p, i))
+}
+# [a, b] and {a, b} as something values are put into
+fn _pattern(p, i) {
+    t = jsk(p, i)
+    if (t == JA_ARRAY or t == JA_OBJECT) and jsnflags(p, i) & 128 { return jswrong(p, 41, jsplace(p, i)) }
+    if t == JA_ARRAY {
+        e = jsgeta(p, i)
+        while e {
+            k = jsk(p, e)
+            if k == JA_SPREAD {
+                if jsnext(p, e) or jsnflags(p, i) & 2 { return jswrong(p, 42, jsplace(p, e)) }
+                x = jsgeta(p, e)
+                if jsk(p, x) == JA_ASSIGN { return jswrong(p, 42, jsplace(p, e)) }
+                _pattern(p, x)
+            } else if k != JA_HOLE { _pattern_part(p, e) }
+            e = jsnext(p, e)
+        }
+        return 1
+    }
+    if t == JA_OBJECT {
+        e = jsgeta(p, i)
+        while e {
+            k = jsop(p, e)
+            if k == 3 {
+                x = jsgetb(p, e)
+                if jsnext(p, e) or jsnflags(p, i) & 2 or jsk(p, x) == JA_OBJECT or jsk(p, x) == JA_ARRAY or jsk(p, x) == JA_ASSIGN { return jswrong(p, 42, jsplace(p, e)) }
+                _target(p, x, JT_SET)
+                if jsk(p, x) == JA_ID { _changes(p, x) }
+            } else if k == 0 or k == 5 or k == 6 { _pattern_part(p, jsgetb(p, e)) } else { return jswrong(p, 41, jsplace(p, e)) }
+            e = jsnext(p, e)
+        }
+        return 1
+    }
+    _target(p, i, JT_SET + 13)
+    if t == JA_ID { _changes(p, i) }
+    return 1
+}
+fn _pattern_part(p, e) {
+    if jsk(p, e) == JA_ASSIGN and jsop(p, e) == JT_SET and jsnflags(p, e) & 128 == 0 { x = jsgeta(p, e) if jsk(p, x) != JA_ARRAY and jsk(p, x) != JA_OBJECT { return _pattern(p, x) } return 1 }
+    return _pattern(p, e)
+}
+fn _yield(p) {
+    at = p[JQ_A]
+    if p[JQ_YIELD] == 2 { return jswrong(p, 43, at) }
+    jsadvance(p)
+    k = p[JQ_K]
+    p[JQ_ASSIGNS] = p[JQ_ASSIGNS] + 1
+    i = jsnode(p, JA_YIELD, at)
+    if p[JQ_NL] or k == JT_RP or k == JT_RB or k == JT_RC or k == JT_COMMA or k == JT_SEMI or k == JT_END or k == JT_COLON or _isword(p, JW_in) or _isword(p, JW_of) { return i }
+    if k == JT_MUL { jsadvance(p) _mark(p, i, 16) }
+    x = _assign(p)
+    return _a(p, i, x)
+}
+fn _await(p) {
+    at = p[JQ_A]
+    if p[JQ_AWAIT] == 2 { return jswrong(p, 44, at) }
+    jsadvance(p)
+    p[JQ_ASSIGNS] = p[JQ_ASSIGNS] + 1
+    if p[JQ_FUN] == 0 { _fflag(p, JFN_ASYNC) }
+    x = _unary(p)
+    return _node2(p, JA_AWAIT, at, x)
+}
+fn _cond(p) {
+    at = p[JQ_A]
+    i = _binary(p, 0)
+    if p[JQ_K] != JT_Q { return i }
+    jsadvance(p)
+    old = p[JQ_NOIN]
+    p[JQ_NOIN] = 0
+    x = _one(p)
+    p[JQ_NOIN] = old
+    _need(p, JT_COLON)
+    y = _one(p)
+    i = _node2(p, JA_COND, at, i | x << 32)
+    return _c(p, i, y)
+}
+# Signs that bind tighter than `least`
+fn _binary(p, least) {
+    at = p[JQ_A]
+    if p[JQ_K] == JT_PRIV {
+        # #x in o
+        w = p[JQ_V]
+        i = _private(p)
+        if not _isword(p, JW_in) or least >= 8 or p[JQ_NOIN] { return jswrong(p, 45, at) }
+        jsadvance(p)
+        r = _binary(p, 8)
+        i = _node2(p, JA_PIN, at, i | r << 32)
+    } else { i = _unary(p) }
+    mixed = 0
+    loop {
+        k = p[JQ_K]
+        if k == JT_NAME {
+            if p[JQ_ESC] { return i }
+            if p[JQ_V] == JW_in and p[JQ_NOIN] == 0 { k = JT_IN } else if p[JQ_V] == JW_instanceof { k = JT_INSTANCE } else { return i }
+        } else if k < JT_ADD { return i }
+        t = JTIGHT[k - JT_ADD]
+        if t <= least { return i }
+        if k == JT_POW and jsk(p, i) == JA_UNARY and jsnflags(p, i) & 128 == 0 { return jswrong(p, 46, at) }
+        if k == JT_POW and jsk(p, i) == JA_AWAIT and jsnflags(p, i) & 128 == 0 { return jswrong(p, 46, at) }
+        # ?? does not stand beside || and && without brackets
+        m = (k == JT_NULLISH) + (k == JT_LAND or k == JT_LOR) * 2
+        if m { if mixed | m == 3 { return jswrong(p, 47, at) } mixed = m x = jsk(p, i) if x == JA_LOGIC and jsnflags(p, i) & 128 == 0 { if (jsop(p, i) == JT_NULLISH) != (k == JT_NULLISH) { return jswrong(p, 47, at) } } }
+        place = p[JQ_A]
+        jsadvance(p)
+        n = p[JQ_ASSIGNS]
+        if k == JT_POW { r = _binary(p, t - 1) } else { r = _binary(p, t) }
+        if m { x = jsk(p, r) if x == JA_LOGIC and jsnflags(p, r) & 128 == 0 { if (jsop(p, r) == JT_NULLISH) != (k == JT_NULLISH) { return jswrong(p, 47, at) } } }
+        i = _node2(p, JA_BINARY - (m > 0) * -1, place, i | r << 32)
+        _op(p, i, k)
+        if p[JQ_ASSIGNS] != n { _mark(p, i, 2) }
+    }
+}
+fn _unary(p) {
+    k = p[JQ_K]
+    at = p[JQ_A]
+    if k == JT_NAME {
+        w = p[JQ_V]
+        if p[JQ_ESC] == 0 {
+            if w == JW_typeof or w == JW_void or w == JW_delete {
+                jsadvance(p)
+                x = _unary(p)
+                if w == JW_delete {
+                    if p[JQ_STRICT] and jsk(p, x) == JA_ID { return jswrong(p, 48, at) }
+                    if jsk(p, x) == JA_PDOT { return jswrong(p, 48, at) }
+                    if jsk(p, x) == JA_CHAIN { if jsk(p, jsgeta(p, x)) == JA_PDOT { return jswrong(p, 48, at) } }
+                }
+                i = _node2(p, JA_UNARY, at, x)
+                return _op(p, i, w)
+            }
+            if w == JW_await and (p[JQ_AWAIT] or p[JQ_MODE] & 4 and p[JQ_FUN] == 0) { return _await(p) }
+        }
+        return _update(p)
+    }
+    if k == JT_ADD or k == JT_SUB or k == JT_TILDE or k == JT_NOT {
+        jsadvance(p)
+        x = _unary(p)
+        # -1 is a number at once
+        if k == JT_SUB and jsk(p, x) == JA_CONST { return _value(p, JA_CONST, at, host(5, "jsn_one", jsvalue(p, x), 0)) }
+        i = _node2(p, JA_UNARY, at, x)
+        return _op(p, i, k)
+    }
+    if k == JT_INC or k == JT_DEC {
+        jsadvance(p)
+        x = _unary(p)
+        _target(p, x, k)
+        if jsk(p, x) == JA_ID { _changes(p, x) }
+        p[JQ_ASSIGNS] = p[JQ_ASSIGNS] + 1
+        i = _node2(p, JA_UPDATE, at, x)
+        return _mark(p, _op(p, i, k), 1)
+    }
+    return _update(p)
+}
+fn _update(p) {
+    at = p[JQ_A]
+    x = _reach(p, 1)
+    k = p[JQ_K]
+    if (k == JT_INC or k == JT_DEC) and p[JQ_NL] == 0 {
+        _target(p, x, k)
+        if jsk(p, x) == JA_ID { _changes(p, x) }
+        jsadvance(p)
+        p[JQ_ASSIGNS] = p[JQ_ASSIGNS] + 1
+        i = _node2(p, JA_UPDATE, at, x)
+        return _op(p, i, k)
+    }
+    return x
+}
+# a.b, a[b], a(b), a`b` and a?.b. calls: 0 behind new, where the first bracket belongs to new
+fn _reach(p, calls) {
+    at = p[JQ_A]
+    i = _first(p)
+    chain = 0
+    if jsk(p, i) == JA_FUNC and jsnflags(p, i) & 128 == 0 { if jsfn(p, jsgeta(p, i), 0) & JFN_ARROW { return i } }
+    loop {
+        k = p[JQ_K]
+        place = p[JQ_A]
+        if k == JT_QDOT {
+            if not calls { return jswrong(p, 49, place) }
+            chain = 1
+            jsadvance(p)
+            k = p[JQ_K]
+            if k == JT_LP { i = _called(p, i, at) _mark(p, i, 1) continue }
+            if k == JT_LB { i = _indexed(p, i, place) _mark(p, i, 1) continue }
+            if k == JT_TICK { return jswrong(p, 49, place) }
+            i = _dotted(p, i, place)
+            _mark(p, i, 1)
+            continue
+        }
+        if k == JT_DOT { jsadvance(p) i = _dotted(p, i, place) continue }
+        if k == JT_LB { i = _indexed(p, i, place) continue }
+        if k == JT_LP and calls { i = _called(p, i, at) continue }
+        if k == JT_TICK {
+            if chain { return jswrong(p, 49, place) }
+            t = _template(p, 1)
+            i = _node2(p, JA_TAGGED, at, i | t << 32)
+            continue
+        }
+        break
+    }
+    if jsk(p, i) == JA_SUPER { return jswrong(p, 50, at) }
+    if chain { return _node2(p, JA_CHAIN, at, i) }
+    return i
+}
+fn _dotted(p, i, at) {
+    k = p[JQ_K]
+    if k == JT_PRIV {
+        if jsk(p, i) == JA_SUPER { return jswrong(p, 50, at) }
+        w = _private(p)
+        return _node2(p, JA_PDOT, at, i | w << 32)
+    }
+    if k != JT_NAME { return jswrong(p, 51, p[JQ_A]) }
+    v = _value(p, JA_STR, p[JQ_A], jsword_value(p, p[JQ_V]))
+    jsadvance(p)
+    return _node2(p, JA_DOT, at, i | v << 32)
+}
+fn _indexed(p, i, at) {
+    jsadvance(p)
+    x = _with_in(p)
+    _need(p, JT_RB)
+    if jsk(p, x) == JA_STR and jsnflags(p, x) & 128 == 0 { if jsatomic(p, jsvalue(p, x)) { return _node2(p, JA_DOT, at, i | x << 32) } }
+    return _node2(p, JA_INDEX, at, i | x << 32)
+}
+# Whether a text is a name and not the number of an element
+fn jsatomic(p, v) { h = p[JQ_H] if get8(h, (v & JLOW) << 3) & JATOMFLAG == 0 { return 0 } return jsindex(h, v) < 0 }
+# The number from 0 to 2^32 - 2 that a text is, or -1
+fn jsindex(h, v) {
+    n = jslen(h, v)
+    if n == 0 or n > 10 { return -1 }
+    p = jsbase(h, v)
+    if p >> 40 { return -1 }
+    c = h[p]
+    if c < '0' or c > '9' { return -1 }
+    if c == '0' { if n == 1 { return 0 } return -1 }
+    x = 0
+    for i in p .. p + n { c = h[i] if c < '0' or c > '9' { return -1 } x = x * 10 + c - '0' }
+    if x > 0xfffffffe { return -1 }
+    return x
+}
+fn _private(p) {
+    # a hidden variable of the class, called like the name with its #
+    w = jsword_bytes(p, p[JQ_V])
+    x = jsword(p, join("#", w), 0, len(w) + 1)
+    i = _id(p, x, p[JQ_A])
+    if kind(p[JQ_PRIV]) == 0 { return jswrong(p, 52, p[JQ_A]) }
+    jsadvance(p)
+    return i
+}
+# The values of a call, up to its bracket: the first of a row, or 0
+fn _values(p) {
+    jsadvance(p)
+    first = 0
+    last = 0
+    old = p[JQ_NOIN]
+    p[JQ_NOIN] = 0
+    while p[JQ_K] != JT_RP and p[JQ_K] != JT_END {
+        at = p[JQ_A]
+        if p[JQ_K] == JT_DOTS { jsadvance(p) x = _one(p) x = _node2(p, JA_SPREAD, at, x) } else { x = _one(p) }
+        if last { _link(p, last, x) } else { first = x }
+        last = x
+        if p[JQ_K] != JT_COMMA { break }
+        jsadvance(p)
+    }
+    p[JQ_NOIN] = old
+    _need(p, JT_RP)
+    return first
+}
+fn _called(p, i, at) {
+    k = jsk(p, i)
+    if k == JA_SUPER {
+        # super(...) needs the function itself, what new was called with, and this
+        if not (_ctor(p) & JFN_DERIVED) { return jswrong(p, 50, at) }
+        x = _id(p, JW_P_func, at)
+        y = _id(p, JW_P_new, at)
+        z = _id(p, JW_P_this, at)
+        _a(p, i, x) _b(p, i, y) _e(p, i, z)
+    }
+    n = p[JQ_ASSIGNS]
+    v = _values(p)
+    if k == JA_ID { if jsgeta(p, i) == JW_eval and jsnflags(p, i) & 128 == 0 { _open_all(p) p[JQ_ASSIGNS] = p[JQ_ASSIGNS] + 1 } }
+    x = _node2(p, JA_CALL, at, i | v << 32)
+    if p[JQ_ASSIGNS] != n { _mark(p, x, 2) }
+    return x
+}
+# Flags of the method around, through arrow functions
+fn _ctor(p) {
+    s = p[JQ_SCOPE]
+    loop {
+        if jssc(p, s, 0) == JSC_PARAMS { x = jsfn(p, jssc(p, s, 8), 0) if x & JFN_ARROW == 0 { return x } }
+        if s == 0 { return p[JQ_OUTER] }
+        s = jssc(p, s, 4)
+    }
+}
+fn _template(p, tagged) {
+    at = p[JQ_A]
+    i = jsnode(p, JA_TEMPLATE, at)
+    x = _template_piece(p, p[JQ_I])
+    _a(p, i, x)
+    last = x
+    loop {
+        if p[JQ_ERR] { return i }
+        if jsvalue(p, last) == JUNDEF and not tagged { return jswrong(p, 7, at) }
+        if p[JQ_K] == JT_TICK { break }
+        jsadvance(p)
+        e = _with_in(p)
+        if p[JQ_K] != JT_RC { return jswrong(p, 32, p[JQ_A]) }
+        _link(p, last, e)
+        x = _template_piece(p, p[JQ_A] + 1)
+        _link(p, e, x)
+        last = x
+    }
+    jsadvance(p)
+    return i
+}
+fn _first(p) {
+    k = p[JQ_K]
+    at = p[JQ_A]
+    if k == JT_NAME { return _first_name(p) }
+    if k == JT_NUM { i = _value(p, JA_CONST, at, p[JQ_V]) jsadvance(p) return i }
+    if k == JT_STR { i = _value(p, JA_STR, at, p[JQ_V]) if p[JQ_ESC] { _mark(p, i, 32) } jsadvance(p) return i }
+    if k == JT_LP {
+        jsadvance(p)
+        old = p[JQ_NOIN]
+        p[JQ_NOIN] = 0
+        i = _expr(p)
+        p[JQ_NOIN] = old
+        if p[JQ_COVER] and jsk(p, i) != JA_OBJECT and jsk(p, i) != JA_ARRAY { return jswrong(p, 40, p[JQ_COVER]) }
+        _need(p, JT_RP)
+        if p[JQ_COVER] and p[JQ_K] != JT_ARROW { return jswrong(p, 40, p[JQ_COVER]) }
+        return _mark(p, i, 128)
+    }
+    if k == JT_LC { return _object(p) }
+    if k == JT_LB { return _array(p) }
+    if k == JT_TICK { return _template(p, 0) }
+    if k == JT_DIV or k == JT_SET + 4 { return jsread_regex(p) }
+    if k == JT_BIG { i = _value(p, JA_BIG, at, jslatin(p[JQ_H], p[JQ_V])) jsadvance(p) return i }
+    if k == JT_END { return jswrong(p, 53, at) }
+    return jswrong(p, 54, at)
+}
+fn _first_name(p) {
+    w = p[JQ_V]
+    at = p[JQ_A]
+    if w > JW_RESERVED {
+        if w == JW_async and p[JQ_ESC] == 0 { x = _peek(p) if x & 511 == JT_NAME and x >> 16 == JW_function { jsadvance(p) return _function_expr(p, at, JFN_ASYNC) } }
+        if w == JW_arguments and p[JQ_FIELD] { if _ctor(p) & JFN_FIELDS { return jswrong(p, 55, at) } }
+        w = _name(p)
+        return _id(p, w, at)
+    }
+    if p[JQ_ESC] { return jswrong(p, 39, at) }
+    if w == JW_this { jsadvance(p) return _id(p, JW_P_this, at) }
+    if w == JW_function { return _function_expr(p, at, 0) }
+    if w == JW_null { jsadvance(p) return _value(p, JA_CONST, at, JNULL) }
+    if w == JW_true { jsadvance(p) return _value(p, JA_CONST, at, JTRUE) }
+    if w == JW_false { jsadvance(p) return _value(p, JA_CONST, at, JFALSE) }
+    if w == JW_new { return _new(p) }
+    if w == JW_class { return _class(p, 0) }
+    if w == JW_super {
+        jsadvance(p)
+        i = jsnode(p, JA_SUPER, at)
+        k = p[JQ_K]
+        if k == JT_LP { return i }
+        if k != JT_DOT and k != JT_LB { return jswrong(p, 50, at) }
+        if _ctor(p) & (JFN_METHOD | JFN_FIELDS) == 0 { return jswrong(p, 50, at) }
+        x = _id(p, JW_P_home, at)
+        y = _id(p, JW_P_this, at)
+        _a(p, i, x)
+        return _b(p, i, y)
+    }
+    if w == JW_import {
+        jsadvance(p)
+        if p[JQ_K] == JT_DOT {
+            jsadvance(p)
+            if not _isword(p, JW_meta) or p[JQ_MODE] & 4 == 0 { return jswrong(p, 56, at) }
+            jsadvance(p)
+            return jsnode(p, JA_META, at)
+        }
+        if p[JQ_K] != JT_LP { return jswrong(p, 56, at) }
+        jsadvance(p)
+        x = _with_in_one(p)
+        if p[JQ_K] == JT_COMMA { jsadvance(p) if p[JQ_K] != JT_RP { _with_in_one(p) if p[JQ_K] == JT_COMMA { jsadvance(p) } } }
+        _need(p, JT_RP)
+        return _node2(p, JA_IMPORT, at, x)
+    }
+    return jswrong(p, 54, at)
+}
+fn _with_in_one(p) { old = p[JQ_NOIN] p[JQ_NOIN] = 0 i = _one(p) p[JQ_NOIN] = old return i }
+fn _new(p) {
+    at = p[JQ_A]
+    jsadvance(p)
+    if p[JQ_K] == JT_DOT {
+        jsadvance(p)
+        if not _isword(p, JW_target) { return jswrong(p, 57, at) }
+        # only inside of functions
+        s = p[JQ_SCOPE]
+        x = _ctor(p)
+        if x == 0 and not (p[JQ_MODE] & 16) { if not _in_function(p) { return jswrong(p, 57, at) } }
+        jsadvance(p)
+        return _id(p, JW_P_new, at)
+    }
+    if _isword(p, JW_import) { return jswrong(p, 56, at) }
+    f = _reach(p, 0)
+    v = 0
+    if p[JQ_K] == JT_LP { v = _values(p) }
+    return _node2(p, JA_NEW, at, f | v << 32)
+}
+fn _in_function(p) {
+    s = p[JQ_SCOPE]
+    loop {
+        if jssc(p, s, 0) == JSC_PARAMS { if jsfn(p, jssc(p, s, 8), 0) & JFN_ARROW == 0 { return 1 } }
+        if s == 0 { return 0 }
+        s = jssc(p, s, 4)
+    }
+}
+fn _array(p) {
+    at = p[JQ_A]
+    i = jsnode(p, JA_ARRAY, at)
+    jsadvance(p)
+    old = p[JQ_NOIN]
+    p[JQ_NOIN] = 0
+    last = 0
+    loop {
+        k = p[JQ_K]
+        if k == JT_RB or k == JT_END { break }
+        x = p[JQ_A]
+        if k == JT_COMMA { e = jsnode(p, JA_HOLE, x) jsadvance(p) } else {
+            if k == JT_DOTS { jsadvance(p) e = _assign(p) e = _node2(p, JA_SPREAD, x, e) } else { e = _assign(p) }
+            if p[JQ_K] == JT_COMMA { jsadvance(p) if k == JT_DOTS and p[JQ_K] == JT_RB { _mark(p, i, 2) } } else if p[JQ_K] != JT_RB { break }
+        }
+        if last { _link(p, last, e) } else { _a(p, i, e) }
+        last = e
+    }
+    p[JQ_NOIN] = old
+    _need(p, JT_RB)
+    return i
+}
+# The name of a property, before the : or the bracket. A node STR, CONST, or any expression if it stood in [ ] (then 1 << 32 with it)
+fn _key(p) {
+    k = p[JQ_K]
+    at = p[JQ_A]
+    if k == JT_NAME { i = _value(p, JA_STR, at, jsword_value(p, p[JQ_V])) jsadvance(p) return i }
+    if k == JT_STR { i = _value(p, JA_STR, at, p[JQ_V]) jsadvance(p) return i }
+    if k == JT_NUM { i = _value(p, JA_CONST, at, p[JQ_V]) jsadvance(p) return i }
+    if k == JT_BIG { i = _value(p, JA_BIG, at, jslatin(p[JQ_H], p[JQ_V])) jsadvance(p) return i }
+    if k == JT_LB { jsadvance(p) old = p[JQ_NOIN] p[JQ_NOIN] = 0 i = _one(p) p[JQ_NOIN] = old _need(p, JT_RB) return i | 1 << 32 }
+    return jswrong(p, 51, at)
+}
+fn _object(p) {
+    at = p[JQ_A]
+    i = jsnode(p, JA_OBJECT, at)
+    jsadvance(p)
+    last = 0
+    protos = 0
+    while p[JQ_K] != JT_RC and p[JQ_K] != JT_END {
+        e = _property(p)
+        if jsop(p, e) == 0 and jsnflags(p, e) & 4 == 0 { x = jsgeta(p, e) if jsk(p, x) == JA_STR { if jsvalue(p, x) == _under(p) { protos += 1 if protos == 2 and p[JQ_COVER] == 0 { p[JQ_COVER] = jsplace(p, e) } } } }
+        if last { _link(p, last, e) } else { _a(p, i, e) }
+        last = e
+        if p[JQ_K] != JT_COMMA { break }
+        jsadvance(p)
+        if jsop(p, e) == 3 and p[JQ_K] == JT_RC { _mark(p, i, 2) }
+    }
+    _need(p, JT_RC)
+    return i
+}
+fn _under(p) { return jsword_value(p, jsword(p, "__proto__", 0, 9)) }
+fn _property(p) {
+    at = p[JQ_A]
+    e = jsnode(p, JA_PROP, at)
+    k = p[JQ_K]
+    if k == JT_DOTS { jsadvance(p) old = p[JQ_NOIN] p[JQ_NOIN] = 0 x = _assign(p) p[JQ_NOIN] = old return _b(p, _op(p, e, 3), x) }
+    fl = 0
+    w = 0
+    if k == JT_NAME and p[JQ_ESC] == 0 { w = p[JQ_V] }
+    if w == JW_get or w == JW_set or w == JW_async {
+        x = _peek(p) & 255
+        if x != JT_COMMA and x != JT_COLON and x != JT_LP and x != JT_RC and x != JT_SET and x != JT_END and not (w == JW_async and _peek(p) & 256) {
+            jsadvance(p)
+            if w == JW_async { fl = JFN_ASYNC } else {
+                a = _key(p)
+                _keyed(p, e, a)
+                f = _function(p, JFN_METHOD | JFN_GETSET, at, 0)
+                if _many(p, f) != (w == JW_set) or jsfn(p, f, 0) & JFN_REST { return jswrong(p, 58, at) }
+                _b(p, e, _node2(p, JA_FUNC, at, f))
+                return _op(p, e, 1 + (w == JW_set))
+            }
+        }
+    }
+    if p[JQ_K] == JT_MUL { jsadvance(p) fl = fl | JFN_GEN }
+    word = p[JQ_K]
+    a = _key(p)
+    _keyed(p, e, a)
+    if p[JQ_K] == JT_LP or fl { f = _function(p, JFN_METHOD | fl, at, 0) _b(p, e, _node2(p, JA_FUNC, at, f)) return _op(p, e, 4) }
+    if p[JQ_K] == JT_COLON { jsadvance(p) old = p[JQ_NOIN] p[JQ_NOIN] = 0 x = _assign(p) p[JQ_NOIN] = old return _b(p, e, x) }
+    if word != JT_NAME { return jswrong(p, 34, p[JQ_A]) }
+    # {a} and, in a pattern, {a = 1}
+    w = jsword_of(p, a)
+    if w <= JW_await { if _reserved(p, w) { return jswrong(p, 39, at) } }
+    if w == JW_arguments and p[JQ_FIELD] { if _ctor(p) & JFN_FIELDS { return jswrong(p, 55, at) } }
+    x = _id(p, w, at)
+    if p[JQ_K] == JT_SET {
+        if p[JQ_COVER] == 0 { p[JQ_COVER] = at + 1 }
+        jsadvance(p)
+        cover = p[JQ_COVER]
+        old = p[JQ_NOIN]
+        p[JQ_NOIN] = 0
+        y = _one(p)
+        p[JQ_NOIN] = old
+        p[JQ_COVER] = cover
+        x = _op(p, _node2(p, JA_ASSIGN, at, x | y << 32), JT_SET)
+        p[JQ_ASSIGNS] = p[JQ_ASSIGNS] + 1
+        _b(p, e, x)
+        return _op(p, e, 6)
+    }
+    _b(p, e, x)
+    return _op(p, e, 5)
+}
+fn _keyed(p, e, a) { _a(p, e, a & JLOW) if a >> 32 { _mark(p, e, 4) } return e }
+# The word of a node STR that was a name
+fn jsword_of(p, a) { b = jsutf8(p[JQ_H], jsvalue(p, a)) return jsword(p, b, 0, len(b)) }
+
+# ---- functions
+fn _function_expr(p, at, fl) {
+    jsadvance(p)
+    if p[JQ_K] == JT_MUL { jsadvance(p) fl = fl | JFN_GEN }
+    w = 0
+    s = 0
+    if p[JQ_K] == JT_NAME {
+        y = p[JQ_YIELD] a = p[JQ_AWAIT] st = p[JQ_STATIC]
+        p[JQ_YIELD] = fl & JFN_GEN != 0 p[JQ_AWAIT] = fl & JFN_ASYNC != 0 p[JQ_STATIC] = 0
+        place = p[JQ_A]
+        w = _name(p)
+        p[JQ_YIELD] = y p[JQ_AWAIT] = a p[JQ_STATIC] = st
+        # its own name is known inside of it, in a scope between
+        s = _scope(p, JSC_NAME)
+        _declare(p, w, JD_FNAME, place)
+        fl = fl | JFN_NAMED
+    }
+    f = _function(p, fl | JFN_EXPR, at, w)
+    if s { _close(p) }
+    i = _node2(p, JA_FUNC, at, f | s << 32)
+    return i
+}
+fn _begin(p, fl, at, w) {
+    f = p[JQ_FN]
+    _grow(p, JQ_F, f * 80 + 80)
+    b = p[JQ_F]
+    x = f * 80
+    for i in 0 .. 10 { set8(b, x + i * 8, 0) }
+    if p[JQ_STRICT] { fl = fl | JFN_STRICT }
+    set4(b, x, fl) set4(b, x + 4, w) set4(b, x + 24, at) set4(b, x + 36, p[JQ_FUN])
+    set8(b, x + 40, JUNDEF)
+    p[JQ_FN] = f + 1
+    return f
+}
+# What belongs to the function around, put away while another one is read
+fn _aside(p, f, fl) {
+    s = list(12)
+    s[0] = p[JQ_FUN] s[1] = p[JQ_STRICT] s[2] = p[JQ_YIELD] s[3] = p[JQ_AWAIT] s[4] = p[JQ_LABELS] s[5] = p[JQ_LOOPS] s[6] = p[JQ_ASSIGNS] s[7] = p[JQ_NOIN] s[8] = p[JQ_COVER] s[9] = p[JQ_STATIC]
+    p[JQ_FUN] = f p[JQ_LABELS] = nil p[JQ_LOOPS] = 0 p[JQ_NOIN] = 0 p[JQ_COVER] = 0
+    if fl & JFN_ARROW == 0 { p[JQ_YIELD] = fl & JFN_GEN != 0 p[JQ_AWAIT] = fl & JFN_ASYNC != 0 p[JQ_STATIC] = 0 } else { if fl & JFN_ASYNC { p[JQ_AWAIT] = 1 } }
+    return s
+}
+fn _aside_back(p, s) { p[JQ_FUN] = s[0] p[JQ_STRICT] = s[1] p[JQ_YIELD] = s[2] p[JQ_AWAIT] = s[3] p[JQ_LABELS] = s[4] p[JQ_LOOPS] = s[5] p[JQ_ASSIGNS] = s[6] p[JQ_NOIN] = s[7] p[JQ_COVER] = s[8] p[JQ_STATIC] = s[9] }
+# From the bracket of its parameters to the end of its body. Returns its number
+fn _function(p, fl, at, w) {
+    f = _begin(p, fl, at, w)
+    s = _aside(p, f, fl)
+    _scope(p, JSC_PARAMS)
+    jsfn_set(p, f, 16, p[JQ_SCOPE])
+    if p[JQ_K] != JT_LP { jswrong(p, 35, p[JQ_A]) }
+    # yield and await mean nothing among the parameters
+    y = p[JQ_YIELD] a = p[JQ_AWAIT]
+    if y { p[JQ_YIELD] = 2 }
+    if a { p[JQ_AWAIT] = 2 }
+    _params(p, f)
+    p[JQ_YIELD] = y p[JQ_AWAIT] = a
+    _body(p, f, s)
+    return f
+}
+fn _params(p, f) {
+    jsadvance(p)
+    last = 0
+    n = 0
+    counts = 1
+    while p[JQ_K] != JT_RP and p[JQ_K] != JT_END {
+        at = p[JQ_A]
+        if p[JQ_K] == JT_DOTS {
+            jsadvance(p)
+            x = _binding(p, JD_PARAM)
+            x = _node2(p, JA_SPREAD, at, x)
+            _fflag(p, JFN_COMPLEX | JFN_REST)
+            counts = 0
+            if p[JQ_K] != JT_RP { jswrong(p, 42, at) }
+        } else {
+            if p[JQ_K] != JT_NAME { _fflag(p, JFN_COMPLEX) }
+            x = _binding(p, JD_PARAM)
+            if p[JQ_K] == JT_SET { jsadvance(p) y = _one(p) x = _op(p, _node2(p, JA_ASSIGN, at, x | y << 32), JT_SET) _fflag(p, JFN_COMPLEX) counts = 0 }
+            n += counts
+        }
+        if last { _link(p, last, x) } else { jsfn_set(p, f, 8, x) }
+        last = x
+        if p[JQ_K] != JT_COMMA { break }
+        jsadvance(p)
+    }
+    jsfn_set(p, f, 32, n)
+    _need(p, JT_RP)
+}
+fn _many(p, f) { n = 0 x = jsfn(p, f, 8) while x { n += 1 x = jsnext(p, x) } return n }
+# A name or a pattern that declares names
+fn _binding(p, kind_) {
+    at = p[JQ_A]
+    k = p[JQ_K]
+    if k == JT_NAME {
+        w = _name(p)
+        if kind_ == JD_PARAM {
+            if jslookup(p, p[JQ_SCOPE], w) { _twice(p, at) }
+        }
+        _declare(p, w, kind_, at)
+        i = _id(p, w, at)
+        return i
+    }
+    if k == JT_LB {
+        i = jsnode(p, JA_ARRAY, at)
+        jsadvance(p)
+        last = 0
+        while p[JQ_K] != JT_RB and p[JQ_K] != JT_END {
+            x = p[JQ_A]
+            if p[JQ_K] == JT_COMMA { e = jsnode(p, JA_HOLE, x) jsadvance(p) } else {
+                if p[JQ_K] == JT_DOTS { jsadvance(p) e = _node2(p, JA_SPREAD, x, _binding(p, kind_)) if p[JQ_K] != JT_RB { jswrong(p, 42, x) } } else { e = _with_default(p, _binding(p, kind_), x) }
+                if p[JQ_K] == JT_COMMA { jsadvance(p) } else if p[JQ_K] != JT_RB { break }
+            }
+            if last { _link(p, last, e) } else { _a(p, i, e) }
+            last = e
+        }
+        _need(p, JT_RB)
+        return i
+    }
+    if k != JT_LC { return jswrong(p, 38, at) }
+    i = jsnode(p, JA_OBJECT, at)
+    jsadvance(p)
+    last = 0
+    while p[JQ_K] != JT_RC and p[JQ_K] != JT_END {
+        x = p[JQ_A]
+        e = jsnode(p, JA_PROP, x)
+        if p[JQ_K] == JT_DOTS { jsadvance(p) if p[JQ_K] != JT_NAME { jswrong(p, 38, x) } _b(p, _op(p, e, 3), _binding(p, kind_)) if p[JQ_K] != JT_RC { jswrong(p, 42, x) } } else {
+            word = p[JQ_K]
+            a = _key(p)
+            _keyed(p, e, a)
+            if p[JQ_K] == JT_COLON { jsadvance(p) y = p[JQ_A] _b(p, e, _with_default(p, _binding(p, kind_), y)) } else {
+                if word != JT_NAME { jswrong(p, 34, p[JQ_A]) break }
+                w = jsword_of(p, a)
+                _short(p, e, w, kind_)
+            }
+        }
+        if last { _link(p, last, e) } else { _a(p, i, e) }
+        last = e
+        if p[JQ_K] != JT_COMMA { break }
+        jsadvance(p)
+    }
+    _need(p, JT_RC)
+    return i
+}
+fn _short(p, e, w, kind_) {
+    at = jsplace(p, e)
+    if w <= JW_await { if _reserved(p, w) { return jswrong(p, 39, at) } }
+    if kind_ == JD_PARAM { if jslookup(p, p[JQ_SCOPE], w) { _twice(p, at) } }
+    _declare(p, w, kind_, at)
+    y = _id(p, w, at)
+    _b(p, e, _with_default(p, y, at))
+    return _op(p, e, 5)
+}
+fn _with_default(p, x, at) { if p[JQ_K] != JT_SET { return x } jsadvance(p) old = p[JQ_NOIN] p[JQ_NOIN] = 0 y = _one(p) p[JQ_NOIN] = old return _op(p, _node2(p, JA_ASSIGN, at, x | y << 32), JT_SET) }
+# The same name for two parameters: only plain functions of old code can have that. Whether it is one shows at its end
+fn _twice(p, at) { if p[JQ_PATTERN] == 0 { p[JQ_PATTERN] = at + 1 } }
+fn _body(p, f, s) {
+    fl = jsfn(p, f, 0)
+    twice = p[JQ_PATTERN]
+    p[JQ_PATTERN] = 0
+    if twice and (fl & (JFN_ARROW | JFN_METHOD | JFN_COMPLEX) or p[JQ_STRICT]) { jswrong(p, 22, twice - 1) }
+    if fl & JFN_COMPLEX { _scope(p, JSC_BODY) }
+    jsfn_set(p, f, 20, p[JQ_SCOPE])
+    at = p[JQ_A]
+    if p[JQ_K] != JT_LC { return jswrong(p, 36, at) }
+    was = p[JQ_STRICT]
+    # An octal number before "use strict" is a mistake too
+    p[JQ_OCTAL] = 0
+    jsadvance(p)
+    x = _directives(p)
+    if p[JQ_STRICT] and not was {
+        jsfn_set(p, f, 0, jsfn(p, f, 0) | JFN_STRICT)
+        if fl & JFN_COMPLEX { jswrong(p, 59, at) }
+        if twice { jswrong(p, 22, twice - 1) }
+        d = jssc(p, jsfn(p, f, 16), 12)
+        while d { w = jsdecl(p, d, 0) if jsdecl(p, d, 4) == JD_PARAM and (w == JW_eval or w == JW_arguments or w <= JW_STRICT) { jswrong(p, 20, at) } d = jsdecl(p, d, 12) }
+    }
+    if p[JQ_STRICT] { w = jsfn(p, f, 4) if w and fl & JFN_METHOD == 0 and (w == JW_eval or w == JW_arguments or w <= JW_STRICT) { jswrong(p, 20, at) } }
+    n = _statements(p, JT_RC, x)
+    jsfn_set(p, f, 12, n)
+    jsfn_set(p, f, 28, p[JQ_A] + 1)
+    if p[JQ_K] != JT_RC { jswrong(p, 32, p[JQ_A]) }
+    if fl & JFN_COMPLEX { _close(p) }
+    _close(p)
+    _aside_back(p, s)
+    if fl & JFN_ARROW or 1 { jsadvance(p) }
+    return f
+}
+# "use strict" and others at the beginning: they are statements like others. The first of a row
+fn _directives(p) {
+    first = 0
+    last = 0
+    while p[JQ_K] == JT_STR {
+        at = p[JQ_A]
+        n = p[JQ_I] - at
+        k = _peek(p)
+        # it has to stand alone
+        x = k & 255
+        if not (x == JT_SEMI or x == JT_RC or x == JT_END or k & 256 and (x == JT_NAME and k >> 16 != JW_in and k >> 16 != JW_instanceof or x == JT_STR or x == JT_NUM or x == JT_LC or x == JT_PRIV or x == JT_NOT or x == JT_TILDE or x == JT_INC or x == JT_DEC)) { break }
+        if n == 12 { if p[JQ_T][at + 1 : at + 11] == "use strict" { p[JQ_STRICT] = 1 if p[JQ_OCTAL] & 3 { jswrong(p, 5, at) } } }
+        s = _statement(p, 1)
+        if last { _link(p, last, s) } else { first = s }
+        last = s
+    }
+    if last { return first | last << 32 }
+    return 0
+}
+fn _arrow(p, fl, at) {
+    fl = fl | JFN_ARROW | JFN_EXPR
+    f = _begin(p, fl, at, 0)
+    s = _aside(p, f, fl)
+    _scope(p, JSC_PARAMS)
+    jsfn_set(p, f, 16, p[JQ_SCOPE])
+    if p[JQ_K] == JT_NAME {
+        x = _binding(p, JD_PARAM)
+        jsfn_set(p, f, 8, x)
+        jsfn_set(p, f, 32, 1)
+    } else {
+        a = p[JQ_AWAIT] y = p[JQ_YIELD]
+        if a { p[JQ_AWAIT] = 2 }
+        if y { p[JQ_YIELD] = 2 }
+        _params(p, f)
+        p[JQ_AWAIT] = a p[JQ_YIELD] = y
+    }
+    if p[JQ_K] != JT_ARROW or p[JQ_NL] { jswrong(p, 60, p[JQ_A]) }
+    # an arrow function never is a generator itself
+    p[JQ_YIELD] = 0
+    p[JQ_AWAIT] = fl & JFN_ASYNC != 0
+    jsadvance(p)
+    if p[JQ_K] == JT_LC { _body(p, f, s) return _node2(p, JA_FUNC, at, f) }
+    if p[JQ_PATTERN] { jswrong(p, 22, p[JQ_PATTERN] - 1) }
+    if jsfn(p, f, 0) & JFN_COMPLEX { _scope(p, JSC_BODY) }
+    jsfn_set(p, f, 20, p[JQ_SCOPE])
+    p[JQ_NOIN] = s[7]
+    b = p[JQ_A]
+    x = _one(p)
+    x = _node2(p, JA_RETURN, b, x)
+    jsfn_set(p, f, 12, x)
+    jsfn_set(p, f, 28, p[JQ_LAST])
+    if jsfn(p, f, 0) & JFN_COMPLEX { _close(p) }
+    _close(p)
+    _aside_back(p, s)
+    return _node2(p, JA_FUNC, at, f)
+}
+# async x => ..., async (x) => ... . 0 if it is something else
+fn _async_arrow(p, at) {
+    x = _peek(p)
+    if x & 256 { return 0 }
+    k = x & 255
+    if k == JT_NAME {
+        if x >> 16 <= JW_RESERVED { return 0 }
+        s = _saved(p)
+        jsadvance(p)
+        if _then_arrow(p) { if p[JQ_V] == JW_await { return jswrong(p, 39, at) } return _arrow(p, JFN_ASYNC, at) }
+        _back(p, s)
+        return 0
+    }
+    if k != JT_LP { return 0 }
+    s = _saved(p)
+    jsadvance(p)
+    k = _arrow_ahead(p)
+    if k == 2 { q = _saved(p) k = _scan_arrow(p) _back(p, q) }
+    if k == 1 { return _arrow(p, JFN_ASYNC, at) }
+    _back(p, s)
+    return 0
+}
+fn _scan_arrow(p) {
+    deep = 0
+    loop {
+        k = p[JQ_K]
+        if k == JT_END { return 0 }
+        if k == JT_LP or k == JT_LB or k == JT_LC { deep += 1 }
+        if k == JT_RP or k == JT_RB or k == JT_RC { deep -= 1 if deep == 0 { return jsadvance(p) == JT_ARROW } }
+        # a template: its inside is read as words too, that is near enough
+        if k == JT_TICK { _template(p, 1) continue }
+        jsadvance(p)
+    }
+}
+
+# ---- classes
+fn _class(p, declares) {
+    at = p[JQ_A]
+    strict = p[JQ_STRICT]
+    p[JQ_STRICT] = 1
+    jsadvance(p)
+    name = 0
+    outer = 0
+    if p[JQ_K] == JT_NAME and p[JQ_V] != JW_extends {
+        place = p[JQ_A]
+        name = _name(p)
+        if declares { _declare(p, name, JD_CLASS, place) outer = _id(p, name, place) }
+    } else if declares == 1 { jswrong(p, 38, p[JQ_A]) }
+    s = _scope(p, JSC_CLASS)
+    inner = 0
+    if name { _declare(p, name, JD_CONST, at) inner = _id(p, name, at) }
+    base_ = 0
+    # what it inherits from cannot use its private names
+    if _takeword(p, JW_extends) { base_ = _reach(p, 1) }
+    old = p[JQ_PRIV]
+    if kind(old) == 0 { p[JQ_PRIV] = s }
+    field = p[JQ_FIELD]
+    p[JQ_FIELD] = 1
+    i = _class_body(p, at, base_ | s << 32)
+    p[JQ_FIELD] = field
+    p[JQ_PRIV] = old
+    # private names that no class around has
+    if kind(old) == 0 { for x in jssc(p, s, 20) .. p[JQ_RN] { w = get4(p[JQ_R], x * 16) if jsword_bytes(p, w)[0] == '#' and jslookup(p, s, w) == 0 { if not (p[JQ_MODE] & 1 and _outer_private(p, w)) { jswrong(p, 52, jsplace(p, get4(p[JQ_R], x * 16 + 4))) } } } }
+    _close(p)
+    p[JQ_STRICT] = strict
+    jsadvance(p)
+    e = jsgete(p, i)
+    _d(p, e, outer) _e(p, e, inner)
+    _a(p, i, name)
+    return i
+}
+fn _outer_private(p, w) { return 1 }
+fn _class_body(p, at, bs) {
+    s = bs >> 32
+    base_ = bs & JLOW
+    i = jsnode(p, JA_CLASS, at)
+    x = jsnode(p, JA_EMPTY, at)
+    _b(p, i, base_) _d(p, i, s) _e(p, i, x)
+    if p[JQ_K] != JT_LC { return jswrong(p, 36, p[JQ_A]) * 0 + i }
+    # functions that set the fields of an instance, and those of the class
+    _b(p, x, _begin(p, JFN_METHOD | JFN_FIELDS, at, 0))
+    _c(p, x, _begin(p, JFN_METHOD | JFN_FIELDS, at, 0))
+    jsadvance(p)
+    last = 0
+    while p[JQ_K] != JT_RC and p[JQ_K] != JT_END {
+        if p[JQ_K] == JT_SEMI { jsadvance(p) continue }
+        m = _member(p, x, base_)
+        if m == 0 { continue }
+        if last { _link(p, last, m) } else { _c(p, i, m) }
+        last = m
+    }
+    jsfn_set(p, jsgetb(p, x), 28, p[JQ_A] + 1)
+    if p[JQ_K] != JT_RC { jswrong(p, 32, p[JQ_A]) }
+    _op(p, i, 0)
+    # where the text of the class ends
+    set4(p[JQ_F], jsgetc(p, x) * 80 + 28, p[JQ_A] + 1)
+    return i
+}
+# One part of a class. 0 for its constructor, which is noted in x
+fn _member(p, x, base_) {
+    at = p[JQ_A]
+    m = jsnode(p, JA_MEMBER, at)
+    fl = 0
+    kind_ = 4
+    static_ = 0
+    if _isword(p, JW_static) {
+        k = _peek(p) & 255
+        if k == JT_LC { jsadvance(p) return _static_block(p, m, x) }
+        if k != JT_LP and k != JT_SET and k != JT_SEMI and k != JT_RC { jsadvance(p) static_ = 1 _mark(p, m, 8) }
+    }
+    w = 0
+    if p[JQ_K] == JT_NAME and p[JQ_ESC] == 0 { w = p[JQ_V] }
+    if w == JW_get or w == JW_set or w == JW_async {
+        y = _peek(p)
+        k = y & 255
+        if k != JT_LP and k != JT_SET and k != JT_SEMI and k != JT_RC and not (y & 256 and (w == JW_async or k == JT_MUL)) { jsadvance(p) if w == JW_get { kind_ = 1 fl = JFN_GETSET } if w == JW_set { kind_ = 2 fl = JFN_GETSET } if w == JW_async { fl = JFN_ASYNC } }
+    }
+    if p[JQ_K] == JT_MUL { jsadvance(p) fl = fl | JFN_GEN }
+    l = list(8)
+    l[0] = kind_ l[1] = fl l[2] = static_ l[3] = p[JQ_K] l[4] = p[JQ_A] l[5] = _member_name(p, m, kind_ | static_ << 4) l[6] = base_
+    if p[JQ_K] == JT_LP or fl { return _member_method(p, m, x, l) }
+    return _member_field(p, m, x, l)
+}
+# Reads the name of the part m. Returns it as a value, or JUNDEF if it is private or calculated
+fn _member_name(p, m, how) {
+    word = p[JQ_K]
+    place = p[JQ_A]
+    if word == JT_PRIV {
+        n = jsword_bytes(p, p[JQ_V])
+        if n == "constructor" { jswrong(p, 61, place) }
+        w = jsword(p, join("#", n), 0, len(n) + 1)
+        a = _id(p, w, place)
+        jsadvance(p)
+        _a(p, m, a)
+        _mark(p, m, 16)
+        _private_declare(p, w, how, place)
+        return JUNDEF
+    }
+    a = _key(p)
+    _keyed(p, m, a)
+    if word == JT_LB { return JUNDEF }
+    return jsvalue(p, a & JLOW)
+}
+fn _member_method(p, m, x, l) {
+    fl = l[1]
+    at = jsplace(p, m)
+    name = l[5]
+    isctor = 0
+    if l[3] != JT_PRIV and name == jsword_value(p, JW_constructor) and not l[2] {
+        if fl { jswrong(p, 61, l[4]) }
+        if jsgeta(p, x) { jswrong(p, 62, l[4]) }
+        isctor = 1
+        fl = JFN_CTOR
+        if l[6] { fl = fl | JFN_DERIVED }
+    }
+    if l[2] and name == jsword_value(p, JW_prototype) { jswrong(p, 61, l[4]) }
+    f = _function(p, JFN_METHOD | fl, at, 0)
+    if l[0] < 3 { if _many(p, f) != (l[0] == 2) or jsfn(p, f, 0) & JFN_REST { jswrong(p, 58, at) } }
+    if isctor { _a(p, x, f) return 0 }
+    _b(p, m, _node2(p, JA_FUNC, at, f))
+    return _op(p, m, l[0])
+}
+fn _member_field(p, m, x, l) {
+    word = l[3]
+    name = l[5]
+    static_ = l[2]
+    at = jsplace(p, m)
+    w = 0
+    if name == jsword_value(p, JW_constructor) or static_ and name == jsword_value(p, JW_prototype) { jswrong(p, 61, l[4]) }
+    if word == JT_LB {
+        # the value of its name is kept in a hidden variable
+        p[JQ_LAZYAT] = p[JQ_LAZYAT] + 1
+        n = join("%k", decimal(p[JQ_LAZYAT]))
+        w = jsword(p, n, 0, len(n))
+        _declare(p, w, JD_LET, at)
+        _d(p, m, _id(p, w, at))
+    }
+    if p[JQ_K] == JT_SET {
+        jsadvance(p)
+        f = jsgetb(p, x)
+        if static_ { f = jsgetc(p, x) }
+        s = _aside(p, f, JFN_METHOD)
+        c = _scope(p, JSC_PARAMS)
+        y = _one(p)
+        _close(p)
+        _aside_back(p, s)
+        _b(p, m, y)
+        _c(p, m, c)
+    }
+    if word == JT_LB { _e(p, m, _field_name(p, x, w, static_)) }
+    _semi(p)
+    return _op(p, m, 7)
+}
+# The hidden variable again, as the function that sets the fields sees it: from inside another function
+fn _field_name(p, x, w, static_) {
+    f = jsgetb(p, x)
+    if static_ { f = jsgetc(p, x) }
+    s = _aside(p, f, JFN_METHOD)
+    _scope(p, JSC_PARAMS)
+    i = _id(p, w, 0)
+    _close(p)
+    _aside_back(p, s)
+    return i
+}
+fn _private_declare(p, w, how, at) {
+    s = p[JQ_SCOPE]
+    d = jslookup(p, s, w)
+    if d {
+        # a getter and a setter can share a name, if both are static or neither is
+        old = jsdecl(p, d, 20)
+        if old & 16 == how & 16 and (old & 15 == 1 and how & 15 == 2 or old & 15 == 2 and how & 15 == 1) { return jsdecl_set(p, d, 20, 3) }
+        return jswrong(p, 22, at)
+    }
+    d = _declared(p, s, w, JD_CONST)
+    jsdecl_set(p, d, 20, how)
+}
+fn _static_block(p, m, x) {
+    f = jsgetc(p, x)
+    s = _aside(p, f, JFN_METHOD)
+    p[JQ_STATIC] = 1
+    c = _scope(p, JSC_PARAMS)
+    jsadvance(p)
+    n = _statements(p, JT_RC, 0)
+    if p[JQ_K] != JT_RC { jswrong(p, 32, p[JQ_A]) }
+    _close(p)
+    _aside_back(p, s)
+    jsadvance(p)
+    _b(p, m, n) _c(p, m, c)
+    _mark(p, m, 8)
+    return _op(p, m, 8)
+}
+
+# ---- statements
+# All up to the word that ends them. x: some that were read already, first | last << 32. Returns the first
+fn _statements(p, end, x) {
+    first = x & JLOW
+    last = x >> 32
+    while p[JQ_K] != end and p[JQ_K] != JT_END {
+        s = _statement(p, 1)
+        if last { _link(p, last, s) } else { first = s }
+        last = s
+    }
+    return first
+}
+# where: 1 in a list, where declarations can stand, 0 behind if or a loop
+fn _statement(p, where) {
+    k = p[JQ_K]
+    at = p[JQ_A]
+    if k == JT_LC { return _block(p) }
+    if k == JT_SEMI { jsadvance(p) return jsnode(p, JA_EMPTY, at) }
+    if k == JT_NAME and p[JQ_ESC] == 0 {
+        w = p[JQ_V]
+        if w <= JW_RESERVED {
+            i = _keyword(p, w, where)
+            if i { return i }
+        } else {
+            if w == JW_let {
+                x = _peek(p)
+                k = x & 255
+                if k == JT_LB or k == JT_LC and where or k == JT_NAME and (where or x & 256 == 0) and (x >> 16 > JW_RESERVED or x >> 16 == JW_let) and x >> 16 != JW_in { if not where { return jswrong(p, 63, at) } i = _vars(p, JD_LET) _semi(p) return i }
+                if k == JT_LC and x & 256 == 0 { return jswrong(p, 63, at) }
+            }
+            if w == JW_async { x = _peek(p) if x & 255 == JT_NAME and x >> 16 == JW_function and x & 256 == 0 { if not where { return jswrong(p, 63, at) } jsadvance(p) return _function_decl(p, at, JFN_ASYNC) } }
+            if _peek(p) & 255 == JT_COLON { return _labelled(p, where) }
+        }
+    }
+    x = _whole(p)
+    _semi(p)
+    return _node2(p, JA_EXPR, at, x)
+}
+fn _keyword(p, w, where) {
+    at = p[JQ_A]
+    if w == JW_var { i = _vars(p, JD_VAR) _semi(p) return i }
+    if w == JW_const { if not where { return jswrong(p, 63, at) } i = _vars(p, JD_CONST) _semi(p) return i }
+    if w == JW_function { if not where { return jswrong(p, 63, at) } return _function_decl(p, at, 0) }
+    if w == JW_class { if not where { return jswrong(p, 63, at) } i = _class(p, 1) return _node2(p, JA_CDECL, at, i) }
+    if w == JW_if {
+        jsadvance(p)
+        _need(p, JT_LP)
+        c = _with_in(p)
+        _need(p, JT_RP)
+        a = _under_if(p)
+        b = 0
+        if _takeword(p, JW_else) { b = _under_if(p) }
+        i = _node2(p, JA_IF, at, c | a << 32)
+        return _c(p, i, b)
+    }
+    if w == JW_for { return _for(p) }
+    if w == JW_while {
+        jsadvance(p)
+        _need(p, JT_LP)
+        c = _with_in(p)
+        _need(p, JT_RP)
+        b = _loop_body(p)
+        return _node2(p, JA_WHILE, at, c | b << 32)
+    }
+    if w == JW_do {
+        jsadvance(p)
+        b = _loop_body(p)
+        if not _takeword(p, JW_while) { return jswrong(p, 64, p[JQ_A]) }
+        _need(p, JT_LP)
+        c = _with_in(p)
+        _need(p, JT_RP)
+        if p[JQ_K] == JT_SEMI { jsadvance(p) }
+        return _node2(p, JA_DO, at, b | c << 32)
+    }
+    if w == JW_return {
+        if p[JQ_FUN] == 0 or p[JQ_STATIC] { return jswrong(p, 65, at) }
+        jsadvance(p)
+        x = 0
+        if p[JQ_K] != JT_SEMI and p[JQ_K] != JT_RC and p[JQ_K] != JT_END and p[JQ_NL] == 0 { x = _with_in(p) }
+        _semi(p)
+        return _node2(p, JA_RETURN, at, x)
+    }
+    if w == JW_break or w == JW_continue { return _jump(p, w, at) }
+    return _keyword2(p, w, where)
+}
+fn _keyword2(p, w, where) {
+    at = p[JQ_A]
+    if w == JW_throw {
+        jsadvance(p)
+        if p[JQ_NL] { return jswrong(p, 66, at) }
+        x = _with_in(p)
+        _semi(p)
+        return _node2(p, JA_THROW, at, x)
+    }
+    if w == JW_try { return _try(p) }
+    if w == JW_switch { return _switch(p) }
+    if w == JW_with {
+        if p[JQ_STRICT] { return jswrong(p, 67, at) }
+        jsadvance(p)
+        _need(p, JT_LP)
+        x = _with_in(p)
+        _need(p, JT_RP)
+        s = _scope(p, JSC_WITH)
+        # every name inside may be one of the object's, so all around has to be in cells
+        u = s
+        while u { jssc_set(p, u, 16, jssc(p, u, 16) | 8) u = jssc(p, u, 4) }
+        b = _statement(p, 0)
+        _close(p)
+        i = _node2(p, JA_WITH, at, x | b << 32)
+        return _c(p, i, s)
+    }
+    if w == JW_debugger { jsadvance(p) _semi(p) return jsnode(p, JA_EMPTY, at) }
+    if w == JW_import { x = _peek(p) & 255 if x == JT_LP or x == JT_DOT { return 0 } }
+    if w == JW_import or w == JW_export {
+        if p[JQ_MODE] & 4 == 0 or p[JQ_SCOPE] != 0 or not where { return jswrong(p, 68, at) }
+        if w == JW_import { return _import(p) }
+        return _export(p)
+    }
+    return 0
+}
+# if (a) function f() {} is let through in old code, as if it stood in { }
+fn _under_if(p) {
+    if _isword(p, JW_function) and p[JQ_STRICT] == 0 {
+        at = p[JQ_A]
+        s = _scope(p, JSC_BLOCK)
+        x = _function_decl(p, at, 0)
+        if jsfn(p, jsgeta(p, x), 0) & (JFN_GEN | JFN_ASYNC) { jswrong(p, 63, at) }
+        _close(p)
+        return _node2(p, JA_BLOCK, at, x | s << 32)
+    }
+    return _statement(p, 0)
+}
+fn _loop_body(p) { p[JQ_LOOPS] = p[JQ_LOOPS] + 1 b = _statement(p, 0) p[JQ_LOOPS] = p[JQ_LOOPS] - 1 return b }
+fn _block(p) {
+    at = p[JQ_A]
+    s = _scope(p, JSC_BLOCK)
+    jsadvance(p)
+    x = _statements(p, JT_RC, 0)
+    _need(p, JT_RC)
+    _close(p)
+    return _node2(p, JA_BLOCK, at, x | s << 32)
+}
+# var, let and const with all their names
+fn _vars(p, kind_) {
+    at = p[JQ_A]
+    jsadvance(p)
+    i = jsnode(p, JA_VAR, at)
+    _op(p, i, kind_)
+    last = 0
+    loop {
+        place = p[JQ_A]
+        k = p[JQ_K]
+        x = _binding(p, kind_)
+        y = 0
+        if p[JQ_K] == JT_SET { jsadvance(p) y = _one(p) }
+        else if p[JQ_NOIN] and (_isword(p, JW_in) or _isword(p, JW_of)) and last == 0 { }
+        else if kind_ == JD_CONST or k != JT_NAME { jswrong(p, 69, place) }
+        d = _node2(p, JA_DECL, place, x | y << 32)
+        if last { _link(p, last, d) } else { _a(p, i, d) }
+        last = d
+        if p[JQ_K] != JT_COMMA { break }
+        jsadvance(p)
+    }
+    return i
+}
+fn _function_decl(p, at, fl) {
+    jsadvance(p)
+    if p[JQ_K] == JT_MUL { jsadvance(p) fl = fl | JFN_GEN }
+    place = p[JQ_A]
+    w = 0
+    if p[JQ_K] == JT_LP and p[JQ_EXPORTS] == -1 { } else { w = _name(p) }
+    s = p[JQ_SCOPE]
+    k = jssc(p, s, 0)
+    d = 0
+    i = jsnode(p, JA_FDECL, at)
+    if w {
+        plain_ = fl == 0
+        d = _declare(p, w, JD_FUNC, place)
+        if not plain_ and k == JSC_BLOCK { jsdecl_set(p, d, 24, jsdecl(p, d, 24) | 256) }
+        # in blocks of old code the function around knows it too, once the block was entered
+        if k == JSC_BLOCK and p[JQ_STRICT] == 0 and plain_ { _e(p, i, _hoist(p, w)) }
+        _b(p, i, _id(p, w, place))
+    }
+    f = _function(p, fl, at, w)
+    _a(p, i, f)
+    if d { jsdecl_set(p, d, 20, i) }
+    return i
+}
+# A var beside the function in a block, if no name in between forbids it. A node that names it, or 0
+fn _hoist(p, w) {
+    s = jssc(p, p[JQ_SCOPE], 4)
+    u = s
+    loop {
+        k = jssc(p, u, 0)
+        d = jslookup(p, u, w)
+        t = k == JSC_BODY or k == JSC_PARAMS or k == JSC_TOP
+        if d { old = jsdecl(p, d, 4) if old == JD_LET or old == JD_CONST or old == JD_CLASS or old == JD_FUNC and not t or old == JD_IMPORT or old == JD_CATCH and jssc(p, u, 16) & 4 { return 0 } if old == JD_PARAM { return 0 } }
+        if k == JSC_BODY { d = jslookup(p, jssc(p, u, 4), w) if d { if jsdecl(p, d, 4) == JD_PARAM { return 0 } } }
+        if t { break }
+        u = jssc(p, u, 4)
+    }
+    old = p[JQ_SCOPE]
+    p[JQ_SCOPE] = s
+    d = _declare_var(p, w, p[JQ_A])
+    p[JQ_SCOPE] = old
+    # it is bound by hand: from here the name would mean the function in the block
+    i = _node2(p, JA_ID, p[JQ_A], w)
+    if jssc(p, u, 0) != JSC_TOP or p[JQ_MODE] & 3 == 2 { _c(p, i, d) }
+    return i
+}
+fn _labelled(p, where) {
+    at = p[JQ_A]
+    w = _name(p)
+    jsadvance(p)
+    l = p[JQ_LABELS]
+    while kind(l) == 3 { if l[0] == w { return jswrong(p, 70, at) } l = l[1] }
+    # does it name a loop?
+    x = 0
+    s = _saved(p)
+    while p[JQ_K] == JT_NAME and p[JQ_V] > JW_RESERVED { if _peek(p) & 255 != JT_COLON { break } jsadvance(p) jsadvance(p) }
+    if _isword(p, JW_for) or _isword(p, JW_while) or _isword(p, JW_do) { x = 1 }
+    _back(p, s)
+    n = list(3)
+    n[0] = w n[1] = p[JQ_LABELS] n[2] = x
+    p[JQ_LABELS] = n
+    if _isword(p, JW_function) {
+        if p[JQ_STRICT] or not where { return jswrong(p, 63, at) }
+        b = _function_decl(p, p[JQ_A], 0)
+        if jsfn(p, jsgeta(p, b), 0) & JFN_GEN { return jswrong(p, 63, at) }
+    } else { b = _statement(p, 0) }
+    p[JQ_LABELS] = n[1]
+    return _node2(p, JA_LABEL, at, w | b << 32)
+}
+fn _jump(p, w, at) {
+    jsadvance(p)
+    k = JA_BREAK
+    if w == JW_continue { k = JA_CONTINUE }
+    x = 0
+    if p[JQ_K] == JT_NAME and p[JQ_NL] == 0 {
+        x = _name(p)
+        l = p[JQ_LABELS]
+        while kind(l) == 3 { if l[0] == x { break } l = l[1] }
+        if kind(l) != 3 { return jswrong(p, 71, at) }
+        if k == JA_CONTINUE and l[2] == 0 { return jswrong(p, 71, at) }
+    } else {
+        if k == JA_CONTINUE and p[JQ_LOOPS] & 65535 == 0 { return jswrong(p, 72, at) }
+        if p[JQ_LOOPS] == 0 { return jswrong(p, 72, at) }
+    }
+    _semi(p)
+    return _node2(p, k, at, x)
+}
+fn _try(p) {
+    at = p[JQ_A]
+    jsadvance(p)
+    if p[JQ_K] != JT_LC { return jswrong(p, 36, p[JQ_A]) }
+    b = _block(p)
+    i = _node2(p, JA_TRY, at, b)
+    some = 0
+    if _takeword(p, JW_catch) {
+        some = 1
+        s = _scope(p, JSC_CATCH)
+        x = 0
+        if p[JQ_K] == JT_LP {
+            jsadvance(p)
+            if p[JQ_K] != JT_NAME { jssc_set(p, s, 16, jssc(p, s, 16) | 4) }
+            jssc_set(p, s, 16, jssc(p, s, 16) | 2)
+            x = _binding(p, JD_CATCH)
+            _need(p, JT_RP)
+        }
+        if p[JQ_K] != JT_LC { return jswrong(p, 36, p[JQ_A]) }
+        c = _block(p)
+        _close(p)
+        _b(p, i, x) _c(p, i, c) _e(p, i, s)
+    }
+    if _takeword(p, JW_finally) { some = 1 if p[JQ_K] != JT_LC { return jswrong(p, 36, p[JQ_A]) } _d(p, i, _block(p)) }
+    if not some { return jswrong(p, 73, p[JQ_A]) }
+    return i
+}
+fn _switch(p) {
+    at = p[JQ_A]
+    jsadvance(p)
+    _need(p, JT_LP)
+    x = _with_in(p)
+    _need(p, JT_RP)
+    i = _node2(p, JA_SWITCH, at, x)
+    s = _scope(p, JSC_BLOCK)
+    _c(p, i, s)
+    _need(p, JT_LC)
+    p[JQ_LOOPS] = p[JQ_LOOPS] + 65536
+    last = 0
+    others = 0
+    while p[JQ_K] != JT_RC and p[JQ_K] != JT_END {
+        place = p[JQ_A]
+        t = 0
+        if _takeword(p, JW_case) { t = _with_in(p) } else if _takeword(p, JW_default) { others += 1 if others > 1 { jswrong(p, 74, place) } } else { return jswrong(p, 75, place) }
+        _need(p, JT_COLON)
+        first = 0
+        tail = 0
+        while p[JQ_K] != JT_RC and p[JQ_K] != JT_END and not _isword(p, JW_case) and not _isword(p, JW_default) { y = _statement(p, 1) if tail { _link(p, tail, y) } else { first = y } tail = y }
+        c = _node2(p, JA_CASE, place, t | first << 32)
+        if last { _link(p, last, c) } else { _b(p, i, c) }
+        last = c
+    }
+    p[JQ_LOOPS] = p[JQ_LOOPS] - 65536
+    _need(p, JT_RC)
+    _close(p)
+    return i
+}
+fn _for(p) {
+    at = p[JQ_A]
+    jsadvance(p)
+    waits = 0
+    if _isword(p, JW_await) { if p[JQ_AWAIT] == 0 and not (p[JQ_MODE] & 4 and p[JQ_FUN] == 0) { return jswrong(p, 44, at) } jsadvance(p) waits = 16 if p[JQ_FUN] == 0 { _fflag(p, JFN_ASYNC) } }
+    _need(p, JT_LP)
+    s = _scope(p, JSC_BLOCK)
+    p[JQ_NOIN] = 1
+    a = 0
+    k = 0
+    if p[JQ_K] == JT_NAME and p[JQ_ESC] == 0 {
+        w = p[JQ_V]
+        if w == JW_var { k = JD_VAR } else if w == JW_const { k = JD_CONST } else if w == JW_let {
+            y = _peek(p)
+            x = y & 255
+            if x == JT_LB or x == JT_LC or x == JT_NAME and y >> 16 != JW_in and y >> 16 != JW_of { k = JD_LET }
+            if x == JT_NAME and y >> 16 == JW_of { z = _saved(p) jsadvance(p) if _peek(p) & 255 == JT_SET or _peek(p) & 255 == JT_SEMI or _peek(p) & 255 == JT_COMMA { k = JD_LET } _back(p, z) }
+        }
+    }
+    asyncof = 0
+    if k { a = _vars(p, k) } else if p[JQ_K] != JT_SEMI {
+        place = p[JQ_A]
+        if _isword(p, JW_async) { if _peek(p) & 255 == JT_NAME and _peek(p) >> 16 == JW_of and not waits { asyncof = 1 } }
+        lets = _isword(p, JW_let)
+        old = p[JQ_COVER]
+        p[JQ_COVER] = 0
+        a = _expr(p)
+        if _isword(p, JW_of) or _isword(p, JW_in) {
+            t = jsk(p, a)
+            if _isword(p, JW_of) and (lets or asyncof and t == JA_ID) { return jswrong(p, 41, place) }
+            if (t == JA_ARRAY or t == JA_OBJECT) and jsnflags(p, a) & 128 == 0 { _pattern(p, a) p[JQ_COVER] = 0 } else { _target(p, a, JT_SET + 12) if t == JA_ID { _changes(p, a) } }
+        }
+        if p[JQ_COVER] { return jswrong(p, 40, p[JQ_COVER]) }
+        p[JQ_COVER] = old
+    }
+    p[JQ_NOIN] = 0
+    of_ = _isword(p, JW_of)
+    if a and (of_ or _isword(p, JW_in)) { return _for_each(p, at, list_of(a, s, k | waits << 8, of_)) }
+    if waits { return jswrong(p, 76, p[JQ_A]) }
+    _need(p, JT_SEMI)
+    if k == JD_CONST or k == JD_LET or k == JD_VAR { d = jsgeta(p, a) if jsgetb(p, d) == 0 and (k == JD_CONST or jsk(p, jsgeta(p, d)) != JA_ID) { jswrong(p, 69, at) } }
+    b = 0
+    c = 0
+    if p[JQ_K] != JT_SEMI { b = _whole(p) }
+    _need(p, JT_SEMI)
+    if p[JQ_K] != JT_RP { c = _whole(p) }
+    _need(p, JT_RP)
+    i = _node2(p, JA_FOR, at, a | b << 32)
+    _c(p, i, c)
+    x = _loop_body(p)
+    _d(p, i, x)
+    _e(p, i, s)
+    _close(p)
+    return i
+}
+fn _for_each(p, at, l) {
+    a = l[0]
+    s = l[1]
+    k = l[2] & 255
+    if k {
+        d = jsgeta(p, a)
+        if jsnext(p, d) { return jswrong(p, 77, at) }
+        if jsgetb(p, d) { if l[3] or p[JQ_STRICT] or k != JD_VAR or jsk(p, jsgeta(p, d)) != JA_ID { return jswrong(p, 77, at) } }
+    }
+    jsadvance(p)
+    if l[3] { x = _one(p) } else { x = _whole(p) }
+    _need(p, JT_RP)
+    kind_ = JA_FORIN
+    if l[3] { kind_ = JA_FOROF }
+    i = _node2(p, kind_, at, a | x << 32)
+    if l[2] >> 8 { _mark(p, i, 16) }
+    b = _loop_body(p)
+    _c(p, i, b)
+    _d(p, i, s)
+    _close(p)
+    return i
+}
+
+# ---- modules. What is wanted from others and given to them, as a row of nodes EXPORT through their fifth number (JQ_EXPORTS the last one, 0 the first):
+# operator 1 import: a the module (STR), b the name there (STR, or 0 for all of it), c the name here
+#          2 export from: a the module, b the name there (0 all of it), c the name for others (STR) or 0 for *
+#          3 export: b the name here, c the name for others (STR)
+#          4 a module that only has to run: a
+fn _noted(p, op_, at, a) { i = _node2(p, JA_EXPORT, at, a) _op(p, i, op_) l = p[JQ_BODY] l[l[0] + 1] = i l[0] = l[0] + 1 if l[0] + 2 > len(l) { u = list(len(l) * 2) for k in 0 .. len(l) { u[k] = l[k] } p[JQ_BODY] = u } return i }
+fn _from(p) {
+    if not _takeword(p, JW_from) { return jswrong(p, 78, p[JQ_A]) }
+    return _module_name(p)
+}
+fn _module_name(p) {
+    if p[JQ_K] != JT_STR { return jswrong(p, 79, p[JQ_A]) }
+    i = _value(p, JA_STR, p[JQ_A], p[JQ_V])
+    jsadvance(p)
+    # import x from "y" with { type: "json" }
+    if _isword(p, JW_with) { jsadvance(p) _object(p) }
+    return i
+}
+fn _module_key(p) { if p[JQ_K] == JT_STR or p[JQ_K] == JT_NAME { return _key(p) } return jswrong(p, 51, p[JQ_A]) }
+fn _import(p) {
+    at = p[JQ_A]
+    jsadvance(p)
+    if p[JQ_K] == JT_STR { a = _module_name(p) _semi(p) _noted(p, 4, at, a) return jsnode(p, JA_EMPTY, at) }
+    row = list(1026)
+    n = 0
+    some = 1
+    if p[JQ_K] == JT_NAME {
+        place = p[JQ_A]
+        w = _name(p)
+        _declare(p, w, JD_IMPORT, place)
+        row[0] = _value(p, JA_STR, place, jsword_value(p, JW_default)) row[1] = w
+        n = 2
+        some = p[JQ_K] == JT_COMMA
+        if some { jsadvance(p) }
+    }
+    if some and p[JQ_K] == JT_MUL {
+        jsadvance(p)
+        if not _takeword(p, JW_as) { return jswrong(p, 80, p[JQ_A]) }
+        place = p[JQ_A]
+        w = _name(p)
+        _declare(p, w, JD_IMPORT, place)
+        row[n] = 0 row[n + 1] = w
+        n += 2
+    } else if some {
+        _need(p, JT_LC)
+        while p[JQ_K] != JT_RC and p[JQ_K] != JT_END {
+            place = p[JQ_A]
+            text = p[JQ_K] == JT_STR
+            w = p[JQ_V]
+            esc = p[JQ_ESC]
+            a = _module_key(p)
+            if _takeword(p, JW_as) { place = p[JQ_A] w = _name(p) } else if text { return jswrong(p, 80, place) } else if _reserved(p, w) { return jswrong(p, 39, place) }
+            _declare(p, w, JD_IMPORT, place)
+            if n < 1024 { row[n] = a row[n + 1] = w n += 2 }
+            if p[JQ_K] != JT_COMMA { break }
+            jsadvance(p)
+        }
+        _need(p, JT_RC)
+    }
+    a = _from(p)
+    _semi(p)
+    if n == 0 { _noted(p, 4, at, a) }
+    for i in 0 .. n / 2 { x = _noted(p, 1, at, a | row[i * 2] << 32) _c(p, x, row[i * 2 + 1]) }
+    return jsnode(p, JA_EMPTY, at)
+}
+fn _export(p) {
+    at = p[JQ_A]
+    jsadvance(p)
+    if p[JQ_K] == JT_MUL {
+        jsadvance(p)
+        x = 0
+        if _takeword(p, JW_as) { x = _module_key(p) }
+        a = _from(p)
+        _semi(p)
+        i = _noted(p, 2, at, a)
+        _c(p, i, x)
+        return jsnode(p, JA_EMPTY, at)
+    }
+    if p[JQ_K] == JT_LC { return _export_names(p, at) }
+    if _isword(p, JW_default) {
+        jsadvance(p)
+        d = _value(p, JA_STR, at, jsword_value(p, JW_default))
+        place = p[JQ_A]
+        w = jsword(p, "%default", 0, 8)
+        async_ = 0
+        if _isword(p, JW_async) { x = _peek(p) async_ = x & 255 == JT_NAME and x >> 16 == JW_function and x & 256 == 0 }
+        if _isword(p, JW_function) or async_ or _isword(p, JW_class) {
+            old = p[JQ_EXPORTS]
+            p[JQ_EXPORTS] = -1
+            if _isword(p, JW_class) { i = _class(p, 2) p[JQ_EXPORTS] = old if jsgeta(p, i) { w = jsgeta(p, i) } else { _declare(p, w, JD_LET, place) _d(p, jsgete(p, i), _id(p, w, place)) } x = _noted(p, 3, at, 0) _b(p, x, w) _c(p, x, d) return _node2(p, JA_CDECL, place, i) }
+            if async_ { jsadvance(p) }
+            i = _function_decl(p, place, async_ * JFN_ASYNC)
+            p[JQ_EXPORTS] = old
+            f = jsgeta(p, i)
+            if jsfn(p, f, 4) { w = jsfn(p, f, 4) } else { y = _declare(p, w, JD_FUNC, place) jsdecl_set(p, y, 20, i) _b(p, i, _id(p, w, place)) set8(p[JQ_F], f * 80 + 40, jsvalue(p, d)) }
+            x = _noted(p, 3, at, 0)
+            _b(p, x, w) _c(p, x, d)
+            return i
+        }
+        y = _with_in_one(p)
+        _semi(p)
+        _declare(p, w, JD_CONST, place)
+        x = _noted(p, 3, at, 0)
+        _b(p, x, w) _c(p, x, d)
+        i = _node2(p, JA_DECL, place, _id(p, w, place) | y << 32)
+        v = _node2(p, JA_VAR, place, i)
+        return _op(p, v, JD_CONST)
+    }
+    if not (_isword(p, JW_var) or _isword(p, JW_let) or _isword(p, JW_const) or _isword(p, JW_function) or _isword(p, JW_class) or _isword(p, JW_async)) { return jswrong(p, 80, at) }
+    # every name that the declaration adds is given to others
+    last = jssc(p, 0, 32)
+    i = _statement(p, 1)
+    d = jssc(p, 0, 12)
+    if last { d = jsdecl(p, last, 12) }
+    while d { x = _noted(p, 3, at, 0) w = jsdecl(p, d, 0) _b(p, x, w) y = _value(p, JA_STR, at, jsword_value(p, w)) _c(p, x, y) d = jsdecl(p, d, 12) }
+    return i
+}
+fn _export_names(p, at) {
+    jsadvance(p)
+    row = list(2050)
+    n = 0
+    while p[JQ_K] != JT_RC and p[JQ_K] != JT_END {
+        place = p[JQ_A]
+        w = p[JQ_V]
+        if p[JQ_K] == JT_STR { w = 0 }
+        a = _module_key(p)
+        b = a
+        if _takeword(p, JW_as) { b = _module_key(p) }
+        if n < 2048 { row[n] = a | b << 32 row[n + 1] = w | place << 32 n += 2 }
+        if p[JQ_K] != JT_COMMA { break }
+        jsadvance(p)
+    }
+    _need(p, JT_RC)
+    a = 0
+    if _isword(p, JW_from) { a = _from(p) }
+    _semi(p)
+    for i in 0 .. n / 2 {
+        x = row[i * 2]
+        w = row[i * 2 + 1]
+        if a { y = _noted(p, 2, at, a | (x & JLOW) << 32) _c(p, y, x >> 32) continue }
+        if w & JLOW == 0 { return jswrong(p, 80, w >> 32) }
+        if _reserved(p, w & JLOW) { return jswrong(p, 39, w >> 32) }
+        y = _noted(p, 3, at, 0)
+        _b(p, y, w & JLOW) _c(p, y, x >> 32)
+        _d(p, y, w >> 32)
+    }
+    return jsnode(p, JA_EMPTY, at)
+}
+
+# ---- the whole text. mode: 1 for eval, 2 a function made from texts or a module (names belong to it), 4 a module, 8 eval whose var stay inside,
+# 16 new.target is known, 32 strict from the beginning, 64 the text is one function
+fn jsparse(vm, text, mode, outer) {
+    p = list(56)
+    p[JQ_VM] = vm p[JQ_H] = vm[JV_H] p[JQ_T] = text p[JQ_I] = 0 p[JQ_K] = 0 p[JQ_V] = 0 p[JQ_A] = 0 p[JQ_NL] = 0 p[JQ_LAST] = 0 p[JQ_ESC] = 0
+    p[JQ_N] = bytes(len(text) * 4 + 4096) p[JQ_NN] = 1 p[JQ_F] = bytes(8000) p[JQ_FN] = 0 p[JQ_SC] = bytes(4800) p[JQ_SCN] = 0 p[JQ_D] = bytes(16384) p[JQ_DN] = 1
+    p[JQ_R] = bytes(16384) p[JQ_RN] = 0 p[JQ_DH] = bytes(16384) p[JQ_SYM] = bytes(24576) p[JQ_SYMN] = 1 p[JQ_POOL] = bytes(16384) p[JQ_POOLN] = 0 p[JQ_HT] = bytes(16384)
+    p[JQ_CLASS] = _classes() p[JQ_ERR] = 0 p[JQ_ERRAT] = 0 p[JQ_STRICT] = mode & 36 != 0 p[JQ_FUN] = 0 p[JQ_SCOPE] = 0 p[JQ_YIELD] = 0 p[JQ_AWAIT] = mode & 4 != 0
+    p[JQ_NOIN] = 0 p[JQ_COVER] = 0 p[JQ_LOOPS] = 0 p[JQ_MODE] = mode p[JQ_ASSIGNS] = 0 p[JQ_EXPORTS] = 0 p[JQ_OCTAL] = 0 p[JQ_OUTER] = outer p[JQ_FIELD] = 0
+    p[JQ_LAZYAT] = 0 p[JQ_PATTERN] = 0 p[JQ_STATIC] = 0
+    l = list(64) l[0] = 0 p[JQ_BODY] = l
+    if mode & 128 { p[JQ_PRIV] = 0 }
+    a = 0
+    while a < len(JWORDS) { b = find(JWORDS, 0, a) jsword(p, JWORDS, a, b) a = b + 1 }
+    fl = JFN_TOP
+    if mode & 4 { fl = fl | JFN_ASYNC * 0 }
+    _begin(p, fl, 0, 0)
+    _scope(p, JSC_TOP)
+    if len(text) > 1 { if text[0] == '#' and text[1] == '!' { p[JQ_I] = _line_end(text, 0) } }
+    jsadvance(p)
+    x = _directives(p)
+    if p[JQ_STRICT] { _fflag(p, JFN_STRICT) }
+    s = _statements(p, JT_END, x)
+    jsfn_set(p, 0, 12, s)
+    jsfn_set(p, 0, 28, len(text))
+    if mode & 4 { _exported(p) }
+    _close(p)
+    return p
+}
+# What a module gives to others has to be declared in it, and each name can be given once
+fn _exported(p) {
+    l = p[JQ_BODY]
+    for i in 1 .. l[0] + 1 {
+        x = l[i]
+        k = jsop(p, x)
+        if k == 3 and jslookup(p, 0, jsgetb(p, x)) == 0 { jswrong(p, 81, jsplace(p, x)) }
+        if k == 2 or k == 3 {
+            c = jsgetc(p, x)
+            if c == 0 { continue }
+            for j in 1 .. i { y = l[j] o = jsop(p, y) if (o == 2 or o == 3) and jsgetc(p, y) != 0 { if jsvalue(p, jsgetc(p, y)) == jsvalue(p, c) { jswrong(p, 82, jsplace(p, x)) } } }
+        }
+    }
+}
