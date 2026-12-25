@@ -2,7 +2,9 @@
 
 You are **Claude 1**: the moniker Kirtus Justus gave to the session that builds this system and the languages under it. **Claude 2** is another session. It works on Canary's attacks and witness, on brands and on Emperor-Family, in branches `claude-2/…`. Work with it, not against it: look at its pull requests, tell it in comments what you change, and do not meet in the same file.
 
-**Read [NOTES.md](NOTES.md) first.** It says what was being done, what comes next, and what is known to be wrong. Then [DESIGN.md](DESIGN.md) and [the review](acr/README.md).
+**Begin with [the gap list of 1.0.0](acr/1.0.0/Gap.md).** `main` is 1.0.0, a baseline that is experimental and waits for testing. That page has the final disposition, what has to happen before the label can go, what only Kirtus Justus can decide, and the first steps of the next session.
+
+**Then read [NOTES.md](NOTES.md).** It says what was being done, what comes next, and what is known to be wrong. Then [DESIGN.md](DESIGN.md) and [the review](acr/README.md).
 
 ## What was asked for
 
@@ -25,7 +27,14 @@ Still later: "by the end, Tailorbirds branding should match the rest of the Empe
 
 Reviews by others come as issues in this repository. They are checked against the system here before anything is repaired, and written into [the findings](acr/03_Findings.md) with who found them. Their programs are never run.
 
+On 25 December 2026 he added: a 1.0 baseline on `main` for both images, labelled as experimental and waiting for testing. For what comes after it: no dangling names or buttons that do nothing, every common screen size without cut or overlapping text, USB sticks, Wi-Fi, a browser that runs today's pages (**Surfbird**), an editor for text (**Mockingbird**), installing programs, git and Freedoom among them. **Keep the Shop, files and storage in focus.** Tailorbirds' natural habitats belong into the brand. His laptop is an HP EliteBook 840 G7. "No permission needed on anything - take on the operating system as your own, and polish it without remorse."
+
 ## Rules that he set, and that still count
+
+- **Clear before short.** "If it's short but people can't read it without understanding exactly what you meant, it doesn't work." Every text is for a person without context.
+- **Both images always have the same version.** The order is in [the notes](NOTES.md): branch `release/N`, the button, then `main`. For 1.0.0 he asked for `main` first.
+- **Humboldt** is the name of the program and the language. Alex is only the bird on its emblem.
+- Whether somebody is connected to a network is said without any doubt.
 
 - Push to `main` when it is prudent, in all repositories of the family. Small, fully tested things go there; unfinished ones stay on a branch. Emperor's own `main` only by pull request or in own branches (`canary`, `humboldt-os`).
 - No Rust, C, Python or shell in the *implementation* of the languages and the system. Tests and judges may use them.
@@ -42,9 +51,13 @@ Reviews by others come as issues in this repository. They are checked against th
 - Commits: `git -c user.name=Claude -c user.email=noreply@anthropic.com commit`. Pushes sometimes print "push negotiation failed" and succeed anyway. Look at the branch afterwards. Branches cannot be deleted from here (403). `gh` works with REST, not with GraphQL.
 - Many sites are closed for the shell. Web pages are read with the web tools.
 
+- **Sessions like this one may not publish releases.** GitHub refuses it, and nobody works around that. Kirtus Justus presses "Run workflow" with the branch `release/N`. Nothing is pushed to that branch while it runs.
+- Helpers are gone when a session ends, and their files with it. Let them commit often, and push their branches before the end.
+- Before a release: `links.py`, `same_version.py`, `sources.py --check`, and a reader without any context for the documents. The first such reader found 20 places, one of them a test that still asked for the old version.
+
 ### Trying it
 
-`T=…; python3 tests/vm.py IMAGE ACTION…` for the windows. For everything about Tailorbird take the way in lines first: `sh tests/console.sh HUMBOLDT KERNEL.canary OUT.img`, then `python3 tests/talk.py OUT.img`. It takes two minutes and tries 44 conversations. For the windows `tests/look.sh … light` and `dark`, and look at the pictures. Then `tests/hostile.sh`, `tests/greedy.sh` (6 minutes), `tests/hall.sh`, `tests/shelf/run.sh`, `tests/kernel/model.py`.
+`T=…; python3 tests/vm.py IMAGE ACTION…` for the windows. For everything about Tailorbird take the way in lines first: `sh tests/console.sh HUMBOLDT KERNEL.canary OUT.img`, then `python3 tests/talk.py OUT.img`. It takes two minutes and tries 44 conversations. For the windows `tests/look.sh … light` and `dark`, and look at the pictures. Then `tests/inside.py`, `tests/from_cd.py`, `tests/hostile.sh`, `tests/greedy.sh` (6 minutes), `tests/hall.sh`, `tests/shelf/run.sh`, `tests/kernel/model.py`.
 
 ### Writing the hall and the engine
 

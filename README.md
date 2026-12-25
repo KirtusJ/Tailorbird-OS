@@ -12,7 +12,7 @@ For x86-64 computers with UEFI.
 >
 > **Nothing on the stick is encrypted, and there is no password.** Whoever has the stick can read your files and your keys for models. Do not keep the only copy of anything on it, and do not try it on a computer whose disks hold something you need.
 
-[What works, what does not, and how each was tried](acr/1.0.0/README.md) is one page. If you try it, [tell us what happened](https://github.com/KirtusJ/Tailorbird-OS/issues/new): which computer, what you did, what you saw.
+[What works, what does not, and how each was tried](acr/1.0.0/README.md) is one page, and [what is missing before it stops being experimental](acr/1.0.0/Gap.md) is another. **Known to lose work:** Macaw, the editor for pictures, can close without asking although the last strokes are not saved. If you try the system, [tell us what happened](https://github.com/KirtusJ/Tailorbird-OS/issues/new): which computer, what you did, what you saw.
 
 | | Get it | |
 |---|---|---|

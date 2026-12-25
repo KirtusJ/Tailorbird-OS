@@ -29,6 +29,8 @@ A start on a real computer was not asked there, because it was known to be impos
 
 Kirtus Justus decided to give the number to this baseline, with the label *experimental*, and to do the rest afterwards.
 
+**[What is missing until the label can go](Gap.md)**: the final disposition, the gaps in order, and what comes next.
+
 ## Claims
 
 The words in the last column: **held** means that nothing refuted it in what was tried, and not more than that. **Open** means that what was tried cannot decide it.
@@ -60,6 +62,7 @@ The tests ran on the image `4707c4f0…`. After them one paragraph of the guide 
 | V5 | If the stick of the system answered a second or two late, nothing was saved until the next start | the second reading | Repaired: it is waited for, up to five seconds. By reading only |
 | V6 | `tests/sources.py` would have taken files out of the image that `build` needs | the second reading | Repaired |
 | V7 | After two power cuts in a row, a change can appear that was begun and never reported as saved | the second reading, on 0.9.3 too | **Open.** No file that was reported as saved was lost |
+| V9 | **The Macaw in 1.0.0 is an older one, with faults that can cost a picture.** After save, undo and new work it says that all is saved. After a crash another picture can come back | [an outside review of Macaw](https://github.com/KirtusJ/Macaw/issues/2). That they are in this image too was noticed by Claude 1 only after the release had been started | **Open.** Save pictures under a new name, and keep a copy |
 | V8 | Six links and file names in the documents led nowhere | Claude 1, with `tests/links.py` | Repaired. The test runs with every change now |
 
 The second reading also says that 15 repairs of 0.9.4 have no test that would notice if they were gone again. **That is still so**: SB-01 (names of tools), SB-03, SB-06, SB-09, SB-10, SB-11, SB-13, SB-16, SB-17, NW-05 (four bytes of DHCP), NW-08, ST-03, ST-13, ST-15 and SH-05 in [the list](../0.9.4/findings.md). Claude 1 read the repairs of the kernel, of the checkweighman, of the gate and of the file system line by line. For the kernel, every way in which it writes into the memory of a program was followed: all of them go through the one place that was repaired.
