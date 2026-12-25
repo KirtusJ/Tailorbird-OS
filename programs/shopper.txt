@@ -1,0 +1,232 @@
+# Does one thing for the shop (shop.txt) and ends: installs a package, removes one, goes back to the version before, or fetches the newest list.
+# It can write into /packages and nowhere else. What it says when it ends is for people; + in front means that it went well.
+# Until the last step nothing changes for anybody: then one file is replaced, /packages/list, and that is whole or not at all.
+use os, words, files, json, shop, bring, make
+data SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-._"
+const K_INDEX = 0
+const K_FROM = 1
+const K_STEP = 2
+const K_DONE = 3        # bytes of the files before this one
+const K_ALL = 4
+fn main(w, from, index) {
+    s = list(5)
+    s[K_INDEX] = index
+    s[K_FROM] = from
+    s[K_DONE] = 0
+    s[K_ALL] = 0
+    i = find(w, ' ', 0)
+    name = w[smaller_(i + 1, len(w)) : len(w)]
+    w = w[0 : i]
+    if w == "look" { t = look(s) }
+    else if len(name) == 0 or not is_plain(name) { t = "This is no name of a program in the shop." }
+    else if w == "add" { t = add(s, name) }
+    else if w == "remove" { t = take_out(name, 0) }
+    else if w == "erase" { t = take_out(name, 1) }
+    else if w == "back" { t = back(name) }
+    else { t = "The shop does not know how to do that." }
+    put(t)
+}
+fn says(s, t, got, all) { s[K_STEP] = t ask(SHOP | SHOP_STEP << 8, t, got, all) }
+fn bring_told(d) { ask(SHOP | SHOP_STEP << 8, nil, d[B_GOT], d[B_SIZE]) }
+# Letters, digits, - . _ and no point in front: nothing that leads somewhere else
+fn is_plain(n) {
+    if len(n) == 0 or len(n) > 40 { return 0 }
+    if n[0] == '.' { return 0 }
+    for i in 0 .. len(n) { if find(SAFE, n[i], 0) == len(SAFE) { return 0 } }
+    return 1
+}
+fn entry(index, name) {
+    for i in 0 .. 500 {
+        e = json_at(index, join("packages.", decimal(i)))
+        if kind(e) != 2 { return nil }
+        if text_at(e, "name") == name { return e }
+    }
+    return nil
+}
+# A text that can stand in a line of the list: no | and no signs that do something
+fn text_at(e, n) {
+    p = json_at(e, n)
+    if kind(p) != 2 { return "" }
+    t = json_text(p)
+    if kind(t) != 2 { return "" }
+    t = copied(t[0 : smaller_(len(t), 400)])
+    for i in 0 .. len(t) { if t[i] == '|' or t[i] < 32 { t[i] = ' ' } }
+    return t
+}
+
+# ---- The newest list
+fn look(s) {
+    says(s, "Looking for new programs", 0, 0)
+    o = fetch(join(s[K_FROM], "index.json"), "GET", "", nil)
+    if o[H_STATUS] == 0 { return join("The list of programs could not be fetched: ", o[H_TYPE], ". Check the network, then try again. Until then the shop shows the list it has.") }
+    if o[H_STATUS] != 200 { return join("The list of programs could not be fetched: the server answered ", decimal(o[H_STATUS]), ". Try again later.") }
+    d = o[H_BODY]
+    if json_skip(d, json_space(d, 0)) < 0 or kind(json_at(d, "packages.0.name")) != 2 { return "What came is no list of programs. The shop keeps the list it has." }
+    if json_number(json_at(d, "index"), 0) != 1 { return "The newest list needs a newer version of Tailorbird OS." }
+    if json_number(json_at(d, "serial"), 0) < json_number(json_at(s[K_INDEX], "serial"), 0) { return "What came is older than the list the shop has. The shop keeps its own." }
+    if not is_saved("/packages/index", d) { return "The list could not be saved: the disk is full, or cannot be written to." }
+    return "+"
+}
+
+# ---- Installing
+fn add(s, name) {
+    e = entry(s[K_INDEX], name)
+    if kind(e) != 2 { return "The shop has no program with this name." }
+    v = text_at(e, "version")
+    if not is_plain(v) { return "The shop's list says something about this program that makes no sense." }
+    says(s, "Downloading the description", 0, 0)
+    from = join(name, "/")
+    d = piece_from(s, two(join(from, "package.json"), ""), e, "package.")
+    if kind(d) != 2 { return s[K_STEP] }
+    if text_at(d, "name") != name or text_at(d, "version") != v { return "The description of this program does not fit to the shop's list. Nothing was installed." }
+    if shop_rights(text_at(d, "rights")) < 0 { return "This program asks for something that no program from the shop gets. Nothing was installed." }
+    if text_at(d, "rights") != text_at(e, "rights") { return "This program asks for more than the shop's list says. Nothing was installed." }
+    f = shop_folder(name, v)
+    # left over from a try that broke off
+    ask(FILES | REMOVE << 8, f, 1, nil)
+    ask(FILES | FOLDER << 8, "/packages", nil, nil)
+    ask(FILES | FOLDER << 8, join("/packages/", name), nil, nil)
+    ask(FILES | FOLDER << 8, join("/packages/", name, "/files"), nil, nil)
+    if kind(ask(FILES | FOLDER << 8, f, nil, nil)) != 1 { return no_room() }
+    t = all_files(s, d, f)
+    if len(t) == 0 { t = compiled(s, d, f) }
+    if len(t) == 0 { if not is_saved(join(f, "/package.json"), d) { t = no_room() } }
+    if len(t) == 0 { if not listed(d, name, v) { t = no_room() } }
+    if len(t) > 0 { ask(FILES | REMOVE << 8, f, 1, nil) return t }
+    old_ones(name, v)
+    t = text_at(d, "title")
+    if text_at(d, "kind") == "command" { return join("+", t, join(" ", v, " is installed. Open the Terminal and type "), name, " to use it.") }
+    return join("+", t, " ", v, " is installed. You find it in the list of programs.")
+}
+fn no_room() { return "It could not be saved: the disk is full, or cannot be written to. Settings, Storage shows what takes up room." }
+# w[0]: where it lies below the shop's address, or w[1]: a whole address. e and p: where its size and checksum stand
+fn piece_from(s, w, e, p) {
+    n = json_number(json_at(e, join(p, "size")), -1)
+    h = text_at(e, join(p, "sha256"))
+    s[K_STEP] = "The shop's list is damaged here. Nothing was installed."
+    if n < 0 or n > 400000000 or len(h) != 64 { return nil }
+    # what came with the system needs no network
+    if len(w[1]) == 0 { d = read(join("/system/store/", w[0])) if kind(d) == 2 { if len(d) == n { if bring_sum(d) == h { return d } } } }
+    x = list(4)
+    x[0] = w[1]
+    if len(w[1]) == 0 { x[0] = join(s[K_FROM], w[0]) }
+    x[1] = n
+    x[2] = h
+    d = bring(x)
+    if kind(d) != 2 { s[K_STEP] = x[3] }
+    return d
+}
+fn all_files(s, d, f) {
+    n = 0
+    all = 0
+    while kind(json_at(d, join("files.", decimal(n)))) == 2 { all += json_number(json_at(d, join("files.", decimal(n), ".size")), 0) n += 1 if n > 200 { return "This program has too many files." } }
+    for i in 0 .. n {
+        e = json_at(d, join("files.", decimal(i)))
+        p = text_at(e, "path")
+        if not is_path(p) { return "One of its files has a name that is not allowed. Nothing was installed." }
+        says(s, join("Downloading file ", decimal(i + 1), " of ", decimal(n)), 0, json_number(json_at(e, "size"), 0))
+        b = piece_from(s, two(join(text_at(d, "name"), "/", p), text_at(e, "from")), e, "")
+        if kind(b) != 2 { return s[K_STEP] }
+        if len(text_at(e, "inside")) > 0 { return "This version of the system cannot open packed files of this kind." }
+        t = kept_file(f, p, b)
+        drop(b)
+        if t == 0 { return no_room() }
+    }
+    return ""
+}
+# folders in it are made as they are needed. "files/..." goes to what the program keeps
+fn kept_file(f, p, b) {
+    if starts(p, "files/") { f = folder_of(f) }
+    at = 0
+    loop {
+        e = find(p, '/', at)
+        if e == len(p) { break }
+        ask(FILES | FOLDER << 8, join(f, "/", p[0 : e]), nil, nil)
+        at = e + 1
+    }
+    return is_saved(join(f, "/", p), b)
+}
+fn is_path(p) {
+    at = 0
+    if len(p) == 0 { return 0 }
+    while at <= len(p) { e = find(p, '/', at) if not is_plain(p[at : e]) { return 0 } at = e + 1 }
+    return 1
+}
+# Its text becomes a program here, on this computer, with the libraries of this system
+fn compiled(s, d, f) {
+    says(s, "Preparing the program for this computer", 0, 0)
+    t = read(join(f, "/", text_at(d, "program")))
+    if kind(t) != 2 { return "Its main file is missing. Nothing was installed." }
+    miss = list(1)
+    more = libraries(t, f, miss)
+    if kind(more) != 2 { return join("It needs a part that is not there: ", miss[0], ". It may need a newer version of Tailorbird OS.") }
+    k = start_compiler(t, more)
+    if k < 0 { return "There is not enough free memory to prepare it. Close a program and try again." }
+    r = end_of(k)
+    if kind(r) != 2 { return "It could not be prepared: the compiler stopped." }
+    v = get8(r, 8)
+    if get8(r, 0) != 0 or v < 0 { return join("It could not be prepared for this system: ", r[32 : smaller_(len(r), 232)], ". It may need another version of Tailorbird OS.") }
+    p = copied(r[32 : 32 + v])
+    k = start_translator(p)
+    if k < 0 { return "There is not enough free memory to prepare it. Close a program and try again." }
+    r = end_of(k)
+    if kind(r) != 2 { return "It could not be prepared: the translator stopped." }
+    if get8(r, 0) != 0 or get8(r, 16) == 1 { return "It could not be prepared: the translator refused it." }
+    if not is_saved(join(f, "/program"), p) or not is_saved(join(f, "/code"), r[32 : len(r)]) or not is_saved(join(f, "/sum"), shop_hex(sha256(p))) { return no_room() }
+    return ""
+}
+fn end_of(p) { loop { m = wait(EVER) if what(m) == -2 { if ended_in(m, p) { return result_of(p) } } } }
+
+# ---- The list of what is installed. The version before stands in /packages/NAME/before
+fn listed(d, name, v) {
+    l = shop_installed()
+    old = shop_line(l, name)
+    if kind(old) == 2 { if shop_field(old, 1) != v { if not is_saved(join("/packages/", name, "/before"), old) { return 0 } } }
+    n = join(name, "|", v, "|", join(text_at(d, "title"), "|", text_at(d, "kind"), "|", join(text_at(d, "about"), "|", text_at(d, "rights"))))
+    n = join(n, "|", decimal(json_number(json_at(d, "memory"), 64)), "|", join(text_at(d, "opens"), "|", text_at(d, "icon"), "\n"))
+    return is_saved(SHOP_LIST, join(without_line(l, name), n))
+}
+fn without_line(l, name) {
+    o = ""
+    at = 0
+    while at < len(l) { e = find(l, '\n', at) if shop_field(l[at : e], 0) != name { o = join(o, l[at : e], "\n") } at = e + 1 }
+    return o
+}
+# This version and the one before stay
+fn old_ones(name, v) {
+    f = join("/packages/", name)
+    b = read(join(f, "/before"))
+    keep = ""
+    if kind(b) == 2 { keep = copied(shop_field(b, 1)) }
+    l = list_of(f)
+    at = 0
+    while at < len(l) {
+        n = name_in(l, at)
+        if l[at + 2] == A_FOLDER and n != "files" and n != v and n != keep { ask(FILES | REMOVE << 8, join(f, "/", n), 1, nil) }
+        at = after(l, at)
+    }
+}
+fn take_out(name, all) {
+    l = shop_installed()
+    old = shop_line(l, name)
+    if kind(old) != 2 { return "This program is not installed." }
+    t = copied(shop_field(old, 2))
+    # first nobody finds it any more, then its files go
+    if not is_saved(SHOP_LIST, without_line(l, name)) { return "It could not be uninstalled: the disk cannot be written to." }
+    f = join("/packages/", name)
+    if all { ask(FILES | REMOVE << 8, f, 1, nil) return join("+", t, " is uninstalled, and what it had saved is deleted.") }
+    ask(FILES | REMOVE << 8, join(f, "/before"), nil, nil)
+    old_ones(name, "files")
+    return join("+", t, " is uninstalled. What it had saved is kept, in case you install it again.")
+}
+fn back(name) {
+    l = shop_installed()
+    b = read(join("/packages/", name, "/before"))
+    old = shop_line(l, name)
+    if kind(b) != 2 or kind(old) != 2 { return "There is no version before this one." }
+    b = trim(b)
+    if kind(read(join(shop_folder(name, shop_field(b, 1)), "/sum"))) != 2 { return "The files of the version before are not there any more." }
+    if not is_saved(join("/packages/", name, "/before"), old) { return no_room() }
+    if not is_saved(SHOP_LIST, join(without_line(l, name), b, "\n")) { return no_room() }
+    return join("+", shop_field(b, 2), " is version ", shop_field(b, 1), " again.")
+}

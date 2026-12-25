@@ -21,6 +21,30 @@ fn browser(folder) {
     return b
 }
 fn browsed(b) { f = b[B_FOLDER] return f[0 : find(f, 0, 0)] }
+# A folder as people read it: This computer › Notes › Letters
+data KNOWN = "notes\0Notes\0pictures\0Pictures\0programs\0Programs\0downloads\0Downloads\0settings\0Settings\0system\0System files\0disks\0USB sticks and disks\0trash\0Trash\0"
+fn folder_name(f) {
+    o = "This computer"
+    at = 1
+    while at < len(f) {
+        e = find(f, '/', at)
+        n = f[at : e]
+        if at == 1 { n = known_as(n) }
+        o = join(o, "  \xe2\x80\xba  ", n)
+        at = e + 1
+    }
+    return o
+}
+fn known_as(n) {
+    at = 0
+    while at < len(KNOWN) {
+        e = find(KNOWN, 0, at)
+        i = find(KNOWN, 0, e + 1)
+        if KNOWN[at : e] == n { return KNOWN[e + 1 : i] }
+        at = i + 1
+    }
+    return n
+}
 # Shows this folder. 0 if it is none.
 fn browse(b, folder) {
     l = ask(FILES | LIST << 8, folder, nil, nil)
@@ -74,7 +98,7 @@ fn browsing(g, b, r) {
         row_(g, b, p, i)
         i += 1
     }
-    if b[B_COUNT] == 0 { centred(c, box(bx(r), by(r) + 20, bw(r), 40), "There is nothing in this folder", tint(g, T_FAINT)) }
+    if b[B_COUNT] == 0 { centred(c, box(bx(r), by(r) + 20, bw(r), 40), "This folder is empty", tint(g, T_FAINT)) }
     c[C_CLIP] = k
     if g[G_EVENT] == E_KEY and g[G_FIELD] == 0 { opened = browse_keys(g, b, r) }
     if opened and chosen_folder(b) { browse(b, chosen_path(b)) again(g) return 0 }

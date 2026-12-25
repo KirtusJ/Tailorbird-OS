@@ -1,18 +1,20 @@
-# The programs a person can start: name | title | what it does | what it may do beside having windows | memory in MiB
+# The programs a person can start: name | title | what it is, and what one does with it | what it may do beside having windows | memory in MiB
+# The words up to the first full stop stand below its picture in the list of programs, so they have to be short; all of it is shown for the chosen one.
 # files: all files. own: only the file it is given. net: the network. sees: all processes. space: how full the disk is. start: other programs with no
 # more rights than its own. models: it can ask a model. stalls: opens and stops them. mcp: its token. programs: power 6 of the language. manages: settings, and programs in windows with the rights of this list.
-tailorbird|Tailorbird|Say what you need, and watch it being built|files manages sees stalls|256
-gallery|Models|Get a model for this computer, or name one elsewhere|net manages models|64
-terminal|Terminal|Type commands and run programs|files net sees start manages programs stalls|512
-files_|Files|Look through your files|files manages|128
-text|Text|Write text and programs|own runs|256
-web|Web|Read pages from the network|net start|512
-pictures|Pictures|Look at pictures|own|512
-drawing|Drawing|Paint with a pen|own|256
-macaw|Macaw|Paint and edit pictures|own models|1024
-calculator|Calculator|Numbers with 64 bits||32
-clock|Clock|Time, dates and a stopwatch||32
-ice|Thin Ice|A game: cross the ice before it breaks||64
-monitor|System|What runs, and what it uses|sees|64
-settings|Settings|Colours, keyboard, time and more|files net manages mcp|64
-guide|Guide|How to use Tailorbird OS|system|128
+tailorbird|Tailorbird|AI assistant. Say what you need, watch it being made, and decide whether to keep it|files manages sees stalls|256
+store|Shop|Get programs. Install more programs, update them, and remove them|files manages shop|128
+gallery|AI models|Add or remove. Download an AI model to this computer, or connect to one on the internet|net manages models|64
+files_|Files|Your documents. Open, copy, rename and delete files, also on USB sticks|files manages|128
+web|Surfbird|Web browser. Open websites and search the internet|net start|512
+text|Mockingbird|Text editor. Write notes, letters and programs|own runs|256
+macaw|Macaw|Image editor. Paint, and change photos with layers, filters and letters|own models|1024
+pictures|Pictures|Photo viewer. Look at photos and other images|own|512
+drawing|Drawing|Sketch pad. Draw freely with the mouse or the trackpad|own|256
+calculator|Calculator|Do sums. Calculate with whole numbers and fractions||32
+clock|Clock|Time and dates. A clock, a calendar and a stopwatch||32
+ice|Thin Ice|Puzzle game. Cross the ice before it breaks||64
+terminal|Terminal|Type commands. For people who know commands: files, programs, network and more|files net sees start manages programs stalls shop|512
+monitor|Task Manager|What is running. See how much memory and processor time each program uses, and end one that hangs|sees|64
+settings|Settings|Change how it works. Screen, keyboard, time, network and security|files net manages mcp|64
+guide|Guide|Help. How to use this system, step by step|system|128

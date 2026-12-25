@@ -1,0 +1,18 @@
+# SHA-256, for whoever needs nothing else of cryptography. The work is done by a function in Canary that all programs share: hall/check.txt
+fn sha256(m) {
+    h = bytes(32)
+    paste(h, 0, "\x67\xe6\x09\x6a\x85\xae\x67\xbb\x72\xf3\x6e\x3c\x3a\xf5\x4f\xa5\x7f\x52\x0e\x51\x8c\x68\x05\x9b\xab\xd9\x83\x1f\x19\xcd\xe0\x5b")
+    n = len(m)
+    whole = host(5, "sha256_blocks", h, m, nil)
+    t = bytes(128)
+    paste(t, 0, m[whole : n])
+    t[n - whole] = 0x80
+    k = 64
+    if n - whole > 55 { k = 128 }
+    set4b(t, k - 8, n >> 29)
+    set4b(t, k - 4, n << 3 & 0xffffffff)
+    host(5, "sha256_blocks", h, t[0 : k], nil)
+    o = bytes(32)
+    for i in 0 .. 8 { set4b(o, i * 4, get4(h, i * 4)) }
+    return o
+}
