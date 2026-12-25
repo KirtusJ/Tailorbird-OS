@@ -1,0 +1,172 @@
+# What a model calculates beside the loops of loops.txt, in rows. Fractions (f32) lie in memory. All of these can be asked for by programs: with
+# host(5, "lamp_rows", w, x, y) and so on. What they are for stands in README.md, and in lib/lamp.txt who asks for what.
+
+# e to the power x: 2^(k + f), with a sum of nine terms for 2^f. x is kept between -700 and 700
+fn ex(x: f64) -> f64
+    t: f64 = x * 1.4426950408889634
+    if t < 1000.0 -> small
+    t = 1000.0
+  link small
+    if t > -1000.0 -> fits
+    t = -1000.0
+  link fits
+    n: i64 = whole t
+    k: f64 = n
+    f: f64 = t - k
+    f = f * 0.6931471805599453
+    s: f64 = f * 0.1111111111111111
+    s = s + 1.0
+    s = s * f
+    s = s * 0.125
+    s = s + 1.0
+    s = s * f
+    s = s * 0.1428571428571428
+    s = s + 1.0
+    s = s * f
+    s = s * 0.1666666666666667
+    s = s + 1.0
+    s = s * f
+    s = s * 0.2
+    s = s + 1.0
+    s = s * f
+    s = s * 0.25
+    s = s + 1.0
+    s = s * f
+    s = s * 0.3333333333333333
+    s = s + 1.0
+    s = s * f
+    s = s * 0.5
+    s = s + 1.0
+    s = s * f
+    s = s + 1.0
+    n += 1023
+    b: u64 = n
+    b = b << 52
+    e: f64 = bits b
+    e = e * s
+    return e
+
+# The rows of a part of the model, w, times x (blocks X), into y: one fraction for each row, for each of the four formats. 1 if all of them were there
+fn all4k(w: read u8[a], a, x: read u8[292*k], k, y: write f32[c], c) -> u64 gives result <= 1
+  link next
+    if c == 0 -> done
+    s = 144 * k
+    if s > a -> no
+    r: f32 = row4k(w, x, k)
+    y[0] = r
+    s = 144 * k
+    w = w + s
+    a -= s
+    y = y + 4
+    c -= 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+fn all5k(w: read u8[a], a, x: read u8[292*k], k, y: write f32[c], c) -> u64 gives result <= 1
+  link next
+    if c == 0 -> done
+    s = 176 * k
+    if s > a -> no
+    r: f32 = row5k(w, x, k)
+    y[0] = r
+    s = 176 * k
+    w = w + s
+    a -= s
+    y = y + 4
+    c -= 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+fn all6k(w: read u8[a], a, x: read u8[292*k], k, y: write f32[c], c) -> u64 gives result <= 1
+  link next
+    if c == 0 -> done
+    s = 210 * k
+    if s > a -> no
+    r: f32 = row6k(w, x, k)
+    y[0] = r
+    s = 210 * k
+    w = w + s
+    a -= s
+    y = y + 4
+    c -= 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+fn all80(w: read u8[a], a, x: read u8[292*k], k, y: write f32[c], c) -> u64 gives result <= 1
+  link next
+    if c == 0 -> done
+    s = 272 * k
+    if s > a -> no
+    r: f32 = row80(w, x, k)
+    y[0] = r
+    s = 272 * k
+    w = w + s
+    a -= s
+    y = y + 4
+    c -= 1
+    -> next
+  link done
+    return 1
+  link no
+    return 0
+# How long a row is says which format it has. 0 if the lengths do not fit together
+fn lamp_rows(w: read u8[a], a, x: read u8[b], b, y: write f32[c], c) -> u64 gives result <= 1
+    o = 292
+    k = b / o
+    if k == 0 -> no
+    if k > 100000 -> no
+    if c == 0 -> no
+    m = 292 * k
+    if m != b -> no
+    s = a / c
+    m = 144 * k
+    if s == m -> four
+    m = 176 * k
+    if s == m -> five
+    m = 210 * k
+    if s == m -> six
+    m = 272 * k
+    if s == m -> eight
+  link no
+    return 0
+  link four
+    r = all4k(w, a, x, k, y, c)
+    return r
+  link five
+    r = all5k(w, a, x, k, y, c)
+    return r
+  link six
+    r = all6k(w, a, x, k, y, c)
+    return r
+  link eight
+    r = all80(w, a, x, k, y, c)
+    return r
+
+# Fractions v as blocks x
+fn lamp_blocks(v: read f32[n], n, x: write u8[m], m) -> u64 gives result <= 1
+    i = 0
+    p = 0
+  link next
+    e = i + 256
+    if e > n -> done
+    f = p + 292
+    if f > m -> no
+    j = 4 * i
+    a: f32[] = v + j
+    b: u8[] = x + p
+    blockx(a, b)
+    i += 256
+    p += 292
+    -> next
+  link done
+    if i == n -> yes
+  link no
+    return 0
+  link yes
+    return 1

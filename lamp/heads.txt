@@ -1,0 +1,22 @@
+# The loops in machine code: what they are written as, instruction by instruction, stands in loops.s. The bytes here are made from that by
+# make.sh. Each needs AVX2 and FMA. The checker shows that they stay inside what their heads name, and that they end.
+fn row4k(w: read u8[144*k], x: read u8[292*k], k) -> f32
+    on x86-64 @row4k
+fn row5k(w: read u8[176*k], x: read u8[292*k], k) -> f32
+    on x86-64 @row5k
+fn row6k(w: read u8[210*k], x: read u8[292*k], k) -> f32
+    on x86-64 @row6k
+fn row80(w: read u8[272*k], x: read u8[292*k], k) -> f32
+    on x86-64 @row80
+# 256 fractions as a block X
+fn blockx(a: read f32[256], x: write u8[292])
+    on x86-64 @blockx
+# The sum of the products
+fn dots(a: read f32[8*k], b: read f32[8*k], k) -> f32
+    on x86-64 @dots
+# a += c * b
+fn adds(a: write f32[8*k], b: read f32[8*k], k, c: f32)
+    on x86-64 @adds
+# One row of what the linear attention remembers. kq: k, then q
+fn recall(m: write f32[128], kq: read f32[256], stays: f32, v: f32, beta: f32) -> f32
+    on x86-64 @recall
