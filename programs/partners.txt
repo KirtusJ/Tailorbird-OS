@@ -180,7 +180,8 @@ fn all_here(r) {
     if r[R_CHUNKS] { return 0 }
     v = header(r[R_HEADS], "content-length")
     if kind(v) != 2 { return 0 }
-    return r[R_LINED] >= number(v)
+    n = length_in(v)
+    return n >= 0 and r[R_LINED] >= n
 }
 fn plain_word(v) { if len(v) == 0 or len(v) > 500 { return 0 } for i in 0 .. len(v) { if v[i] < 33 or v[i] > 126 { return 0 } } return 1 }
 fn json_whole(d) { i = json_space(d, 0) if i >= len(d) { return 0 } if d[i] != '{' { return 0 } e = json_skip(d, i) if e < 0 { return 0 } return json_space(d, e) == len(d) }

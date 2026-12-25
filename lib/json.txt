@@ -12,7 +12,12 @@ fn json_string(t, i) {
     while i < len(t) {
         if t[i] == '"' { return i + 1 }
         if t[i] < 32 { return -1 }
-        if t[i] == '\\' { i += 1 }
+        if t[i] == '\\' {
+            # only what the standard knows, so that json_text can read whatever is accepted here
+            i += 1
+            if i >= len(t) { return -1 }
+            if t[i] == 'u' { if json_hex(t, i + 1) < 0 { return -1 } i += 4 } else if find("\"\\/bfnrt", t[i], 0) == 8 { return -1 }
+        }
         i += 1
     }
     return -1
@@ -81,13 +86,23 @@ fn json_plain(t, i) {
     if c == '"' { return json_string(t, i) }
     if starts_at(t, i, "true") or starts_at(t, i, "null") { return i + 4 }
     if starts_at(t, i, "false") { return i + 5 }
-    a = i
     if c == '-' { i += 1 }
-    n = i
-    while i < len(t) { c = t[i] if (c < '0' or c > '9') and (i == n or c != '.' and c != 'e' and c != 'E' and c != '+' and c != '-') { break } i += 1 }
-    if i == n { return -1 }
+    n = json_digits(t, i)
+    # no digits, or more of them behind a zero
+    if n == i { return -1 }
+    if t[i] == '0' and n > i + 1 { return -1 }
+    i = n
+    if i < len(t) { if t[i] == '.' { n = json_digits(t, i + 1) if n == i + 1 { return -1 } i = n } }
+    if i < len(t) { if t[i] | 32 == 'e' {
+        i += 1
+        if i < len(t) { if t[i] == '+' or t[i] == '-' { i += 1 } }
+        n = json_digits(t, i)
+        if n == i { return -1 }
+        i = n
+    } }
     return i
 }
+fn json_digits(t, i) { while i < len(t) { if t[i] < '0' or t[i] > '9' { break } i += 1 } return i }
 fn starts_at(t, i, w) { if i + len(w) > len(t) { return 0 } return t[i : i + len(w)] == w }
 # One step: the value called `name` in the object t, or with a number in the list t
 fn json_in(t, name) {
@@ -130,6 +145,7 @@ fn json_hex(t, i) {
     v = 0
     for k in i .. i + 4 {
         if k >= len(t) { return -1 }
+        if t[k] < '0' { return -1 }
         c = t[k] | 32
         if c >= '0' and c <= '9' { v = v << 4 | c - 48 } else if c >= 'a' and c <= 'f' { v = v << 4 | c - 87 } else { return -1 }
     }
@@ -184,6 +200,22 @@ fn json_number(p, other) {
     for i in 0 .. len(p) { if (p[i] < '0' or p[i] > '9') and (i > 0 or p[i] != '-') { return other } }
     if p[0] == '-' { return 0 - number(p[1 : len(p)]) }
     return number(p)
+}
+# JSON is UTF-8, and files can be anything
+fn utf8_only(b) {
+    b = copied(b)
+    i = 0
+    while i < len(b) {
+        c = b[i]
+        n = 0
+        if c >= 0xc2 and c < 0xe0 { n = 1 } else if c >= 0xe0 and c < 0xf0 { n = 2 } else if c >= 0xf0 and c < 0xf5 { n = 3 } else if c >= 0x80 { b[i] = '?' }
+        ok = i + n < len(b)
+        if ok { for k in 1 .. n + 1 { if b[i + k] & 0xc0 != 0x80 { ok = 0 } } }
+        if ok and n == 2 { if c == 0xe0 and b[i + 1] < 0xa0 or c == 0xed and b[i + 1] > 0x9f { ok = 0 } }
+        if ok and n == 3 { if c == 0xf0 and b[i + 1] < 0x90 or c == 0xf4 and b[i + 1] > 0x8f { ok = 0 } }
+        if ok { i += n + 1 } else { b[i] = '?' i += 1 }
+    }
+    return b
 }
 fn json_quote(b) {
     n = 2

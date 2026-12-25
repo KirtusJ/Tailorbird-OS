@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The MCP server of the whole system, asked from outside: versions 2026-07-28 and 2025-11-25, what has to be refused, and each tool.
 usage: mcp_.py IMAGE. The image has to be made from system.txt with tests/programs/mcp_door.txt as its first program: see image_with.sh"""
-import http.client, json, re, sys, time
+import http.client, json, re, socket, sys, time
 from vm import VM, disk
 PORT = 17332; bad = n = 0
 v = VM(disk(sys.argv[1]), f' -netdev user,id=n0,hostfwd=tcp:127.0.0.1:{PORT}-:7332 -device virtio-net-pci,netdev=n0', name='mcp')
@@ -37,6 +37,13 @@ r = ask('tools/call', {'name': 'system_status'}, Mcp_Name='=?base64?c3lzdGVtX3N0
 r = ask('nothing/here'); is_('unknown method', r[0] == 404 and code(r) == -32601, r); r = ask('initialize', drop=['MCP-Protocol-Version', 'Mcp-Method']); is_('initialize', r[1]['result']['protocolVersion'] == '2025-11-25', r)
 r = ask('tools/call', {'name': 'rm'}); is_('unknown tool', code(r) == -32602, r)
 for raw in ('', '{', '[]', '{"jsonrpc":"2.0","id":1,"method":"tools/list"} x', '{"jsonrpc":"1.0","id":1,"method":"x"}', '[{"jsonrpc":"2.0","id":1,"method":"tools/list"}]', '{"jsonrpc":"2.0","id":{},"method":"x"}', '[' * 5000, '"' + 'x' * 100000): r = ask('x', raw=raw); is_('damaged: ' + raw[:30], r[0] == 400 and code(r) in (-32700, -32600), r)
+for k in ('99999999999999999999', '9223372036854775808', '-1', '0x10'):
+    # without a token: nobody may end the door by that, and it does not start again for ever
+    c = socket.create_connection(('127.0.0.1', PORT), timeout=8); c.sendall(f'POST /mcp HTTP/1.1\r\nContent-Length: {k}\r\n\r\n'.encode())
+    try: b = c.recv(99)
+    except ConnectionResetError: b = b''
+    c.close(); is_('length ' + k, not b.startswith(b'HTTP/1.1 2'), b)
+time.sleep(1); is_('the door is still there', ask('server/discover')[0] == 200 and 'mcp stopped' not in v.log())
 is_('a notice', ask('x', raw='{"jsonrpc":"2.0","method":"notifications/x"}')[0] == 202)
 # the older version
 r = ask('tools/list', legacy=True); is_('older: list', r[0] == 200 and 'resultType' not in r[1]['result'], r); r = ask('ping', legacy=True); is_('older: ping', r[1]['result'] == {}, r); r = ask('ping'); is_('new: no ping', r[0] == 404, r)
