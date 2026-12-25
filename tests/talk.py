@@ -214,6 +214,28 @@ def a_trial_that_fails(t=None):
 def a_short_script(t=None):
     'a program of 31 bytes or less is a program, and not the name of one'
     t = Talk('a short script', [piece('script', 'Hello', 'fn main() { put("hello") }')]); t.say('a script that says hello'); t.see('wrote: hello'); t.asks('Put '); t.check(len(M.asked) == 1, 'it was asked again'); t.say('no'); t.see('^! ')
+@case
+def a_mark_that_is_none(t=None):
+    'what a model says its tool should get is no JSON. The model hears that, and the checkweighman goes on'
+    t = Talk('its server', ['x\n']); server(t, 'new')
+    t = Talk('a mark that is none', ['USE: call new tide {"place":"\\uZZZZ"}\n', 'Good.\n']); t.say('look into it'); t.see('^Good'); t.check(len(M.asked) == 2, 'the model was not told')
+    t = Talk('and after it', [piece('text', 'After', 'hello')]); t.say('a note'); t.asks('Put '); t.say('no'); t.see('^! ')
+@case
+def a_bar_in_a_name(t=None):
+    'the index of old versions has | between its parts, and names may have one'
+    t = Talk('a bar in a name', [piece('text', 'plan', 'one\n2')]); t.say('write /notes/a|b.txt one'); t.see('^written'); t.say('write /notes/a.txt mine'); t.see('^written')
+    t.say('change /notes/a|b.txt: more of it'); t.asks('.'); t.say('yes'); t.see(r'^\+ '); t.say('back'); time.sleep(2); t.say('read /notes/a.txt'); t.see('^mine'); t.say('read /notes/a|b.txt'); time.sleep(1)
+    t.check(t.log().split()[-1:] == ['one'], 'the old version did not come back to its place')
+@case
+def bytes_that_are_no_text(t=None):
+    'a tool answers with bytes that are no UTF-8. What the model is sent has to be JSON all the same'
+    old = P.H.out
+    def out(s, status, body=None, head={}, stream=None):
+        if isinstance(body, dict) and 'content' in body.get('result', {}): body = json.dumps(body, ensure_ascii=False).encode().replace(b'High', b'H\xffgh \xc3')
+        return old(s, status, body, head, stream)
+    P.H.out = out
+    try: t, back = tool_talk('new', 'call new tide {"place":"a"}'); t.check('H?gh ?' in back, 'the model got ' + repr(back[-80:]))
+    finally: P.H.out = old
 for f in ALL:
     if only and not any(w in f.__name__ for w in only): continue
     a = time.time(); n = len(bad); f(); print('good ' if len(bad) == n else 'WRONG', f.__name__.replace('_', ' '), f'{time.time() - a:.1f} s', flush=True)

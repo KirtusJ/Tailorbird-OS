@@ -4,7 +4,10 @@ use files, words
 const KEPT_MOST = 40
 data PARTS_ = "source.txt\0code\0program\0sum\0review.txt\0app\0"
 fn kept_index() { d = read("/kept/index") if kind(d) != 2 { return "" } return d }
-fn kept_piece(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return copied(l[at : find(l, '|', at)]) }
+fn kept_piece(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return other_sign(other_sign(copied(l[at : find(l, '|', at)]), 1, '|'), 2, '\n') }
+# A name may hold what ends a piece or a line here: it stands there as 1 or 2
+fn other_sign(b, x, y) { i = find(b, x, 0) while i < len(b) { b[i] = y i = find(b, x, i + 1) } return b }
+fn in_line(b) { return other_sign(other_sign(copied(b), '|', 1), '\n', 2) }
 fn joined_(a, b, c, d) { o = bytes(len(a) + len(b) + len(c) + len(d)) paste(o, 0, a) paste(o, len(a), b) paste(o, len(a) + len(b), c) paste(o, len(a) + len(b) + len(c), d) return o }
 # Copies what lies at p. Its number, 0 if there is nothing, or -1 if the disk did not take it: then nothing may be replaced
 fn keep_it(p, kind_, title) {
@@ -14,11 +17,15 @@ fn keep_it(p, kind_, title) {
     k = copy_all(p, joined_("/kept/", decimal(n), "", ""), kind_)
     if k < 1 { return k }
     # the line comes last: what has none is not there
-    l = joined_(decimal(n), "|", p, "|")
-    l = joined_(l, kind_, "|", title)
+    l = joined_(decimal(n), "|", in_line(p), "|")
+    l = joined_(l, kind_, "|", in_line(title))
     d = joined_(d, l, joined_("|", decimal(host(0)), "", ""), "\n")
-    while count(d, '\n') > KEPT_MOST { e = find(d, '\n', 0) + 1 old = kept_piece(d[0 : e], 0) d = d[e : len(d)] ask(FILES | REMOVE << 8, joined_("/kept/", old, "", ""), 1, nil) }
+    # first the list and then what it no longer names: a line that leads nowhere would be a promise nobody can keep
+    all = d
+    while count(d, '\n') > KEPT_MOST { d = d[find(d, '\n', 0) + 1 : len(d)] }
     if kind(write("/kept/index", d)) == 0 { return -1 }
+    at = 0
+    while at < len(all) - len(d) { ask(FILES | REMOVE << 8, joined_("/kept/", kept_piece(all[at : len(all)], 0), "", ""), 1, nil) at = find(all, '\n', at) + 1 }
     return n
 }
 # From one place to another. An application is a folder with six files, and the one that the desk looks for comes last. How many files, or -1
