@@ -1,20 +1,24 @@
 Welcome to Tailorbird OS
 ========================
 
-Tailorbird is where to begin. Say in your own words what you need, watch how it
-is made, and decide yourself whether it goes into your system.
+This is a text file. You can read it, change it, and delete it.
 
-Some other places:
+To begin, open the program Tailorbird. Say in your own words what you need,
+for example: a shopping list with milk and bread. A helper named Taylor makes
+it, and you decide whether to keep it.
 
-  Guide       how things work, all keys, and what is missing
-  Models      bring a model onto this computer, or name one elsewhere
-  Macaw       paint and edit pictures
-  Terminal    type help
+You open programs with the bird in the upper left corner.
 
-The programs in /programs are examples in Humboldt, the language of everything
-above the kernel. The sources of the whole system are in /system. You can read
-them, copy them, and change the copies.
+  Guide       how everything works, step by step, and what is missing
+  AI models   gives Taylor the ability to write texts and answer questions
+  Files       your own files, also on USB sticks
+  Settings    light or dark, keyboard, time, and the size of everything
 
-If the bar says that files are not kept, they are gone when you switch off.
+To shut down, click the bird, and then "Shut down". If you started this system
+from a USB stick, leave the stick in until the computer is off.
 
-This is a release for trying out. Do not keep the only copy of anything here.
+If the bar at the top says "Files will not be kept", everything you save is
+lost when you shut down.
+
+This is an early version for trying out. Do not keep the only copy of anything
+important here.

@@ -18,7 +18,7 @@ The disk inside your computer is not used, and nothing on it is changed. Everyth
 
 Do not pull the stick out while the system is running: your files and the system itself are on it. Shut down first.
 
-If the bar at the top warns that your files are not being kept, no place for them was found. Then everything you save is lost when you shut down.
+If the bar at the top says "Files will not be kept", the system has found no place for them. Then everything you save is lost when you shut down.
 
 % Place for: installing the system on a disk, when that works
 ## Where to read on

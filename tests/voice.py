@@ -5,7 +5,7 @@ import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); bad = []; n = 0; long_, short = 0, 0
 def facts(t):
     'What must be in both: what is filled in, numbers, what is to be typed, names of places'
-    x = re.findall(r'\{[ab]\}|\d+|"[^"]*"|\b(?:say|Tell me|for example): .*?(?=\.(?: |$)|$)', t, re.I); return sorted(i.lower() for i in x) + sorted(w for w in ('What Taylor should remember', 'Taylors rounds', 'System', 'With you', 'stall', 'model', 'not', 'nothing', 'two seconds') if re.search(r'\b' + w + r"\b", t.replace("n't", ' not'), re.I) and w != 'not')
+    x = re.findall(r'\{[ab]\}|\d+|"[^"]*"|\b(?:say|Tell me|for example): .*?(?=\.(?: |$)|$)', t, re.I); return sorted(i.lower() for i in x) + sorted(w for w in ('What Taylor should remember', "Taylor's check-ups", 'Task Manager', "Taylor's settings", 'test area', 'AI model', 'activity log', 'firewall', 'internet', 'not', 'nothing', 'two seconds') if re.search(r'\b' + w + r"\b", t.replace("n't", ' not'), re.I) and w != 'not')
 for l in open(ROOT + '/assets/voice.txt'):
     if l[0] == '#' or not l.strip(): continue
     p = l.rstrip('\n').split('|'); n += 1
