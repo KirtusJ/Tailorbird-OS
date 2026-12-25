@@ -71,6 +71,8 @@ fn show(g) { au_out(g) show_box'''),
       ('fn hot(g, b) {', "fn hot(g, b) {\n    au_box(g[G_C], 'H', b, nil)"),
       ('fn button_(g, b, s, w) {', "fn button_(g, b, s, w) {\n    au_box(g[G_C], 'B', b, s)"), ('fn link(g, b, s) {', "fn link(g, b, s) {\n    au_box(g[G_C], 'B', b, s)"),
       ('fn chosen(g, b, s, on) {', "fn chosen(g, b, s, on) {\n    au_box(g[G_C], 'B' + 16 * on, b, s)"), ('fn toggle(g, b, on) {', "fn toggle(g, b, on) {\n    au_box(g[G_C], 'B', b, AU[0 : 0])"), ('fn field(g, b, f, hint) {', "fn field(g, b, f, hint) {\n    au_box(g[G_C], 'E', b, hint)"))
+    # Tailorbird draws its buttons itself, in its own colours
+    change('programs/tailorbird.txt', ('fn press(s, b, t, w) {', "fn press(s, b, t, w) {\n    au_box(s[S_G][G_C], 'B', b, t)"))
     s = open(T + '/programs/screen.txt').read(); n = 0
     s, n = re.subn(r'set8\((s\[S_WIN\]|t), (i \* WIN|r) \+ W_BOX, ([^\n]+)\)\n', lambda m: m[0] + f'    log_place(i, get8({m[1]}, {m[2]} + W_BOX))\n', s)
     if n < 2: sys.exit('windows.py does not find where windows get their place')
@@ -109,7 +111,9 @@ def frames(since):
         elif k == 'END':
             if w in now: out[w] = now.pop(w); out[w].n = V.log().count('\n') if 0 else 0
         elif w in now:
-            a = r.split(' ', 8); n = [int(x) for x in a[:8]]; n[0] -= 40000; n[1] -= 40000; n[4] -= 40000; n[5] -= 40000
+            a = r.split(' ', 8)
+            if len(a) < 8 or not all(x.lstrip('-').isdigit() for x in a[:8]): continue      # the last line may still be on its way
+            n = [int(x) for x in a[:8]]; n[0] -= 40000; n[1] -= 40000; n[4] -= 40000; n[5] -= 40000
             now[w].items.append((k, n[:4], n[4:8], a[8] if len(a) > 8 else ''))
     return out, place
 def cross(a, b): x, y = max(a[0], b[0]), max(a[1], b[1]); return x, y, min(a[0] + a[2], b[0] + b[2]) - x, min(a[1] + a[3], b[1] + b[3]) - y
@@ -139,16 +143,23 @@ def faults(f, bare=False):
     return list(dict.fromkeys(out))
 def open_(name):
     n, _, arg = name.partition(':'); size = len(V.log())
-    V.key('meta_l'); time.sleep(.6); V.type({'files_': 'Files', 'monitor': 'Task Manager', 'gallery': 'AI models', 'ice': 'Thin Ice', 'text': 'Mockingbird', 'web': 'Surfbird'}.get(n, n)); time.sleep(.3); V.key('ret'); time.sleep(3 if n in ('macaw', 'tailorbird', 'web') else 1.5)
+    V.key('meta_l'); time.sleep(.6); V.type({'files_': 'Files', 'monitor': 'Task Manager', 'gallery': 'AI models', 'ice': 'Thin Ice', 'text': 'Mockingbird', 'web': 'Surfbird'}.get(n, n)); time.sleep(.3); V.key('ret')
+    # a slow machine takes its time: until a window of the program has been drawn, and a moment more
+    end = time.time() + 40
+    while time.time() < end and not any(int(m) not in DESK for m in re.findall(r'@@(\d+) END', V.log()[size:])): time.sleep(.3)
+    time.sleep(2 if n in ('macaw', 'tailorbird', 'web') else 1.2)
     if arg:
         F, P = frames(0); w = front(F)
         if w is not None:
-            v = {'keyboard': 'Keyboard', 'time': 'Date and time', 'network': 'Network', 'firewall': 'Firewall', 'mcp': 'AI access (MCP)', 'about': 'About this computer'}[arg]
-            t = next(x for x in F[w].items if x[0] == 'T' and x[3] == v); press(F[w], P, t[2]); time.sleep(1.2)
+            v = {'keyboard': 'Keyboard', 'time': 'Date and time', 'network': 'Network', 'firewall': 'Firewall', 'mcp': 'AI access (MCP)', 'about': 'About this computer', 'made': 'What Taylor made', 'models': 'AI models', 'log': 'Activity log', 'taylor': "Taylor's settings"}.get(arg, arg)
+            # another window may have been left open and be drawn later than this one
+            for w in [w] + [x for x in F if x not in DESK]:
+                t = next((x for x in F[w].items if x[0] == 'T' and x[3] == v), None)
+                if t: press(F[w], P, t[2]); time.sleep(1.2); break
 def front(F):
     "the window of the program: the one that was drawn last and is none of the desk"
     order = [int(m) for m in re.findall(r'@@(\d+) END', V.log())]
-    return next((w for w in reversed(order) if w in F and w not in DESK), None)
+    return next((w for w in reversed(order) if w in F and w not in DESK and F[w].high > 60), None)      # what is lower is a message of the desk
 def press(f, P, b): x, y = P.get(f.win, (0, 0)); V.click(x + (b[0] + b[2] // 2) * f.k // 4, y + (b[1] + b[3] // 2) * f.k // 4)
 F, P = frames(0); DESK = set(F)
 bad = 0; seen = 0; pressed = 0; dead = []
@@ -176,8 +187,12 @@ for name in A.programs or ALL:
         spots = [x for x in f.items if x[0] == 'B' and x[2][2] > 6 and x[2][3] > 6]
         for s in spots:
             F, P = frames(0); w = front(F); before = [i[0:1] + i[2:] for i in F[w].items] if w in F else []; n = V.log().count('\n'); wins = set(F)
-            press(f, P, s[2]); time.sleep(1); pressed += 1
-            F2, _ = frames(0); w2 = front(F2); after = [i[0:1] + i[2:] for i in F2[w2].items] if w2 in F2 else []
+            at = len(V.log()); press(f, P, s[2]); pressed += 1; end = time.time() + 6
+            # until something is different. A message of the desk counts too, or another window that was drawn
+            while True:
+                time.sleep(.7); F2, _ = frames(0); w2 = front(F2); after = [i[0:1] + i[2:] for i in F2[w2].items] if w2 in F2 else []
+                if any(int(m) != w and int(m) not in DESK for m in re.findall(r'@@(\d+) END', V.log()[at:])): after = None
+                if after != before or time.time() > end or not V.on(): break
             if after == before and w2 == w and set(F2) == wins and V.on(): dead.append(f'{name}: "{s[3]}"')
             if not V.on(): sys.exit(f'{name}: "{s[3]}" switched the computer off')
             for _ in range(2 if w2 != w else 1): close()

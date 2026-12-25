@@ -429,7 +429,7 @@ fn asking(s, b) {
     if width(c, hint) > bw(f) - 20 { hint = wording("tb_hint", 1, nil, nil) }
     go = entry(s, f, s[S_WISH], hint)
     r = box(bx(b) + bw(b) - w - 8, y, w, 38)
-    if s[S_STALL] == 0 { if press(s, r, t, 0xf2c230 | 0x2b2410 << 32) or go { hear(s) again(g) } }
+    if s[S_STALL] == 0 { if press(s, r, t, 0xf2c230 | 0x2b2410 << 32) or go { if len(trim(line_text(s[S_WISH]))) == 0 and not go { voice_(s, "short", "") } hear(s) again(g) } }
     else {
         if press(s, r, t, NOTWELL | 0x33120a << 32) { stop_work(s, 1) again(g) }
         # while something is being made she can still use the desk, answer and stop
