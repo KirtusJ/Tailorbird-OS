@@ -1,0 +1,2218 @@
+# From the tree to code for the machine in jsrun.txt.
+#
+# The machine has registers: words on the stack of the program, counted from the beginning of the frame of a function.
+#   0 the cell in which names of the functions around live, 1 new.target, 2 where the result goes | how many values << 16 | flags << 32,
+#   3 where to go on (place | frame << 32), 4 the function, 5 this, from 6 on parameters, names and what is on the way.
+# A name lives in a register. If a function inside uses it too, it lives in a cell (JK_CTX: word 1 the cell around it, then the names).
+#
+# Code is a cell: words 1 to 11 say something about the function (JCO_), from word 12 on stand the instructions, one word each: 8 bits what to do,
+# 8 bits e, and three numbers a, b, c of 16 bits, or one of 32 instead of b and c. Some have more words behind them: a value, or places where the
+# machine notes what it found the last time.
+use jsparse
+const JCO_FLAGS = 1 const JCO_REGS = 2 const JCO_NAME = 3 const JCO_SOURCE = 4 const JCO_FROM = 5 const JCO_CATCH = 6 const JCO_LINES = 7
+const JCO_SHAPE = 8 const JCO_SCOPES = 9 const JCO_KIND = 10 const JCO_SIZE = 11 const JCODE = 12
+const JR_CTX = 0 const JR_NEW = 1 const JR_INFO = 2 const JR_BACK = 3 const JR_FUNC = 4 const JR_THIS = 5 const JR_ARGS = 6
+const JO_MOV = 1 const JO_CONST = 2 const JO_INT = 3 const JO_JMP = 4 const JO_LOOP = 5 const JO_JT = 6 const JO_JF = 7 const JO_JNULL = 8 const JO_JNNULL = 9
+const JO_JUNDEF = 10 const JO_JNUNDEF = 11 const JO_GETC = 12 const JO_SETC = 13 const JO_INITC = 14 const JO_GETG = 15 const JO_SETG = 16 const JO_TYPEOFG = 17
+const JO_GETP = 18 const JO_SETP = 19 const JO_GETE = 20 const JO_SETE = 21 const JO_CALL = 22 const JO_RET = 23 const JO_RETU = 24 const JO_NEW = 25
+const JO_CLOSURE = 26 const JO_OBJ = 27 const JO_ARR = 28 const JO_PUSH = 29 const JO_DEFP = 30 const JO_NEWCTX = 31 const JO_COPYCTX = 32
+const JO_NEG = 33 const JO_PLUS = 34 const JO_NOT = 35 const JO_BNOT = 36 const JO_TYPEOF = 37 const JO_INC = 38 const JO_DEC = 39 const JO_NUMERIC = 40
+# Jumps after a comparison of a and b, the distance in the next word. 45 to 48 if it does not hold, which is not the opposite: 1 < NaN
+const JO_JLT = 41 const JO_JGT = 42 const JO_JLE = 43 const JO_JGE = 44 const JO_JNLT = 45 const JO_JNGT = 46 const JO_JNLE = 47 const JO_JNGE = 48
+const JO_JSEQ = 49 const JO_JSNE = 50 const JO_JEQ = 51 const JO_JNE = 52 const JO_NEXT = 53
+const JO_TWO = 64       # and the number of the sign, from JT_ADD on; 32 more if c is the number itself
+const JO_THROW = 128 const JO_CHECK = 129 const JO_FIXED = 130 const JO_HOLE = 131 const JO_SPREAD = 132 const JO_COPY = 133 const JO_DEFE = 134 const JO_GETSET = 135
+const JO_METHOD = 136 const JO_PROTO = 137 const JO_DELE = 138 const JO_DELNAME = 139 const JO_CALLV = 140 const JO_REST = 141 const JO_ARGS = 142 const JO_REGEX = 143
+const JO_TEMPLATE = 144 const JO_GETSUP = 145 const JO_SETSUP = 146 const JO_SUPER = 147 const JO_ITER = 148 const JO_CLOSE = 150 const JO_FORIN = 151 const JO_FORNEXT = 152
+const JO_YIELD = 153 const JO_AWAIT = 154 const JO_BEGIN = 155 const JO_CLASS = 156 const JO_DEFPRIV = 157 const JO_GETPRIV = 158 const JO_SETPRIV = 159 const JO_HASPRIV = 160
+const JO_PRIVATE = 161 const JO_HOME = 162 const JO_NAME = 163 const JO_WITHHAS = 164 const JO_IMPORT = 165 const JO_META = 166 const JO_KEY = 167 const JO_TEXT = 168
+const JO_EVAL = 169 const JO_THIS = 170 const JO_RETNEW = 171 const JO_FIELDS = 172 const JO_OBJECT = 173 const JO_LEAVE = 174 const JO_IMPORTED = 175 const JO_DECLARE = 176
+const JO_INITG = 177 const JO_UNDEFS = 178 const JO_SETFUNC = 179 const JO_BIGINT = 180 const JO_BADCALL = 181 const JO_EVALVARS = 182 const JO_RESULT = 183 const JO_AWAITED = 184
+const JO_DELEGATE = 185 const JO_GETHOME = 186 const JO_TOPTHIS = 187 const JO_VALUEOF = 188
+# What the compiler knows about the function it is at
+const JC_P = 0 const JC_UP = 1 const JC_B = 2 const JC_N = 3 const JC_TOP = 4 const JC_MOST = 5 const JC_F = 6 const JC_SCOPE = 7 const JC_CELL = 8 const JC_LABELS = 9 const JC_LN = 10
+const JC_AROUND = 11 const JC_CATCH = 12 const JC_CATCHN = 13 const JC_LINES = 14 const JC_LINESN = 15 const JC_RESULT = 16 const JC_FL = 17 const JC_SRC = 18 const JC_CHAIN = 19 const JC_NAME = 20
+const JC_LASTAT = 21 const JC_WANTS = 22 const JC_PENDING = 23 const JC_MYLABELS = 24 const JC_BASE = 25 const JC_CLASSF = 26 const JC_VM = 27
+
+# ---- instructions
+fn _word(c, x) { n = c[JC_N] b = c[JC_B] if n * 8 + 8 > len(b) { u = bytes(len(b) * 2) paste(u, 0, b) c[JC_B] = u b = u } set8(b, n * 8, x) c[JC_N] = n + 1 return n }
+fn _i(c, op_, ab, z) { return _word(c, op_ | ab << 16 | z << 48) }
+fn _ab(a, b) { return a | b << 16 }
+fn _far(c, op_, a, n) { return _word(c, op_ | a << 16 | (n & JLOW) << 32) }
+# Where in the text the next instruction comes from
+fn _at(c, i) {
+    a = jsplace(c[JC_P], i)
+    if a == c[JC_LASTAT] { return 0 }
+    c[JC_LASTAT] = a
+    n = c[JC_LINESN]
+    b = c[JC_LINES]
+    if n * 8 + 8 > len(b) { u = bytes(len(b) * 2) paste(u, 0, b) c[JC_LINES] = u b = u }
+    set8(b, n * 8, c[JC_N] | a << 32)
+    c[JC_LINESN] = n + 1
+}
+fn _new(c, n) { t = c[JC_TOP] c[JC_TOP] = t + n if t + n > c[JC_MOST] { c[JC_MOST] = t + n } return t }
+fn _const(c, a, v) { if v >> 48 == 0xffff { return _far(c, JO_INT, a, v & JLOW) } _i(c, JO_CONST, a, 0) return _word(c, v) }
+fn _mov(c, a, b) { if a != b { _i(c, JO_MOV, _ab(a, b), 0) } return a }
+# Places to jump to. Until one is known, the jumps to it are a chain through their distances
+fn _label(c) { n = c[JC_LN] b = c[JC_LABELS] if n * 8 + 8 > len(b) { u = bytes(len(b) * 2) paste(u, 0, b) c[JC_LABELS] = u b = u } set8(b, n * 8, 0) c[JC_LN] = n + 1 return n }
+fn _here(c, l) {
+    b = c[JC_LABELS]
+    code_ = c[JC_B]
+    x = get8(b, l * 8)
+    n = c[JC_N]
+    set8(b, l * 8, -1 - n)
+    while x > 0 {
+        i = x - 1
+        w = get8(code_, i * 8)
+        if _long(w & 255) { x = get8(code_, i * 8 + 8) set8(code_, i * 8 + 8, n - i - 2) } else { x = w >> 32 set8(code_, i * 8, w & JLOW | n - i - 1 << 32) }
+    }
+    c[JC_LASTAT] = -1
+}
+# Whether the distance stands in a word of its own
+fn _long(op_) { return op_ >= JO_JLT and op_ <= JO_NEXT or op_ == JO_FORNEXT }
+fn _jump(c, op_, a, l) {
+    x = get8(c[JC_LABELS], l * 8)
+    if x >= 0 {
+        i = _far(c, op_, a, x)
+        set8(c[JC_LABELS], l * 8, i + 1)
+        return i
+    }
+    # back. Only LOOP goes back, so a condition jumps over it
+    to = -1 - x
+    if op_ != JO_JMP { y = _label(c) o = op_ ^ 1 _jump(c, o, a, y) _jump(c, JO_JMP, 0, l) return _here(c, y) }
+    return _far(c, JO_LOOP, 0, c[JC_N] + 1 - to)
+}
+# Jumps that compare a and b
+fn _jump2(c, op_, ab, l) {
+    x = get8(c[JC_LABELS], l * 8)
+    i = _i(c, op_, ab, 0)
+    if x >= 0 { _word(c, x) set8(c[JC_LABELS], l * 8, i + 1) return i }
+    _word(c, -1 - x - (i + 2))
+    return i
+}
+fn _catches(c, from_, to, kr) {
+    # kr: the place to go to, the register for the error << 32, and with 1 << 62 what return() of a generator has to pass, too
+    if from_ == to { return 0 }
+    n = c[JC_CATCHN]
+    b = c[JC_CATCH]
+    if n * 16 + 16 > len(b) { u = bytes(len(b) * 2) paste(u, 0, b) c[JC_CATCH] = u b = u }
+    set8(b, n * 16, from_ | to << 32)
+    set8(b, n * 16 + 8, kr)
+    c[JC_CATCHN] = n + 1
+}
+
+# ---- names
+# Gives each declaration of a scope its place. Names that others see get a cell for them
+fn _enter(c, s) {
+    p = c[JC_P]
+    f = jssc(p, s, 16)
+    jssc_set(p, s, 40, c[JC_SCOPE] + 1)
+    c[JC_SCOPE] = s
+    n = 0
+    d = jssc(p, s, 12)
+    open_ = f & 9
+    while d {
+        if open_ or jsdecl(p, d, 24) & JDF_FAR { jsdecl_set(p, d, 24, jsdecl(p, d, 24) | JDF_FAR) if jsdecl(p, d, 4) != JD_IMPORT { jsdecl_set(p, d, 16, n) n += 1 } }
+        d = jsdecl(p, d, 12)
+    }
+    return n
+}
+# The cell of the scope, if it has one, and registers for the others. Names that cannot be used before their line are marked empty
+fn _cells(c, s, n) {
+    p = c[JC_P]
+    jssc_set(p, s, 24, n)
+    jssc_set(p, s, 36, c[JC_CELL])
+    if n { r = _new(c, 1) _i(c, JO_NEWCTX, _ab(r, c[JC_CELL]), n) jssc_set(p, s, 28, r) c[JC_CELL] = r }
+}
+fn _places(c, s) {
+    p = c[JC_P]
+    d = jssc(p, s, 12)
+    first = 0
+    count_ = 0
+    while d {
+        k = jsdecl(p, d, 4)
+        fl = jsdecl(p, d, 24)
+        lets = k == JD_LET or k == JD_CONST or k == JD_CLASS
+        if fl & JDF_FAR {
+            if lets { r = _new(c, 1) _const(c, r, JHOLE) _i(c, JO_INITC, _ab(r, c[JC_CELL]), jsdecl(p, d, 16)) c[JC_TOP] = r }
+        } else if k != JD_IMPORT and k != 0 and fl & 512 == 0 {
+            r = _new(c, 1)
+            jsdecl_set(p, d, 16, r)
+            if lets { if fl & JDF_TDZ { _const(c, r, JHOLE) } else { _const(c, r, JUNDEF) } } else { if count_ and r == first + count_ { count_ += 1 } else { if count_ { _i(c, JO_UNDEFS, _ab(first, count_), 0) } first = r count_ = 1 } }
+        }
+        d = jsdecl(p, d, 12)
+    }
+    if count_ { _i(c, JO_UNDEFS, _ab(first, count_), 0) }
+}
+fn _leave(c, s) { p = c[JC_P] c[JC_SCOPE] = jssc(p, s, 40) - 1 c[JC_CELL] = jssc(p, s, 36) }
+# Enters a block. What was there before comes back with _leave_block
+fn _enter_block(c, s) { n = _enter(c, s) _cells(c, s, n) _places(c, s) _functions(c, s) }
+# Functions declared in the scope exist from its beginning
+fn _functions(c, s) {
+    p = c[JC_P]
+    d = jssc(p, s, 12)
+    while d {
+        i = jsdecl(p, d, 20)
+        if i and jsdecl(p, d, 4) == JD_FUNC {
+            t = c[JC_TOP]
+            far = jsdecl(p, d, 24) & JDF_FAR
+            r = jsdecl(p, d, 16)
+            if far { r = _new(c, 1) }
+            _closure(c, jsgeta(p, i), r)
+            if far { _i(c, JO_INITC, _ab(r, c[JC_CELL]), jsdecl(p, d, 16)) }
+            c[JC_TOP] = t
+        }
+        d = jsdecl(p, d, 12)
+    }
+}
+# How many cells lie between the function and the declaration d of a function around it
+fn _hops(c, d) {
+    p = c[JC_P]
+    to = jsdecl(p, d, 8)
+    s = c[JC_BASE]
+    n = 0
+    while s != to { if jssc(p, s, 24) { n += 1 } if s == 0 { return n } s = jssc(p, s, 4) }
+    return n
+}
+# Which cell holds d: its register, and how many further out << 16
+fn _cell_of(c, d) {
+    p = c[JC_P]
+    s = jsdecl(p, d, 8)
+    if jssc(p, s, 8) == c[JC_F] and jssc(p, s, 28) { return jssc(p, s, 28) }
+    if c[JC_F] == 0 { return jssc(p, s, 28) }
+    return _hops(c, d) << 16
+}
+# Gives a cell or register name i to r. The node is an ID
+fn _getid(c, i, r) {
+    p = c[JC_P]
+    d = jsgetc(p, i)
+    w = jsgeta(p, i)
+    if jssc(p, c[JC_SCOPE], 16) & 8 or c[JC_CHAIN] { x = _through_with(c, i, r) if x { return r } }
+    if d == 0 {
+        if w == JW_P_this { if c[JC_CHAIN] and _chained(c, w, r, 0) { return r } _i(c, JO_TOPTHIS, r, 0) return r }
+        if w == JW_P_new { if c[JC_CHAIN] and _chained(c, w, r, 0) { return r } return _const(c, r, JUNDEF) * 0 + r }
+        if c[JC_CHAIN] and _chained(c, w, r, 0) { return r }
+        if w == JW_undefined { _const(c, r, JUNDEF) return r }
+        _at(c, i)
+        _i(c, JO_GETG, r, 0) _word(c, jsword_value(p, w)) _word(c, 0) _word(c, 0) _word(c, 0)
+        return r
+    }
+    k = jsdecl(p, d, 4)
+    fl = jsdecl(p, d, 24)
+    if k == JD_IMPORT { _at(c, i) _i(c, JO_IMPORTED, r, 0) _word(c, jsword_value(p, w)) _word(c, 0) return r }
+    if fl & JDF_FAR {
+        x = _cell_of(c, d)
+        _at(c, i)
+        _word(c, JO_GETC | x >> 16 << 8 | r << 16 | (x & 65535) << 32 | jsdecl(p, d, 16) << 48)
+        return r
+    }
+    q = jsdecl(p, d, 16)
+    if _early(p, d, i) { _at(c, i) _i(c, JO_CHECK, q, 0) _word(c, jsword_value(p, w)) }
+    return _mov(c, r, q)
+}
+# May this use of a name in a register come before its line?
+fn _early(p, d, i) {
+    k = jsdecl(p, d, 4)
+    if k == JD_SPECIAL { return jsdecl(p, d, 24) & JDF_TDZ != 0 }
+    if jsdecl(p, d, 24) & JDF_TDZ == 0 { return 0 }
+    return (k == JD_LET or k == JD_CONST or k == JD_CLASS) and (jsplace(p, i) < jsdecl(p, d, 28) or jssc(p, jsdecl(p, d, 8), 16) & 128)
+}
+# The register of the name i, if it has one that can be used as it is, or -1
+fn _regid(c, i) {
+    p = c[JC_P]
+    d = jsgetc(p, i)
+    if d == 0 { return -1 }
+    if jsdecl(p, d, 24) & JDF_FAR or jsdecl(p, d, 4) == JD_IMPORT { return -1 }
+    if jssc(p, c[JC_SCOPE], 16) & 8 { return -1 }
+    q = jsdecl(p, d, 16)
+    if _early(p, d, i) { _at(c, i) _i(c, JO_CHECK, q, 0) _word(c, jsword_value(p, jsgeta(p, i))) }
+    return q
+}
+# Puts register r into the name i. how: 0 an assignment, 1 the beginning of let, const, class or a parameter, 2 var with a value
+fn _setid(c, i, r, how) {
+    p = c[JC_P]
+    d = jsgetc(p, i)
+    w = jsgeta(p, i)
+    if how != 1 and (jssc(p, c[JC_SCOPE], 16) & 8 or c[JC_CHAIN]) { if _through_with(c, i, r | 1 << 32) { return r } }
+    _at(c, i)
+    if d == 0 {
+        if how == 1 { _i(c, JO_INITG, r, 0) return _word(c, jsword_value(p, w)) }
+        if c[JC_CHAIN] and _chained(c, w, r, 1) { return r }
+        _word(c, JO_SETG | (c[JC_FL] & JFN_STRICT != 0) << 8 | r << 16)
+        _word(c, jsword_value(p, w)) _word(c, 0) _word(c, 0) _word(c, 0)
+        return r
+    }
+    k = jsdecl(p, d, 4)
+    if how != 1 {
+        if k == JD_FNAME { if c[JC_FL] & JFN_STRICT { _i(c, JO_FIXED, 0, 0) _word(c, jsword_value(p, w)) } return r }
+        if k == JD_CONST or k == JD_IMPORT {
+            # before its line it is another mistake
+            t = c[JC_TOP]
+            if k == JD_CONST { _getid(c, i, _new(c, 1)) }
+            c[JC_TOP] = t
+            _i(c, JO_FIXED, 0, 0)
+            return _word(c, jsword_value(p, w))
+        }
+    }
+    if jsdecl(p, d, 24) & JDF_FAR {
+        x = _cell_of(c, d)
+        o = JO_SETC
+        if how == 1 or k == JD_VAR or k == JD_PARAM or k == JD_FUNC or k == JD_CATCH { o = JO_INITC }
+        return _word(c, o | x >> 16 << 8 | r << 16 | (x & 65535) << 32 | jsdecl(p, d, 16) << 48)
+    }
+    q = jsdecl(p, d, 16)
+    if how != 1 and _early(p, d, i) { _i(c, JO_CHECK, q, 0) _word(c, jsword_value(p, w)) }
+    return _mov(c, q, r)
+}
+# Objects of `with`, and what eval declared, between here and the declaration may have the name. rs: the register, 1 << 32 with it to set it,
+# 2 << 32 to call it: then this goes to the register behind. 1 if all is done, as when the name belongs to nobody else
+fn _through_with(c, i, rs) {
+    p = c[JC_P]
+    d = jsgetc(p, i)
+    w = jsgeta(p, i)
+    if w >= JW_P_this and w <= JW_P_home { return 0 }
+    s = c[JC_SCOPE]
+    to = -1
+    if d { to = jsdecl(p, d, 8) }
+    n = 0
+    cell = c[JC_CELL]
+    end = _label(c)
+    some = 0
+    loop {
+        if s == to { break }
+        k = jssc(p, s, 0)
+        fl = jssc(p, s, 16)
+        if (k == JSC_WITH or fl & 64) and (jssc(p, s, 24)) {
+            _ask_object(c, list_of(n, jssc(p, s, 44), w, i), rs, end)
+            some = 1
+        }
+        if jssc(p, s, 24) { n += 1 }
+        if s == 0 { break }
+        s = jssc(p, s, 4)
+    }
+    if some == 0 { _here(c, end) return 0 }
+    if rs >> 32 & 1 { _setid_plain(c, i, rs & JLOW) } else { _getid_plain(c, i, rs & JLOW) if rs >> 33 { _const(c, (rs & JLOW) + 1, JUNDEF) } }
+    _here(c, end)
+    return 1
+}
+fn _setid_plain(c, i, r) { p = c[JC_P] s = c[JC_SCOPE] f = jssc(p, s, 16) jssc_set(p, s, 16, f & -9) _setid(c, i, r, 0) jssc_set(p, s, 16, f) }
+fn _getid_plain(c, i, r) { p = c[JC_P] s = c[JC_SCOPE] f = jssc(p, s, 16) jssc_set(p, s, 16, f & -9) _getid(c, i, r) jssc_set(p, s, 16, f) }
+# l: how many cells out, which word there, the name, the node
+fn _ask_object(c, l, rs, end) {
+    t = c[JC_TOP]
+    o = _new(c, 2)
+    r = rs & JLOW
+    v = jsword_value(c[JC_P], l[2])
+    _word(c, JO_GETC | l[0] << 8 | o << 16 | c[JC_CELL] << 32 | l[1] << 48)
+    _i(c, JO_WITHHAS, _ab(o + 1, o), 0)
+    _word(c, v)
+    no = _label(c)
+    _jump(c, JO_JF, o + 1, no)
+    _const(c, o + 1, v)
+    if rs >> 32 & 1 { _word(c, JO_SETE | (c[JC_FL] & JFN_STRICT != 0) << 8 | o << 16 | o + 1 << 32 | r << 48) } else { _i(c, JO_GETE, _ab(r, o), o + 1) if rs >> 33 { _mov(c, r + 1, o) } }
+    _jump(c, JO_JMP, 0, end)
+    _here(c, no)
+    c[JC_TOP] = t
+}
+# The scopes around a text for eval, from the cells that were written for them (_chain). 0 if the name is in none of them
+fn _chained(c, w, r, set_) {
+    h = c[JC_P][JQ_H]
+    x = c[JC_CHAIN]
+    v = jsword_value(c[JC_P], w)
+    n = _inside(c)
+    while x != 0 {
+        # word 1 the next, 2 kind: 1 names, 2 an object with names, 3 where the object is, 4 whether a cell ends here, 5 whose names, then name and kind
+        a = x & JLOW
+        if get8(h, a + 2 << 3) == 2 { if w < JW_P_this or w > JW_P_home { _ask_object_there(c, list_of(n, r | set_ << 32, v, get8(h, a + 3 << 3))) } } else {
+            j = _chain_find(h, a, v)
+            if j >= 0 { return _chained_name(c, list_of(n, r, j, get8(h, a + 7 + j * 2 << 3)), v, set_) }
+        }
+        n += get8(h, a + 4 << 3)
+        x = get8(h, a + 1 << 3)
+    }
+    return 0
+}
+fn _chain_find(h, a, v) { size = (get8(h, a << 3) & JLOW) - 6 for j in 0 .. size / 2 { if get8(h, a + 6 + j * 2 << 3) == v { return j } } return -1 }
+fn _chained_name(c, l, v, set_) {
+    k = l[3]
+    o = JO_GETC
+    if set_ {
+        o = JO_SETC
+        if k == JD_CONST or k == JD_FNAME or k == JD_IMPORT { if k != JD_FNAME or c[JC_FL] & JFN_STRICT { _i(c, JO_FIXED, 0, 0) _word(c, v) } return _done_there(c) }
+        if k != JD_LET and k != JD_CLASS { o = JO_INITC }
+    }
+    _word(c, o | l[0] << 8 | l[1] << 16 | c[JC_CELL] << 32 | l[2] << 48)
+    return _done_there(c)
+}
+# Cells of the text of eval itself between here and the first cell around it
+fn _inside(c) {
+    p = c[JC_P]
+    s = c[JC_SCOPE]
+    n = 0
+    loop { if jssc(p, s, 24) { n += 1 } if s == 0 { return n } s = jssc(p, s, 4) }
+}
+# Several objects may stand between. Their ends come together at one label, kept in WANTS while one name is looked for
+fn _ask_object_there(c, l) {
+    if kind(c[JC_WANTS]) == 0 { c[JC_WANTS] = _label(c) }
+    t = c[JC_TOP]
+    o = _new(c, 2)
+    r = l[1] & JLOW
+    _word(c, JO_GETC | l[0] << 8 | o << 16 | c[JC_CELL] << 32 | l[3] << 48)
+    _i(c, JO_WITHHAS, _ab(o + 1, o), 0)
+    _word(c, l[2])
+    no = _label(c)
+    _jump(c, JO_JF, o + 1, no)
+    _const(c, o + 1, l[2])
+    if l[1] >> 32 { _i(c, JO_SETE, _ab(o, o + 1), r) } else { _i(c, JO_GETE, _ab(r, o), o + 1) }
+    _jump(c, JO_JMP, 0, c[JC_WANTS])
+    _here(c, no)
+    c[JC_TOP] = t
+}
+fn _done_there(c) { if kind(c[JC_WANTS]) { _here(c, c[JC_WANTS]) c[JC_WANTS] = nil } return 1 }
+
+# ---- expressions
+# The value of node i in register r, which is given back
+fn _x(c, i, r) {
+    p = c[JC_P]
+    k = jsk(p, i)
+    if k == JA_CONST or k == JA_STR { _const(c, r, jsvalue(p, i)) return r }
+    if k == JA_ID { _getid(c, i, r) if kind(c[JC_WANTS]) { _done_there(c) } return r }
+    if k == JA_DOT or k == JA_INDEX or k == JA_PDOT { return _member(c, i, r) }
+    if k == JA_CALL { return _call(c, i, r) }
+    if k == JA_BINARY { return _two(c, i, r) }
+    if k == JA_ASSIGN { return _assignment(c, i, r) }
+    if k == JA_LOGIC {
+        t = _label(c)
+        _x(c, jsgeta(p, i), r)
+        o = jsop(p, i)
+        j = JO_JNNULL
+        if o == JT_LAND { j = JO_JF }
+        if o == JT_LOR { j = JO_JT }
+        _jump(c, j, r, t)
+        _x(c, jsgetb(p, i), r)
+        _here(c, t)
+        return r
+    }
+    if k == JA_COND {
+        t = _label(c)
+        u = _label(c)
+        _if(c, jsgeta(p, i), t, 0)
+        _x(c, jsgetb(p, i), r)
+        _jump(c, JO_JMP, 0, u)
+        _here(c, t)
+        _x(c, jsgetc(p, i), r)
+        _here(c, u)
+        return r
+    }
+    if k == JA_UNARY { return _one(c, i, r) }
+    if k == JA_UPDATE { return _update(c, i, r) }
+    if k == JA_FUNC { return _function_x(c, i, r) }
+    if k == JA_OBJECT { return _object(c, i, r) }
+    if k == JA_ARRAY { return _array(c, i, r) }
+    return _x2(c, i, r)
+}
+fn _x2(c, i, r) {
+    p = c[JC_P]
+    k = jsk(p, i)
+    if k == JA_SEQ { j = jsgeta(p, i) while j { n = jsnext(p, j) if n { _drop(c, j) } else { _x(c, j, r) } j = n } return r }
+    if k == JA_NEW { return _construct(c, i, r) }
+    if k == JA_CHAIN {
+        l = _label(c)
+        old = c[JC_NAME]
+        c[JC_NAME] = l
+        _x(c, jsgeta(p, i), r)
+        c[JC_NAME] = old
+        u = _label(c)
+        _jump(c, JO_JMP, 0, u)
+        _here(c, l)
+        _const(c, r, JUNDEF)
+        _here(c, u)
+        return r
+    }
+    if k == JA_TEMPLATE { return _template(c, i, r) }
+    if k == JA_TAGGED { return _tagged(c, i, r) }
+    if k == JA_REGEX { _at(c, i) _i(c, JO_REGEX, r, 0) _word(c, jsvalue(p, i)) _word(c, jsvalue2(p, i)) return r }
+    if k == JA_CLASS { return _class(c, i, r) }
+    if k == JA_BIG { _i(c, JO_BIGINT, r, 0) _word(c, jsvalue(p, i)) return r }
+    if k == JA_AWAIT { _x(c, jsgeta(p, i), r) _at(c, i) _i(c, JO_AWAIT, r, 0) return r }
+    if k == JA_YIELD { return _yield(c, i, r) }
+    if k == JA_PIN { t = c[JC_TOP] a = _r(c, jsgeta(p, i)) b = _r(c, jsgetb(p, i)) _at(c, i) _i(c, JO_HASPRIV, _ab(r, a), b) c[JC_TOP] = t return r }
+    if k == JA_IMPORT { _x(c, jsgeta(p, i), r) _at(c, i) _i(c, JO_IMPORT, _ab(r, r), 0) return r }
+    if k == JA_META { _i(c, JO_META, r, 0) return r }
+    if k == JA_EMPTY { return r }
+    stop("js: no code for a node of kind ", decimal(k))
+}
+# The value in some register: that of a name if it has one, otherwise a new one
+fn _r(c, i) {
+    if jsk(c[JC_P], i) == JA_ID { q = _regid(c, i) if q >= 0 { return q } }
+    return _x(c, i, _new(c, 1))
+}
+# The value is needed while node j is calculated. If j may change the name, a copy is taken
+fn _r_before(c, i, j) {
+    p = c[JC_P]
+    if jsk(p, i) == JA_ID { if _quiet(p, j) { q = _regid(c, i) if q >= 0 { return q } } }
+    return _x(c, i, _new(c, 1))
+}
+# Nothing in here changes a name of this function
+fn _quiet(p, j) {
+    k = jsk(p, j)
+    if k == JA_CONST or k == JA_STR or k == JA_ID or k == JA_FUNC or k == JA_REGEX { return 1 }
+    if k == JA_DOT { return _quiet(p, jsgeta(p, j)) }
+    if k == JA_INDEX or k == JA_BINARY { return _quiet(p, jsgeta(p, j)) and _quiet(p, jsgetb(p, j)) }
+    if k == JA_UNARY { return _quiet(p, jsgeta(p, j)) }
+    if k == JA_CALL {
+        if jsnflags(p, j) & 2 { return 0 }
+        if not _quiet(p, jsgeta(p, j)) { return 0 }
+        a = jsgetb(p, j)
+        while a { if jsk(p, a) == JA_SPREAD or not _quiet(p, a) { return 0 } a = jsnext(p, a) }
+        return 1
+    }
+    return 0
+}
+# The value is not needed
+fn _drop(c, i) {
+    t = c[JC_TOP]
+    p = c[JC_P]
+    k = jsk(p, i)
+    if k == JA_UPDATE { _mark_prefix(p, i) }
+    if k == JA_LOGIC {
+        l = _label(c)
+        o = jsop(p, i)
+        if o == JT_NULLISH { r = _r(c, jsgeta(p, i)) _jump(c, JO_JNNULL, r, l) c[JC_TOP] = t } else { _if(c, jsgeta(p, i), l, o == JT_LOR) }
+        _drop(c, jsgetb(p, i))
+        _here(c, l)
+    } else if k == JA_COND {
+        l = _label(c)
+        u = _label(c)
+        _if(c, jsgeta(p, i), l, 0)
+        _drop(c, jsgetb(p, i))
+        _jump(c, JO_JMP, 0, u)
+        _here(c, l)
+        _drop(c, jsgetc(p, i))
+        _here(c, u)
+    } else if k == JA_ID and jsgetc(p, i) == 0 or k != JA_ID and k != JA_CONST and k != JA_STR { _x(c, i, _new(c, 1)) } else if k == JA_ID { if _regid(c, i) < 0 { _x(c, i, _new(c, 1)) } }
+    c[JC_TOP] = t
+}
+fn _mark_prefix(p, i) { b = p[JQ_N] b[(i << 5) + 1] = b[(i << 5) + 1] | 1 }
+# Jumps to l if the value of i as a condition is `sense`, and goes on otherwise
+fn _if(c, i, l, sense) {
+    p = c[JC_P]
+    k = jsk(p, i)
+    t = c[JC_TOP]
+    if k == JA_UNARY { if jsop(p, i) == JT_NOT { return _if(c, jsgeta(p, i), l, 1 - sense) } }
+    if k == JA_LOGIC {
+        o = jsop(p, i)
+        if o != JT_NULLISH {
+            if (o == JT_LOR) == sense { _if(c, jsgeta(p, i), l, sense) return _if(c, jsgetb(p, i), l, sense) }
+            m = _label(c)
+            _if(c, jsgeta(p, i), m, 1 - sense)
+            _if(c, jsgetb(p, i), l, sense)
+            return _here(c, m)
+        }
+    }
+    if k == JA_BINARY {
+        o = jsop(p, i)
+        if o >= JT_EQ and o <= JT_GE {
+            a = jsgeta(p, i)
+            b = jsgetb(p, i)
+            # x === undefined and x == null need no second value
+            v = 0
+            if jsk(p, b) == JA_CONST { v = jsvalue(p, b) }
+            if v == JNULL and (o == JT_EQ or o == JT_NE) { x = _r(c, a) _jump(c, JO_JNULL + ((o == JT_EQ) != sense), x, l) c[JC_TOP] = t return 0 }
+            x = _r_before(c, a, b)
+            y = _r(c, b)
+            _at(c, i)
+            if o >= JT_LT { q = JO_JLT + o - JT_LT if not sense { q += 4 } } else { q = JO_JSEQ if o == JT_EQ or o == JT_NE { q = JO_JEQ } if (o == JT_EQ or o == JT_SEQ) != sense { q += 1 } }
+            _jump2(c, q, _ab(x, y), l)
+            c[JC_TOP] = t
+            return 0
+        }
+    }
+    if k == JA_CONST {
+        v = jsvalue(p, i)
+        yes = not (v == JUNDEF or v == JNULL or v == JFALSE or v == JNAN or v == JINT or v == 1 << 63)
+        if yes == sense { _jump(c, JO_JMP, 0, l) }
+        return 0
+    }
+    x = _r(c, i)
+    _jump(c, JO_JF - sense, x, l)
+    c[JC_TOP] = t
+}
+fn _two(c, i, r) {
+    p = c[JC_P]
+    t = c[JC_TOP]
+    a = jsgeta(p, i)
+    b = jsgetb(p, i)
+    o = jsop(p, i)
+    x = _r_before(c, a, b)
+    # small whole numbers stand in the instruction
+    if jsk(p, b) == JA_CONST and o != JT_IN and o != JT_INSTANCE {
+        v = jsvalue(p, b)
+        if v >> 48 == 0xffff and v & JLOW < 32768 { _at(c, i) _i(c, JO_TWO + 32 + o - JT_ADD, _ab(r, x), v & JLOW) c[JC_TOP] = t return r }
+    }
+    y = _r(c, b)
+    _at(c, i)
+    _i(c, JO_TWO + o - JT_ADD, _ab(r, x), y)
+    c[JC_TOP] = t
+    return r
+}
+fn _one(c, i, r) {
+    p = c[JC_P]
+    a = jsgeta(p, i)
+    o = jsop(p, i)
+    t = c[JC_TOP]
+    if o == JW_void { _drop(c, a) _const(c, r, JUNDEF) return r }
+    if o == JW_typeof and jsk(p, a) == JA_ID and jsgetc(p, a) == 0 and c[JC_CHAIN] == 0 and jssc(p, c[JC_SCOPE], 16) & 8 == 0 {
+        w = jsgeta(p, a)
+        if w < JW_P_this or w > JW_P_home { _i(c, JO_TYPEOFG, r, 0) _word(c, jsword_value(p, w)) return r }
+    }
+    if o == JW_typeof and jsk(p, a) == JA_ID and jsgetc(p, a) == 0 { _i(c, JO_TYPEOFG, r, 0) _word(c, jsword_value(p, jsgeta(p, a))) y = _label(c) _const(c, _new(c, 1), jsword_value(p, JW_undefined)) _jump2(c, JO_JSEQ, _ab(r, t), y) _x(c, a, r) _i(c, JO_TYPEOF, _ab(r, r), 0) _here(c, y) c[JC_TOP] = t return r }
+    if o == JW_delete { return _delete(c, a, r) }
+    x = _r(c, a)
+    k = JO_NEG
+    if o == JT_ADD { k = JO_PLUS } else if o == JT_NOT { k = JO_NOT } else if o == JT_TILDE { k = JO_BNOT } else if o == JW_typeof { k = JO_TYPEOF }
+    _at(c, i)
+    _i(c, k, _ab(r, x), 0)
+    c[JC_TOP] = t
+    return r
+}
+fn _delete(c, a, r) {
+    p = c[JC_P]
+    t = c[JC_TOP]
+    k = jsk(p, a)
+    fl = c[JC_FL] & JFN_STRICT != 0
+    if k == JA_CHAIN {
+        l = _label(c)
+        u = _label(c)
+        old = c[JC_NAME]
+        c[JC_NAME] = l
+        _delete(c, jsgeta(p, a), r)
+        c[JC_NAME] = old
+        _jump(c, JO_JMP, 0, u)
+        _here(c, l)
+        _const(c, r, JTRUE)
+        _here(c, u)
+        return r
+    }
+    if k == JA_DOT or k == JA_INDEX {
+        o = jsgeta(p, a)
+        if jsk(p, o) == JA_SUPER { x = _new(c, 1) _x(c, jsgetb(p, o), x) if k == JA_INDEX { _drop(c, jsgetb(p, a)) } _const(c, x, JUNDEF) _i(c, JO_BADCALL, x, 0) _word(c, 1) c[JC_TOP] = t return r }
+        x = _r(c, o)
+        if jsnflags(p, a) & 1 { _jump(c, JO_JNULL, x, c[JC_NAME]) }
+        y = _r(c, jsgetb(p, a))
+        _at(c, a)
+        _word(c, JO_DELE | fl << 8 | r << 16 | x << 32 | y << 48)
+        c[JC_TOP] = t
+        return r
+    }
+    if k == JA_ID {
+        w = jsgeta(p, a)
+        if jsgetc(p, a) == 0 and (w < JW_P_this or w > JW_P_home) {
+            _i(c, JO_DELNAME, _ab(r, c[JC_CELL]), _inside(c))
+            _word(c, jsword_value(p, w))
+            x = c[JC_CHAIN]
+            if x == 0 { x = _chain(c) }
+            _word(c, x)
+            return r
+        }
+        _const(c, r, jsbool(w == JW_P_this))
+        return r
+    }
+    _drop(c, a)
+    _const(c, r, JTRUE)
+    return r
+}
+fn _update(c, i, r) {
+    p = c[JC_P]
+    a = jsgeta(p, i)
+    t = c[JC_TOP]
+    o = JO_INC + (jsop(p, i) == JT_DEC)
+    before = jsnflags(p, i) & 1
+    k = jsk(p, a)
+    if k == JA_ID {
+        q = _regid(c, a)
+        kind_ = 0
+        if q >= 0 { kind_ = jsdecl(p, jsgetc(p, a), 4) }
+        if q >= 0 and kind_ != JD_CONST and kind_ != JD_FNAME {
+            _at(c, i)
+            if before { _i(c, o, _ab(q, q), 0) return _mov(c, r, q) }
+            _i(c, JO_NUMERIC, _ab(r, q), 0)
+            if r != q { _i(c, o, _ab(q, r), 0) }
+            return r
+        }
+        x = _new(c, 1)
+        _x(c, a, x)
+        if before { _at(c, i) _i(c, o, _ab(r, x), 0) _setid(c, a, r, 0) _done_there(c) } else { _at(c, i) _i(c, JO_NUMERIC, _ab(r, x), 0) _i(c, o, _ab(x, r), 0) _setid(c, a, x, 0) _done_there(c) }
+        c[JC_TOP] = t
+        return r
+    }
+    l = _place(c, a)
+    x = _new(c, 1)
+    _place_get(c, l, x)
+    _at(c, i)
+    if before { _i(c, o, _ab(x, x), 0) _place_set(c, l, x) _mov(c, r, x) } else { y = _new(c, 1) _i(c, JO_NUMERIC, _ab(y, x), 0) _i(c, o, _ab(x, y), 0) _place_set(c, l, x) _mov(c, r, y) }
+    c[JC_TOP] = t
+    return r
+}
+# Something with a point or brackets that is read and then written: its parts are calculated once. A list: node, object, name, this
+fn _place(c, a) {
+    p = c[JC_P]
+    k = jsk(p, a)
+    l = list(5)
+    l[0] = a
+    l[4] = k
+    if k == JA_CALL { _drop(c, a) x = _new(c, 1) _const(c, x, JUNDEF) _i(c, JO_BADCALL, x, 0) _word(c, 2) l[1] = x l[2] = x return l }
+    if k == JA_ID { return l }
+    o = jsgeta(p, a)
+    if jsk(p, o) == JA_SUPER {
+        b = _new(c, 2)
+        l[4] = JA_SUPER
+        _x(c, jsgeta(p, o), b) _x(c, jsgetb(p, o), b + 1)
+        l[1] = b
+        l[2] = _x(c, jsgetb(p, a), _new(c, 1))
+        return l
+    }
+    l[1] = _x(c, o, _new(c, 1))
+    if k == JA_DOT { l[2] = 0 return l }
+    l[2] = _x(c, jsgetb(p, a), _new(c, 1))
+    # what stands in brackets becomes a name once
+    if k == JA_INDEX and jsk(p, jsgetb(p, a)) != JA_CONST { _at(c, a) _i(c, JO_KEY, _ab(l[2], l[2]), l[1]) }
+    return l
+}
+fn _place_get(c, l, r) {
+    p = c[JC_P]
+    a = l[0]
+    k = l[4]
+    _at(c, a)
+    if k == JA_ID { return _x(c, a, r) }
+    if k == JA_DOT { return _getp(c, r, l[1], jsvalue(p, jsgetb(p, a))) }
+    if k == JA_PDOT { return _i(c, JO_GETPRIV, _ab(r, l[1]), l[2]) }
+    if k == JA_SUPER { return _i(c, JO_GETSUP, _ab(r, l[1]), l[2]) }
+    return _i(c, JO_GETE, _ab(r, l[1]), l[2])
+}
+fn _place_set(c, l, r) {
+    p = c[JC_P]
+    a = l[0]
+    k = l[4]
+    fl = (c[JC_FL] & JFN_STRICT != 0) << 8
+    if k == JA_ID { _setid(c, a, r, 0) return _done_there(c) }
+    _at(c, a)
+    if k == JA_DOT { _word(c, JO_SETP | fl | l[1] << 16 | r << 32) _word(c, jsvalue(p, jsgetb(p, a))) _word(c, 0) _word(c, 0) return _word(c, 0) }
+    if k == JA_PDOT { return _i(c, JO_SETPRIV, _ab(l[1], l[2]), r) }
+    if k == JA_SUPER { return _word(c, JO_SETSUP | fl | l[1] << 16 | l[2] << 32 | r << 48) }
+    return _word(c, JO_SETE | fl | l[1] << 16 | l[2] << 32 | r << 48)
+}
+fn _getp(c, r, o, v) { _i(c, JO_GETP, _ab(r, o), 0) _word(c, v) _word(c, 0) _word(c, 0) return _word(c, 0) }
+fn _member(c, i, r) {
+    p = c[JC_P]
+    t = c[JC_TOP]
+    o = jsgeta(p, i)
+    k = jsk(p, i)
+    if jsk(p, o) == JA_SUPER { l = _place(c, i) _place_get(c, l, r) c[JC_TOP] = t return r }
+    b = jsgetb(p, i)
+    if k == JA_DOT { x = _r(c, o) } else { x = _r_before(c, o, b) }
+    if jsnflags(p, i) & 1 { _jump(c, JO_JNULL, x, c[JC_NAME]) }
+    if k == JA_DOT { _at(c, i) _getp(c, r, x, jsvalue(p, b)) c[JC_TOP] = t return r }
+    y = _r(c, b)
+    _at(c, i)
+    q = JO_GETE
+    if k == JA_PDOT { q = JO_GETPRIV }
+    _i(c, q, _ab(r, x), y)
+    c[JC_TOP] = t
+    return r
+}
+# The values of a call go to registers from t + 6 on. How many, or -1 if there is ... among them: then one array in t + 6
+fn _args(c, a, t) {
+    p = c[JC_P]
+    j = a
+    n = 0
+    many = 0
+    while j { if jsk(p, j) == JA_SPREAD { many = 1 } n += 1 j = jsnext(p, j) }
+    if many == 0 and n < 250 {
+        j = a
+        while j { _x(c, j, _new(c, 1)) j = jsnext(p, j) }
+        return n
+    }
+    r = _new(c, 1)
+    _list(c, a, r)
+    return -1
+}
+# The nodes from a on as an array in r
+fn _list(c, a, r) {
+    p = c[JC_P]
+    n = 0
+    j = a
+    while j { n += 1 j = jsnext(p, j) }
+    if n > 60000 { n = 60000 }
+    _i(c, JO_ARR, r, n)
+    t = c[JC_TOP]
+    j = a
+    while j {
+        k = jsk(p, j)
+        if k == JA_HOLE { _i(c, JO_HOLE, r, 0) } else if k == JA_SPREAD { x = _r(c, jsgeta(p, j)) _at(c, j) _i(c, JO_SPREAD, _ab(r, x), 0) } else { x = _r(c, j) _i(c, JO_PUSH, _ab(r, x), 0) }
+        c[JC_TOP] = t
+        j = jsnext(p, j)
+    }
+}
+fn _call(c, i, r) {
+    p = c[JC_P]
+    f = jsgeta(p, i)
+    a = jsgetb(p, i)
+    k = jsk(p, f)
+    top = c[JC_TOP]
+    if k == JA_SUPER { return _super_call(c, i, r) }
+    t = _new(c, 6)
+    if k == JA_DOT or k == JA_INDEX or k == JA_PDOT {
+        o = jsgeta(p, f)
+        if jsk(p, o) == JA_SUPER { l = _place(c, f) _place_get(c, l, t + 4) _mov(c, t + 5, l[1] + 1) } else {
+            _x(c, o, t + 5)
+            if jsnflags(p, f) & 1 { _jump(c, JO_JNULL, t + 5, c[JC_NAME]) }
+            if k == JA_DOT { _at(c, f) _getp(c, t + 4, t + 5, jsvalue(p, jsgetb(p, f))) } else {
+                y = _r(c, jsgetb(p, f))
+                _at(c, f)
+                q = JO_GETE
+                if k == JA_PDOT { q = JO_GETPRIV }
+                _i(c, q, _ab(t + 4, t + 5), y)
+            }
+        }
+        c[JC_TOP] = t + 6
+    } else {
+        done = 0
+        # a function that `with` gives gets the object as this
+        if k == JA_ID and (jssc(p, c[JC_SCOPE], 16) & 8) { done = _through_with(c, f, t + 4 | 2 << 32) }
+        # (a?.b)() keeps this
+        if k == JA_CHAIN { if jsk(p, jsgeta(p, f)) == JA_DOT or jsk(p, jsgeta(p, f)) == JA_INDEX or jsk(p, jsgeta(p, f)) == JA_PDOT { _chain_call(c, f, t) done = 1 } }
+        if not done { _x(c, f, t + 4) _const(c, t + 5, JUNDEF) }
+    }
+    if jsnflags(p, i) & 1 { _jump(c, JO_JNULL, t + 4, c[JC_NAME]) }
+    n = _args(c, a, t)
+    _at(c, i)
+    if k == JA_ID and jsgeta(p, f) == JW_eval and n >= 0 and jsnflags(p, f) & 128 == 0 {
+        _word(c, JO_EVAL | (c[JC_FL] & JFN_STRICT != 0) << 8 | t << 16 | n << 32 | r << 48)
+        _word(c, c[JC_CELL])
+        _word(c, _chain(c))
+    } else if n < 0 { _i(c, JO_CALLV, t, r) } else { _i(c, JO_CALL, _ab(t, n), r) }
+    c[JC_TOP] = top
+    return r
+}
+fn _chain_call(c, f, t) {
+    p = c[JC_P]
+    l = _label(c)
+    u = _label(c)
+    old = c[JC_NAME]
+    c[JC_NAME] = l
+    m = jsgeta(p, f)
+    _x(c, jsgeta(p, m), t + 5)
+    if jsnflags(p, m) & 1 { _jump(c, JO_JNULL, t + 5, l) }
+    if jsk(p, m) == JA_DOT { _getp(c, t + 4, t + 5, jsvalue(p, jsgetb(p, m))) } else { y = _r(c, jsgetb(p, m)) q = JO_GETE if jsk(p, m) == JA_PDOT { q = JO_GETPRIV } _i(c, q, _ab(t + 4, t + 5), y) }
+    c[JC_NAME] = old
+    _jump(c, JO_JMP, 0, u)
+    _here(c, l)
+    _const(c, t + 4, JUNDEF)
+    _const(c, t + 5, JUNDEF)
+    _here(c, u)
+}
+fn _construct(c, i, r) {
+    p = c[JC_P]
+    top = c[JC_TOP]
+    t = _new(c, 6)
+    _x(c, jsgeta(p, i), t + 4)
+    n = _args(c, jsgetb(p, i), t)
+    _at(c, i)
+    if n < 0 { _word(c, JO_CALLV | 1 << 8 | t << 16 | r << 48) } else { _i(c, JO_NEW, _ab(t, n), r) }
+    c[JC_TOP] = top
+    return r
+}
+# super(...): the function that this one inherits from is called with the same new.target, and what it gives becomes this
+fn _super_call(c, i, r) {
+    p = c[JC_P]
+    s = jsgeta(p, i)
+    top = c[JC_TOP]
+    t = _new(c, 6)
+    _at(c, i)
+    x = _new(c, 1)
+    _x(c, jsgeta(p, s), x)
+    _i(c, JO_SUPER, _ab(t + 4, x), 0)
+    _x(c, jsgetb(p, s), t + 1)
+    c[JC_TOP] = t + 6
+    n = _args(c, jsgetb(p, i), t)
+    _at(c, i)
+    q = _new(c, 2)
+    if n < 0 { _word(c, JO_CALLV | 2 << 8 | t << 16 | q << 48) } else { _word(c, JO_NEW | 1 << 8 | t << 16 | n << 32 | q << 48) }
+    # this has a value already: super was called twice
+    z = jsgete(p, s)
+    d = jsgetc(p, z)
+    if d {
+        far = jsdecl(p, d, 24) & JDF_FAR
+        y = 0
+        if far { y = _cell_of(c, d) _word(c, JO_GETC | 128 << 8 | y >> 16 << 8 | q + 1 << 16 | (y & 65535) << 32 | jsdecl(p, d, 16) << 48) } else { _i(c, JO_MOV, _ab(q + 1, jsdecl(p, d, 16)), 0) }
+        _i(c, JO_VALUEOF, q + 1, 0)
+        if far { _word(c, JO_INITC | y >> 16 << 8 | q << 16 | (y & 65535) << 32 | jsdecl(p, d, 16) << 48) } else { _mov(c, jsdecl(p, d, 16), q) }
+    } else { _chained_this(c, q) }
+    # fields of this class
+    _x(c, jsgeta(p, s), q + 1)
+    _i(c, JO_FIELDS, _ab(q, q + 1), 0)
+    _mov(c, r, q)
+    c[JC_TOP] = top
+    return r
+}
+# this of the function around a text for eval gets its value from super()
+fn _chained_this(c, q) {
+    h = c[JC_P][JQ_H]
+    x = c[JC_CHAIN]
+    v = jsword_value(c[JC_P], JW_P_this)
+    n = _inside(c)
+    while x != 0 {
+        a = x & JLOW
+        if get8(h, a + 2 << 3) == 1 {
+            j = _chain_find(h, a, v)
+            if j >= 0 {
+                _word(c, JO_GETC | n + 128 << 8 | q + 1 << 16 | c[JC_CELL] << 32 | j << 48)
+                _i(c, JO_VALUEOF, q + 1, 0)
+                return _word(c, JO_INITC | n << 8 | q << 16 | c[JC_CELL] << 32 | j << 48)
+            }
+        }
+        n += get8(h, a + 4 << 3)
+        x = get8(h, a + 1 << 3)
+    }
+}
+fn _template(c, i, r) {
+    p = c[JC_P]
+    j = jsgeta(p, i)
+    t = c[JC_TOP]
+    _const(c, _new(c, 1), jsvalue(p, j))
+    _new(c, 1)
+    j = jsnext(p, j)
+    while j {
+        x = _x(c, j, t + 1)
+        _at(c, j)
+        _i(c, JO_TEXT, _ab(t + 1, t + 1), 0)
+        _i(c, JO_TWO, _ab(t, t), t + 1)
+        j = jsnext(p, j)
+        if jslen(p[JQ_H], jsvalue(p, j)) { _const(c, t + 1, jsvalue(p, j)) _i(c, JO_TWO, _ab(t, t), t + 1) }
+        j = jsnext(p, j)
+    }
+    c[JC_TOP] = t
+    return _mov(c, r, t)
+}
+fn _tagged(c, i, r) {
+    p = c[JC_P]
+    h = p[JQ_H]
+    f = jsgeta(p, i)
+    q = jsgeta(p, jsgetb(p, i))
+    top = c[JC_TOP]
+    t = _new(c, 6)
+    if jsk(p, f) == JA_DOT or jsk(p, f) == JA_INDEX or jsk(p, f) == JA_PDOT { l = _place(c, f) _place_get(c, l, t + 4) x = l[1] if l[4] == JA_SUPER { x += 1 } _mov(c, t + 5, x) } else { _x(c, f, t + 4) _const(c, t + 5, JUNDEF) }
+    c[JC_TOP] = t + 6
+    # the texts, and the texts as they were written, in one cell. The machine makes the array from them, once
+    n = 0
+    j = q
+    while j { n += 1 j = jsnext(p, j) if j { j = jsnext(p, j) } }
+    v = jsvals(h, n * 2 + 1)
+    set8(h, v + 1 << 3, 0)
+    j = q
+    x = 0
+    while j { set8(h, v + 2 + x << 3, jsvalue(p, j)) set8(h, v + 2 + n + x << 3, jsvalue2(p, j)) x += 1 j = jsnext(p, j) if j { j = jsnext(p, j) } }
+    _i(c, JO_TEMPLATE, _new(c, 1), 0)
+    _word(c, JCELL | v)
+    n = 1
+    j = jsnext(p, q)
+    while j { _x(c, j, _new(c, 1)) n += 1 j = jsnext(p, jsnext(p, j)) }
+    _at(c, i)
+    _i(c, JO_CALL, _ab(t, n), r)
+    c[JC_TOP] = top
+    return r
+}
+fn _yield(c, i, r) {
+    p = c[JC_P]
+    a = jsgeta(p, i)
+    if a { _x(c, a, r) } else { _const(c, r, JUNDEF) }
+    _at(c, i)
+    async_ = c[JC_FL] & JFN_ASYNC != 0
+    if jsnflags(p, i) & 16 == 0 {
+        if async_ { _i(c, JO_AWAIT, r, 0) }
+        _i(c, JO_YIELD, r, 0)
+        return r
+    }
+    # yield*: the machine asks the other one, and gives on what comes, until it is done
+    t = c[JC_TOP]
+    b = _new(c, 4)
+    _word(c, JO_ITER | async_ << 8 | b << 16 | r << 32)
+    _const(c, r, JUNDEF)
+    _const(c, b + 2, JINT)
+    l = _label(c)
+    u = _label(c)
+    _here(c, l)
+    # b + 2: 0 next, 1 throw, 2 return, with the value in r. DELEGATE calls it, and says in b + 3 whether that was all
+    _word(c, JO_DELEGATE | async_ << 8 | r << 16 | b << 32)
+    if async_ { _i(c, JO_AWAIT, r, 0) _word(c, JO_DELEGATE | 2 << 8 | r << 16 | b << 32) }
+    _jump(c, JO_JT, b + 3, u)
+    _word(c, JO_YIELD | 1 << 8 | r << 16 | b << 32)
+    _jump(c, JO_JMP, 0, l)
+    _here(c, u)
+    # it ended because of return: then this one ends, too
+    v = _label(c)
+    _const(c, b, JINT | 2)
+    _jump2(c, JO_JSNE, _ab(b + 2, b), v)
+    _go(c, 2, 0, r)
+    _here(c, v)
+    c[JC_TOP] = t
+    return r
+}
+fn _array(c, i, r) {
+    t = c[JC_TOP]
+    # the name on the left may stand in the list, so a new register holds it on the way
+    x = _new(c, 1)
+    _list(c, jsgeta(c[JC_P], i), x)
+    c[JC_TOP] = t
+    return _mov(c, r, x)
+}
+# A key of an object or class: a value that is known, or a register with it (1 << 62 with it)
+fn _key_of(c, e) {
+    p = c[JC_P]
+    a = jsgeta(p, e)
+    k = jsk(p, a)
+    if jsnflags(p, e) & 4 == 0 { return jsvalue(p, a) }
+    x = _x(c, a, _new(c, 1))
+    if k != JA_STR and k != JA_CONST { _at(c, a) _i(c, JO_KEY, _ab(x, x), x) }
+    return 1 << 62 | x
+}
+# Functions and classes without a name get that of what they are put into
+fn _nameless(p, i) {
+    k = jsk(p, i)
+    if jsnflags(p, i) & 128 and k != JA_FUNC and k != JA_CLASS { return 0 }
+    if k == JA_FUNC { return jsfn(p, jsgeta(p, i), 4) == 0 }
+    if k == JA_CLASS { return jsgeta(p, i) == 0 }
+    return 0
+}
+fn _named(c, i, r, name) {
+    p = c[JC_P]
+    if name != JUNDEF { if _nameless(p, i) {
+        if jsk(p, i) == JA_FUNC { set8(p[JQ_F], jsgeta(p, i) * 80 + 40, name) } else { old = c[JC_PENDING] c[JC_PENDING] = name _x(c, i, r) c[JC_PENDING] = old return r }
+    } }
+    return _x(c, i, r)
+}
+fn _object(c, i, r) {
+    p = c[JC_P]
+    top = c[JC_TOP]
+    o = _new(c, 1)
+    _i(c, JO_OBJ, o, 0)
+    e = jsgeta(p, i)
+    t = c[JC_TOP]
+    while e { _object_part(c, e, o) c[JC_TOP] = t e = jsnext(p, e) }
+    c[JC_TOP] = top
+    return _mov(c, r, o)
+}
+fn _object_part(c, e, o) {
+    p = c[JC_P]
+    k = jsop(p, e)
+    v = jsgetb(p, e)
+    _at(c, e)
+    if k == 3 { x = _r(c, v) _i(c, JO_COPY, _ab(o, x), 0) return 0 }
+    y = _key_of(c, e)
+    known = y >> 62 != 1
+    if k == 0 and known { if y == jsword_value(p, jsword(p, "__proto__", 0, 9)) { x = _r(c, v) return _i(c, JO_PROTO, _ab(o, x), 0) } }
+    if k == 1 or k == 2 or k == 4 {
+        x = _new(c, 1)
+        _method(c, jsgeta(p, v), x, o)
+        q = y & JLOW
+        if known { if k == 4 { set8(p[JQ_F], 0, get8(p[JQ_F], 0)) } q = _const_reg(c, y) }
+        if k == 4 { _word(c, JO_NAME | x << 16 | q << 32) return _i(c, JO_DEFE, _ab(o, q), x) }
+        _word(c, JO_NAME | k << 8 | x << 16 | q << 32)
+        return _word(c, JO_GETSET | (k | 4) << 8 | o << 16 | q << 32 | x << 48)
+    }
+    x = _new(c, 1)
+    if known {
+        _named(c, v, x, y)
+        if y >> 48 != 0xffff and y >> 48 >= 0xfff9 { if jsatomic(p, y) { _i(c, JO_DEFP, _ab(o, x), 0) _word(c, y) _word(c, 0) return _word(c, 0) } }
+        return _i(c, JO_DEFE, _ab(o, _const_reg(c, y)), x)
+    }
+    q = y & JLOW
+    _x(c, v, x)
+    if _nameless(p, v) { _word(c, JO_NAME | x << 16 | q << 32) }
+    _i(c, JO_DEFE, _ab(o, q), x)
+}
+fn _const_reg(c, v) { r = _new(c, 1) _const(c, r, v) return r }
+# A function that knows the object it is a method of
+fn _method(c, f, r, home) { _closure(c, f, r) if _wants_home(c[JC_P], f) { _i(c, JO_HOME, _ab(r, home), 0) } return r }
+fn _wants_home(p, f) { s = jsfn(p, f, 16) return jslookup(p, s, JW_P_home) != 0 or jsfn(p, f, 0) & JFN_EVAL }
+
+# ---- assignments
+fn _assignment(c, i, r) {
+    p = c[JC_P]
+    a = jsgeta(p, i)
+    b = jsgetb(p, i)
+    o = jsop(p, i)
+    k = jsk(p, a)
+    t = c[JC_TOP]
+    if o == JT_SET {
+        if k == JA_ARRAY or k == JA_OBJECT {
+            x = _r(c, b)
+            # what was taken apart is the value of it all
+            if x < t { y = _new(c, 1) _mov(c, y, x) x = y }
+            _apart(c, a, x, 0)
+            c[JC_TOP] = t
+            return _mov(c, r, x)
+        }
+        if k == JA_ID {
+            q = -1
+            d = jsgetc(p, a)
+            if d { kd = jsdecl(p, d, 4) if kd != JD_CONST and kd != JD_FNAME and kd != JD_IMPORT and jsdecl(p, d, 24) & (JDF_FAR | JDF_TDZ) == 0 and jssc(p, c[JC_SCOPE], 16) & 8 == 0 { q = jsdecl(p, d, 16) } }
+            if q >= 0 {
+                # straight into its register, unless the name is used on the way or something can go wrong in between
+                if _simple(p, b, d) { _named(c, b, q, _name_of(p, a)) } else { x = _new(c, 1) _named(c, b, x, _name_of(p, a)) _mov(c, q, x) }
+                c[JC_TOP] = t
+                return _mov(c, r, q)
+            }
+            _named(c, b, r, _name_of(p, a))
+            _setid(c, a, r, 0)
+            _done_there(c)
+            c[JC_TOP] = t
+            return r
+        }
+        l = _place_early(c, a, b)
+        x = _r(c, b)
+        _place_set(c, l, x)
+        c[JC_TOP] = t
+        return _mov(c, r, x)
+    }
+    if k == JA_ID and o < JT_SET + 13 {
+        q = _regid(c, a)
+        if q >= 0 { kd = jsdecl(p, jsgetc(p, a), 4) if kd == JD_CONST or kd == JD_FNAME { q = -1 } }
+        if q >= 0 {
+            if _quiet(p, b) { x = q } else { x = _new(c, 1) _mov(c, x, q) }
+            y = -1
+            v = 0
+            if jsk(p, b) == JA_CONST { v = jsvalue(p, b) if v >> 48 == 0xffff and v & JLOW < 32768 { y = v & JLOW } }
+            if y >= 0 { _at(c, i) _i(c, JO_TWO + 32 + o - JT_SET - 1, _ab(q, x), y) } else { y = _r(c, b) _at(c, i) _i(c, JO_TWO + o - JT_SET - 1, _ab(q, x), y) }
+            c[JC_TOP] = t
+            return _mov(c, r, q)
+        }
+    }
+    return _assign_op(c, i, r)
+}
+fn _name_of(p, a) { if jsnflags(p, a) & 128 { return JUNDEF } return jsword_value(p, jsgeta(p, a)) }
+# Can the value of b be made in the register of the name d itself?
+fn _simple(p, b, d) {
+    k = jsk(p, b)
+    if k == JA_CONST or k == JA_STR or k == JA_ID { return 1 }
+    if k == JA_BINARY { return _plainly(p, jsgeta(p, b)) and _plainly(p, jsgetb(p, b)) }
+    if k == JA_DOT { return _plainly(p, jsgeta(p, b)) }
+    if k == JA_INDEX { return _plainly(p, jsgeta(p, b)) and _plainly(p, jsgetb(p, b)) }
+    if k == JA_CALL { return 1 }
+    return 0
+}
+fn _plainly(p, b) { k = jsk(p, b) return k == JA_CONST or k == JA_ID or k == JA_STR }
+fn _assign_op(c, i, r) {
+    p = c[JC_P]
+    a = jsgeta(p, i)
+    b = jsgetb(p, i)
+    o = jsop(p, i)
+    t = c[JC_TOP]
+    l = _place(c, a)
+    x = _new(c, 1)
+    _place_get(c, l, x)
+    if o >= JT_SET + 13 {
+        # &&= ||= ??= put something there only if it is needed
+        u = _label(c)
+        j = JO_JNNULL
+        if o == JT_SET + 13 { j = JO_JF }
+        if o == JT_SET + 14 { j = JO_JT }
+        _jump(c, j, x, u)
+        if jsk(p, a) == JA_ID { _named(c, b, x, _name_of(p, a)) } else { _x(c, b, x) }
+        _place_set(c, l, x)
+        _here(c, u)
+    } else {
+        y = _r(c, b)
+        _at(c, i)
+        _i(c, JO_TWO + o - JT_SET - 1, _ab(x, x), y)
+        _place_set(c, l, x)
+    }
+    c[JC_TOP] = t
+    return _mov(c, r, x)
+}
+# As _place, but without copies if the value cannot change its parts
+fn _place_early(c, a, b) {
+    p = c[JC_P]
+    k = jsk(p, a)
+    o = jsgeta(p, a)
+    if k == JA_CALL or jsk(p, o) == JA_SUPER { return _place_noted(c, a) }
+    l = list(5)
+    l[0] = a
+    l[4] = k
+    calm = _quiet(p, b)
+    if calm and (k == JA_DOT or _quiet(p, jsgetb(p, a))) { l[1] = _r(c, o) } else { l[1] = _x(c, o, _new(c, 1)) }
+    l[2] = 0
+    if k != JA_DOT { if calm { l[2] = _r(c, jsgetb(p, a)) } else { l[2] = _x(c, jsgetb(p, a), _new(c, 1)) } }
+    return l
+}
+fn _place_noted(c, a) { return _place(c, a) }
+# Takes the value in x apart into the pattern a. how as in _setid
+fn _apart(c, a, x, how) {
+    p = c[JC_P]
+    k = jsk(p, a)
+    if k == JA_ID { _setid(c, a, x, how) return _done_there(c) }
+    if k == JA_ARRAY { return _apart_list(c, a, x, how) }
+    if k == JA_OBJECT { return _apart_object(c, a, x, how) }
+    t = c[JC_TOP]
+    l = _place_early(c, a, a)
+    _place_set(c, l, x)
+    c[JC_TOP] = t
+}
+# One part, perhaps with something to take if it is undefined: node e gets the value in x
+fn _part(c, e, x, how) {
+    p = c[JC_P]
+    if jsk(p, e) == JA_ASSIGN and jsop(p, e) == JT_SET and jsnflags(p, e) & 128 == 0 {
+        l = _label(c)
+        a = jsgeta(p, e)
+        _jump(c, JO_JNUNDEF, x, l)
+        n = JUNDEF
+        if jsk(p, a) == JA_ID { n = _name_of(p, a) }
+        _named(c, jsgetb(p, e), x, n)
+        _here(c, l)
+        return _apart(c, a, x, how)
+    }
+    return _apart(c, e, x, how)
+}
+fn _target_of(p, e) { if jsk(p, e) == JA_ASSIGN and jsnflags(p, e) & 128 == 0 { return jsgeta(p, e) } return e }
+fn _apart_object(c, a, x, how) {
+    p = c[JC_P]
+    top = c[JC_TOP]
+    _at(c, a)
+    _i(c, JO_OBJECT, x, 0)
+    e = jsgeta(p, a)
+    # ...rest wants all that was not named: the names are kept
+    rest = 0
+    n = 0
+    j = e
+    while j { if jsop(p, j) == 3 { rest = 1 } else { n += 1 } j = jsnext(p, j) }
+    keys = 0
+    if rest { keys = _new(c, n + 1) }
+    n = 0
+    t = c[JC_TOP]
+    while e {
+        if jsop(p, e) == 3 { _apart_rest(c, e, x, list_of(keys, n, how, 0)) } else { if rest { k = keys + n } else { k = -1 } _apart_one(c, e, x, list_of(k, 0, how, 0)) n += 1 }
+        c[JC_TOP] = t
+        e = jsnext(p, e)
+    }
+    c[JC_TOP] = top
+}
+fn _apart_rest(c, e, x, q) {
+    p = c[JC_P]
+    v = jsgetb(p, e)
+    y = _new(c, 1)
+    l = nil
+    if jsk(p, v) != JA_ID { l = _place_early(c, v, e) }
+    _word(c, JO_COPY | 1 << 8 | y << 16 | x << 32 | q[0] << 48)
+    _word(c, q[1])
+    if kind(l) == 3 { return _place_set(c, l, y) }
+    return _apart(c, v, y, q[2])
+}
+# One name of the pattern. q: the register where the name is kept, or -1, 2 how
+fn _apart_one(c, e, x, z) {
+    p = c[JC_P]
+    v = jsgetb(p, e)
+    q = _key_of(c, e)
+    if z[0] >= 0 { if q >> 62 != 1 { _const(c, z[0], q) } else { _mov(c, z[0], q & JLOW) } }
+    m = _target_of(p, v)
+    l = nil
+    if z[2] == 0 and (jsk(p, m) == JA_DOT or jsk(p, m) == JA_INDEX or jsk(p, m) == JA_PDOT) { l = _place(c, m) }
+    y = _new(c, 1)
+    _at(c, e)
+    _get_known(c, y, x, q)
+    if kind(l) == 3 { return _part_there(c, v, y, l) }
+    return _part(c, v, y, z[2])
+}
+fn _get_known(c, y, x, q) {
+    if q >> 62 == 1 { return _i(c, JO_GETE, _ab(y, x), q & JLOW) }
+    if q >> 48 == 0xfffd { if jsatomic(c[JC_P], q) { return _getp(c, y, x, q) } }
+    _const(c, y, q)
+    return _i(c, JO_GETE, _ab(y, x), y)
+}
+fn _part_there(c, v, y, l) {
+    p = c[JC_P]
+    if v != l[0] { u = _label(c) _jump(c, JO_JNUNDEF, y, u) _x(c, jsgetb(p, v), y) _here(c, u) }
+    return _place_set(c, l, y)
+}
+fn _apart_list(c, a, x, how) {
+    p = c[JC_P]
+    top = c[JC_TOP]
+    b = _new(c, 3)
+    _at(c, a)
+    _i(c, JO_ITER, _ab(b, x), 0)
+    # b + 2: true while the other side has not said that it is at its end. If something goes wrong here, it has to be told
+    _const(c, b + 2, JTRUE)
+    from_ = c[JC_N]
+    e = jsgeta(p, a)
+    t = c[JC_TOP]
+    while e {
+        k = jsk(p, e)
+        v = e
+        if k == JA_SPREAD { v = jsgeta(p, e) }
+        m = _target_of(p, v)
+        l = nil
+        if k != JA_HOLE and how == 0 and (jsk(p, m) == JA_DOT or jsk(p, m) == JA_INDEX or jsk(p, m) == JA_PDOT) { l = _place(c, m) }
+        y = _new(c, 1)
+        _at(c, e)
+        if k == JA_SPREAD { _i(c, JO_ARR, y, 0) _word(c, JO_NEXT | 2 << 8 | y << 16 | b << 32) _word(c, 0) } else { _word(c, JO_NEXT | 1 << 8 | y << 16 | b << 32) _word(c, 0) }
+        if k != JA_HOLE { if kind(l) == 3 { _part_there(c, v, y, l) } else { _part(c, v, y, how) } }
+        c[JC_TOP] = t
+        e = jsnext(p, e)
+    }
+    to = c[JC_N]
+    _word(c, JO_CLOSE | 2 << 8 | b << 16)
+    u = _label(c)
+    _jump(c, JO_JMP, 0, u)
+    z = _new(c, 1)
+    _catches(c, from_, to, c[JC_N] | z << 32 | 1 << 62)
+    _word(c, JO_CLOSE | 3 << 8 | b << 16 | z << 32)
+    _i(c, JO_THROW, z, 0)
+    _here(c, u)
+    c[JC_TOP] = top
+}
+
+# ---- functions
+# A closure of function f in register r
+fn _closure(c, f, r) {
+    p = c[JC_P]
+    a = _compile(c, f)
+    _i(c, JO_CLOSURE, _ab(r, c[JC_CELL]), 0)
+    _word(c, JCELL | a)
+    return r
+}
+# The expression function name() {}: its name lives in a cell between, if it is used
+fn _function_x(c, i, r) {
+    p = c[JC_P]
+    s = jsgetb(p, i)
+    if s { d = jssc(p, s, 12) if jsdecl(p, d, 24) & JDF_FAR or jssc(p, s, 16) & 9 {
+        t = c[JC_TOP]
+        n = _enter(c, s)
+        _cells(c, s, n)
+        x = _new(c, 1)
+        _closure(c, jsgeta(p, i), x)
+        _i(c, JO_INITC, _ab(x, c[JC_CELL]), 0)
+        _leave(c, s)
+        c[JC_TOP] = t
+        return _mov(c, r, x)
+    } }
+    return _closure(c, jsgeta(p, i), r)
+}
+fn _compiler(p, up) {
+    c = list(32)
+    c[JC_P] = p c[JC_UP] = up c[JC_B] = bytes(1024) c[JC_N] = 0 c[JC_TOP] = JR_ARGS c[JC_MOST] = JR_ARGS c[JC_SCOPE] = 0 c[JC_CELL] = 0 c[JC_LABELS] = bytes(256) c[JC_LN] = 0
+    c[JC_AROUND] = nil c[JC_CATCH] = bytes(64) c[JC_CATCHN] = 0 c[JC_LINES] = bytes(256) c[JC_LINESN] = 0 c[JC_RESULT] = -1 c[JC_CHAIN] = 0 c[JC_NAME] = 0 c[JC_LASTAT] = -1 c[JC_PENDING] = JUNDEF
+    c[JC_SRC] = JUNDEF c[JC_CLASSF] = 0
+    if kind(up) == 3 { c[JC_CHAIN] = up[JC_CHAIN] c[JC_SRC] = up[JC_SRC] c[JC_VM] = up[JC_VM] }
+    return c
+}
+fn _compile(up, f) {
+    p = up[JC_P]
+    c = _compiler(p, up)
+    c[JC_F] = f
+    fl = jsfn(p, f, 0)
+    c[JC_FL] = fl
+    s = jsfn(p, f, 16)
+    b = jsfn(p, f, 20)
+    c[JC_BASE] = jssc(p, s, 4)
+    c[JC_SCOPE] = jssc(p, s, 4)
+    a = jsfn(p, f, 8)
+    n = 0
+    j = a
+    while j { n += 1 j = jsnext(p, j) }
+    _new(c, n)
+    _head(c, s, a)
+    if fl & JFN_CTOR and fl & JFN_DERIVED == 0 { if jsfn(p, f, 56) { _i(c, JO_FIELDS, _ab(JR_THIS, JR_FUNC), 0) } }
+    _parameters(c, a)
+    if b != s { _body_scope(c, s, b) }
+    if fl & JFN_GEN { _i(c, JO_BEGIN, 0, 0) }
+    _list_of(c, jsfn(p, f, 12))
+    _last(c)
+    return _finish(c, f, n)
+}
+fn _last(c) { if c[JC_FL] & JFN_DERIVED { t = c[JC_TOP] x = _new(c, 1) _const(c, x, JUNDEF) _return(c, x) c[JC_TOP] = t return 0 } _i(c, JO_RETU, 0, 0) }
+# The scope of the parameters: its cell, this, arguments and the like, and registers for the names
+fn _head(c, s, a) {
+    p = c[JC_P]
+    fl = c[JC_FL]
+    # parameters that are plain names stay where they come
+    i = 0
+    j = a
+    while j {
+        x = j
+        if jsk(p, x) == JA_SPREAD or jsk(p, x) == JA_ASSIGN { x = jsgeta(p, x) }
+        if jsk(p, x) == JA_ID { d = jsgetc(p, x) if d { if jsdecl(p, d, 4) == JD_PARAM and jsdecl(p, d, 24) & JDF_FAR == 0 { jsdecl_set(p, d, 16, JR_ARGS + i) jsdecl_set(p, d, 24, jsdecl(p, d, 24) | 512) } } }
+        i += 1
+        j = jsnext(p, j)
+    }
+    d = jssc(p, s, 12)
+    while d {
+        w = jsdecl(p, d, 0)
+        if jsdecl(p, d, 4) == JD_SPECIAL and jsdecl(p, d, 24) & JDF_FAR == 0 and jssc(p, s, 16) & 9 == 0 {
+            r = -1
+            if w == JW_P_this { r = JR_THIS }
+            if w == JW_P_new { r = JR_NEW }
+            if w == JW_P_func { r = JR_FUNC }
+            if r >= 0 { jsdecl_set(p, d, 16, r) jsdecl_set(p, d, 24, jsdecl(p, d, 24) | 512) }
+        }
+        d = jsdecl(p, d, 12)
+    }
+    n = _enter(c, s)
+    vars = 0
+    if fl & JFN_EVAL and fl & JFN_STRICT == 0 and n { jssc_set(p, s, 16, jssc(p, s, 16) | 64) jssc_set(p, s, 44, n) n += 1 vars = 1 }
+    _cells(c, s, n)
+    if vars { t = c[JC_TOP] x = _new(c, 1) _i(c, JO_EVALVARS, x, 0) _i(c, JO_INITC, _ab(x, c[JC_CELL]), n - 1) c[JC_TOP] = t }
+    _places(c, s)
+    d = jssc(p, s, 12)
+    while d { if jsdecl(p, d, 4) == JD_SPECIAL { _special_value(c, d) } d = jsdecl(p, d, 12) }
+    if jsfn(p, c[JC_F], 20) == s { _functions_later(c, s) }
+}
+fn _functions_later(c, s) { c[JC_LASTAT] = -1 }
+fn _special_value(c, d) {
+    p = c[JC_P]
+    w = jsdecl(p, d, 0)
+    fl = c[JC_FL]
+    far = jsdecl(p, d, 24) & JDF_FAR
+    r = jsdecl(p, d, 16)
+    t = c[JC_TOP]
+    if w == JW_P_this {
+        if fl & JFN_DERIVED { jsdecl_set(p, d, 24, jsdecl(p, d, 24) | JDF_TDZ) }
+        if fl & JFN_STRICT == 0 { _i(c, JO_THIS, JR_THIS, 0) }
+        if not far { return 0 }
+        r = JR_THIS
+    } else if w == JW_P_new { if not far { return 0 } r = JR_NEW } else if w == JW_P_func { if not far { return 0 } r = JR_FUNC } else {
+        if far { r = _new(c, 1) }
+        if w == JW_P_home { _i(c, JO_GETHOME, r, 0) } else { _arguments(c, r) }
+    }
+    if far { _i(c, JO_INITC, _ab(r, c[JC_CELL]), jsdecl(p, d, 16)) }
+    c[JC_TOP] = t
+}
+# arguments: in old code with plain parameters its elements are the parameters, if they live in the cell. A row of their places follows
+fn _arguments(c, r) {
+    p = c[JC_P]
+    h = p[JQ_H]
+    fl = c[JC_FL]
+    e = 0
+    v = 0
+    if fl & (JFN_STRICT | JFN_COMPLEX) == 0 {
+        e = 1
+        n = 0
+        j = jsfn(p, c[JC_F], 8)
+        while j { n += 1 j = jsnext(p, j) }
+        v = jsvals(h, n)
+        j = jsfn(p, c[JC_F], 8)
+        i = 0
+        some = 0
+        while j {
+            d = jsgetc(p, j)
+            if d { if jsdecl(p, d, 24) & JDF_FAR and jsdecl(p, d, 4) == JD_PARAM { x = j k = jsnext(p, j) while k { if jsgetc(p, k) == d { x = 0 } k = jsnext(p, k) } if x { set8(h, v + 1 + i << 3, JINT | jsdecl(p, d, 16)) some = 1 } } }
+            i += 1
+            j = jsnext(p, j)
+        }
+        if not some { v = 0 }
+    }
+    _word(c, JO_ARGS | e << 8 | r << 16 | c[JC_CELL] << 32)
+    if v { v = JCELL | v }
+    _word(c, v)
+}
+# The values that came go to the parameters: into the cell, taken apart, or replaced if they are undefined
+fn _parameters(c, a) {
+    p = c[JC_P]
+    i = JR_ARGS
+    j = a
+    # a parameter that is used before its turn is empty
+    if c[JC_FL] & JFN_COMPLEX { _all_empty(c) }
+    while j {
+        t = c[JC_TOP]
+        k = jsk(p, j)
+        x = j
+        if k == JA_SPREAD { x = jsgeta(p, j) _i(c, JO_REST, _ab(i, i - JR_ARGS), 0) }
+        if k == JA_ID or k == JA_SPREAD { if jsk(p, x) == JA_ID { d = jsgetc(p, x) if d { if jsdecl(p, d, 24) & JDF_FAR { _setid(c, x, i, 1) } } } else { _apart(c, x, i, 1) } } else { _part(c, j, i, 1) }
+        c[JC_TOP] = t
+        i += 1
+        j = jsnext(p, j)
+    }
+    s = jsfn(p, c[JC_F], 16)
+    if jsfn(p, c[JC_F], 20) == s { _functions(c, s) }
+}
+fn _all_empty(c) {
+    p = c[JC_P]
+    t = c[JC_TOP]
+    d = jssc(p, jsfn(p, c[JC_F], 16), 12)
+    r = -1
+    while d {
+        if jsdecl(p, d, 4) == JD_PARAM and jsdecl(p, d, 24) & JDF_FAR { if r < 0 { r = _new(c, 1) _const(c, r, JHOLE) } _i(c, JO_INITC, _ab(r, c[JC_CELL]), jsdecl(p, d, 16)) }
+        d = jsdecl(p, d, 12)
+    }
+    c[JC_TOP] = t
+}
+# A body with a scope of its own. A var that is called like a parameter begins with its value
+fn _body_scope(c, s, b) {
+    p = c[JC_P]
+    n = _enter(c, b)
+    _cells(c, b, n)
+    _places(c, b)
+    d = jssc(p, b, 12)
+    while d {
+        e = jslookup(p, s, jsdecl(p, d, 0))
+        if e and jsdecl(p, d, 4) == JD_VAR {
+            t = c[JC_TOP]
+            r = jsdecl(p, e, 16)
+            if jsdecl(p, e, 24) & JDF_FAR { r = _new(c, 1) _i(c, JO_GETC, _ab(r, jssc(p, s, 28)), jsdecl(p, e, 16)) }
+            if jsdecl(p, d, 24) & JDF_FAR { _i(c, JO_INITC, _ab(r, c[JC_CELL]), jsdecl(p, d, 16)) } else { _mov(c, jsdecl(p, d, 16), r) }
+            c[JC_TOP] = t
+        }
+        d = jsdecl(p, d, 12)
+    }
+    _functions(c, b)
+}
+# The code cell
+fn _finish(c, f, n) {
+    p = c[JC_P]
+    h = p[JQ_H]
+    size = c[JC_N]
+    # what stops if the code runs over its end
+    _word(c, 0)
+    size += 1
+    a = jsalloc(h, JCODE + size, JK_CODE << 32)
+    set8(h, a + JCO_FLAGS << 3, c[JC_FL])
+    set8(h, a + JCO_REGS << 3, c[JC_MOST] + 8 | n << 16 | jsfn(p, f, 32) << 32)
+    v = get8(p[JQ_F], f * 80 + 40)
+    if jsfn(p, f, 4) { v = jsword_value(p, jsfn(p, f, 4)) }
+    set8(h, a + JCO_NAME << 3, v)
+    set8(h, a + JCO_SOURCE << 3, c[JC_SRC])
+    set8(h, a + JCO_FROM << 3, jsfn(p, f, 24) | jsfn(p, f, 28) << 32)
+    set8(h, a + JCO_CATCH << 3, 0) set8(h, a + JCO_LINES << 3, 0) set8(h, a + JCO_SHAPE << 3, 0) set8(h, a + JCO_SCOPES << 3, 0) set8(h, a + JCO_KIND << 3, 0)
+    set8(h, a + JCO_SIZE << 3, size)
+    paste(h, a + JCODE << 3, c[JC_B][0 : size * 8])
+    if c[JC_CATCHN] { set8(h, a + JCO_CATCH << 3, _raw(h, c[JC_CATCH][0 : c[JC_CATCHN] * 16])) }
+    if c[JC_LINESN] { set8(h, a + JCO_LINES << 3, _raw(h, c[JC_LINES][0 : c[JC_LINESN] * 8])) }
+    return a
+}
+fn _raw(h, b) { a = jsalloc(h, len(b) / 8 + 1, JK_RAW << 32) paste(h, a + 1 << 3, b) return JCELL | a }
+
+# What eval finds around it: for each cell of names one of these cells, from the inside to the outside
+fn _chain(c) {
+    p = c[JC_P]
+    h = p[JQ_H]
+    return _chain_from(c, c[JC_SCOPE])
+}
+fn _chain_from(c, s) {
+    p = c[JC_P]
+    h = p[JQ_H]
+    if s == 0 and jssc(p, s, 24) == 0 { return c[JC_CHAIN] }
+    if s == 0 { next = c[JC_CHAIN] } else { next = _chain_from(c, jssc(p, s, 4)) }
+    n = jssc(p, s, 24)
+    if n == 0 { return next }
+    k = jssc(p, s, 0)
+    fl = jssc(p, s, 16)
+    own = 0
+    if k == JSC_BODY or k == JSC_PARAMS { own = 1 }
+    if k == JSC_WITH or fl & 64 {
+        a = jsalloc(h, 6, JK_VALS << 32)
+        set8(h, a + 1 << 3, next) set8(h, a + 2 << 3, 2) set8(h, a + 3 << 3, jssc(p, s, 44)) set8(h, a + 4 << 3, 1) set8(h, a + 5 << 3, fl & 64 != 0)
+        next = JCELL | a
+        if k == JSC_WITH { return next }
+        n -= 1
+    }
+    a = jsalloc(h, 6 + n * 2, JK_VALS << 32)
+    set8(h, a + 1 << 3, next) set8(h, a + 2 << 3, 1) set8(h, a + 3 << 3, own) set8(h, a + 4 << 3, fl & 64 == 0) set8(h, a + 5 << 3, 0)
+    for i in 0 .. n * 2 { set8(h, a + 6 + i << 3, 0) }
+    d = jssc(p, s, 12)
+    while d {
+        i = jsdecl(p, d, 16)
+        if jsdecl(p, d, 24) & JDF_FAR and jsdecl(p, d, 4) != JD_IMPORT and i < n { set8(h, a + 6 + i * 2 << 3, jsword_value(p, jsdecl(p, d, 0))) set8(h, a + 7 + i * 2 << 3, jsdecl(p, d, 4)) }
+        d = jsdecl(p, d, 12)
+    }
+    return JCELL | a
+}
+
+# ---- classes
+fn _class(c, i, r) {
+    p = c[JC_P]
+    s = jsgetd(p, i)
+    x = jsgete(p, i)
+    top = c[JC_TOP]
+    has = _class_cell(c, i)
+    fields = has & 1
+    o = _new(c, 2)
+    b = jsgetb(p, i)
+    z = 0
+    if b { z = _x(c, b, _new(c, 1)) }
+    # the constructor, written or not
+    a = _constructor(c, i, jsgeta(p, x), fields | (b != 0) << 1)
+    _class_name(c, i, a)
+    _at(c, i)
+    _word(c, JO_CLASS | (b != 0) << 8 | o << 16 | z << 32 | c[JC_CELL] << 48)
+    _word(c, JCELL | a)
+    _class_parts(c, i, o)
+    if fields { t = c[JC_TOP] _setter(c, i, _new(c, 1), 0) _i(c, JO_HOME, _ab(t, o + 1), 0) _i(c, JO_SETFUNC, _ab(o, t), 0) c[JC_TOP] = t }
+    if jsgete(p, x) { _setid(c, jsgete(p, x), o, 1) }
+    if has & 2 { t = _new(c, 6) _setter(c, i, t + 4, 8) _i(c, JO_HOME, _ab(t + 4, o), 0) _mov(c, t + 5, o) _i(c, JO_CALL, _ab(t, 0), t) }
+    _leave(c, s)
+    c[JC_TOP] = top
+    return _mov(c, r, o)
+}
+fn _class_name(c, i, a) {
+    p = c[JC_P]
+    h = p[JQ_H]
+    if jsgeta(p, i) { name = jsword_value(p, jsgeta(p, i)) } else { name = c[JC_PENDING] c[JC_PENDING] = JUNDEF }
+    if name == JUNDEF { name = get8(h, JONE + 256 << 3) }
+    set8(h, a + JCO_NAME << 3, name)
+    set8(h, a + JCO_FROM << 3, jsplace(p, i) | jsfn(p, jsgetc(p, jsgete(p, i)), 28) << 32)
+}
+# The function that sets fields, in r
+fn _setter(c, i, r, st) {
+    p = c[JC_P]
+    f = jsgetb(p, jsgete(p, i))
+    if st { f = jsgetc(p, jsgete(p, i)) }
+    _fields(c, i, f, st)
+    _i(c, JO_CLOSURE, _ab(r, c[JC_CELL]), 0)
+    _word(c, JCELL | jsfn(p, f, 52))
+}
+# The cell of a class: its own name, private names, and private methods, which every instance gets. Returns 1 if there are fields, 2 if static ones
+fn _class_cell(c, i) {
+    p = c[JC_P]
+    s = jsgetd(p, i)
+    d = jssc(p, s, 12)
+    while d { if jsword_bytes(p, jsdecl(p, d, 0))[0] == '#' { jsdecl_set(p, d, 24, jsdecl(p, d, 24) | JDF_FAR) } d = jsdecl(p, d, 12) }
+    n = _enter(c, s)
+    m = jsgetc(p, i)
+    has = 0
+    while m {
+        k = jsop(p, m)
+        st = jsnflags(p, m) & 8
+        if k < 7 and jsnflags(p, m) & 16 and not st { jssetd(p, m, n) n += 1 has = has | 1 }
+        if k == 7 { if st { has = has | 2 } else { has = has | 1 } }
+        if k == 8 { has = has | 2 }
+        m = jsnext(p, m)
+    }
+    _cells(c, s, n)
+    _places(c, s)
+    _private_names(c, s)
+    return has
+}
+fn _private_names(c, s) {
+    p = c[JC_P]
+    d = jssc(p, s, 12)
+    while d {
+        w = jsword_bytes(p, jsdecl(p, d, 0))
+        if w[0] == '#' { t = c[JC_TOP] r = _new(c, 1) _i(c, JO_PRIVATE, r, 0) _word(c, jsword_value(p, jsdecl(p, d, 0))) _i(c, JO_INITC, _ab(r, c[JC_CELL]), jsdecl(p, d, 16)) c[JC_TOP] = t }
+        d = jsdecl(p, d, 12)
+    }
+}
+# The cell with the code of the constructor. has: 1 fields, 2 inherits
+fn _constructor(c, i, f, has) {
+    p = c[JC_P]
+    if f { jsfn_set(p, f, 56, has & 1) return _compile(c, f) }
+    f = p[JQ_FN]
+    jsmore(p, JQ_F, f * 80 + 80)
+    fl = JFN_CTOR | JFN_METHOD | JFN_STRICT
+    if has & 2 { fl = fl | JFN_DERIVED }
+    x = f * 80
+    for j in 0 .. 10 { set8(p[JQ_F], x + j * 8, 0) }
+    set4(p[JQ_F], x, fl)
+    p[JQ_FN] = f + 1
+    k = _compiler(p, c)
+    k[JC_F] = f k[JC_FL] = fl k[JC_BASE] = c[JC_SCOPE] k[JC_SCOPE] = c[JC_SCOPE]
+    if has & 2 {
+        t = _new(k, 8)
+        _i(k, JO_SUPER, _ab(t + 4, JR_FUNC), 0)
+        _mov(k, t + 1, JR_NEW)
+        _i(k, JO_REST, _ab(t + 6, 0), 0)
+        _word(k, JO_CALLV | 2 << 8 | t << 16 | t + 7 << 48)
+        if has & 1 { _i(k, JO_FIELDS, _ab(t + 7, JR_FUNC), 0) }
+        _i(k, JO_RET, t + 7, 0)
+    } else { if has & 1 { _i(k, JO_FIELDS, _ab(JR_THIS, JR_FUNC), 0) } _i(k, JO_RETU, 0, 0) }
+    return _finish(k, f, 0)
+}
+fn _class_parts(c, i, o) {
+    p = c[JC_P]
+    m = jsgetc(p, i)
+    t = c[JC_TOP]
+    while m {
+        k = jsop(p, m)
+        fl = jsnflags(p, m)
+        to = o + 1
+        if fl & 8 { to = o }
+        _at(c, m)
+        if k < 7 {
+            f = jsgeta(p, jsgetb(p, m))
+            if fl & 16 {
+                a = jsgeta(p, m)
+                x = _new(c, 1)
+                w = jsword_bytes(p, jsgeta(p, a))
+                set8(p[JQ_F], f * 80 + 40, jsname(p[JQ_H], w))
+                _method(c, f, x, to)
+                if k < 4 { _word(c, JO_NAME | k << 8 | x << 16 | _const_reg(c, jsname(p[JQ_H], w)) << 32) }
+                if fl & 8 { y = _x(c, a, _new(c, 1)) _word(c, JO_DEFPRIV | k << 8 | o << 16 | y << 32 | x << 48) } else { _i(c, JO_INITC, _ab(x, c[JC_CELL]), jsgetd(p, m)) }
+            } else {
+                y = _key_of(c, m)
+                if y >> 62 == 1 { y = y & JLOW } else { y = _const_reg(c, y) }
+                x = _new(c, 1)
+                _method(c, f, x, to)
+                _word(c, JO_NAME | (k & 3) << 8 | x << 16 | y << 32)
+                _word(c, JO_METHOD | (k & 3) << 8 | to << 16 | y << 32 | x << 48)
+            }
+        } else if k == 7 and fl & 4 {
+            # a name in brackets is calculated once, here
+            a = jsgeta(p, m)
+            x = _x(c, a, _new(c, 1))
+            _i(c, JO_KEY, _ab(x, x), x)
+            _setid(c, jsgetd(p, m), x, 1)
+        }
+        c[JC_TOP] = t
+        m = jsnext(p, m)
+    }
+}
+# The function that sets the fields of an instance (or, st = 8, of the class itself, with its static blocks). Its code goes to word 52 of f
+fn _fields(up, i, f, st) {
+    p = up[JC_P]
+    c = _compiler(p, up)
+    c[JC_F] = f
+    c[JC_FL] = jsfn(p, f, 0) | JFN_STRICT
+    s = jsgetd(p, i)
+    c[JC_BASE] = s
+    c[JC_SCOPE] = s
+    m = jsgetc(p, i)
+    if not st { while m { if jsop(p, m) < 7 and jsnflags(p, m) & 24 == 16 { _give_private(c, m, s) } m = jsnext(p, m) } }
+    m = jsgetc(p, i)
+    while m {
+        k = jsop(p, m)
+        if k > 6 and jsnflags(p, m) & 8 == st { c[JC_TOP] = JR_ARGS _field(c, m, k) }
+        m = jsnext(p, m)
+    }
+    _i(c, JO_RETU, 0, 0)
+    jsfn_set(p, f, 52, _finish(c, f, 0))
+}
+fn _give_private(c, m, s) {
+    p = c[JC_P]
+    t = c[JC_TOP]
+    y = _x(c, jsgeta(p, m), _new(c, 1))
+    x = _new(c, 1)
+    # the function lies in the cell of the class, which is the first one out
+    _i(c, JO_GETC, _ab(x, 0), jsgetd(p, m))
+    _word(c, JO_DEFPRIV | jsop(p, m) << 8 | JR_THIS << 16 | y << 32 | x << 48)
+    c[JC_TOP] = t
+}
+fn _field(c, m, k) {
+    p = c[JC_P]
+    q = jsgetc(p, m)
+    fl = jsnflags(p, m)
+    if q { _head(c, q, 0) }
+    if k == 8 { _functions(c, q) _list_of(c, jsgetb(p, m)) _leave(c, q) return 0 }
+    _at(c, m)
+    name = JUNDEF
+    a = jsgeta(p, m)
+    if fl & 16 { y = _x(c, a, _new(c, 1)) name = jsname(p[JQ_H], jsword_bytes(p, jsgeta(p, a))) } else if fl & 4 { y = _x(c, jsgete(p, m), _new(c, 1)) } else { name = jsvalue(p, a) y = _const_reg(c, name) }
+    x = _new(c, 1)
+    b = jsgetb(p, m)
+    if b { if fl & 4 { _x(c, b, x) if _nameless(p, b) { _i(c, JO_NAME, _ab(x, y), 0) } } else { _named(c, b, x, name) } } else { _const(c, x, JUNDEF) }
+    if fl & 16 { _i(c, JO_DEFPRIV, _ab(JR_THIS, y), x) } else { _word(c, JO_DEFE | 1 << 8 | JR_THIS << 16 | y << 32 | x << 48) }
+    if q { _leave(c, q) }
+}
+
+# ---- statements
+fn _list_of(c, i) { p = c[JC_P] while i { t = c[JC_TOP] _s(c, i) c[JC_TOP] = t i = jsnext(p, i) } }
+fn _s(c, i) {
+    p = c[JC_P]
+    k = jsk(p, i)
+    if k == JA_EXPR {
+        r = c[JC_RESULT]
+        if r >= 0 { _x(c, jsgeta(p, i), r) return 0 }
+        return _drop(c, jsgeta(p, i))
+    }
+    if k == JA_VAR { return _var(c, i) }
+    if k == JA_IF {
+        _empty(c)
+        l = _label(c)
+        _if(c, jsgeta(p, i), l, 0)
+        _s(c, jsgetb(p, i))
+        if jsgetc(p, i) { u = _label(c) _jump(c, JO_JMP, 0, u) _here(c, l) _s(c, jsgetc(p, i)) _here(c, u) } else { _here(c, l) }
+        return 0
+    }
+    if k == JA_BLOCK { s = jsgetb(p, i) _enter_block(c, s) _list_of(c, jsgeta(p, i)) _leave(c, s) return 0 }
+    if k == JA_RETURN {
+        a = jsgeta(p, i)
+        if a { r = _r(c, a) } else { r = _const_reg(c, JUNDEF) }
+        if c[JC_FL] & (JFN_ASYNC | JFN_GEN) == JFN_ASYNC | JFN_GEN { x = _new(c, 1) _mov(c, x, r) r = x _i(c, JO_AWAIT, r, 0) }
+        return _go(c, 2, nil, r)
+    }
+    if k == JA_FOR { return _for_code(c, i) }
+    if k == JA_WHILE { return _while(c, i) }
+    if k == JA_FORIN or k == JA_FOROF { return _each(c, i) }
+    if k == JA_THROW { r = _r(c, jsgeta(p, i)) _at(c, i) return _i(c, JO_THROW, r, 0) }
+    if k == JA_BREAK or k == JA_CONTINUE { return _break(c, i, k == JA_CONTINUE) }
+    if k == JA_TRY { return _try_code(c, i) }
+    if k == JA_SWITCH { return _switch_code(c, i) }
+    if k == JA_FDECL { return _function_there(c, i) }
+    return _s2(c, i)
+}
+fn _s2(c, i) {
+    p = c[JC_P]
+    k = jsk(p, i)
+    if k == JA_DO {
+        _empty(c)
+        l = _label(c) a = _label(c) b = _label(c)
+        _here(c, l)
+        _around(c, 1, b, a)
+        _s(c, jsgeta(p, i))
+        _done(c)
+        _here(c, a)
+        _if(c, jsgetb(p, i), l, 1)
+        return _here(c, b)
+    }
+    if k == JA_CDECL {
+        a = jsgeta(p, i)
+        r = _new(c, 1)
+        o = jsgetd(p, jsgete(p, a))
+        if o { w = jsgeta(p, o) if jsword_bytes(p, w)[0] == '%' { c[JC_PENDING] = jsword_value(p, JW_default) } }
+        _x(c, a, r)
+        if o { _setid(c, o, r, 1) }
+        return 0
+    }
+    if k == JA_LABEL {
+        old = c[JC_MYLABELS]
+        c[JC_MYLABELS] = list_of(jsgeta(p, i), old, 0, 0)
+        b = jsgetb(p, i)
+        # a label on a loop is its own. On anything else one can only leave it
+        x = b
+        while jsk(p, x) == JA_LABEL { x = jsgetb(p, x) }
+        x = jsk(p, x)
+        if x == JA_FOR or x == JA_WHILE or x == JA_DO or x == JA_FORIN or x == JA_FOROF or jsk(p, b) == JA_LABEL { _s(c, b) c[JC_MYLABELS] = old return 0 }
+        l = _label(c)
+        _around(c, 3, l, l)
+        _s(c, b)
+        _done(c)
+        return _here(c, l)
+    }
+    if k == JA_WITH {
+        s = jsgetc(p, i)
+        x = _x(c, jsgeta(p, i), _new(c, 1))
+        _empty(c)
+        _at(c, i)
+        _i(c, JO_OBJECT, x | 1 << 16, 0)
+        _enter(c, s)
+        jssc_set(p, s, 44, 0)
+        _cells(c, s, 1)
+        _i(c, JO_INITC, _ab(x, c[JC_CELL]), 0)
+        _s(c, jsgetb(p, i))
+        return _leave(c, s)
+    }
+    if k == JA_EMPTY { return 0 }
+    stop("js: no code for a statement of kind ", decimal(k))
+}
+fn _empty(c) { if c[JC_RESULT] >= 0 { _const(c, c[JC_RESULT], JUNDEF) } }
+fn _var(c, i) {
+    p = c[JC_P]
+    k = jsop(p, i)
+    d = jsgeta(p, i)
+    how = 1
+    if k == JD_VAR { how = 2 }
+    while d {
+        a = jsgeta(p, d)
+        b = jsgetb(p, d)
+        t = c[JC_TOP]
+        if b {
+            if jsk(p, a) == JA_ID {
+                q = -1
+                e = jsgetc(p, a)
+                if e { if jsdecl(p, e, 24) & (JDF_FAR | JDF_TDZ) == 0 and jsdecl(p, e, 4) != JD_CATCH and jssc(p, c[JC_SCOPE], 16) & 8 == 0 { q = jsdecl(p, e, 16) } }
+                if q >= 0 and (k != JD_VAR or _simple(p, b, e)) { _named(c, b, q, _name_of(p, a)) } else {
+                    x = _new(c, 1)
+                    _named(c, b, x, _name_of(p, a))
+                    _setid(c, a, x, how)
+                    _done_there(c)
+                }
+            } else { x = _new(c, 1) _x(c, b, x) _apart(c, a, x, how) }
+        } else if k != JD_VAR { _setid(c, a, _const_reg(c, JUNDEF), 1) }
+        c[JC_TOP] = t
+        d = jsnext(p, d)
+    }
+}
+# A function in a block of old code: the var outside gets it now
+fn _function_there(c, i) {
+    p = c[JC_P]
+    o = jsgete(p, i)
+    if o == 0 { return 0 }
+    t = c[JC_TOP]
+    x = _x(c, jsgetb(p, i), _new(c, 1))
+    if jsgetc(p, o) { _setid(c, o, x, 2) } else { _i(c, JO_DECLARE, _ab(x, 9), 0) _word(c, jsword_value(p, jsgeta(p, o))) }
+    c[JC_TOP] = t
+}
+# What stands around: 0 kind (1 loop, 2 switch, 3 a labelled block, 4 finally, 5 something that has to be closed), 1 the next one out, 2 where break goes,
+# 3 where continue goes, 4 labels, 5 6 registers, 7 for finally: who leaves through it
+fn _around(c, kind_, b, a) { l = list(8) l[0] = kind_ l[1] = c[JC_AROUND] l[2] = b l[3] = a l[4] = c[JC_MYLABELS] c[JC_MYLABELS] = nil c[JC_AROUND] = l return l }
+fn _done(c) { l = c[JC_AROUND] c[JC_AROUND] = l[1] return l }
+fn _break(c, i, goes_on) {
+    p = c[JC_P]
+    w = jsgeta(p, i)
+    l = c[JC_AROUND]
+    while kind(l) == 3 {
+        if l[0] == 6 and not goes_on { l = l[1] continue }
+        if w { m = l[4] while kind(m) == 3 { if m[0] == w { break } m = m[1] } if kind(m) == 3 { break } } else if l[0] == 1 or l[0] == 6 or l[0] == 2 and not goes_on { break }
+        l = l[1]
+    }
+    return _go(c, goes_on, l, 0)
+}
+# Leaves for break (0) or continue (1) of `to`, or with the value in r (2). On the way everything is closed, and finally runs
+fn _go(c, what, to, r) {
+    l = c[JC_AROUND]
+    while kind(l) == 3 {
+        if l == to { break }
+        if l[0] == 5 { if l[6] { _word(c, JO_CLOSE | 4 << 8 | l[5] << 16) t = _new(c, 1) _mov(c, t, l[5]) _i(c, JO_AWAIT, l[5], 0) _word(c, JO_CLOSE | 5 << 8 | l[5] << 16) } else { _i(c, JO_CLOSE, l[5], 0) } }
+        if l[0] == 4 {
+            x = l[7]
+            n = x[0]
+            if n * 3 + 4 > len(x) { u = list(len(x) * 2) for i in 0 .. len(x) { u[i] = x[i] } x = u l[7] = x }
+            x[n * 3 + 1] = what x[n * 3 + 2] = to
+            x[0] = n + 1
+            _const(c, l[5], jsint(n + 3))
+            if what == 2 { _mov(c, l[6], r) }
+            return _jump(c, JO_JMP, 0, l[2])
+        }
+        l = l[1]
+    }
+    if what == 0 { return _jump(c, JO_JMP, 0, to[2]) }
+    if what == 1 { return _jump(c, JO_JMP, 0, to[3]) }
+    return _return(c, r)
+}
+fn _return(c, r) {
+    if c[JC_FL] & JFN_DERIVED {
+        p = c[JC_P]
+        t = c[JC_TOP]
+        d = jslookup(p, jsfn(p, c[JC_F], 16), JW_P_this)
+        x = JR_THIS
+        if d { if jsdecl(p, d, 24) & JDF_FAR { x = _new(c, 1) y = _cell_of(c, d) _word(c, JO_GETC | 128 << 8 | x << 16 | (y & 65535) << 32 | jsdecl(p, d, 16) << 48) } }
+        _i(c, JO_RETNEW, _ab(r, x), 0)
+        c[JC_TOP] = t
+        return 0
+    }
+    return _i(c, JO_RET, r, 0)
+}
+fn _while(c, i) {
+    p = c[JC_P]
+    _empty(c)
+    l = _label(c) a = _label(c) b = _label(c)
+    x = jsgeta(p, i)
+    twice = _light(p, x)
+    if twice { _if(c, x, b, 0) _here(c, l) } else { _here(c, a) _if(c, x, b, 0) }
+    _around(c, 1, b, a)
+    _s(c, jsgetb(p, i))
+    _done(c)
+    if twice { _here(c, a) _if(c, x, l, 1) } else { _jump(c, JO_JMP, 0, a) }
+    return _here(c, b)
+}
+# A condition that is short enough to be written before the loop and at its end
+fn _light(p, x) {
+    k = jsk(p, x)
+    if k == JA_BINARY { return _plainly(p, jsgeta(p, x)) and _light2(p, jsgetb(p, x)) }
+    return k == JA_ID or k == JA_CONST
+}
+fn _light2(p, x) { if jsk(p, x) == JA_DOT { return _plainly(p, jsgeta(p, x)) } return _plainly(p, x) }
+fn _for_code(c, i) {
+    p = c[JC_P]
+    s = jsgete(p, i)
+    _enter_block(c, s)
+    x = jsgeta(p, i)
+    if x { if jsk(p, x) == JA_VAR { _var(c, x) } else { _drop(c, x) } }
+    _empty(c)
+    l = _label(c) a = _label(c) b = _label(c)
+    q = jsgetb(p, i)
+    # each turn has names of its own if functions keep them
+    own = jssc(p, s, 24)
+    if own { _i(c, JO_COPYCTX, c[JC_CELL], 0) }
+    twice = q == 0
+    if q { twice = _light(p, q) }
+    if q { if twice { _if(c, q, b, 0) } else { _here(c, l) _if(c, q, b, 0) } }
+    if twice { _here(c, l) }
+    _around(c, 1, b, a)
+    t = c[JC_TOP]
+    _s(c, jsgetd(p, i))
+    c[JC_TOP] = t
+    _done(c)
+    _here(c, a)
+    if own { _i(c, JO_COPYCTX, c[JC_CELL], 0) }
+    if jsgetc(p, i) { _drop(c, jsgetc(p, i)) }
+    if twice and q != 0 { _if(c, q, l, 1) } else { _jump(c, JO_JMP, 0, l) }
+    _here(c, b)
+    return _leave(c, s)
+}
+fn _each(c, i) {
+    p = c[JC_P]
+    s = jsgetd(p, i)
+    of_ = jsk(p, i) == JA_FOROF
+    async_ = jsnflags(p, i) & 16 != 0
+    a = jsgeta(p, i)
+    if jsk(p, a) == JA_VAR { d = jsgeta(p, a) if jsgetb(p, d) { _var(c, a) } }
+    n = _enter(c, s)
+    _cells(c, s, n)
+    _places(c, s)
+    x = _x(c, jsgetb(p, i), _new(c, 1))
+    _empty(c)
+    b = _new(c, 3)
+    _at(c, jsgetb(p, i))
+    if of_ { _word(c, JO_ITER | async_ << 8 | b << 16 | x << 32) _const(c, b + 2, JTRUE) } else { _i(c, JO_FORIN, _ab(b, x), 0) }
+    e = _label(c)
+    _each_turn(c, i, list_of(b, e, n, of_ | async_ << 1))
+    _here(c, e)
+    return _leave(c, s)
+}
+fn _each_turn(c, i, q) {
+    p = c[JC_P]
+    s = jsgetd(p, i)
+    b = q[0]
+    e = q[1]
+    l = _label(c)
+    _here(c, l)
+    v = _new(c, 1)
+    if q[3] == 3 { _word(c, JO_NEXT | 4 << 8 | v << 16 | b << 32) _word(c, 0) _i(c, JO_AWAIT, v, 0) _jump2(c, JO_NEXT | 5 << 8, _ab(v, b), e) } else if q[3] == 1 { _jump2(c, JO_NEXT, _ab(v, b), e) } else { _jump2(c, JO_FORNEXT, _ab(v, b), e) }
+    if q[3] { y = _around(c, 5, 0, 0) y[5] = b y[6] = q[3] >> 1 c[JC_MYLABELS] = y[4] y[4] = nil }
+    from_ = c[JC_N]
+    # the names of each turn are new
+    if q[2] { _i(c, JO_NEWCTX, _ab(c[JC_CELL], jssc(p, s, 36)), q[2]) }
+    _new_turn(c, s)
+    t = c[JC_TOP]
+    a = jsgeta(p, i)
+    if jsk(p, a) == JA_VAR { h = 1 if jsop(p, a) == JD_VAR { h = 2 } _apart(c, jsgeta(p, jsgeta(p, a)), v, h) } else { _apart(c, a, v, 0) }
+    c[JC_TOP] = t
+    # break has to close it, continue does not
+    u = _label(c)
+    _around(c, 1, u, l)
+    if q[3] { _swap(c) }
+    _s(c, jsgetc(p, i))
+    c[JC_TOP] = t
+    _done(c)
+    if q[3] { _done(c) _done(c) }
+    to = c[JC_N]
+    _jump(c, JO_JMP, 0, l)
+    if q[3] { _close_it(c, list_of(from_, to, b, q[3] >> 1)) }
+    _here(c, u)
+}
+fn _new_turn(c, s) {
+    p = c[JC_P]
+    d = jssc(p, s, 12)
+    while d {
+        k = jsdecl(p, d, 4)
+        if k == JD_LET or k == JD_CONST {
+            t = c[JC_TOP]
+            if jsdecl(p, d, 24) & JDF_FAR { r = _const_reg(c, JHOLE) _i(c, JO_INITC, _ab(r, c[JC_CELL]), jsdecl(p, d, 16)) } else if jsdecl(p, d, 24) & JDF_TDZ { _const(c, jsdecl(p, d, 16), JHOLE) }
+            c[JC_TOP] = t
+        }
+        d = jsdecl(p, d, 12)
+    }
+}
+# The loop lies outside of what has to be closed for continue, and inside for break: a loop with two faces
+fn _swap(c) {
+    k = c[JC_AROUND]
+    y = k[1]
+    # break: from inside through the closing one to a place behind the loop
+    o = list(8)
+    o[0] = 1 o[1] = y[1] o[2] = k[2] o[3] = k[3] o[4] = k[4]
+    y[1] = o
+    # continue finds this one first
+    k[0] = 6
+    c[JC_AROUND] = k
+}
+# When something goes wrong in the body, the other side is told, and the error goes on
+fn _close_it(c, l) {
+    t = c[JC_TOP]
+    z = _new(c, 1)
+    _catches(c, l[0], l[1], c[JC_N] | z << 32 | 1 << 62)
+    if l[3] { _word(c, JO_CLOSE | 6 << 8 | l[2] << 16 | z << 32) _i(c, JO_AWAIT, l[2], 0) _word(c, JO_CLOSE | 7 << 8 | l[2] << 16 | z << 32) } else { _word(c, JO_CLOSE | 3 << 8 | l[2] << 16 | z << 32) }
+    _i(c, JO_THROW, z, 0)
+    c[JC_TOP] = t
+}
+fn _try_code(c, i) {
+    p = c[JC_P]
+    f = jsgetd(p, i)
+    _empty(c)
+    if f == 0 { return _catch_code(c, i) }
+    k = _new(c, 2)
+    fin = _label(c)
+    l = _around(c, 4, fin, 0)
+    c[JC_MYLABELS] = nil
+    l[5] = k l[6] = k + 1
+    x = list(32) x[0] = 0 l[7] = x
+    from_ = c[JC_N]
+    t = c[JC_TOP]
+    if jsgetc(p, i) { _catch_code(c, i) } else { _s(c, jsgeta(p, i)) }
+    c[JC_TOP] = t
+    _const(c, k, JINT)
+    _jump(c, JO_JMP, 0, fin)
+    _done(c)
+    _catches(c, from_, c[JC_N], c[JC_N] | k + 1 << 32 | 1 << 62)
+    _const(c, k, JINT | 1)
+    _here(c, fin)
+    # what finally says counts only if it leaves
+    r = c[JC_RESULT]
+    if r >= 0 { c[JC_RESULT] = _new(c, 1) }
+    _s(c, f)
+    c[JC_RESULT] = r
+    q = _new(c, 1)
+    u = _label(c)
+    _const(c, q, JINT | 1)
+    _jump2(c, JO_JSNE, _ab(k, q), u)
+    _i(c, JO_THROW, k + 1, 0)
+    _here(c, u)
+    x = l[7]
+    for j in 0 .. x[0] {
+        u = _label(c)
+        _const(c, q, jsint(j + 3))
+        _jump2(c, JO_JSNE, _ab(k, q), u)
+        _go(c, x[j * 3 + 1], x[j * 3 + 2], k + 1)
+        _here(c, u)
+    }
+}
+fn _catch_code(c, i) {
+    p = c[JC_P]
+    t = c[JC_TOP]
+    z = _new(c, 1)
+    from_ = c[JC_N]
+    _s(c, jsgeta(p, i))
+    to = c[JC_N]
+    c[JC_TOP] = z + 1
+    u = _label(c)
+    _jump(c, JO_JMP, 0, u)
+    _catches(c, from_, to, c[JC_N] | z << 32)
+    c[JC_LASTAT] = -1
+    _empty(c)
+    s = jsgete(p, i)
+    _enter_block(c, s)
+    x = jsgetb(p, i)
+    if x { _apart(c, x, z, 1) }
+    _s(c, jsgetc(p, i))
+    _leave(c, s)
+    _here(c, u)
+    c[JC_TOP] = t
+}
+fn _switch_code(c, i) {
+    p = c[JC_P]
+    x = _x(c, jsgeta(p, i), _new(c, 1))
+    _empty(c)
+    s = jsgetc(p, i)
+    _enter_block(c, s)
+    b = _label(c)
+    _around(c, 2, b, b)
+    k = jsgetb(p, i)
+    first = c[JC_LN]
+    n = 0
+    # the labels of the cases follow each other
+    j = k
+    while j { _label(c) j = jsnext(p, j) }
+    other = b
+    j = k
+    while j {
+        t = c[JC_TOP]
+        q = jsgeta(p, j)
+        if q { y = _r(c, q) _jump2(c, JO_JSEQ, _ab(x, y), first + n) } else { other = first + n }
+        c[JC_TOP] = t
+        n += 1
+        j = jsnext(p, j)
+    }
+    _jump(c, JO_JMP, 0, other)
+    j = k
+    n = 0
+    while j { _here(c, first + n) _list_of(c, jsgetb(p, j)) n += 1 j = jsnext(p, j) }
+    _done(c)
+    _here(c, b)
+    return _leave(c, s)
+}
+
+# ---- the whole text. Returns the place of a cell with its code. chain: the names around a text for eval, or 0. source: a cell that knows the text
+fn jscompile(p, chain, source) {
+    c = _compiler(p, nil)
+    c[JC_F] = 0
+    c[JC_SRC] = source
+    c[JC_CHAIN] = chain
+    fl = jsfn(p, 0, 0)
+    mode = p[JQ_MODE]
+    c[JC_FL] = fl
+    c[JC_BASE] = 0
+    # the value of the last expression is what eval gives
+    r = _new(c, 1)
+    if mode & 4 == 0 { c[JC_RESULT] = r _const(c, r, JUNDEF) }
+    if mode & 4 { jssc_set(p, 0, 16, jssc(p, 0, 16) | 1) }
+    global_ = mode & 3 == 0
+    if global_ { _declare_globals(c, 0) }
+    if mode & 9 == 1 and fl & JFN_STRICT == 0 { _declare_eval(c) }
+    n = _enter_top(c, global_ or mode & 9 == 1 and fl & JFN_STRICT == 0, mode)
+    _list_of(c, jsfn(p, 0, 12))
+    if mode & 4 == 0 { _i(c, JO_RET, r, 0) } else { _i(c, JO_RETU, 0, 0) }
+    return _finish(c, 0, 0)
+}
+fn _enter_top(c, open_, mode) {
+    p = c[JC_P]
+    if mode & 3 == 0 { jssc_set(p, 0, 40, 1) return 0 }
+    # var and functions of eval in old code are not its own
+    if open_ { d = jssc(p, 0, 12) while d { k = jsdecl(p, d, 4) if k == JD_VAR or k == JD_FUNC { jsdecl_set(p, d, 4, 0) jsdecl_set(p, d, 0, 0) jsdecl_set(p, d, 24, 0) } d = jsdecl(p, d, 12) } }
+    n = _enter(c, 0)
+    if open_ { d = jssc(p, 0, 12) while d { d = jsdecl(p, d, 12) } }
+    _cells(c, 0, n)
+    _places(c, 0)
+    _functions(c, 0)
+    return n
+}
+# Names a script declares outside of functions: first all are looked at, then all are made. A kind as in JD_, 16 with it to look only
+fn _declare_globals(c, how) {
+    p = c[JC_P]
+    for turn_ in 0 .. 2 {
+        d = jssc(p, 0, 12)
+        while d {
+            t = c[JC_TOP]
+            k = jsdecl(p, d, 4)
+            r = 0
+            if k == JD_FUNC and turn_ == 1 { r = _new(c, 1) _closure(c, jsgeta(p, jsdecl(p, d, 20)), r) }
+            if k { _at_decl(c, d) _word(c, JO_DECLARE | (1 - turn_) << 8 | r << 16 | k << 32) _word(c, jsword_value(p, jsdecl(p, d, 0))) }
+            c[JC_TOP] = t
+            d = jsdecl(p, d, 12)
+        }
+    }
+}
+fn _at_decl(c, d) { return 0 }
+# var and functions in eval belong to the function around it, if there is one. e: 2 for something that delete can remove
+fn _declare_eval(c) {
+    p = c[JC_P]
+    h = p[JQ_H]
+    for turn_ in 0 .. 2 {
+        d = jssc(p, 0, 12)
+        while d {
+            t = c[JC_TOP]
+            k = jsdecl(p, d, 4)
+            if k == JD_VAR or k == JD_FUNC {
+                v = jsword_value(p, jsdecl(p, d, 0))
+                x = _var_place(c, v)
+                r = _new(c, 2)
+                if turn_ == 0 { if x == -2 { _const(c, r, v) _i(c, JO_BADCALL, r, 0) _word(c, 3) } if x == -1 { _word(c, JO_DECLARE | 3 << 8 | r << 16 | k << 32) _word(c, v) } } else {
+                    if k == JD_FUNC { _closure(c, jsgeta(p, jsdecl(p, d, 20)), r) }
+                    if x == -1 { _word(c, JO_DECLARE | 2 << 8 | r << 16 | k << 32) _word(c, v) } else if x >= 0 {
+                        n = x >> 32
+                        if x & 1 << 31 { if k == JD_FUNC { _word(c, JO_INITC | n << 8 | r << 16 | (x & 0x7fffffff) << 48) } } else {
+                            # an object that keeps what eval declared
+                            _word(c, JO_GETC | n << 8 | r + 1 << 16 | (x & JLOW) << 48)
+                            _word(c, JO_DECLARE | 4 << 8 | r << 16 | k << 32 | r + 1 << 48)
+                            _word(c, v)
+                        }
+                    }
+                }
+            }
+            c[JC_TOP] = t
+            d = jsdecl(p, d, 12)
+        }
+    }
+}
+# Where a var of eval goes: -1 the global object, -2 it meets a let on the way, else cells out << 32 | word there, with 1 << 31 if it is there already
+fn _var_place(c, v) {
+    h = c[JC_P][JQ_H]
+    x = c[JC_CHAIN]
+    n = 0
+    while x != 0 {
+        a = x & JLOW
+        if get8(h, a + 2 << 3) == 2 { if get8(h, a + 5 << 3) { return n << 32 | get8(h, a + 3 << 3) } } else {
+            j = _chain_find(h, a, v)
+            if j >= 0 { k = get8(h, a + 7 + j * 2 << 3) if k == JD_LET or k == JD_CONST or k == JD_CLASS { return -2 } if k != JD_CATCH and k != JD_FNAME { return n << 32 | 1 << 31 | j } }
+        }
+        n += get8(h, a + 4 << 3)
+        x = get8(h, a + 1 << 3)
+    }
+    return -1
+}

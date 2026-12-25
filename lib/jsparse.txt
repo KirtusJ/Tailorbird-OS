@@ -74,6 +74,8 @@ fn jsgetb(p, i) { return get4(p[JQ_N], (i << 5) + 12) }
 fn jsgetc(p, i) { return get4(p[JQ_N], (i << 5) + 16) }
 fn jsgetd(p, i) { return get4(p[JQ_N], (i << 5) + 20) }
 fn jsgete(p, i) { return get4(p[JQ_N], (i << 5) + 24) }
+fn jssetd(p, i, v) { set4(p[JQ_N], (i << 5) + 20, v) }
+fn jsmore(p, slot, need_) { return _grow(p, slot, need_) }
 fn jsnext(p, i) { return get4(p[JQ_N], (i << 5) + 28) }
 fn jsnflags(p, i) { return p[JQ_N][(i << 5) + 1] }
 fn jsop(p, i) { return get2(p[JQ_N], (i << 5) + 2) }
@@ -708,7 +710,7 @@ fn _close(p) {
     return s
 }
 # The var of eval in old code live in the function around it, not here
-fn _binds(p, d, k) { if k == JSC_TOP and p[JQ_MODE] & 9 == 1 { x = jsdecl(p, d, 4) if x == JD_VAR or x == JD_FUNC { return 0 } } return 1 }
+fn _binds(p, d, k) { if k == JSC_TOP and p[JQ_MODE] & 9 == 1 and p[JQ_STRICT] == 0 { x = jsdecl(p, d, 4) if x == JD_VAR or x == JD_FUNC { return 0 } } return 1 }
 fn _row_at(p, w, i) { set4(p[JQ_SYM], w * 24 + 12, i + 1) }
 fn _one_row(p, y, x) { b = p[JQ_R] _d(p, get4(b, y + 8), get4(b, x + 4)) set4(b, y + 8, get4(b, x + 8)) set4(b, y + 12, get4(b, y + 12) | get4(b, x + 12)) }
 fn _bind(p, d, x) {
@@ -716,7 +718,11 @@ fn _bind(p, d, x) {
     i = get4(b, x + 4)
     if get4(b, x + 12) { jsdecl_set(p, d, 24, jsdecl(p, d, 24) | JDF_FAR) }
     last = get4(b, x + 8)
-    while i { _c(p, i, d) if i == last { break } i = jsgetd(p, i) }
+    ready = jsdecl(p, d, 28)
+    k = jsdecl(p, d, 4)
+    late = (k == JD_LET or k == JD_CONST or k == JD_CLASS) and jsdecl(p, d, 24) & JDF_TDZ == 0
+    if late { if jssc(p, jsdecl(p, d, 8), 16) & 128 { ready = 1 << 31 } }
+    while i { _c(p, i, d) if late { if jsnflags(p, i) & 64 == 0 and jsplace(p, i) < ready { jsdecl_set(p, d, 24, jsdecl(p, d, 24) | JDF_TDZ) late = 0 } } if i == last { break } i = jsgetd(p, i) }
 }
 # this, new.target, the function itself, the object of a method, and arguments: variables that a function has if somebody asks for them
 fn _special(p, s, w) {
@@ -1529,8 +1535,7 @@ fn _binding(p, kind_) {
             if jslookup(p, p[JQ_SCOPE], w) { _twice(p, at) }
         }
         _declare(p, w, kind_, at)
-        i = _id(p, w, at)
-        return i
+        return _mark(p, _id(p, w, at), 64)
     }
     if k == JT_LB {
         i = jsnode(p, JA_ARRAY, at)
@@ -1578,7 +1583,7 @@ fn _short(p, e, w, kind_) {
     if w <= JW_await { if _reserved(p, w) { return jswrong(p, 39, at) } }
     if kind_ == JD_PARAM { if jslookup(p, p[JQ_SCOPE], w) { _twice(p, at) } }
     _declare(p, w, kind_, at)
-    y = _id(p, w, at)
+    y = _mark(p, _id(p, w, at), 64)
     _b(p, e, _with_default(p, y, at))
     return _op(p, e, 5)
 }
@@ -1719,11 +1724,11 @@ fn _class(p, declares) {
     if p[JQ_K] == JT_NAME and p[JQ_V] != JW_extends {
         place = p[JQ_A]
         name = _name(p)
-        if declares { _declare(p, name, JD_CLASS, place) outer = _id(p, name, place) }
+        if declares { outer = _declare(p, name, JD_CLASS, place) outer = _mark(p, _id(p, name, place), 64) }
     } else if declares == 1 { jswrong(p, 38, p[JQ_A]) }
     s = _scope(p, JSC_CLASS)
     inner = 0
-    if name { _declare(p, name, JD_CONST, at) inner = _id(p, name, at) }
+    if name { _declare(p, name, JD_CONST, at) inner = _mark(p, _id(p, name, at), 64) }
     base_ = 0
     # what it inherits from cannot use its private names
     if _takeword(p, JW_extends) { base_ = _reach(p, 1) }
@@ -1736,7 +1741,9 @@ fn _class(p, declares) {
     p[JQ_PRIV] = old
     # private names that no class around has
     if kind(old) == 0 { for x in jssc(p, s, 20) .. p[JQ_RN] { w = get4(p[JQ_R], x * 16) if jsword_bytes(p, w)[0] == '#' and jslookup(p, s, w) == 0 { if not (p[JQ_MODE] & 1 and _outer_private(p, w)) { jswrong(p, 52, jsplace(p, get4(p[JQ_R], x * 16 + 4))) } } } }
+    if name { d = jslookup(p, s, name) if d { jsdecl_set(p, d, 28, p[JQ_A]) } }
     _close(p)
+    if outer { d = jslookup(p, p[JQ_SCOPE], name) if d { jsdecl_set(p, d, 28, p[JQ_A]) } }
     p[JQ_STRICT] = strict
     jsadvance(p)
     e = jsgete(p, i)
@@ -2057,9 +2064,13 @@ fn _vars(p, kind_) {
     loop {
         place = p[JQ_A]
         k = p[JQ_K]
+        n = p[JQ_DN]
         x = _binding(p, kind_)
         y = 0
         if p[JQ_K] == JT_SET { jsadvance(p) y = _one(p) }
+        # from here on the names have values
+        if kind_ != JD_VAR { for j in n .. p[JQ_DN] { if jsdecl(p, j, 8) == p[JQ_SCOPE] { jsdecl_set(p, j, 28, p[JQ_LAST]) } } }
+        if y { }
         else if p[JQ_NOIN] and (_isword(p, JW_in) or _isword(p, JW_of)) and last == 0 { }
         else if kind_ == JD_CONST or k != JT_NAME { jswrong(p, 69, place) }
         d = _node2(p, JA_DECL, place, x | y << 32)
@@ -2191,6 +2202,8 @@ fn _switch(p) {
     _need(p, JT_RP)
     i = _node2(p, JA_SWITCH, at, x)
     s = _scope(p, JSC_BLOCK)
+    # a name declared in one case may be used in another that never came past it
+    jssc_set(p, s, 16, 128)
     _c(p, i, s)
     _need(p, JT_LC)
     p[JQ_LOOPS] = p[JQ_LOOPS] + 65536
@@ -2443,7 +2456,7 @@ fn _export_names(p, at) {
 # ---- the whole text. mode: 1 for eval, 2 a function made from texts or a module (names belong to it), 4 a module, 8 eval whose var stay inside,
 # 16 new.target is known, 32 strict from the beginning, 64 the text is one function
 fn jsparse(vm, text, mode, outer) {
-    p = list(56)
+    p = list(60)
     p[JQ_VM] = vm p[JQ_H] = vm[JV_H] p[JQ_T] = text p[JQ_I] = 0 p[JQ_K] = 0 p[JQ_V] = 0 p[JQ_A] = 0 p[JQ_NL] = 0 p[JQ_LAST] = 0 p[JQ_ESC] = 0
     p[JQ_N] = bytes(len(text) * 4 + 4096) p[JQ_NN] = 1 p[JQ_F] = bytes(8000) p[JQ_FN] = 0 p[JQ_SC] = bytes(4800) p[JQ_SCN] = 0 p[JQ_D] = bytes(16384) p[JQ_DN] = 1
     p[JQ_R] = bytes(16384) p[JQ_RN] = 0 p[JQ_DH] = bytes(16384) p[JQ_SYM] = bytes(24576) p[JQ_SYMN] = 1 p[JQ_POOL] = bytes(16384) p[JQ_POOLN] = 0 p[JQ_HT] = bytes(16384)
