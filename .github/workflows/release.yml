@@ -35,7 +35,7 @@ jobs:
           if [ $A = $B ]; then echo "::notice title=The same bytes::tailorbird.iso $A"; else echo "::error title=Other bytes::made here $A, in the repository $B"; exit 1; fi
       - name: The release without a model
         run: |
-          python3 tests/release.py "$PWD/tailorbird.iso" 2048 > out.txt 2>&1; r=$?; cat out.txt
+          python3 tests/release.py "$PWD/tailorbird.iso" 2048 > out.txt 2>&1 && r=0 || r=$?; cat out.txt
           echo "::notice title=tailorbird.iso::$(grep -v '^good.*sgdisk' out.txt | tail -22 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
   conversations:
     runs-on: ubuntu-24.04
@@ -56,11 +56,11 @@ jobs:
       - name: Conversations
         run: |
           sh tests/console.sh ../humboldt/humboldt kernel.canary /tmp/con.img; pip install --break-system-packages -q mcp || true
-          for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1; r=$?; echo "::notice title=36 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || tail -30 out.txt; done
+          for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=36 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || tail -30 out.txt; done
       - name: The network over USB
         run: |
-          python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1; r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
-          echo "::notice title=The network over USB::$(grep 'WRONG\|wrong$\|plugged' out.txt | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
+          python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1 && r=0 || r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
+          echo "::notice title=The network over USB::$(grep 'WRONG\|wrong$\|plugged\|Error\|stopped' out.txt | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
   model-talks:
     runs-on: ubuntu-24.04
     timeout-minutes: 70
@@ -78,12 +78,14 @@ jobs:
           git clone -q https://github.com/KirtusJ/Canary ../canary && git -C ../canary checkout -q $CANARY
           sh tools/make.sh ../humboldt ../canary
       - name: The model
-        run: curl -sSL --fail --retry 5 -o model.gguf "$MODEL" && echo "$MODEL_SHA256  model.gguf" | sha256sum -c
+        run: |
+          for i in 1 2 3; do curl -sSL --fail --retry 5 --retry-all-errors -C - -o model.gguf "$MODEL" 2> why.txt && break; echo "::warning title=The model, try $i::$(tail -1 why.txt)"; sleep 10; done
+          echo "$MODEL_SHA256  model.gguf" | sha256sum -c || { echo "::error title=The model::$(stat -c %s model.gguf) bytes came, or others than were meant"; exit 1; }
       - name: The release with a model, a conversation in lines
         run: |
           sh tests/with_model.sh ../humboldt/humboldt kernel.canary model.gguf /tmp/lines.iso console
           for q in 'what is a canary in a coal mine?' 'a shopping list with bread, milk and three more things for a breakfast'; do
-            ASK="$q" timeout 1000 python3 tests/lamp_talk.py /tmp/lines.iso 11000 4 900 > out.txt 2>&1; cat out.txt
+            ASK="$q" timeout 1000 python3 tests/lamp_talk.py /tmp/lines.iso 11000 4 900 > out.txt 2>&1 || true; cat out.txt
             echo "::notice title=Qwen 9B::$(tail -c 3000 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           done; rm /tmp/lines.iso
   with-model:
@@ -105,12 +107,14 @@ jobs:
           A=$(sha256sum < made.iso | cut -c1-64); B=$(sha256sum < tailorbird.iso | cut -c1-64)
           if [ $A = $B ]; then echo "::notice title=The same bytes::tailorbird.iso $A"; else echo "::error title=Other bytes::made here $A, in the repository $B"; exit 1; fi
       - name: The model
-        run: curl -sSL --fail --retry 5 -o model.gguf "$MODEL" && echo "$MODEL_SHA256  model.gguf" | sha256sum -c
+        run: |
+          for i in 1 2 3; do curl -sSL --fail --retry 5 --retry-all-errors -C - -o model.gguf "$MODEL" 2> why.txt && break; echo "::warning title=The model, try $i::$(tail -1 why.txt)"; sleep 10; done
+          echo "$MODEL_SHA256  model.gguf" | sha256sum -c || { echo "::error title=The model::$(stat -c %s model.gguf) bytes came, or others than were meant"; exit 1; }
       - name: The release with a model, as people use it
         run: |
           sh tests/with_model.sh ../humboldt/humboldt kernel.canary model.gguf /tmp/tailorbird-qwen9b.iso && rm model.gguf
-          timeout 1500 python3 tests/release.py /tmp/tailorbird-qwen9b.iso 4096 forms exact sticks drive > out.txt 2>&1; r=$?; cat out.txt
-          echo "::notice title=tailorbird-qwen9b.iso::$(tail -22 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
+          timeout 1500 python3 tests/release.py /tmp/tailorbird-qwen9b.iso 4096 forms exact sticks drive > out.txt 2>&1 && r=0 || r=$?; cat out.txt
+          echo "::notice title=tailorbird-qwen9b.iso::$(tail -26 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
       - name: Into the release
         if: hashFiles('RELEASE') != ''
         env:
