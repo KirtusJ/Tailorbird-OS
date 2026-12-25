@@ -45,9 +45,10 @@ def machines(only=''):
     i = image('machines'); k = '-device qemu-xhci,id=y -device usb-kbd,bus=y.0 -device usb-mouse,bus=y.0'; net = lambda c: f'-netdev user,id=n0 -device {c},netdev=n0'
     T = [(f'processor {c}', dict(cpu=c)) for c in ('qemu64', 'Nehalem', 'Haswell', 'Skylake-Client', 'EPYC', 'max')] + [(f'memory {m} MiB', dict(memory=m)) for m in (256, 512, 3000, 6000)] + [(f'disk {d}', dict(disk=disk(i, d))) for d in ('virtio', 'nvme', 'ahci', 'usb')]
     T += [(f'card {c}', dict(more=net(c))) for c in ('virtio-net-pci', 'e1000', 'e1000e')] + [('no card', dict(more='-nic none'))] + [(f'screen {g}', dict(vga=g)) for g in ('std', 'virtio', 'qxl', 'vmware', 'cirrus')] + [('machine pc', dict(machine='pc')), ('keyboard and mouse on USB', dict(more=USER + ' ' + k)), ('two processors', dict(more=USER + ' -smp 2'))]
-    bad = 0
+    bad = left = 0
     for name, a in T:
         if only not in name: continue
+        if name == 'screen qxl' and 'qxl' not in subprocess.run(['qemu-system-x86_64', '-device', 'help'], capture_output=True, text=True).stdout: print(f'{name:28}', 'not tried: this QEMU has none', flush=True); left += 1; continue
         v = VM(**{'disk': disk(i), **a}); why = []; card = 'none' not in a.get('more', '')
         if not v.until('ready after', 90): why.append('no desk')
         else:
@@ -58,7 +59,7 @@ def machines(only=''):
             if not re.search('[Aa] (new )?shelf|shelf of', v.log()): why.append('no shelf')
         why += wrong(v); v.end(); bad += bool(why); print(f'{name:28}', '; '.join(why) or 'good', flush=True)
         if why: print(v.log()[-1500:])
-    done(not bad, f'{len([1 for n, _ in T if only in n])} machines, {bad} of them wrong')
+    done(not bad, f'{len([1 for n, _ in T if only in n]) - left} machines, {bad} of them wrong, {left} not tried')
 def fat(seed=1):
     """FAT12, FAT16 and FAT32 on virtio and USB: a random script, then fsck and mtools look at the result"""
     d = OUT + 'fat'; subprocess.run([PY, 'tests/fat.py', 'make', d, str(seed)], check=True); shutil.copy(d + '/script', TMP + 'script'); i = image('fat', 'fattest', add=[f'file script {TMP}script'])
@@ -67,8 +68,8 @@ def fat(seed=1):
     done(not r.returncode and not bad, f'FAT with seed {seed} {bad or ""}')
 def attack(limit=900):
     """120 rounds of a program that asks every server for nonsense"""
-    i = image('attack', 'attacks', add=['program attack tests/programs/attack.txt', 'program watch tests/programs/watch.txt']); v = VM(disk(i)); v.until('end of test|gate is shut|stopped too often', float(limit)); time.sleep(.5); l = v.log(); print(l[-1500:]); v.end()
-    bad = [x for x in l.split('\n') if re.search('other processes|has changed|odd answer|takes too long|gate is shut|too often|could not be started', x)]; done('end of test' in l and not bad, f'attacks {bad or ""}')
+    i = image('attack', instead={'start': 'tests/programs/attacks.txt'}, add=['program start_ programs/start.txt', 'program attack tests/programs/attack.txt']); v = VM(disk(i)); v.until('end of test|gate is shut|stopped too often', float(limit)); time.sleep(.5); l = v.log(); print(l[-1500:]); v.end()
+    bad = [x for x in l.split('\n') if re.search('is started again|other processes|has changed|odd answer|takes too long|gate is shut|too often|could not be started', x)]; n = int((re.search(r'came to their end: (\d+)', l) or [0, 0])[1]); done('end of test' in l and not bad and n > 60, f'{n} of 120 attacks came to their end, nobody else stopped {bad or ""}')
 def stuck():
     """The network hangs for ever. It has to be replaced, and the desk stays usable."""
     i = image('stuck', instead={'net': 'tests/programs/hangtest.txt'}); v = VM(disk(i)); v.until('ready after'); time.sleep(8); t = time.time(); a = v.picture(); v.key('meta_l'); time.sleep(1); b = v.picture(); seen = v.until('net does not answer', 60)

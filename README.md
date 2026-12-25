@@ -60,6 +60,14 @@ Tailorbird can be used in lines of text as well: `tailorbird a shopping list wit
 
 Under Models in Tailorbird's window, or in `/settings/models`: one line for each, `name|anthropic or openai|address|what it is called there|words at most`. The second kind is what llama.cpp, Ollama, vLLM and LM Studio offer on a computer of your own. A model can look into the sources of this system, and for your files, folders and the network it has to ask you each time. Its words are shown as they come; how Taylor speaks is only about the system's own sentences, and can be switched off.
 
+## With the tools of others
+
+Servers for the Model Context Protocol are named on the same page, or in `/settings/partners`: `name|address`. Without a desk: `server NAME ADDRESS KEY`. Tailorbird is told which ones there are, and has to ask you for each use, with the tool, all of its values and the address. A yes can hold for a whole tool, until the work is over. A key lies where neither the model nor the work can read it. Spoken are the revisions 2026-07-28 and 2025-11-25, over HTTP. Servers that are started as a program, and OAuth, are not.
+
+## What was done
+
+The journal of the kernel is on a page of its own. A click, or `journal /notes/journal.jsonl` without a desk, writes it into a file that other programs read. `python3 tests/journal_check.py FILE` computes its chain again on another computer.
+
 ## Where to read on
 
 - [Notes](NOTES.md): what works, what is missing, what is known to be wrong

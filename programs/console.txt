@@ -2,12 +2,12 @@
 # checkweighman. It is there if /settings/start says "console", and is started then instead of the desk (programs/start.txt).
 #
 # Whoever has this line has the computer. There is no password, as there is none in front of the desk either.
-use os, devices, words, files, stall, talk
+use os, devices, words, files, stall, talk, journal, net, online
 const PORT = 0x3f8
 const C_LINE = 0        # what was typed so far
 const C_LONG = 1
 const C_LOOKED = 2
-data HELP = "Type what you need, for example: a shopping list with milk and bread\nstop, yes, no, all\nmodels, model NAME, key NAME KEY, keep N, care on, care off, show on, show off\nchange /notes/plan.txt: shorter\nremember that ...\nread FILE, list FOLDER, write FILE TEXT, remove FILE, move FILE FILE\nmade, journal, stalls, version, restart, off\n"
+data HELP = "Type what you need, for example: a shopping list with milk and bread\nstop, yes, no, all\nmodels, model NAME, key NAME KEY, keep N, care on, care off, show on, show off\nchange /notes/plan.txt: shorter\nremember that ...\nread FILE, list FOLDER, write FILE TEXT, remove FILE, move FILE FILE\nmade, journal, stalls, network, version, restart, off\n"
 
 fn main() {
     if serve(TAILOR) != 1 { log("console: somebody else is Tailorbird already\n") return 1 }
@@ -27,7 +27,18 @@ fn main() {
         if now() - c[C_LOOKED] > SECOND / 5 { c[C_LOOKED] = now() talk_looks(t) }
     }
 }
-fn say_line(t, x) { log(join(x, "\n")) }
+# In pieces: the kernel says nothing at all of a text with more than 65536 letters. They end where a line ends, since others may say something in between
+fn say_line(t, x) {
+    i = 0
+    while i < len(x) {
+        k = smaller_(i + 32768, len(x))
+        e = k
+        if k < len(x) { while e > i + 1 and x[e - 1] != 10 { e -= 1 } if e == i + 1 { e = k } }
+        log(x[i : e])
+        i = e
+    }
+    log("\n")
+}
 fn typed(c, t, b) {
     l = c[C_LINE]
     n = c[C_LONG]
@@ -50,9 +61,18 @@ fn order(t, w) {
     if c == "remove" and len(x) > 0 { if x[0] == '/' { if kind(ask(FILES | REMOVE << 8, x, 1, nil)) == 0 { return say_line(t, "! It could not be removed.") } return say_line(t, "removed") } }
     if c == "move" and len(y) > 0 { if x[0] == '/' { if kind(ask(FILES | RENAME << 8, x[0 : i], y, nil)) == 0 { return say_line(t, "! It could not be moved.") } return say_line(t, "moved") } }
     if c == "key" and len(y) > 0 { if kind(ask(MODELS | M_KEY << 8, x[0 : i], y, nil)) == 0 { return say_line(t, "! It could not be kept.") } return say_line(t, "kept") }
+    if c == "server" and len(y) > 0 {
+        k = find(y, ' ', 0)
+        d = read("/settings/partners")
+        if kind(d) != 2 { d = "" }
+        if kind(write("/settings/partners", join(d, join(x[0 : i], "|", y[0 : k], "\n")))) == 0 { return say_line(t, "! It could not be kept.") }
+        if k < len(y) { v = ask(WEIGH | W_PKEY << 8, x[0 : i], trim(y[k : len(y)]), nil) if kind(v) != 2 { return say_line(t, "! Its key could not be kept.") } if v != "+" { return say_line(t, join("! ", v)) } }
+        return say_line(t, "kept")
+    }
     if w == "made" { d = read("/settings/made") if kind(d) != 2 { d = "Nothing yet." } return say_line(t, d) }
-    if w == "journal" { return journal(t) }
+    if c == "journal" { return journal(t, x) }
     if w == "stalls" { d = ask(WEIGH | W_OPENED << 8, nil, nil, nil) if kind(d) != 2 { d = "" } return say_line(t, join("stalls:\n", d)) }
+    if w == "network" { d = ask(NET | STATE << 8, nil, nil, nil) return say_line(t, join(standing_word(d), ". ", standing_why(d))) }
     if w == "version" { return say_line(t, "Tailorbird OS 0.1, without a desk") }
     if w == "off" or w == "restart" { sleep(SECOND / 5) return host(5, 22, (w == "off") * 2) }
     talk_hears(t, w)
@@ -67,9 +87,15 @@ fn names(x) {
     while at < len(d) { n = get2(d, at) o = join(o, d[at + 19 : at + 19 + n]) if d[at + 2] == 2 { o = join(o, "/\n") } else { o = join(o, "  ", decimal(get8(d, at + 3)), "\n") } at += 19 + n }
     return o
 }
-# The last entries of the journal of the kernel
-fn journal(t) {
+# The last 40 entries of the journal of the kernel in words, or all of it as lines of JSON into a file
+fn journal(t, x) {
+    if len(x) > 0 { if x[0] == '/' { if kind(write(x, journal_lines())) == 0 { return say_line(t, "! It could not be written.") } return say_line(t, "written") } }
+    n = 1
     d = host(5, 31, 1)
+    while kind(d) == 2 { if len(d) < 128 { break } n = get8(d, len(d) - 128) + 1 e = host(5, 31, n) if kind(e) != 2 { break } if len(e) < 128 { break } d = e }
+    n = n - 40
+    if n < 1 { n = 1 }
+    d = host(5, 31, n)
     if kind(d) != 2 { return say_line(t, "! The journal cannot be read.") }
-    say_line(t, join("journal: ", decimal(len(d) / 128), " entries"))
+    for i in 0 .. len(d) / 128 { e = d[i * 128 : i * 128 + 128] say_line(t, join(decimal(get8(e, 0)), "  stall ", decimal(get8(e, 24) & 255), "  ", entry_text(e))) }
 }

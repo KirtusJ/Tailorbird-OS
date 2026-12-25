@@ -1,0 +1,33 @@
+# What the entries of the journal say. number|words. {a} and {b} are the two numbers of an entry, {p} the program, {w} the words in it, {c} the beginning
+# of a checksum, {x} what was done and {r} why not, from the lines below. For lib/journal.txt
+1|The system began
+2|Program {p} began: {w}
+3|Program {p} was ended, reason {a}
+3.0|Program {p} ended as it should
+4|The stall was opened: {w}, for at most {a} programs
+5|The stall was halted. {a} programs ended, and its grants are void
+5.1|The stall was halted. One program ended, and its grants are void
+6|Grant {a} was given: {y}
+7|Done with grant {a}: {b}, checksum {c}
+8|Refused: {y}, {r}
+9|The stall was closed
+10|Grant {a} was taken back
+64|The checkweighman is here
+65|The firewall refused: {w}
+66|Removed, and kept: {w}
+67|The person allowed: {w}
+68|A tool of others was used: {w}
+69|What was there before came back: {w}
+70|A request from outside had a wrong token
+71|From outside, over MCP: {w}
+act1|write
+act2|remove
+act3|rename
+act4|make a folder
+act5|start
+act16|connect
+act17|send
+act32|ask a model
+why1|nobody allowed it
+why2|it was stopped
+why3|what it was given is used up

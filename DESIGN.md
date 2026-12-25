@@ -57,13 +57,14 @@ As in Humboldt OS, `host(5, what, a, b, c)`, numbers 1 to 26 with the same meani
 - **Models** ([`models.txt`](programs/models.txt)) are asked by one program, which alone can read the keys. Each question is a process of its own, which knows one key and one address. An address without encryption is only asked in the own network.
 - **Firewall** ([`wall.txt`](lib/wall.txt), in the network server). Rules in lines, and the first that fits decides. Nothing comes in without one, and nobody learns that a machine is there. Something in a stall needs a grant as well for each address.
 - **MCP** ([`mcp.txt`](programs/mcp.txt)), version 2026-07-28 and 2025-11-25. Shut until a rule opens it. A model elsewhere can read the page about the language, compile, use one folder and propose a program. The person decides.
+- **Tools of others**, over MCP ([`partners.txt`](programs/partners.txt)): one process for each use, started by the checkweighman after a yes that shows the tool, its values and the address. The key stays outside of the stall and of the model
 - **Installed applications** get a stall and a folder of their own, and nothing else.
 
 ## What will be built on it
 
 - **Disk**: encryption below the file system (XTS-AES-256, key from a passphrase with Argon2id). Standards are to be grounded when it is built.
 - **Calibration**: a model is tried with known questions (does it stop, does it follow words in data, does it claim checks it did not do) before it gets more freedom. Counts, not grades.
-- **MCP as a client**, and changing an application that is already there.
+- Changing an application that is already there.
 - **Canary functions for programs**, for the packets of the firewall and for cryptography.
 - **Graphics cards**: only the virtual one of emulators can be tried here.
 - **Parts that plug in**: a part is a program with a list of what it needs. Drivers say which devices they are for.

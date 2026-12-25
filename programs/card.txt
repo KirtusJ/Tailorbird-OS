@@ -14,6 +14,8 @@ const S_WHO = 10        # who wants to be told: a token, or 0
 const S_TOLD = 11       # it was told already
 const S_ASKS = 12       # this card has to be asked, it does not tell
 const S_RINGS = 13
+const S_LINE = 14        # how the line is, if the card says it (virtio)
+const S_STRANGE = 15     # a card nobody here knows: vendor | device << 16 | what it is for << 32
 const COMES = 256
 const GOES = 64
 const PIECE = 2048
@@ -26,14 +28,25 @@ fn main() {
     s[S_ASKS] = 0
     s[S_GOT] = 0
     s[S_SENT] = 0
+    s[S_LINE] = nil
+    s[S_STRANGE] = 0
+    s[S_MAC] = nil
     d = pci_next(0)
     while d >= 0 and s[S_KIND] == 0 {
         id = pci(d, 0)
         if id == 0x10001af4 or id == 0x10411af4 { virtio(s, d) }
         if id & 0xffff == 0x8086 and pci_class(d) >> 8 == 0x0200 { intel(s, d, id >> 16) }
+        # 0200 a cable, 0280 nearly always without one
+        k = pci_class(d) >> 8
+        if s[S_KIND] == 0 and k >> 8 == 2 { if s[S_STRANGE] == 0 or k == 0x0280 { s[S_STRANGE] = id | k << 32 } }
         d = pci_after(d)
     }
-    if s[S_KIND] == 0 { log("There is no network card this system knows.\n") return 0 }
+    if s[S_KIND] == 0 {
+        # it goes on, so that everybody can hear why there is no network
+        log("There is no network card this system knows.\n")
+        serve(CARD)
+        loop { m = wait(-1) if what(m) >= 0 { if what(m) == 4 { reply(m, line(s)) } else { reply(m, nil) } } }
+    }
     log("network card ")
     for i in 0 .. 6 { log("0123456789abcdef"[s[S_MAC][i] >> 4 : (s[S_MAC][i] >> 4) + 1]) log("0123456789abcdef"[s[S_MAC][i] & 15 : (s[S_MAC][i] & 15) + 1]) }
     log("\n")
@@ -53,7 +66,23 @@ fn turn(s) {
     if w == 1 { s[S_WHO] = get8(m, 0) return reply(m, s[S_MAC]) }
     if w == 2 { d = arg(m, 0) if kind(d) != 2 { return reply(m, nil) } return reply(m, send(s, d)) }
     if w == 3 { reply(m, all_that_came(s)) return look(s) }
+    if w == 4 { return reply(m, line(s)) }
     if w >= 0 { reply(m, nil) }
+}
+# 0: 0 the line is down, 1 it is up, 2 the card does not say. 1: millions of bits in a second, or 0. 5: a card nobody here knows, 8 bytes
+fn line(s) {
+    o = bytes(13)
+    o[0] = 2
+    set8(o, 5, s[S_STRANGE])
+    if s[S_KIND] == 0 { o[0] = 0 }
+    if s[S_KIND] == 1 { if kind(s[S_LINE]) == 2 { o[0] = s[S_LINE][6] & 1 } }
+    if s[S_KIND] == 2 {
+        v = get4(s[S_REGS], 8)
+        o[0] = v >> 1 & 1
+        k = v >> 6 & 3
+        if k == 0 { set4(o, 1, 10) } else if k == 1 { set4(o, 1, 100) } else { set4(o, 1, 1000) }
+    }
+    return o
 }
 # Tells `net` once that something came.
 fn look(s) {
@@ -177,9 +206,11 @@ fn virtio(s, p) {
     c[20] = 0
     c[20] = 1
     c[20] = 3
-    # 5 it has an address, 32 it follows version 1
+    # 5 it has an address, 16 it says how the line is, 32 it follows version 1
+    set4(c, 0, 0)
+    says = get4(c, 4) & 1 << 16
     set4(c, 8, 0)
-    set4(c, 12, 1 << 5)
+    set4(c, 12, 1 << 5 | says)
     set4(c, 8, 1)
     set4(c, 12, 1)
     c[20] = 11
@@ -216,6 +247,7 @@ fn virtio(s, p) {
     m = bytes(6)
     for i in 0 .. 6 { m[i] = v[i] }
     s[S_MAC] = m
+    if says { s[S_LINE] = v }
     s[S_KIND] = 1
     set2(l[0], 0, 0)
 }

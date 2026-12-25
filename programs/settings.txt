@@ -1,19 +1,21 @@
 # Settings. The desk keeps them.
-use os, gui, desk, words, files, screen, net, wall
+use os, gui, desk, words, files, screen, net, wall, online, mark
 const S_VIEW = 0
 const S_FIELD = 1
 const S_RULES = 2       # of the firewall
 const S_SAYS = 3
 data RULES = "/settings/firewall"
-fn main() {
+# view: which page to begin with
+fn main(view) {
     g = ui("Settings", 560, 420, FIXED)
     s = list(4)
     s[S_VIEW] = 0
+    if kind(view) == 2 { if view == "network" { s[S_VIEW] = 3 } }
     s[S_FIELD] = line_of("", 120)
     s[S_RULES] = read(RULES)
     if kind(s[S_RULES]) != 2 { s[S_RULES] = "" }
     s[S_SAYS] = ""
-    while step(g, now() + 5 * SECOND) { picture(g, s) }
+    while step(g, now() + SECOND * (5 - 4 * (s[S_VIEW] == 3))) { picture(g, s) }
 }
 fn set_to(name, v) { ask(DESK | SET << 8, name, v, nil) }
 fn picture(g, s) {
@@ -96,16 +98,77 @@ fn fact_line(g, c, y, w) {
     text(c, xy(174, y), w[0], tint(g, T_FAINT))
     text(c, xy(300, y), w[1], tint(g, T_INK))
 }
+# First the answer, then why, then what was looked at and how long ago. A sentence that nobody can check does not stand here
 fn network(g, c) {
-    head(g, c, "Network")
-    a = ask(NET | 1 << 8, nil, nil, nil)
-    if kind(a) != 2 { text(c, xy(174, 86), "There is no network card, or none this system knows.", tint(g, T_INK)) return 0 }
-    fact_line(g, c, 86, two("Address", address(a, 6)))
-    fact_line(g, c, 112, two("Way out", address(a, 10)))
-    fact_line(g, c, 138, two("Names from", address(a, 14)))
-    fact_line(g, c, 164, two("Card", join3(join4(hex_text(a[0], 2), ":", hex_text(a[1], 2), ":"), join4(hex_text(a[2], 2), ":", hex_text(a[3], 2), ":"), join3(hex_text(a[4], 2), ":", hex_text(a[5], 2)))))
-    fact_line(g, c, 190, two("Received", size_text(get8(a, 18))))
-    fact_line(g, c, 216, two("Sent", size_text(get8(a, 26))))
+    a = ask(NET | STATE << 8, nil, nil, nil)
+    k = standing_of(a)
+    standing_mark(c, k, xy(182, 38), tint(g, T_PAPER))
+    face(g, SERIF | 24 << 8)
+    text(c, xy(198, 46), standing_word(a), tint(g, T_SEA))
+    face(g, SANS | 15 << 8)
+    t = standing_why(a)
+    if len(t) == 0 {
+        t = "Somebody outside of this network answers."
+        if k == CONNECTING { t = "Asking the network who is there. This takes some seconds at most." }
+    }
+    flowing(g, box(174, 58, 372, 40), t, tint(g, T_INK) | 18 << 32)
+    if kind(a) != 2 { return 0 }
+    if len(a) < 77 { return 0 }
+    w = a[35]
+    y = 116
+    up = a[60] == 1 or a[60] == 2 and w != BY_CARD and w != BY_DRIVER
+    checked(g, 116, w != BY_CARD and w != BY_DRIVER, two("Network card", card_fact(a, w)))
+    if w == BY_CARD or w == BY_DRIVER { return 0 }
+    checked(g, 140, up, two("Cable", line_fact(a, up)))
+    has_ = get4(a, 6) != 0
+    checked(g, 164, up and has_, two("Address", address_fact(a, up and has_)))
+    n = int_at(a, 44)
+    checked(g, 188, up and has_ and n >= 0 and w != BY_ROUTER, two("Router", heard_fact(n, address(a, 10), get4(a, 10))))
+    n = int_at(a, 52)
+    checked(g, 212, k == CONNECTED, two("Outside", heard_fact(n, "somebody", k == CONNECTED or n >= 0)))
+    face(g, SANS | 14 << 8)
+    if has_ {
+        fact_line(g, c, 252, two("Names from", address(a, 14)))
+        fact_line(g, c, 276, two("Received", size_text(get8(a, 18))))
+        fact_line(g, c, 300, two("Sent", size_text(get8(a, 26))))
+    }
+    if w == BY_SIGN { if button(g, box(174, 330, 170, 34), "Open its page") { sign_in(a) } }
+    face(g, SANS | 14 << 8)
+    flowing(g, box(174, 380, 372, 40), "To hear somebody outside, this system asks for a name that nobody has, at most once a minute.", tint(g, T_FAINT) | 17 << 32)
+}
+fn int_at(a, i) { return get8(a, i) }
+fn sign_in(a) { u = "http://example.com/" if len(a) > 77 { u = copied(a[77 : len(a)]) } ask(DESK | LAUNCH << 8, "web", u, nil) }
+fn checked(g, y, ok, w) {
+    c = g[G_C]
+    k = NOT_CONNECTED
+    if ok { k = CONNECTED }
+    standing_mark(c, k, xy(182, y - 5), tint(g, T_PAPER))
+    text(c, xy(198, y), w[0], tint(g, T_INK))
+    text(c, xy(300, y), fitting(c, w[1], 246), tint(g, T_FAINT))
+}
+fn card_fact(a, w) {
+    if w == BY_CARD { return "there is none" }
+    if w == BY_DRIVER { return "no driver for it" }
+    o = ""
+    for i in 0 .. 6 { o = join3(o, hex_text(a[i], 2), ":") }
+    return o[0 : 17]
+}
+fn line_fact(a, up) {
+    if not up { return "out" }
+    n = get4(a, 61)
+    if n == 0 { return "in" }
+    return join3("in, ", decimal(n), " Mbit/s")
+}
+fn address_fact(a, ok) {
+    if not ok { return "none" }
+    n = get4(a, 73) / 60 + 1
+    if n >= 120 { return join4(address(a, 6), ", for ", decimal(n / 60), " hours") }
+    return join4(address(a, 6), ", for ", decimal(n), " minutes")
+}
+fn heard_fact(n, who, known) {
+    if not known { return "not heard" }
+    if n < 0 { return join3(who, " was not heard", "") }
+    return join4(who, " answered ", decimal(n / SECOND), " s ago")
 }
 # The rules, one below the other, a line for a new one, and what was refused last
 fn firewall(g, s) {

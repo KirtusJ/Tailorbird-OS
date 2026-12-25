@@ -1,5 +1,5 @@
 # The network: ask(NET | CONNECT << 8, ...)
-const STATE = 1         # 6 bytes card, 4 address, 4 way out, 4 names, 8 bytes received, 8 sent
+const STATE = 1         # 6 bytes card, 4 address, 4 way out, 4 names, 8 bytes received, 8 sent, and how it stands: see lib/online.txt
 const CONNECT = 2       # to a, a name or an address like 10.0.2.2, port b, until time c. A number, or nil
 const SEND = 3          # b to connection a. How many bytes were taken; ask again with the rest
 const RECEIVE = 4       # from connection a, until time b: bytes, "" if the other side is done, nil if nothing came

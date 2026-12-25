@@ -1,0 +1,16 @@
+# The mark for how the network stands, for the bar and the settings: around the point p, on the colour `ground`. Each has a shape of its own
+use draw, gui, online
+fn standing_mark(c, k, p, ground) {
+    x = bx(p)
+    y = by(p)
+    if k == CONNECTED { disc(c, x * 2, y * 2, 0x35c28f | 11 << 32) return 0 }
+    if k == NO_INTERNET {
+        disc(c, x * 2, y * 2, 0xf0b14a | 13 << 32)
+        fill(c, box(x - 1, y - 4, 2, 5), ground)
+        fill(c, box(x - 1, y + 2, 2, 2), ground)
+        return 0
+    }
+    if k == CONNECTING { for i in 0 .. 3 { disc(c, (x - 5 + i * 5) * 2, y * 2, 0xb9c7d2 | 4 << 32) } return 0 }
+    disc(c, x * 2, y * 2, 0xe8705f | 13 << 32)
+    fill(c, box(x - 4, y - 1, 8, 2), ground)
+}

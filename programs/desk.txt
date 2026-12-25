@@ -1,6 +1,6 @@
 # The desk: the picture behind all windows, the bar above them, the list of programs, and messages. It is also server 4, which
 # starts programs for others and keeps settings.
-use os, gui, icon, sprite, wallpaper, desk, browse, files, words, stall
+use os, gui, icon, sprite, wallpaper, desk, browse, files, words, stall, online, mark
 const D_BACK = 0        # windows
 const D_BAR = 1
 const D_MENU = 2        # nil while it is closed
@@ -28,9 +28,17 @@ const D_ROLL = 22       # rows of the menu that are scrolled away
 const D_BASE = 23       # the list the system came with. D_APPS has what was installed, too
 const D_MORE = 24       # there are more events
 const D_LISTED = 25     # when the list of windows was made last
+const D_STATUS = 26     # who tells us how the network stands (programs/status.txt), when it did last, and when it was started
+const D_HEARD = 27
+const D_STARTED = 28
+const D_NET = 29        # what it said: lib/online.txt
 
 fn main() {
-    s = list(26)
+    s = list(30)
+    s[D_STATUS] = 0
+    s[D_HEARD] = now()
+    s[D_STARTED] = 0
+    s[D_NET] = nil
     s[D_MORE] = 0
     s[D_LISTED] = 0
     s[D_SURE] = ""
@@ -89,6 +97,8 @@ fn turn(s) {
     # the list of windows is old, or there are more events than it took in one go: those who ask something come first
     if s[D_LISTED] < 0 { t = 0 - s[D_LISTED] if now() >= t { list_windows(s) s[D_LISTED] = now() t = 0 } }
     if s[D_MORE] { t = 0 }
+    watch_status(s)
+    if s[D_HEARD] + 3 * SECOND < t { t = larger(s[D_HEARD] + 3 * SECOND, now() + SECOND / 2) }
     m = wait(t)
     if kind(m) == 0 {
         if s[D_NOTEEND] > 0 and now() >= s[D_NOTEEND] { note_off(s) }
@@ -253,6 +263,7 @@ fn launch(s, name, a) {
 fn answer(s, m, w) {
     a = arg(m, 0)
     b = arg(m, 1)
+    if w == STANDS { if get8(m, 0) != s[D_STATUS] or kind(a) != 2 { return reply(m, nil) } network_is(s, copied(a)) return reply(m, 1) }
     if w == GET {
         if kind(a) != 2 { return reply(m, nil) }
         if stall_of(m) != 0 and a != "theme" and a != "zone" and a != "clock" { return reply(m, nil) }
@@ -470,6 +481,44 @@ fn paint_back(s) {
     show(g)
 }
 
+# ---- Is there a network?
+# Nothing heard for three seconds means that nobody knows, and that is "Not connected". After five, somebody else is to ask
+fn watch_status(s) {
+    t = now()
+    if t - s[D_HEARD] > 3 * SECOND and kind(s[D_NET]) == 2 { network_is(s, nil) }
+    if s[D_STATUS] == 0 or t - s[D_HEARD] > 5 * SECOND and t - s[D_STARTED] > 5 * SECOND {
+        if s[D_STATUS] > 0 { host(5, 8, s[D_STATUS]) }
+        s[D_STARTED] = t
+        s[D_STATUS] = begin("status", options("status", SYSTEM | TIMES | 1 << 8 + NET | 1 << 8 + DESK, 1 << 22, none()))
+    }
+}
+# Every change is said aloud, but for the time right after the start and for "Connecting"
+fn network_is(s, a) {
+    old = standing_of(s[D_NET])
+    new = standing_of(a)
+    was = standing_why(s[D_NET])
+    s[D_NET] = a
+    if kind(a) == 2 { s[D_HEARD] = now() }
+    if new == old and standing_why(a) == was { return 0 }
+    paint_bar(s)
+    if new == CONNECTING or now() < 20 * SECOND and new == CONNECTED { return 0 }
+    notify(s, join(standing_word(a), ". ", standing_why(a)))
+}
+# A mark with a shape of its own for each of the answers, and the word itself. Colour alone tells nothing to many people
+fn paint_network(s, g, right) {
+    c = g[G_C]
+    k = standing_of(s[D_NET])
+    t = standing_word(s[D_NET])
+    snow = tint(g, T_SNOW)
+    w = width(c, t) + 34
+    b = box(right - w, 3, w, 26)
+    if hot(g, b) { pill(c, b, mix(tint(g, T_NIGHT), snow, 50), 7) }
+    standing_mark(c, k, xy(bx(b) + 14, 16), tint(g, T_NIGHT))
+    left(c, box(bx(b) + 26, 0, w, HIGH), t, snow)
+    if clicked(g, b) { launch(s, "settings", "network") }
+    return bx(b)
+}
+
 # ---- The bar
 fn list_windows(s) {
     l = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
@@ -495,10 +544,11 @@ fn paint_bar(s) {
     face(g, SANS | 14 << 8)
     x = 130
     n = s[D_WINDOWS][2047]
-    w = smaller(170, (g[G_WIDE] - 330) / larger(n, 1))
+    w = smaller(170, (g[G_WIDE] - 470) / larger(n, 1))
     for k in 0 .. n { x = chip(s, g, k * 64, x | w << 32) }
     t = host(0) + number(get_(s, "zone")) * 60000
-    show_time(g, c, t, snow)
+    x = show_time(g, c, t, snow)
+    paint_network(s, g, x - 10)
     show(g)
 }
 # One window in the bar
@@ -535,6 +585,7 @@ fn show_time(g, c, t, k) {
     o = o[0 : n + 12]
     w = width(c, o)
     text(c, xy(g[G_WIDE] - 16 - w, base(c, box(0, 0, 10, HIGH))), o, k)
+    return g[G_WIDE] - 16 - w
 }
 
 # ---- The menu

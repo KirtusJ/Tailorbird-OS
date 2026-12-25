@@ -4,13 +4,14 @@
 # This one stands between what works in a stall and everything outside of it. It opens stalls, asks the person, gives grants, puts finished
 # programs into the system, stops work, and takes the journal of the kernel to the disk. What it shows was computed here, from the bytes:
 # it compiles the program itself, and never repeats a claim of a builder without saying whose claim it is. No model has a part in this program.
-use os, gui, stall, files, words, make, crypto, icon, png, shapes, changes, kept
+use os, gui, stall, files, words, make, crypto, icon, png, shapes, changes, kept, json
 const S_ROOMS = 0
 const S_ASK = 1         # what is being decided, or nil. One thing at a time
 const S_SEEN = 2        # the last entry of the journal that is on the disk
 const S_TARGET = 4      # of the work that is just beginning
 const S_PAGE = 3        # that part of the journal, as it is on the disk
 const ROOMS = 32
+const S_RUNS = 5        # questions to tools of others that are under way: the process, who waits, the room, until when
 const R_STALL = 0       # its number | term << 8
 const R_KIND = 1        # 1 work, 2 an application, 3 a program that came from elsewhere
 const R_NAME = 2
@@ -48,7 +49,8 @@ const R_MODEL = 8       # the model that works in it, or ""
 const PAGE = 512        # entries in one file
 
 fn main() {
-    s = list(5)
+    s = list(6)
+    s[S_RUNS] = list(8)
     s[S_TARGET] = ""
     s[S_ROOMS] = list(ROOMS)
     s[S_SEEN] = 0
@@ -65,7 +67,7 @@ fn main() {
             if w == -2 { ended(s, m) }
             if w >= 0 { answer(s, m, w) }
         }
-        if now() >= until { drain(s) tidy(s) if kind(s[S_ASK]) == 3 { if kind(s[S_ASK][A_WINDOW]) == 3 { paint(s) } } until = now() + SECOND }
+        if now() >= until { drain(s) tidy(s) runs_late(s) if kind(s[S_ASK]) == 3 { if kind(s[S_ASK][A_WINDOW]) == 3 { paint(s) } } until = now() + SECOND }
     }
 }
 
@@ -134,6 +136,7 @@ fn ended(s, m) {
         r[R_END] = 1
         if kind(d) == 2 { if get8(d, 0) != 0 and get8(d, 0) != 43 and get8(d, 0) != 44 { ask(DESK | 4 << 8, join(r[R_NAME], " stopped: ", reason_text(get8(d, 0))), nil, nil) } }
     } } } }
+    run_ended(s, m)
     a = s[S_ASK]
     if kind(a) == 3 {
         if ended_in(m, a[A_TOKEN]) { return drop_it(s, nil) }
@@ -149,6 +152,7 @@ fn answer(s, m, w) {
     if w == W_STOP { return reply(m, stop_(s, here, a)) }
     if w == W_INSTALL { return install(s, m, here) }
     if w == W_LOOK or w == W_CONNECT { return may(s, m, w, two(a, b)) }
+    if w == W_USE { return may_use(s, m, a, b) }
     if w == W_ANSWER { return reply(m, from_console(s, m, a)) }
     if w == W_PROPOSE { if here != 0 { return reply(m, nil) } return reply(m, propose(s, a, b)) }
     # The rest is for the system itself
@@ -157,6 +161,7 @@ fn answer(s, m, w) {
     if w == W_RUN { return reply(m, run(s, a)) }
     if w == W_REMOVE { return reply(m, removed(a)) }
     if w == W_BACK { return reply(m, taken_back(a)) }
+    if w == W_PKEY { return partner_key(s, m, a, b) }
     if w == W_OPENED { return reply(m, open_rooms(s)) }
     return reply(m, nil)
 }
@@ -174,6 +179,7 @@ fn stop_(s, here, a) {
         d = record(t)
         if get8(d, 0) != 1 { continue }
         r[R_END] = 1
+        runs_of(s, r)
         n += halt(t | get8(d, 8) << 8) & 0xffffffff
         if k { if s[S_ASK][A_ROOM] == r { drop_it(s, nil) k = 0 } }
     }
@@ -366,7 +372,7 @@ fn taken_back(a) {
     l = newest_kept(a)
     v = go_back(copied(a))
     if starts(v, "+") {
-        host(5, 33, 67, 0, last_of(v))
+        host(5, 33, 69, 0, last_of(v))
         x = list(20)
         x[A_PATH] = kept_piece(l, 1)
         x[A_KIND] = kept_piece(l, 2)
@@ -494,20 +500,22 @@ fn question(s) {
     # always at the same place, in the middle
     z = ask(SCREEN | WIDTH << 8, nil, nil, nil)
     h = 520
-    if a[A_KIND] == "may" { h = 300 }
-    if kind(a[A_LINES]) == 2 { h = smaller(690, (z >> 16) - 90) }
+    if a[A_KIND] == "may" { h = 300 if a[A_WHAT] == W_USE { h = 470 } }
+    if kind(a[A_LINES]) == 2 and a[A_KIND] != "may" { h = smaller(690, (z >> 16) - 90) a[A_LINES] = wrapped(a[A_LINES]) }
     a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(66, ((z >> 16) - h) / 2 + 17), 640, h), FIXED | ABOVE)
     a[A_SINCE] = now()
     attend(a[A_WINDOW])
     paint(s)
 }
 # It is decided, or has come to nothing. v is the answer for whoever waits
-fn drop_it(s, v) {
+fn drop_it(s, v) { host(5, 3, put_away(s), v) }
+# The question is gone, and who waits for the answer is told
+fn put_away(s) {
     a = s[S_ASK]
     s[S_ASK] = nil
     if a[A_CHILD] > 0 { host(5, 8, a[A_CHILD]) }
     if kind(a[A_WINDOW]) == 3 { g = a[A_WINDOW] ask(SCREEN | CLOSE << 8, g[G_WINDOW], nil, nil) drop(g[G_C][C_BUF]) drop(g[G_PICTURE]) }
-    host(5, 3, a[A_TOKEN], v)
+    return a[A_TOKEN]
 }
 
 # ---- May it do that?
@@ -571,6 +579,7 @@ fn decided(s, how) {
     if how == 0 { return drop_it(s, "the person said no") }
     r = q[A_ROOM]
     if get8(record(r[R_STALL] & 255), 0) != 1 { return drop_it(s, "its work was stopped") }
+    if q[A_WHAT] == W_USE { return use_decided(s, q, how) }
     l = line_of_may(q[A_WHAT], q[A_PATH])
     if how == 2 { l = join("read ", q[A_NAME], "/") }
     r[R_ALLOWED] = join(r[R_ALLOWED], l, "\n")
@@ -611,6 +620,7 @@ fn allowed_result(s, stall, q) {
     return join("+", d)
 }
 fn paint_may(s, a, g) {
+    if a[A_WHAT] == W_USE { return paint_use(s, a, g) }
     c = g[G_C]
     clear(g)
     ink_ = tint(g, T_INK)
@@ -650,7 +660,7 @@ fn from_console(s, m, a) {
         put_in(s)
         return 1
     }
-    if q[A_KIND] == "may" { return join(q[A_TITLE], "\n  ", clean(q[A_PATH], 250), "\n  ", q[A_ABOUT], "\n") }
+    if q[A_KIND] == "may" { if q[A_WHAT] == W_USE { return join(q[A_TITLE], "\n  ", q[A_ABOUT], "\n", q[A_LINES]) } return join(q[A_TITLE], "\n  ", clean(q[A_PATH], 250), "\n  ", q[A_ABOUT], "\n") }
     t = join("Put \"", q[A_TITLE], "\" into your system?")
     if q[A_NEW] >= 0 { t = join("Change \"", q[A_TITLE], "\"?") }
     return join(t, "\n  ", q[A_ABOUT], "\n  ", q[A_KIND], ", ", text_fact(q, ""), "\n  It goes to ", q[A_PATH], "\n  Checksum ", hex_of(q[A_SUM]), "\n", some_lines(q[A_LINES]))
@@ -780,6 +790,36 @@ fn weighed_change(g, a, y) {
     }
     c[C_CLIP] = old
 }
+# Long lines go on in the next one, with the same sign in front: nobody should agree to something that ended behind the edge
+fn wrapped(d) {
+    o = bytes(len(d) + 256)
+    n = 0
+    at = 0
+    while at < len(d) {
+        e = find(d, '\n', at)
+        c = d[at : smaller(at + 1, e)]
+        at = smaller(at + 1, e)
+        first = 1
+        loop {
+            k = smaller(e, at + FOLD + 6)
+            while k < e and k > at + 1 { if d[k] >> 6 != 2 { break } k -= 1 }
+            k = behind_word(d, at, k, e)
+            if n + k - at + 8 > len(o) { p = bytes(len(o) * 2 + 1024) paste(p, 0, o[0 : n]) o = p }
+            paste(o, n, c)
+            n += len(c)
+            if not first { paste(o, n, "  ") n += 2 }
+            paste(o, n, d[at : k])
+            n += k - at
+            o[n] = '\n'
+            n += 1
+            first = 0
+            at = k
+            if at >= e { break }
+        }
+        at = e + 1
+    }
+    return o[0 : n]
+}
 # The sign says it as well as the colour, for whoever sees no red or green
 fn changed_line(g, y, l) {
     c = g[G_C]
@@ -904,3 +944,214 @@ fn note_made(a) {
     write("/settings/made", join(d, l))
 }
 fn put_file(f, n, d) { return kind(write(join(f, n), d)) != 0 }
+
+# ---- Tools of others. The person decides about each use, with all that is sent before their eyes. Then programs/partners.txt does it, outside of the
+# stall, with a key that nobody else sees. What the server does with it cannot be seen from here, and what it answers is material for the model
+const N_CHILD = 0
+const N_TOKEN = 1
+const N_ROOM = 2
+const N_END = 3
+fn partner_line(n) {
+    d = read("/settings/partners")
+    if kind(d) != 2 or len(n) == 0 { return nil }
+    if n[0] == '#' { return nil }
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) l = d[at : e] if trim(l[0 : find(l, '|', 0)]) == n and find(l, '|', 0) < len(l) { return copied(trim(l)) } at = e + 1 }
+    return nil
+}
+fn may_use(s, m, a, b) {
+    r = room_of(s, stall_of(m))
+    if kind(r) != 3 or not still(m) or kind(a) != 2 { return reply(m, nil) }
+    if r[R_KIND] != 1 { return reply(m, "only what Tailorbird works on can ask for that") }
+    if len(a) == 0 { return reply(m, partner_names()) }
+    l = partner_line(a)
+    if kind(l) != 2 { return reply(m, "there is no server with this name in /settings/partners") }
+    t = ""
+    x = ""
+    if kind(b) == 2 {
+        i = find(b, ' ', 0)
+        t = b[0 : i]
+        x = trim(b[smaller(i + 1, len(b)) : len(b)])
+        if len(t) == 0 or len(t) > 128 or not only_text(t) { return reply(m, "that is no name of a tool") }
+        if len(x) == 0 { x = "{}" }
+        if len(x) > 20000 { return reply(m, "that is too much for one question") }
+        if x[0] != '{' { return reply(m, "behind the tool belongs a JSON object") }
+        if json_skip(x, 0) != len(x) { return reply(m, "behind the tool belongs a JSON object, and this is none") }
+    }
+    q = list(24)
+    q[A_KIND] = "may"
+    q[A_CHILD] = 0
+    q[A_TOKEN] = get8(m, 0)
+    q[A_ROOM] = r
+    q[A_STAGE] = 3
+    q[A_WHAT] = W_USE
+    q[A_PATH] = l
+    q[A_NAME] = copied(t)
+    q[A_TEXT] = copied(x)
+    q[A_ROLL] = 0
+    if is_allowed(r, use_line(q)) { return run_partner(s, q, get8(m, 0)) }
+    if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }
+    q[A_LINES] = values_in(x)
+    n = l[0 : find(l, '|', 0)]
+    to = "nobody else"
+    if len(r[R_MODEL]) > 0 { to = join("the model \"", r[R_MODEL], "\"") }
+    if len(t) == 0 { q[A_TITLE] = "May Tailorbird ask which tools there are?" q[A_LINES] = "Nothing of yours is sent.\n" } else { q[A_TITLE] = join("May Tailorbird use \"", clean(t, 60), "\"?") }
+    q[A_ABOUT] = join("On the server ", clean(n, 40), ", ", clean(trim(l[find(l, '|', 0) + 1 : len(l)]), 120), ". What it answers goes to ", to, ".")
+    s[S_ASK] = q
+    question(s)
+}
+fn partner_names() {
+    d = read("/settings/partners")
+    o = "+"
+    if kind(d) != 2 { return o }
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) i = find(d, '|', at) if i < e { if d[at] != '#' { o = join(o, trim(d[at : i]), "\n") } } at = e + 1 }
+    return o
+}
+# How it stands among what was allowed: a server for its list, or a tool whatever it is given
+fn use_line(q) { l = q[A_PATH] return join("use ", l[0 : find(l, '|', 0)], " ", q[A_NAME]) }
+# All that is in the object, in lines that fit into the window. Nothing is left out, and nothing can look like something else
+fn values_in(x) {
+    if x == "{}" { return "(no values)\n" }
+    o = ""
+    i = json_space(x, 1)
+    while i < len(x) {
+        if x[i] != '"' { return o }
+        e = json_string(x, i)
+        n = clean(json_text(x[i : e]), 100000)
+        i = json_space(x, json_space(x, e) + 1)
+        e = json_skip(x, i)
+        v = x[i : e]
+        if v[0] == '"' { v = json_text(v) }
+        o = join(o, folded(join(n, ": ", v)))
+        i = json_space(x, e)
+        if x[i] != ',' { return o }
+        i = json_space(x, i + 1)
+    }
+    return o
+}
+# So many bytes fit beside each other in the window, whatever letters they are
+const FOLD = 64
+# Between two words, if there is such a place among the last 24
+fn behind_word(t, at, k, end) {
+    if k >= end { return k }
+    i = k
+    while i > at + 1 and i > k - 24 { if t[i - 1] == ' ' { return i } i -= 1 }
+    return k
+}
+fn folded(t) {
+    o = ""
+    at = 0
+    first = 1
+    while at < len(t) {
+        e = smaller(find(t, '\n', at), at + FOLD)
+        # not in the middle of a letter
+        while e < len(t) and e > at + 1 { if t[e] >> 6 != 2 { break } e -= 1 }
+        e = behind_word(t, at, e, find(t, '\n', at))
+        b = "    "
+        if first { b = "" }
+        o = join(o, b, clean(t[at : e], 200), "\n")
+        first = 0
+        at = e
+        if at < len(t) { if t[at] == '\n' { at += 1 } }
+    }
+    return o
+}
+fn use_decided(s, q, how) {
+    if how == 2 or len(q[A_NAME]) == 0 { q[A_ROOM][R_ALLOWED] = join(q[A_ROOM][R_ALLOWED], use_line(q), "\n") }
+    return run_partner(s, q, put_away(s))
+}
+fn run_partner(s, q, token) {
+    i = 0
+    while i < 8 { if kind(s[S_RUNS][i]) != 3 { break } i += 1 }
+    if i == 8 { return host(5, 3, token, "too many questions at once") }
+    what = "call"
+    if len(q[A_NAME]) == 0 { what = "list" }
+    l = use_line(q)
+    host(5, 33, 68, q[A_ROOM][R_STALL] & 255, l[0 : smaller(len(l), 63)])
+    n = partner(q[A_PATH], what, q[A_NAME], q[A_TEXT])
+    if n < 0 { return host(5, 3, token, "it could not be started") }
+    r = list(4)
+    r[N_CHILD] = n
+    r[N_TOKEN] = token
+    r[N_ROOM] = q[A_ROOM]
+    r[N_END] = now() + 100 * SECOND
+    s[S_RUNS][i] = r
+}
+fn partner(line, what, name, x) {
+    l = list(4)
+    l[0] = line
+    l[1] = what
+    l[2] = name
+    l[3] = x
+    # it can read, and with "key" write, but in a folder that nothing lies in: only its own secrets have another rule (programs/files.txt, keeper)
+    k = SYSTEM | RANDOMS | TIMES | READS | 1 << 8 + FILES
+    if what == "key" { k = k | WRITES } else { k = k | 1 << 8 + NET }
+    o = options("partners", k, 1 << 27, l)
+    paste(o, 64, "/-")
+    paste(o, 128, "/-")
+    set4(o, 28, 1)
+    return begin("partners", o)
+}
+fn run_ended(s, m) {
+    for i in 0 .. 8 {
+        r = s[S_RUNS][i]
+        if kind(r) != 3 { continue }
+        if ended_in(m, r[N_TOKEN]) { s[S_RUNS][i] = nil host(5, 8, r[N_CHILD]) continue }
+        if not ended_in(m, r[N_CHILD]) { continue }
+        s[S_RUNS][i] = nil
+        d = host(5, 9, r[N_CHILD])
+        v = "the program that asks it stopped"
+        if kind(d) == 2 { if get8(d, 0) == 0 and len(d) > 32 { v = d[32 : len(d)] } }
+        host(5, 3, r[N_TOKEN], v)
+    }
+}
+# Whoever works in this room was stopped: nothing goes on for it
+fn runs_of(s, room_) { for i in 0 .. 8 { r = s[S_RUNS][i] if kind(r) == 3 { if r[N_ROOM] == room_ { host(5, 8, r[N_CHILD]) s[S_RUNS][i] = nil } } } }
+fn runs_late(s) { for i in 0 .. 8 { r = s[S_RUNS][i] if kind(r) == 3 { if now() > r[N_END] { s[S_RUNS][i] = nil host(5, 8, r[N_CHILD]) host(5, 3, r[N_TOKEN], "the server took too long") } } } }
+# The answer is that of the helper, who keeps it
+fn partner_key(s, m, a, b) {
+    if kind(a) != 2 or kind(b) != 2 { return reply(m, nil) }
+    if folder_name(a) != a or len(b) > 4000 { return reply(m, nil) }
+    p = partner(join(a, "|"), "key", b, "")
+    if p < 0 { return reply(m, nil) }
+    for i in 0 .. 8 { if kind(s[S_RUNS][i]) != 3 { r = list(4) r[N_CHILD] = p r[N_TOKEN] = get8(m, 0) r[N_ROOM] = nil r[N_END] = now() + 10 * SECOND s[S_RUNS][i] = r return 0 } }
+}
+fn paint_use(s, a, g) {
+    c = g[G_C]
+    clear(g)
+    ink_ = tint(g, T_INK)
+    scales(c, 52, 52, ink_)
+    face(g, SERIF | 24 << 8)
+    left(c, box(104, 18, 500, 36), fitting(c, a[A_TITLE], 510), ink_)
+    face(g, SANS | 13 << 8)
+    left(c, box(104, 54, 516, 22), join("It works in stall ", decimal(a[A_ROOM][R_STALL] & 255), ". The tool belongs to somebody else, and does what it wants."), tint(g, T_FAINT))
+    flowing(g, box(24, 92, 592, 44), a[A_ABOUT], ink_ | 19 << 32)
+    left(c, box(24, 138, 300, 20), "What is sent there", tint(g, T_FAINT))
+    b = box(20, 162, 600, 236)
+    card(g, b)
+    r = inner(b, 6)
+    d = a[A_LINES]
+    a[A_ROLL] = scroll(g, r, a[A_ROLL] + wheel(g, r) * 54, count(d, '\n') * 18 | bh(r) << 32)
+    face(g, MONO | 13 << 8)
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, r)
+    y = by(r) - a[A_ROLL]
+    at = 0
+    while at < len(d) and y < by(r) + bh(r) { e = find(d, '\n', at) if y > by(r) - 18 { left(c, box(36, y, 10, 18), d[at : e], ink_) } y += 18 at = e + 1 }
+    c[C_CLIP] = old
+    use_buttons(s, a, g)
+}
+fn use_buttons(s, a, g) {
+    face(g, SANS | 15 << 8)
+    y = 418
+    no = button(g, box(20, y, 110, 34), "No")
+    ready = now() - a[A_SINCE] > SECOND * 9 / 10
+    all = 0
+    if len(a[A_NAME]) > 0 { all = button(g, box(200, y, 270, 34), "Yes, this tool until it is done") }
+    if ready { yes = main_button(g, box(480, y, 140, 34), "Yes, this once") } else { yes = 0 button(g, box(480, y, 140, 34), "Yes, this once") }
+    show(g)
+    if no { return decided(s, 0) }
+    if all and ready { return decided(s, 2) }
+    if yes { return decided(s, 1) }
+}

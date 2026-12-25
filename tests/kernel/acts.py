@@ -78,7 +78,7 @@ class Life(Test):
     def do_files(self, q, others): self.ask(q, self.r.choice([3, 4]), *[self.value(q) for _ in range(3)])
     def do_wait(self, q, others): r = self.r; self.ask(q, 5, 2, r.choice([0, 0, -1, self.m.now + r.randrange(20000000), self.m.now + r.randrange(20000000), 5]))
     def do_sleep(self, q, others): self.ask(q, 5, 23, self.m.now + self.r.randrange(-1000, 9000000))
-    def waiting(self, q): return [a for a in self.m.p[1:127] if a.state == ASKS and a.to == q.n and a.n not in q.line]
+    def waiting(self, q): return [a for a in self.m.p[1:127] if a.state == ASKS and a.to == q.n and (a.n not in q.line or self.r.random() < .02)]      # now and then somebody it has not heard yet
     def do_reply(self, q, others):
         r = self.r; l = self.waiting(q); a = self.m.token(r.choice(l).n) if l else 0
         if not l and r.random() < .8: return self.do_wait(q, others)
@@ -116,7 +116,7 @@ class Life(Test):
     def start(self, q):
         r = self.r; o = self.options(q, r.randbytes(3).hex().encode() * r.randrange(1, 6)); c = (self.put(q, o)[0], 2)
         if r.random() < .5: a = (self.put(q, r.choice(self.parts)[0].encode() if r.random() < .95 else b'nobody')[0], 2); b = (0, 0)
-        else: a = (self.put(q, r.randbytes(r.choice([32, 33, 4096, 9999])))[0], 2); b = (self.put(q, r.randbytes(r.choice([1, 4032, 4033, 20000])))[0], 2)
+        else: a = (self.put(q, r.randbytes(r.choice([1, 21, 31, 32, 33, 4096, 9999])))[0], 2); b = (self.put(q, r.randbytes(r.choice([1, 4032, 4033, 20000])))[0], 2)
         if r.random() < .02: b = r.choice([(0, 0), (5, 1), (self.nonsense(q), 2)])
         self.ask(q, 5, 7, a, b, c)
     def do_start(self, q, others): self.start(q)
@@ -282,8 +282,8 @@ class Life(Test):
         m, k = self.m, self.real.k; p = q.n; no = lambda: m.answer(p, -1, 1)
         o = self.bytes_of(q, 3, 256)
         if o is None or q.kinds[1] != 2: return no()
-        x = {}; n = q.args[1] >> 32
-        if n <= 31:
+        x = {}; n = q.args[1] >> 32; own = q.kinds[2] == 2
+        if n <= 31 and not own:
             b = self.bytes_of(q, 1, n) if n else None; i = next((i for i, t in enumerate(self.parts) if b is not None and t[0].encode() == b), None)
             if i is None: return no()
             x['part'] = i; program, code = self.parts[i][1:]
@@ -301,7 +301,7 @@ class Life(Test):
         elif q.stall or not q.rights & OPENS: return no()
         if t[s].open != 1 or s and t[s].members >= t[s].most: return no()
         rights, limit, steps = struct.unpack_from('<3Q', o); limit = min(max(limit >> 12, 16), 0x5fff0); m.serials += 1
-        if n > 31: program = self.bytes_of(q, 1, n) if n <= 0x40000 else None; x['program'] = program; c2 = q.args[2]; code = self.bytes_of(q, 2, c2 >> 32) if 0 < c2 >> 32 <= 1 << 24 else None; x['code'] = code
+        if n > 31 or own: program = self.bytes_of(q, 1, n) if n <= 0x40000 else None; x['program'] = program; c2 = q.args[2]; code = self.bytes_of(q, 2, c2 >> 32) if 0 < c2 >> 32 <= 1 << 24 else None; x['code'] = code
         inputs = []; count = struct.unpack_from('<Q', o, 192)[0]; at = 256; whole = q.args[3] >> 32; ok = program is not None and count <= 4
         for i in range(count if ok else 0):
             l = struct.unpack_from('<Q', o, 200 + 8 * i)[0]

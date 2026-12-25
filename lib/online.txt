@@ -1,0 +1,64 @@
+# Is there a network? One of three answers, and never something in between. They come from what was heard, and not from what ought to be:
+#
+#    Connected       the line is up, there is an address, the router was heard, and so was somebody outside of this network
+#    No internet     the router was heard, and nobody behind it
+#    Not connected   no card, no line, no address, or a router that is silent
+#
+# "Connecting" is said for some seconds after a line came up, and then becomes one of those. `net` decides (standing), everybody else shows it.
+# It stands behind the 34 bytes of ask(NET | STATE << 8): 34 which of them, 35 why, 36 since when (nanoseconds ago), 44 when the router was
+# heard last, 52 when somebody outside was (both ago, or -1), 60 the line: 0 down, 1 up, 2 the card does not say, 61 its speed in millions of
+# bits a second, 65 a card nobody here knows, 73 seconds until the address has to be asked for again, 77 where to sign in, if the network said so
+use words
+const CONNECTED = 1
+const NO_INTERNET = 2
+const NOT_CONNECTED = 3
+const CONNECTING = 4
+const BY_NOTHING = 0
+const BY_CARD = 1       # there is none
+const BY_DRIVER = 2     # there is one, and no driver for it
+const BY_LINE = 3
+const BY_ADDRESS = 4    # nobody gave one
+const BY_ROUTER = 5     # it is silent
+const BY_NO_WAY = 6     # the network has no router
+const BY_NO_NAMES = 7   # it names nobody who knows names
+const BY_SILENCE = 8    # who should know names is silent
+const BY_NOBODY = 9     # and here he says that he reaches nobody
+const BY_SIGN = 10      # it wants somebody to sign in first
+const BY_WALL = 11      # the firewall lets nobody ask
+
+# a: what the network said. All of these take nil for "it does not answer"
+fn standing_of(a) { if kind(a) != 2 { return NOT_CONNECTED } if len(a) < 77 { return NOT_CONNECTED } return a[34] }
+fn standing_word(a) {
+    k = standing_of(a)
+    if k == CONNECTED { return "Connected" }
+    if k == NO_INTERNET { return "No internet" }
+    if k == CONNECTING { return "Connecting" }
+    return "Not connected"
+}
+# Why, as a sentence. "" if there is nothing to say
+fn standing_why(a) {
+    if kind(a) != 2 { return "The part of the system for the network does not answer." }
+    if len(a) < 77 { return "" }
+    k = a[35]
+    if k == BY_CARD { return "This computer has no network card." }
+    if k == BY_DRIVER { return join3("There is ", strange_card(a), ", and this system has no driver for it.") }
+    if k == BY_LINE { return "The cable is out, or the other end is off." }
+    if k == BY_ADDRESS { return "The cable is in, but nobody gives this computer an address." }
+    if k == BY_ROUTER { return "The router does not answer." }
+    if k == BY_NO_WAY { return "This network has no router, so it leads nowhere else." }
+    if k == BY_NO_NAMES { return "The router does not say who knows the names of other computers." }
+    if k == BY_SILENCE { return "The router answers. Who should know the names of other computers does not." }
+    if k == BY_NOBODY { return "The router answers, but it reaches nobody outside." }
+    if k == BY_SIGN { if len(a) > 77 { return join3("This network wants you to sign in first: ", a[77 : len(a)], "") } return "This network seems to want you to sign in first, on a page of its own." }
+    if k == BY_WALL { return "The firewall does not let this system ask whether anybody is outside." }
+    return ""
+}
+fn strange_card(a) {
+    v = get2(a, 65)
+    n = "a network card"
+    if get4(a, 69) == 0x0280 { n = "a Wi-Fi card" }
+    m = ""
+    if v == 0x8086 { m = " by Intel" } if v == 0x10ec { m = " by Realtek" } if v == 0x14c3 { m = " by MediaTek" } if v == 0x14e4 { m = " by Broadcom" }
+    if v == 0x168c or v == 0x17cb { m = " by Qualcomm" } if v == 0x11ab or v == 0x1b4b { m = " by Marvell" } if v == 0x1af4 { m = " of an emulator" }
+    return join4(n, m, join3(" (", hex_text(v, 4), ":"), join3(hex_text(get2(a, 67), 4), ")", ""))
+}

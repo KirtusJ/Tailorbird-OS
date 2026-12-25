@@ -44,7 +44,7 @@ Reviews by others come as issues in this repository. They are checked against th
 
 ### Trying it
 
-`T=…; python3 tests/vm.py IMAGE ACTION…` for the windows. For everything about Tailorbird take the way in lines first: `sh tests/console.sh HUMBOLDT KERNEL.canary OUT.img`, then `python3 tests/talk.py OUT.img`. It takes less than a minute and tries 24 conversations. For the windows `tests/look.sh … light` and `dark`, and look at the pictures. Then `tests/hostile.sh`, `tests/greedy.sh` (6 minutes), `tests/hall.sh`, `tests/shelf/run.sh`, `tests/kernel/model.py`.
+`T=…; python3 tests/vm.py IMAGE ACTION…` for the windows. For everything about Tailorbird take the way in lines first: `sh tests/console.sh HUMBOLDT KERNEL.canary OUT.img`, then `python3 tests/talk.py OUT.img`. It takes two minutes and tries 36 conversations. For the windows `tests/look.sh … light` and `dark`, and look at the pictures. Then `tests/hostile.sh`, `tests/greedy.sh` (6 minutes), `tests/hall.sh`, `tests/shelf/run.sh`, `tests/kernel/model.py`.
 
 ### Writing the hall and the engine
 
