@@ -95,7 +95,7 @@ def surfbird():
     s = Svg('Surfbird', (0, 0, 480, 300), 'The picture for the window about Surfbird. Written by make/scenes.py', dict(P, sky=('#0e2740', '#1b5568', '#2f8a8c', (150, 0, 210, 240)), glow=('#ffe2a088', '#ffb86a33', '#ffb86a00', (344, 140, 190)), sun=('#ffe9b0', '#f3a24e', (300, 60, 360, 210)), back=('#2c7ab8', '#163f86', (0, 180, 20, 300)), front=('#214db4', '#0b1f63', (0, 220, 20, 300)), spray=('#ffffff', '#8fc0f4', (20, 20, 160, 180))))
     s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'sky'); s.put('M 0 0 L 480 0 L 480 300 L 0 300 Z', 'glow'); s.put(circle(120, 120, 78), 'sun', op=.3); globe(s, 120, 120, 78, 1.6, '#ffe9b8', .55)
     a, pa = crest(480, 192, 6, 5, 4, 300); s.put(a, 'back', r=4, lift=3); digits(s, pa, 13, 13, '#cfe9ff', .5, 1)
-    c, pc = crest(480, 224, 7, 4, 9, 300); s.put(c, 'front', r=6, lift=4); digits(s, pc, 66, 20, '#9fc0f4', .35, 5)
+    c, pc = crest(480, 224, 7, 4, 9, 300); s.put(c, 'front', r=6, lift=4)
     bird(s, 204, 4, 268, 6); words(s, BODONI, 'Surfbird', 20, 276, 50, '#f8f6ef')
     save(s, '../surfbird/about.svg')
 

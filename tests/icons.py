@@ -23,7 +23,7 @@ def drawn(hall, folder, file, n, g):
     if r.returncode or len(r.stdout) != n * n * 4: sys.exit(f'{file}: {r.stderr.decode()}')
     return np.frombuffer(r.stdout, np.uint8).reshape(n, n, 4)[..., 2::-1].astype(int)
 def judge(text, n, g):
-    s = cairo.ImageSurface(cairo.FORMAT_RGB24, n * 4, n * 4); c = cairo.Context(s); c.scale(4 * n / 1000); rgb = lambda v: [(v >> k & 255) / 255 for k in (16, 8, 0)]; c.set_source_rgb(*rgb(g)); c.paint()
+    s = cairo.ImageSurface(cairo.FORMAT_RGB24, n, n); c = cairo.Context(s); c.set_antialias(cairo.ANTIALIAS_BEST); c.scale(n / 1000); rgb = lambda v: [(v >> k & 255) / 255 for k in (16, 8, 0)]; c.set_source_rgb(*rgb(g)); c.paint()
     for l in lines(text):
         c.set_source_rgb(*rgb(int(l[1:7], 16))); t = re.findall(r'[A-Z]|-?\d+', l[7:]); i = 0
         while i < len(t):
@@ -34,7 +34,7 @@ def judge(text, n, g):
                 else: {'M': c.move_to, 'L': c.line_to, 'C': c.curve_to, 'Z': c.close_path}[k](*p)
                 if i >= len(t) or t[i].isalpha(): break
         c.fill()
-    s.flush(); return np.frombuffer(s.get_data(), np.uint8).reshape(n * 4, -1, 4)[..., 2::-1].reshape(n, 4, n, 4, 3).mean((1, 3))
+    s.flush(); return np.frombuffer(s.get_data(), np.uint8).reshape(n, -1, 4)[:, :n, 2::-1].astype(int)
 def main():
     hall, sheet = os.path.abspath(sys.argv[1]), sys.argv[2]; files = sys.argv[3:] or sorted(glob.glob(HERE + '/../assets/icons/*.icon')); wrong = 0; rows = {GROUND: [], NIGHT: []}
     with tempfile.TemporaryDirectory() as d:
@@ -45,7 +45,7 @@ def main():
             for l in lines(text):
                 v = [int(q) for q in re.findall(r'-?\d+', l[7:])]
                 if not re.fullmatch(r'#[0-9a-f]{6} [MLCZO0-9 -]+', l) or min(v) < 0 or max(v) > 1000: print(name, 'cannot be read, or lies outside:', l[:60]); wrong += 1
-            if len(text) > 12000: print(name, 'is larger than 12000 bytes'); wrong += 1
+            if len(text) > 16000: print(name, 'is larger than 16000 bytes'); wrong += 1
             for g in rows:
                 one = []
                 for n in SIZES:

@@ -3,7 +3,7 @@
 A tool for whoever draws. The system uses the pictures it writes and none of these programs.
 
 usage: make.py LibreBodoni-Regular.ttf [mockingbird surfbird macaw]
-needs python 3, numpy, scipy, pillow, fonttools, cairocffi and opencv-python-headless. The other letters are those in assets/fonts."""
+needs python 3, numpy, scipy, pillow, fonttools, shapely, cairocffi and opencv-python-headless. The other letters are those in assets/fonts."""
 import hashlib, os, struct, subprocess, sys, zlib
 import numpy as np
 from PIL import Image
@@ -30,13 +30,15 @@ for k in ALL:
     name, who = WHO[k]; d = f'../{k}'; os.makedirs(d + '/system', exist_ok=True)
     subprocess.run([sys.executable, who + '.py', f'{d}/{who}.svg', FONT], check=True, stderr=subprocess.DEVNULL)
     big = light(f'{d}/{who}.svg', 1024); save(big, d + '/mascot-1024.png'); save(small(big, 512, 512), d + '/mascot.png'); save(small(big, 64, 64), d + '/icon.png')
+    if k == 'macaw': save(small(big, 200, 200), d + '/window.png')
     wordmark(d, name, False); wordmark(d, name, True)
     for z in (24, 44, 96, 160): sprite(small(big, z, z), f'{d}/system/mark{z}.sprite')
     letters(name, 28, '#f8f6ef', d + '/system/name-dark.sprite'); letters(name, 28, '#102437', d + '/system/name-light.sprite')
 subprocess.run([sys.executable, 'scenes.py', FONT, PLEX + 'Sans-Regular.ttf', PLEX + 'Mono-Regular.ttf'], check=True, stderr=subprocess.DEVNULL)
+subprocess.run([sys.executable, 'icons.py', '../../assets/icons'], check=True)
 for k in ALL:
     d = f'../{k}'; save(light(d + '/banner.svg', 1600), d + '/banner.png'); q = light(d + '/about.svg', 480, 4); save(q, d + '/about.png')
     # about.png may have 120 KB. Without the last bit of each colour it is smaller, and nobody sees the difference
     if os.path.getsize(d + '/about.png') > 118000: p = straight(q)[..., :3]; Image.fromarray(np.minimum((p.astype(int) + 1) // 2 * 2, 255).astype(np.uint8)).save(d + '/about.png', optimize=True)
-    files = sorted(os.path.relpath(os.path.join(r, n), d) for r, _, m in os.walk(d) for n in m if n not in ('SHA256SUMS', 'README.md'))
+    files = sorted(os.path.relpath(os.path.join(r, n), d) for r, _, m in os.walk(d) for n in m if n not in ('SHA256SUMS', 'README.md', 'colours.txt'))
     open(d + '/SHA256SUMS', 'w').write(''.join(f'{hashlib.sha256(open(f"{d}/{n}", "rb").read()).hexdigest()}  {n}\n' for n in files)); print(k, len(files), 'files')
