@@ -1188,7 +1188,7 @@ fn html_body_format(h, t) {
         }
     }
     html_again(h)
-    if t == AT_NOBR { if html_in(h, AT_NOBR, 0) >= 0 { html_adopt(h, AT_NOBR) html_again(h) } }
+    if t == AT_NOBR { if html_in(h, AT_NOBR, 0) >= 0 { if html_adopt(h, AT_NOBR) { html_any_end(h, AT_NOBR) } html_again(h) } }
     html_format_add(h, html_enter(h, 0))
     return 0
 }

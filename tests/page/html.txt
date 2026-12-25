@@ -106,7 +106,7 @@ fn show_node(d, n, o, deep) {
     while a > 0 {
         indent(o, deep + 1)
         w = join(atom_text(d, dom_attr_name(d, a)))
-        if s > 0 { i = find(w, ':', 0) if i < len(w) { if w[0 : i] == "xlink" or w[0 : i] == "xml" or w == "xmlns:xlink" { w[i] = ' ' } } }
+        if s > 0 { i = find(w, ':', 0) if i < len(w) { if w[0 : i] == "xlink" or w == "xml:lang" or w == "xml:space" or w == "xmlns:xlink" { w[i] = ' ' } } }
         html_out(o, w) html_out(o, "=\"") html_out(o, dom_value(d, a)) html_out(o, "\"\n")
         a = dom_attr_next(d, a)
     }
