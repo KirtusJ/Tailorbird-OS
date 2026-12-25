@@ -13,7 +13,7 @@ const WIFI_TAKE = 3     # what came: for each packet its length, u16, and the pa
 const WIFI_STATE = 4    # how it stands: the places are V_, below
 const WIFI_LIST = 5     # networks in reach, the strongest first, each name once. For each: 1 length of its name, 1 bars (0 to 4), 1 kind (K_), 1 sum of:
                         # 1 known, 2 we are in it, 4 this computer cannot use it, 1 percent, 1 channel, and the name
-const WIFI_JOIN = 6     # a: name, b: passphrase. nil for one that is known or open. c: 1 it hides its name. The answer is 1, or a sentence that says why not.
+const WIFI_JOIN = 6     # a: name, b: password. nil for one that is known or open. c: 1 it hides its name. The answer is 1, or a sentence that says why not.
                         # 1 means that it is being tried. How it went stands in WIFI_STATE some seconds later
 const WIFI_FORGET = 7   # a: name. 1, or nil if it was not known
 const WIFI_SWITCH = 8   # a: 1 on, 0 off. It stays like that after the next start
@@ -27,7 +27,7 @@ const V_WHY = 1         # Y_, why it is not further
 const V_PERCENT = 2     # how strong, 0 to 100, and bars, 0 to 4
 const V_BARS = 3
 const V_CHANNEL = 4
-const V_KIND = 5        # K_ of the network we are in
+const V_KIND = 5        # K_ of the network we are in, or could not get into
 const V_SPEED = 6       # millions of bits in a second on the way in, u32, as the last packets came. 0: not known
 const V_SINCE = 10      # nanoseconds since the state changed
 const V_BOX = 18        # which box, 6 bytes
@@ -68,60 +68,88 @@ const Y_LOST = 10       # out of reach
 const Y_WEAKER = 11     # a network with a known name is here, but with weaker protection than before
 const Y_KILLED = 12     # a switch on the computer turns the radio off
 const Y_LIED = 13       # what it said before and after making keys differs: somebody between us and it, or a broken box
+const Y_UNSAFE = 14     # its kind (V_KIND) is one this system does not use
+const Y_WANTS_KEY = 15  # it has a password, and none was given
+const Y_OPEN = 16       # it has none, and one was given
 
-# a: the answer to WIFI_STATE, or nil
+# ---- The words a person sees. The rules for them are in brand/words.md: clear before short; what happened, why, what to do
+# a: the answer to WIFI_STATE, or nil. How Wi-Fi stands, in a word or two. Not "Connected": see above
 fn wifi_word(a) {
-    if kind(a) != 2 { return "Not there" }
+    if kind(a) != 2 { return "Not available" }
     k = a[V_STATE]
-    if k == J_NONE { return "Not there" }
+    if k == J_NONE { return "Not available" }
     if k == J_OFF { return "Off" }
-    if k == J_ALONE { return "In no network" }
-    if k == J_LOOKS { return "Looking around" }
-    if k == J_JOINS { return "Joining" }
-    return "In the network"
+    if k == J_ALONE { return "On, not connected to a network" }
+    if k == J_LOOKS { return "Looking for networks" }
+    if k == J_JOINS { return "Connecting" }
+    return "Wi-Fi network joined"
 }
 fn wifi_name(a) { if kind(a) != 2 { return "" } return a[V_NAME : len(a)] }
-# Why, as a sentence. "" if there is nothing to say
+# Why there is no connection and what to do about it, in whole sentences. "" if there is nothing to say
 fn wifi_why(a) {
-    if kind(a) != 2 { return "The part of the system for Wi-Fi does not answer." }
+    if kind(a) != 2 { return "The Wi-Fi service of this system is not answering. Restart the computer." }
     n = join("\"", wifi_shown(wifi_name(a)), "\"")
     y = a[V_WHY]
-    if y == Y_NO_CARD { return "This computer has no Wi-Fi card this system knows." }
-    if y == Y_NO_FIRMWARE { return "The Wi-Fi card needs a program of its maker, and that is not part of this system." }
-    if y == Y_CARD_FAILED { return "The Wi-Fi card does not work as it should. What it said is in Settings, Wi-Fi, What happened." }
-    if y == Y_OFF { return "Wi-Fi is switched off." }
-    if y == Y_NONE_KNOWN { return "None of the networks in reach is known to this computer." }
-    if y == Y_KEY { return join(n, " did not accept the passphrase.") }
-    if y == Y_REFUSED { return join(n, " did not let this computer in.") }
-    if y == Y_SILENT { return join(n, " does not answer. It may be too far away.") }
-    if y == Y_THROWN { return join(n, " sent this computer away.") }
-    if y == Y_LOST { return join(n, " is out of reach.") }
-    if y == Y_WEAKER { return join(n, " is protected less than before. It could be somebody else's. If you changed it yourself, forget it and join again.") }
-    if y == Y_KILLED { return "A switch or key of this computer turns its radio off." }
-    if y == Y_LIED { return join(n, " says different things before and after making keys. This computer does not trust it.") }
+    if y == Y_NO_CARD { return "This computer has no Wi-Fi adapter that this system can use yet. You can connect with a network cable or with a USB network adapter instead." }
+    if y == Y_NO_FIRMWARE { return "The Wi-Fi adapter of this computer needs a file from its maker, and this system does not have that file. You can connect with a network cable or with a USB network adapter instead." }
+    if y == Y_CARD_FAILED { return "The Wi-Fi adapter of this computer stopped working and could not be started again. Restart the computer. If it happens again, the Wi-Fi log says what the adapter reported." }
+    if y == Y_OFF { return "Wi-Fi is turned off. Turn it on to see the networks nearby." }
+    if y == Y_NONE_KNOWN { return "None of the networks nearby is one you have used before. Choose one from the list to connect." }
+    if y == Y_KEY { return join("Wrong password for ", n, ". Check it and try again.") }
+    if y == Y_REFUSED { return join("The router of ", n, " refused the connection. Wait a minute and try again. If it still refuses, restart the router.") }
+    if y == Y_SILENT { return join("The router of ", n, " did not answer. You may be too far away from it. Move closer and try again.") }
+    if y == Y_THROWN { return join("The router of ", n, " ended the connection. This computer is trying to connect again.") }
+    if y == Y_LOST { return join(n, " cannot be found. It may be out of range, or its router may be off. This computer connects again when it finds a network you have used before.") }
+    if y == Y_WEAKER { return join(n, " is less secure than when you last connected, so this computer did not connect. Somebody could be imitating your network. If you changed the settings of the router yourself, choose \"Forget this network\" and connect again.") }
+    if y == Y_KILLED { return "A switch or key on this computer has turned Wi-Fi off, for example a key with a picture of an airplane or an antenna. Press it to turn Wi-Fi on again." }
+    if y == Y_LIED { return join(n, " gave two different answers about its security, so this computer did not connect. Somebody could be interfering with the connection. Try again, and restart the router if it happens again.") }
+    if y == Y_UNSAFE { return kind_why(a[V_KIND]) }
+    if y == Y_WANTS_KEY { return join(n, " needs a password. Enter it and try again.") }
+    if y == Y_OPEN { return join(n, " has no password, but you entered one. It may be a different network than you expect. If it is the right one, choose it in the list and connect without a password.") }
     return ""
 }
-fn kind_word(k) {
-    if k == K_OPEN { return "open" }
-    if k == K_WPA2 { return "WPA2" }
-    if k == K_WPA3 { return "WPA3" }
-    if k == K_BOTH { return "WPA3 or WPA2" }
-    if k == K_WEP { return "WEP" }
-    if k == K_TKIP { return "WPA2 with TKIP" }
-    if k == K_OLD_WPA { return "WPA" }
-    if k == K_COMPANY { return "for companies" }
-    if k == K_OWE { return "enhanced open" }
-    return "unknown"
+# How Wi-Fi stands, in one line, for a page or a list that shows more than Wi-Fi
+fn wifi_line(a) {
+    if kind(a) != 2 { return "Wi-Fi is not available" }
+    k = a[V_STATE]
+    n = join("\"", wifi_shown(wifi_name(a)), "\"")
+    if k == J_NONE { return "No Wi-Fi adapter that this system can use" }
+    if k == J_OFF { return "Wi-Fi is turned off" }
+    if k == J_JOINS { return join("Connecting to ", n) }
+    if k == J_IN { return join("Joined ", n, ", signal ", signal_word(a[V_BARS])) }
+    if a[V_WHY] == Y_KEY { return join("Wrong password for ", n) }
+    if k == J_LOOKS { return "Looking for networks" }
+    if a[V_LISTED] == 0 { return "Not connected. No networks nearby" }
+    return "Not connected. Choose a network"
 }
-# What to know before joining a network of this kind, as a sentence. "" if there is nothing to say
+fn signal_word(bars) {
+    if bars >= 4 { return "very good" }
+    if bars == 3 { return "good" }
+    if bars == 2 { return "fair" }
+    return "weak"
+}
+# How a network protects itself, for the list
+fn kind_word(k) {
+    if k == K_OPEN { return "No password, not encrypted" }
+    if k == K_WPA2 { return "Password (WPA2)" }
+    if k == K_WPA3 { return "Password (WPA3)" }
+    if k == K_BOTH { return "Password (WPA3 or WPA2)" }
+    if k == K_WEP { return "Unsafe (WEP)" }
+    if k == K_TKIP { return "Unsafe (TKIP)" }
+    if k == K_OLD_WPA { return "Unsafe (old WPA)" }
+    if k == K_COMPANY { return "Needs a company account" }
+    if k == K_OWE { return "Not supported (Enhanced Open)" }
+    return "Not supported"
+}
+# What to know before connecting to a network of this kind, or why that is not possible. "" if there is nothing to say
 fn kind_why(k) {
-    if k == K_OPEN { return "This network has no key. Whoever is near can read what is sent without encryption of its own." }
-    if k == K_WEP { return "This network protects itself with WEP, which can be broken in minutes. This system does not use it. Set the router to WPA2 or WPA3." }
-    if k == K_TKIP { return "This network still uses TKIP, which is broken. This system does not use it. Set the router to WPA2 with AES only, or to WPA3." }
-    if k == K_OLD_WPA { return "This network uses the first WPA, which is broken. This system does not use it. Set the router to WPA2 or WPA3." }
-    if k == K_COMPANY { return "This network wants a name and a password for each person, as in offices. This system cannot do that yet." }
-    if k == K_OWE { return "This network makes keys without a passphrase (enhanced open). This system cannot do that yet." }
-    if k >= K_REFUSED { return "This network protects itself in a way this system does not know." }
+    if k == K_OPEN { return "This network has no password, and what you send over it is not encrypted by Wi-Fi. People nearby can see which websites you visit. Websites whose address begins with https stay private." }
+    if k == K_WEP { return "This network uses WEP, an old kind of protection that can be broken in minutes. To keep you safe, this system does not connect to it. In the settings of the router, change the security to WPA2 or WPA3." }
+    if k == K_TKIP { return "This network still uses TKIP, an old kind of encryption that can be broken. To keep you safe, this system does not connect to it. In the settings of the router, change the security to \"WPA2 with AES only\" or to WPA3." }
+    if k == K_OLD_WPA { return "This network uses the first version of WPA, which can be broken. To keep you safe, this system does not connect to it. In the settings of the router, change the security to WPA2 or WPA3." }
+    if k == K_COMPANY { return "This network asks each person for a user name and a password, as companies and universities do (WPA2 or WPA3 Enterprise). This system does not support that yet." }
+    if k == K_OWE { return "This network uses Enhanced Open, which encrypts without a password. This system does not support that yet." }
+    if k >= K_REFUSED { return "This network uses a kind of security that this system does not support yet." }
     return ""
 }
 fn wants_passphrase(k) { return k >= K_WPA2 and k <= K_BOTH }
@@ -129,7 +157,7 @@ fn wants_passphrase(k) { return k >= K_WPA2 and k <= K_BOTH }
 fn wifi_shown(n) {
     o = join(n)
     for i in 0 .. len(o) { if o[i] < 32 or o[i] == 127 { o[i] = '?' } }
-    if len(o) == 0 { return "a network without a name" }
+    if len(o) == 0 { return "a network with a hidden name" }
     return o
 }
 # The next one in the answer to WIFI_LIST, or -1. l: the answer, at: where one begins

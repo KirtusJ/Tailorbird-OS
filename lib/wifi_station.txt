@@ -52,7 +52,8 @@ const Q_BEGAN = 42      # when we began to ask this one
 const Q_QUIET = 43      # after a word of the person: nothing is said twice
 const Q_LASTBAD = 44    # boxes that did not want us: a list of 8 pairs, which and until when
 const Q_FAILED = 45     # the name that Y_ is about
-const Q_COUNT = 46
+const Q_KIND = 46       # and of which kind it is
+const Q_COUNT = 47
 
 # The radio
 const A_MAC = 0
@@ -279,17 +280,14 @@ fn choose(w, t) {
     b = best_one(w, t)
     if kind(b) != 0 { w[Q_LEFT] = 0 return begin_with(w, b[0], b[1], t) }
     if kind(w[Q_WANT]) == 2 {
+        y = unfit(w, w[Q_WANT])
+        if y { return give_up(w, y, t) }
         # it was asked for by name and is not here. That is tried three times, because one look can miss it
         w[Q_LEFT] = w[Q_LEFT] + 1
         w[Q_NEXT] = t + SECONDS
         if w[Q_LEFT] < 3 { return now_is(w, J_JOINS, Y_NOTHING, t) }
-        say(w, join(named(w[Q_WANT]), " was not found."))
-        k = known_as(w, w[Q_WANT])
-        if k >= 0 { if w[Q_KNOWN][k][N_NEW] and w[Q_KNOWN][k][N_HIDES] == 0 { w[Q_KNOWN][k] = nil } }
-        w[Q_FAILED] = w[Q_WANT]
-        w[Q_WANT] = nil
-        w[Q_LEFT] = 0
-        return now_is(w, J_ALONE, Y_LOST, t)
+        say(w, join("The network ", named(w[Q_WANT]), " was not found."))
+        return give_up(w, Y_LOST, t)
     }
     # the longer nothing is there, the more seldom: after 5, 10, 20 and then every 30 seconds
     p = 5
@@ -297,11 +295,38 @@ fn choose(w, t) {
     w[Q_LEFT] = w[Q_LEFT] + 1
     w[Q_NEXT] = t + p * SECONDS
     o = weaker_one(w)
-    if kind(o) != 0 { if w[Q_WHY] != Y_WEAKER { say(w, join(named(o[B_NAME]), " is protected less than when it was joined (", kind_word(o[B_KIND]), "). It is left alone.")) } w[Q_FAILED] = o[B_NAME] return now_is(w, J_ALONE, Y_WEAKER, t) }
+    if kind(o) != 0 { if w[Q_WHY] != Y_WEAKER { say(w, join(named(o[B_NAME]), " is less secure than when it was last used (now: ", kind_word(o[B_KIND]), "). This computer does not connect to it.")) } w[Q_FAILED] = o[B_NAME] return now_is(w, J_ALONE, Y_WEAKER, t) }
     # what went wrong last stays there to be read, as long as nothing else is known
     y = w[Q_WHY]
-    if y != Y_KEY and y != Y_REFUSED and y != Y_SILENT and y != Y_THROWN and y != Y_LOST and y != Y_LIED { y = Y_NOTHING if any_known(w) { y = Y_NONE_KNOWN } }
+    if y != Y_KEY and y != Y_REFUSED and y != Y_SILENT and y != Y_THROWN and y != Y_LOST and y != Y_LIED and y < Y_UNSAFE { y = Y_NOTHING if any_known(w) { y = Y_NONE_KNOWN } }
     now_is(w, J_ALONE, y, t)
+}
+# What was asked for cannot be had
+fn give_up(w, y, t) {
+    k = known_as(w, w[Q_WANT])
+    if k >= 0 { if w[Q_KNOWN][k][N_NEW] { w[Q_KNOWN][k] = nil } }
+    w[Q_FAILED] = w[Q_WANT]
+    w[Q_WANT] = nil
+    w[Q_LEFT] = 0
+    w[Q_NEXT] = t + 5 * SECONDS
+    now_is(w, J_ALONE, y, t)
+}
+# A network with this name is here, but not one that can be joined with what we know. Why, or 0
+fn unfit(w, name) {
+    n = w[Q_KNOWN][known_as(w, name)]
+    y = 0
+    for i in 0 .. 64 {
+        o = w[Q_SEEN][i]
+        if kind(o) == 0 { continue }
+        if o[B_NAME] != name { continue }
+        w[Q_KIND] = o[B_KIND]
+        if o[B_KIND] >= K_REFUSED { y = Y_UNSAFE continue }
+        if n[N_KIND] >= 0 { if strength(o[B_KIND]) < strength(n[N_KIND]) { return Y_WEAKER } }
+        if wants_passphrase(o[B_KIND]) and len(n[N_PASS]) == 0 { return Y_WANTS_KEY }
+        if o[B_KIND] == K_OPEN and len(n[N_PASS]) > 0 { return Y_OPEN }
+        return 0
+    }
+    return y
 }
 # We are in. Is another box of the same network much better?
 fn elsewhere(w, t) {
@@ -312,7 +337,7 @@ fn elsewhere(w, t) {
     most = worth(w, o, n) - o[B_SIGNAL] + w[Q_SIGNAL] + 8
     for i in 0 .. 64 { b = w[Q_SEEN][i] if kind(b) != 0 { if b[B_ID] != o[B_ID] and t >= left_alone(w, b[B_ID]) { v = worth(w, b, n) if v > most { most = v best = b } } } }
     if kind(best) == 0 { return 0 }
-    say(w, join("Another box of ", named(o[B_NAME]), " is stronger: ", address_shown(best[B_ID]), ", ", decimal(-1 * best[B_SIGNAL]), " below 0 dBm. We change to it."))
+    say(w, join("Another router of ", named(o[B_NAME]), " has a better signal: ", address_shown(best[B_ID]), ", -", decimal(-1 * best[B_SIGNAL]), " dBm. Changing to it."))
     farewell(w, 8)
     clean(w)
     return begin_with(w, best, n, t)
@@ -330,7 +355,7 @@ fn begin_with(w, o, n, t) {
     w[Q_SIGNAL] = o[B_SIGNAL]
     w[Q_FAILED] = o[B_NAME]
     now_is(w, J_JOINS, Y_NOTHING, t)
-    say(w, join("Asks ", named(o[B_NAME]), " on channel ", decimal(o[B_CHANNEL]), ", box ", address_shown(o[B_ID]), ", ", decimal(-1 * o[B_SIGNAL]), " below 0 dBm, ", kind_word(o[B_KIND]), "."))
+    say(w, join("Connecting to ", named(o[B_NAME]), ": router ", address_shown(o[B_ID]), ", channel ", decimal(o[B_CHANNEL]), ", signal -", decimal(-1 * o[B_SIGNAL]), " dBm. ", kind_word(o[B_KIND]), "."))
     act(w, D_TUNE, o, 0)
     if o[B_KIND] != K_OPEN {
         w[Q_RSN] = our_rsn(o)
@@ -400,15 +425,15 @@ fn auth_in(w, p, t) {
         if step == 1 and not sae_agreed(s) {
             # it is asked by many and wants its own words back first
             if status == 76 { sae_token(s, d) w[Q_NEXT] = t return 0 }
-            if status != 0 and status != 126 { say(w, join("It refused the first step of WPA3, reason ", decimal(status), ".")) return failed(w, Y_REFUSED, t) }
+            if status != 0 and status != 126 { say(w, join("The router refused the first step of WPA3, reason ", decimal(status), ".")) return failed(w, Y_REFUSED, t) }
             if (status == 126) != (s[SAE_NEWER] != 0) { return odd(w, 1) }
-            if not sae_heard(s, d) { say(w, "What it answered to the first step of WPA3 is not right.") return failed(w, Y_REFUSED, t) }
+            if not sae_heard(s, d) { say(w, "The answer of the router to the first step of WPA3 is not valid.") return failed(w, Y_REFUSED, t) }
             w[Q_TRY] = 0
             return auth_try(w, t)
         }
         if step == 2 and sae_agreed(s) {
-            if status != 0 { say(w, join("It refused the second step of WPA3, reason ", decimal(status), ".")) if status == 15 or status == 1 { return failed(w, Y_KEY, t) } return failed(w, Y_REFUSED, t) }
-            if not sae_right(s, d) { say(w, "Its proof that it knows the passphrase is not right.") return failed(w, Y_KEY, t) }
+            if status != 0 { say(w, join("The router refused the second step of WPA3, reason ", decimal(status), ".")) if status == 15 or status == 1 { return failed(w, Y_KEY, t) } return failed(w, Y_REFUSED, t) }
+            if not sae_right(s, d) { say(w, "The router and this computer do not have the same password.") return failed(w, Y_KEY, t) }
             w[Q_PMK] = s[SAE_PMK]
             w[Q_STEP] = 2
             w[Q_TRY] = 0
@@ -417,7 +442,7 @@ fn auth_in(w, p, t) {
         return 0
     }
     if how != 0 or step != 2 { return 0 }
-    if status != 0 { say(w, join("It refused the first question, reason ", decimal(status), ".")) return failed(w, Y_REFUSED, t) }
+    if status != 0 { say(w, join("The router refused authentication, reason ", decimal(status), ".")) return failed(w, Y_REFUSED, t) }
     w[Q_STEP] = 2
     w[Q_TRY] = 0
     assoc_try(w, t)
@@ -444,9 +469,9 @@ fn assoc_in(w, p, t) {
     if status == 30 { w[Q_NEXT] = t + 12 * TENTH return 0 }
     if status != 0 {
         w_ = ""
-        if status == 17 { w_ = " It has too many guests already." }
-        if status == 18 or status == 26 or status == 27 { w_ = " It wants rates this radio does not have." }
-        say(w, join("It refused to let us in, reason ", decimal(status), ".", w_))
+        if status == 17 { w_ = " Too many devices are connected to it." }
+        if status == 18 or status == 26 or status == 27 { w_ = " It asks for speeds that this adapter does not have." }
+        say(w, join("The router refused the connection, reason ", decimal(status), ".", w_))
         return failed(w, Y_REFUSED, t)
     }
     w[Q_ID] = get2(p, 28) & 0x3fff
@@ -474,7 +499,7 @@ fn let_in(w, t) {
     if n[N_LAST] < last or last == 0 { n[N_LAST] = last + 1 }
     w[Q_WANT] = nil
     w[Q_FAILED] = ""
-    say(w, join("In ", named(o[B_NAME]), " after ", decimal((t - w[Q_BEGAN]) / 1000000), " ms."))
+    say(w, join("Joined ", named(o[B_NAME]), " after ", decimal((t - w[Q_BEGAN]) / 1000000), " ms. Next, this computer asks for an address."))
     if fresh_ { act(w, D_KEEP, n, 0) }
 }
 # It did not work. What next?
@@ -486,9 +511,9 @@ fn failed(w, why, t) {
     w[Q_FAILED] = o[B_NAME]
     farewell(w, 3)
     act(w, D_LEAVE, 0, 0)
-    say(w, join("Not in ", named(o[B_NAME]), ": ", reason_word(why)))
+    say(w, join("Could not join ", named(o[B_NAME]), ": ", reason_word(why)))
     # keys can go wrong once because a frame was lost. Twice is an answer
-    over_ = why == Y_KEY and (f > 1 or o[B_WAY] == WAY_SAE) or why == Y_LIED or f > 3
+    over_ = why == Y_KEY and (f > 1 or o[B_WAY] == WAY_SAE or w[Q_TRY] > 3) or why == Y_LIED or f > 3
     if why != Y_KEY { leave_alone(w, o[B_ID], t + 20 * SECONDS) }
     if over_ {
         if n[N_NEW] { k = known_as(w, n[N_NAME]) if k >= 0 { w[Q_KNOWN][k] = nil } }
@@ -500,23 +525,25 @@ fn failed(w, why, t) {
     w[Q_NEXT] = t + 5 * TENTH
 }
 fn reason_word(y) {
-    if y == Y_KEY { return "the passphrase is not right." }
-    if y == Y_REFUSED { return "it refused." }
-    if y == Y_SILENT { return "no answer." }
-    if y == Y_LIED { return "it says one thing in its beacon and another behind it." }
-    if y == Y_LOST { return "it was not heard any more." }
-    return "it sent us away."
+    if y == Y_KEY { return "the password is wrong." }
+    if y == Y_REFUSED { return "the router refused." }
+    if y == Y_SILENT { return "the router did not answer." }
+    if y == Y_LIED { return "the router gave two different answers about its security." }
+    if y == Y_LOST { return "its signal is gone." }
+    return "the router ended it."
 }
 # We were in, and it is over
 fn lost(w, why, t) {
     n = w[Q_NET]
     o = w[Q_BOX]
     w[Q_FAILED] = o[B_NAME]
-    say(w, join("No longer in ", named(o[B_NAME]), ": ", reason_word(why)))
+    say(w, join("Lost the connection to ", named(o[B_NAME]), ": ", reason_word(why)))
     act(w, D_LEAVE, 0, 0)
     # who sends us away again and again within seconds is asked less and less
-    if t - w[Q_SINCE] < 10 * SECONDS { n[N_FAILS] = n[N_FAILS] + 1 n[N_UNTIL] = t + smaller_(n[N_FAILS] * n[N_FAILS], 60) * SECONDS }
+    if t - w[Q_SINCE] < 10 * SECONDS { n[N_FAILS] = n[N_FAILS] + 1 n[N_UNTIL] = t + smaller_(n[N_FAILS] * n[N_FAILS] - 1, 60) * SECONDS }
     if why == Y_THROWN { leave_alone(w, o[B_ID], t + 3 * SECONDS) }
+    # one that is not heard any more has to be heard again before it is asked
+    if why == Y_LOST { for i in 0 .. 64 { if kind(w[Q_SEEN][i]) != 0 { if w[Q_SEEN][i][B_ID] == o[B_ID] { w[Q_SEEN][i] = nil } } } }
     clean(w)
     now_is(w, J_LOOKS, why, t)
     w[Q_LEFT] = 0
@@ -563,11 +590,11 @@ fn key_in(w, b, sealed, t) {
     # once it showed that it has the keys, nothing in the open is believed any more
     if w[Q_PROVEN] and not sealed { return odd(w, 4) }
     if info & KF_PAIR == 0 { return group_key_in(w, b, sealed) }
-    if info & KF_SEALED == 0 { return first_key_in(w, b, sealed) }
+    if info & KF_SEALED == 0 { return first_key_in(w, b, sealed, t) }
     return third_key_in(w, b, sealed, t)
 }
 # The first of four: their number. The keys follow from it and ours, and are not used yet
-fn first_key_in(w, b, sealed) {
+fn first_key_in(w, b, sealed, t) {
     r = b[17 : 49]
     if w[Q_THEIRS] != r or len(w[Q_KEYS]) == 0 {
         w[Q_THEIRS] = join(r)
@@ -581,6 +608,8 @@ fn first_key_in(w, b, sealed) {
         w[Q_KEYS] = pair_keys(w[Q_PMK], l)
     }
     w[Q_TRY] = w[Q_TRY] + 1
+    # asked for the fourth time, it did not like our answer three times, and all it can dislike is the key
+    if w[Q_TRY] > 3 and w[Q_STEP] == 3 { return failed(w, Y_KEY, t) }
     send_eapol(w, send_key_frame(w, KF_PAIR, b, w[Q_RSN]), sealed)
 }
 fn seal_right(w, b) { return same_bytes(key_frame_seal(w[Q_BOX][B_WAY], w[Q_KEYS][0 : 16], b), b[81 : 97]) }
@@ -747,19 +776,19 @@ fn managing_in(w, p, i, t) {
     if len(p) < at + 2 { return 0 }
     if k == T_ACTION { return action_in(w, p[at : len(p)]) }
     why = get2(p, at)
-    if w[Q_STEP] == 4 { say(w, join("It says that we have to go, reason ", decimal(why), leaving_word(why))) return lost(w, Y_THROWN, t) }
-    say(w, join("It ended the attempt, reason ", decimal(why), leaving_word(why)))
+    if w[Q_STEP] == 4 { say(w, join("The router ended the connection, reason ", decimal(why), leaving_word(why))) return lost(w, Y_THROWN, t) }
+    say(w, join("The router ended the attempt to connect, reason ", decimal(why), leaving_word(why)))
     # it did not like our answer to its number, and the only thing in that it can dislike is the key
     if w[Q_STEP] == 3 and len(w[Q_KEYS]) > 0 and len(w[Q_PLACED]) == 0 and (why == 2 or why == 15 or why == 14 or why == 23 or why == 1) { return failed(w, Y_KEY, t) }
     return failed(w, Y_REFUSED, t)
 }
 fn leaving_word(y) {
-    if y == 3 or y == 8 { return " (it closes)." }
-    if y == 4 { return " (it heard nothing from us for too long)." }
-    if y == 5 { return " (it has too many guests)." }
-    if y == 6 or y == 7 { return " (it does not know us)." }
-    if y == 15 or y == 16 { return " (making keys took too long)." }
-    if y == 13 or y == 17 { return " (what we said about keys differs)." }
+    if y == 3 or y == 8 { return " (it is shutting down or restarting)." }
+    if y == 4 { return " (it heard nothing from this computer for too long)." }
+    if y == 5 { return " (too many devices are connected)." }
+    if y == 6 or y == 7 { return " (it does not know this computer any more)." }
+    if y == 15 or y == 16 { return " (agreeing on keys took too long, usually because the password is wrong)." }
+    if y == 13 or y == 17 { return " (the security settings do not match)." }
     return "."
 }
 fn action_in(w, b) {
@@ -871,7 +900,7 @@ fn station_time(w, t) {
     if k == J_NONE or k == J_OFF { return t + SECONDS }
     s = w[Q_STEP]
     # a radio that never says that it is done has not looked
-    if w[Q_LOOKS] != 0 and t - w[Q_LOOKS] > 20 * SECONDS { say(w, "The radio did not finish looking around.") station_looked(w, t) }
+    if w[Q_LOOKS] != 0 and t - w[Q_LOOKS] > 20 * SECONDS { say(w, "The adapter did not finish looking for networks.") station_looked(w, t) }
     if s == 0 {
         if w[Q_LOOKS] == 0 and t >= w[Q_NEXT] { if w[Q_STEP] == 0 { look(w, t) } }
         return t + 2 * TENTH
@@ -884,7 +913,7 @@ fn station_time(w, t) {
         }
         return t + TENTH / 2
     }
-    if w[Q_QUERY] != 0 and t - w[Q_QUERY] > SECONDS { say(w, "It said that we have to go, and does not answer whether that is true.") lost(w, Y_THROWN, t) return t }
+    if w[Q_QUERY] != 0 and t - w[Q_QUERY] > SECONDS { say(w, "The router asked this computer to leave, and does not answer the question whether it meant that.") lost(w, Y_THROWN, t) return t }
     # 30 beacons in a row were not heard: is it still there?
     if t - w[Q_HEARD] > 3 * SECONDS {
         if w[Q_ASKED] == 0 { w[Q_TRY] = 0 }
@@ -922,9 +951,9 @@ fn station_reset(w, t) {
 fn station_join(w, name, pass, x) {
     # x: a list of when, and 1 if it hides its name
     t = x[0]
-    if len(name) == 0 or len(name) > 32 { return "The name of a network has 1 to 32 letters." }
-    if w[Q_STATE] == J_OFF { return "Wi-Fi is switched off." }
-    if w[Q_STATE] == J_NONE { return "There is no Wi-Fi card." }
+    if len(name) == 0 or len(name) > 32 { return "The name of a Wi-Fi network has 1 to 32 characters. Check the name and try again." }
+    if w[Q_STATE] == J_OFF { return "Wi-Fi is turned off. Turn it on first." }
+    if w[Q_STATE] == J_NONE { return "This computer has no Wi-Fi adapter that this system can use." }
     k = known_as(w, name)
     # what we know of it, the strongest first
     o = nil
@@ -932,20 +961,20 @@ fn station_join(w, name, pass, x) {
     if kind(o) != 0 { if o[B_KIND] >= K_REFUSED { return kind_why(o[B_KIND]) } }
     if kind(pass) == 2 { if len(pass) == 0 { pass = nil } }
     if kind(o) != 0 { if o[B_KIND] == K_OPEN { pass = nil } }
-    if kind(pass) == 2 { if len(pass) < 8 or len(pass) > 64 { return "A passphrase has 8 to 63 letters." } if len(pass) == 64 { if len(key_from(pass, "")) != 32 { return "A passphrase has 8 to 63 letters." } } }
+    if kind(pass) == 2 { if len(pass) < 8 or len(pass) > 64 { return "A Wi-Fi password has at least 8 characters and at most 63. Check it and try again." } if len(pass) == 64 { if len(key_from(pass, "")) != 32 { return "A Wi-Fi password has at least 8 characters and at most 63. Check it and try again." } } }
     if kind(pass) != 2 {
         need_ = 0
         if kind(o) != 0 { need_ = wants_passphrase(o[B_KIND]) }
         if need_ {
-            if k < 0 { return "This network wants a passphrase." }
-            if len(w[Q_KNOWN][k][N_PASS]) == 0 { return "This network wants a passphrase." }
+            if k < 0 { return "This network needs a password. Enter it and try again." }
+            if len(w[Q_KNOWN][k][N_PASS]) == 0 { return "This network needs a password. Enter it and try again." }
         }
-        if k < 0 or not need_ and kind(o) != 0 { n = new_known(name, "") if not add_known(w, n) { return "32 networks are known already. Forget one first." } n[N_NEW] = 1 n[N_HIDES] = x[1] }
+        if k < 0 or not need_ and kind(o) != 0 { n = new_known(name, "") if not add_known(w, n) { return "This computer remembers 32 networks, and that is the most it can. Forget one that you no longer use, then try again." } n[N_NEW] = 1 n[N_HIDES] = x[1] }
     } else {
         n = new_known(name, pass)
         n[N_NEW] = 1
         n[N_HIDES] = x[1]
-        if not add_known(w, n) { return "32 networks are known already. Forget one first." }
+        if not add_known(w, n) { return "This computer remembers 32 networks, and that is the most it can. Forget one that you no longer use, then try again." }
     }
     n = w[Q_KNOWN][known_as(w, name)]
     n[N_FAILS] = 0
@@ -966,7 +995,7 @@ fn station_forget(w, name, t) {
     if w[Q_STEP] > 0 { if w[Q_NET] == w[Q_KNOWN][k] { farewell(w, 3) act(w, D_LEAVE, 0, 0) clean(w) now_is(w, J_ALONE, Y_NOTHING, t) w[Q_NEXT] = t } }
     if kind(w[Q_WANT]) == 2 { if w[Q_WANT] == name { w[Q_WANT] = nil } }
     w[Q_KNOWN][k] = nil
-    say(w, join("Forgot ", named(name), "."))
+    say(w, join("Forgot the network ", named(name), " and its password."))
     return 1
 }
 fn station_switch(w, on, t) {
@@ -1003,7 +1032,7 @@ fn station_state(w, t) {
         o[V_CHANNEL] = b[B_CHANNEL]
         o[V_KIND] = b[B_KIND]
         paste(o, V_BOX, b[B_ID])
-    }
+    } else { o[V_KIND] = w[Q_KIND] }
     paste(o, V_NAME, n)
     k = 0
     for i in 0 .. 64 { if kind(w[Q_SEEN][i]) != 0 { k += 1 } }

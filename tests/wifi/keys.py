@@ -2,9 +2,9 @@
 """The keys and seals of Wi-Fi (lib/wifi_keys.txt) against OpenSSL (package cryptography), hashlib and the vectors of IEEE 802.11.
 usage: keys.py HUMBOLDT     (hall.humboldt, which has the shared functions)"""
 import hashlib, hmac, os, random, struct, subprocess, sys, tempfile, time
-from cryptography.hazmat.primitives import cmac, keywrap
+from cryptography.hazmat.primitives import keywrap
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives.ciphers.aead import AESCCM
+from seals import *
 H = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); D = tempfile.mkdtemp()
 for f in os.listdir(HERE + '/../../lib'): os.symlink(os.path.abspath(HERE + '/../../lib/' + f), D + '/' + f)
 open(D + '/keys_.txt', 'w').write(open(HERE + '/keys.txt').read()); os.chdir(D)
@@ -23,25 +23,10 @@ for l in (0, 1, 20, 63, 64, 65, 100): k, d = R.randbytes(l), R.randbytes(R.randr
 for p, s, w in ((b'password', b'IEEE', 'f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e'), (b'ThisIsAPassword', b'ThisIsASSID', '0dc0d6eb90555ed6419756b9a15ec3e3209b63df707dd508d14581f8982721af'), (b'a' * 32, b'Z' * 32, 'becb93866bb8c3832cb777c2f559807c8c59afcb6eae734885001300a981cc62')):
     is_(go('psk', p, s), X(w), 'psk'); is_(X(w), hashlib.pbkdf2_hmac('sha1', p, s, 4096, 32), 'the vector itself')
 for i in range(8): p = bytes(R.randrange(32, 127) for _ in range(R.choice([8, 9, 20, 62, 63]))); s = R.randbytes(R.randrange(1, 33)); is_(go('psk', p, s), hashlib.pbkdf2_hmac('sha1', p, s, 4096, 32), 'psk')
-def prf(k, w, a, n): return b''.join(hmac.digest(k, w + b'\0' + a + bytes([i]), 'sha1') for i in range((n + 19) // 20))[:n]
-def kdf(k, w, a, n): return b''.join(hmac.digest(k, struct.pack('<H', i + 1) + w + a + struct.pack('<H', n * 8), 'sha256') for i in range((n + 31) // 32))[:n]
 for l in (16, 20, 32, 48, 64): k, a = R.randbytes(32), R.randbytes(76); is_(go('prf', k, a, l), prf(k, b'Pairwise key expansion', a, l), 'prf'); is_(go('kdf', k, a, l), kdf(k, b'Pairwise key expansion', a, l), 'kdf')
-def mac(k, d): c = cmac.CMAC(algorithms.AES(k)); c.update(d); return c.finalize()
 for l in (0, 1, 15, 16, 17, 32, 33, 99, 200): k, d = R.randbytes(16), R.randbytes(l); is_(go('cmac', k, d), mac(k, d), 'cmac')
 for i in range(12): k, d = R.randbytes(16), R.randbytes(16); e = Cipher(algorithms.AES(k), modes.ECB()).encryptor(); is_(go('back', k, e.update(d)), d, 'AES backwards')
 for l in (16, 24, 40, 56, 96, 128): k, d = R.randbytes(16), R.randbytes(l); c = keywrap.aes_key_wrap(k, d); is_(go('unwrap', k, c), d, 'unwrap'); q = bytearray(c); q[R.randrange(len(q))] ^= 4; is_(go('unwrap', k, bytes(q)), b'broken', 'unwrap broken')
-# ---- CCMP, written here from 12.5.3 of the standard and not from the library
-def beside(p):
-    v = struct.unpack('<H', p[:2])[0]; data = v >> 2 & 3 == 2; w = v & ~0x3800 | 0x4000; four = v & 0x300 == 0x300; qos = data and v & 0x80
-    if data: w &= ~0x70
-    if qos: w &= ~0x8000
-    a = struct.pack('<H', w) + p[4:22] + struct.pack('<H', struct.unpack('<H', p[22:24])[0] & 15); at = 24
-    if four: a += p[24:30]; at = 30
-    if qos: a += bytes([p[at] & 15, 0])
-    return a, (bytes([p[at] & 15]) if qos else b'\x10' if v >> 2 & 3 == 0 else b'\0') + p[10:16]
-def seal(k, p, h, pn, which):
-    p = p[:1] + bytes([p[1] | 0x40]) + p[2:]; a, no = beside(p); e = pn.to_bytes(6, 'little')
-    return p[:h] + e[:2] + bytes([0, 0x20 | which << 6]) + e[2:] + AESCCM(k, 8).encrypt(no + pn.to_bytes(6, 'big'), p[h:], a)
 V = (X('c97c1f67ce371185514a8a19f2bdd52f'), X('0848c32c0fd2e128a57c5030f1844408abaea5b8fcba8033') + X('f8ba1a55d02f85ae967bb62fb6cda8eb7e78a050'), 24, 0xb5039776e70c, 0)
 W = X('0848c32c0fd2e128a57c5030f1844408abaea5b8fcba80330ce700207697 03b5'.replace(' ', '')) + X('f3d0a2fe9a3dbf2342a643e43246e80c3c04d0197845ce0b16f97623')
 is_(seal(*V), W, 'the vector itself, J.6.4')
