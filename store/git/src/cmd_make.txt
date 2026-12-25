@@ -65,7 +65,8 @@ fn cmd_add(r) {
 fn _are_there(r, specs, u, force) {
     for i in 0 .. len(specs) {
         s = specs[i]
-        if len(s) == 0 or find(s, '*', 0) < len(s) { continue }
+        if len(s) == 0 { continue }
+        if find(s, '*', 0) < len(s) { if not _meets_any(index(r), s) and not _meets_any(u, s) { return quit(r, join("There is no file that fits ", s, ". Nothing was added.")) } continue }
         f = p_facts(r, work_name(r, s))
         if kind(f) != 2 { if row_called(index(r), s) < 0 and row_in(index(r), s) < 0 { return quit(r, join("There is no file or folder called ", s, ". Nothing was added.")) } continue }
         if row_called(index(r), s) >= 0 or row_in(index(r), s) >= 0 { continue }
@@ -461,16 +462,16 @@ fn cmd_restore(r) {
     restore_files(r, specs, staged_ | work << 1, source)
     return 0
 }
-# how: 1 the index, 2 the files. source: a commit, or nil: the index for the files, and HEAD for the index
+# how: 1 the index, 2 the files, 4 what the source does not have stays. source: a commit, or nil: the index for the files, and HEAD for the index
 fn restore_files(r, specs, how, source) {
     t = index(r)
     tree_ = nil
     if kind(source) == 2 { tree_ = tree_at(r, commit_called(r, source)) } else if how & 1 { tree_ = head_tree(r) }
-    if kind(source) != 2 and how == 2 {
+    if kind(source) != 2 and how & 3 == 2 {
         h = t
         if _any_conflict(t, specs) { return quit(r, "Some of these files have a conflict that is not solved. git status names them. For one side: git checkout --ours FILE, or --theirs") }
     } else { h = table_of(r, tree_) }
-    for i in 0 .. len(specs) { if not _meets_any(h, specs[i]) and not _meets_any(t, specs[i]) { return quit(r, join("git knows no file called ", specs[i], ". Nothing was changed.")) } }
+    for i in 0 .. len(specs) { if not _meets_any(h, specs[i]) and (how & 4 or not _meets_any(t, specs[i])) { return quit(r, join("git knows no file called ", specs[i], ". Nothing was changed.")) } }
     if how & 2 {
         c = table(64)
         for i in 0 .. h[T_N] {
@@ -482,11 +483,27 @@ fn restore_files(r, specs, how, source) {
             if not same { change(c, n, nil, both(mode_at(h, i), id_at(h, i))) }
         }
         # with a commit as the source, what it does not have goes
-        if h != t { for i in 0 .. t[T_N] { n = name_at(t, i) if in_specs(specs, n, 0) and row_called(h, n) < 0 { change(c, n, both(mode_at(t, i), id_at(t, i)), nil) } } }
+        if h != t and how & 4 == 0 { for i in 0 .. t[T_N] { n = name_at(t, i) if in_specs(specs, n, 0) and row_called(h, n) < 0 { change(c, n, both(mode_at(t, i), id_at(t, i)), nil) } } }
         _write_only(r, in_order(c), how & 1)
         if how & 1 == 0 { return 0 }
     }
+    if how & 4 { return _index_too(r, h, specs) }
     index_like(r, tree_, specs)
+}
+# What these names are in h, they are in the index from now on
+fn _index_too(r, h, specs) {
+    t = index(r)
+    for i in 0 .. h[T_N] {
+        n = name_at(h, i)
+        if not in_specs(specs, n, 0) { continue }
+        k = row_called(t, n)
+        if k >= 0 { if stage_at(t, k) == 0 and id_at(t, k) == id_at(h, i) and mode_at(t, k) == mode_at(h, i) { continue } }
+        out_of(t, n)
+        x = row_new(t, n, mode_at(h, i), id_at(h, i))
+        f = p_facts(r, work_name(r, n))
+        if kind(f) == 2 { if f[0] == 1 { stat_put(row(t, x), f) } }
+    }
+    index_write(r)
 }
 fn _any_conflict(t, specs) { for i in 0 .. t[T_N] { if stage_at(t, i) > 0 { if in_specs(specs, name_at(t, i), 0) { return 1 } } } return 0 }
 fn _meets_any(t, s) { for i in 0 .. t[T_N] { if spec_meets(s, name_at(t, i), 0) { return 1 } } return 0 }
@@ -532,9 +549,9 @@ fn cmd_checkout(r) {
     }
     if n == 0 and not has_dash(r) { return quit(r, "To which branch? git checkout BRANCH. To throw away what you changed in a file: git restore FILE") }
     # names of files behind --, or a word that is a file and no branch
-    if has_dash(r) { s = nil if n > 0 { s = word(r, 1) } if n > 1 { return quit(r, "git checkout takes one commit, and then names of files behind --") } restore_files(r, specs_from(r, files_from(r)), 2 + (n > 0), s) return 0 }
+    if has_dash(r) { s = nil if n > 0 { s = word(r, 1) } if n > 1 { return quit(r, "git checkout takes one commit, and then names of files behind --") } restore_files(r, specs_from(r, files_from(r)), 6 + (n > 0), s) return 0 }
     t = word(r, 1)
-    if n > 1 { if kind(rev(r, t)) == 2 { restore_files(r, specs_from(r, 2), 3, t) } else { restore_files(r, specs_from(r, 1), 2, nil) } return 0 }
+    if n > 1 { if kind(rev(r, t)) == 2 { restore_files(r, specs_from(r, 2), 7, t) } else { restore_files(r, specs_from(r, 1), 2, nil) } return 0 }
     if t != "-" and kind(rev(r, t)) != 2 {
         if kind(_only_remote(r, t)) != 2 { p = path_named(r, t) if kind(p) == 2 { if row_called(index(r), p) >= 0 or row_in(index(r), p) >= 0 or len(p) == 0 { restore_files(r, specs_from(r, 1), 2, nil) return 0 } } }
     }

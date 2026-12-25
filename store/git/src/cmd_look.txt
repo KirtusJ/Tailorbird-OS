@@ -454,14 +454,14 @@ fn _go_on(r, l, i, only) {
     for n in 0 .. row_parents(h, i) {
         if only > 0 and n != only - 1 { continue }
         p = row_parent(h, i, n)
-        if flags(h, i) & F_NOT { _not_before(h, p) }
+        if flags(h, i) & F_NOT { not_before(h, p) }
         if flags(h, p) & F_SEEN { continue }
         flag(h, p, F_SEEN)
         queue(r, h, p)
     }
 }
 # p is not wanted, and nothing that led to it, as far as that is known already
-fn _not_before(h, p) {
+fn not_before(h, p) {
     s = store(64)
     at = room(s, 4)
     set4(s[0], at, p)

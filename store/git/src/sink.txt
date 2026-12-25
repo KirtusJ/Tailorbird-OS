@@ -1,0 +1,518 @@
+# Writing packs. What goes into one is gathered in pieces of 4 MiB, because nobody knows beforehand how large it gets: a pack that fits into one piece stays in
+# memory, and of a larger one the pieces lie beside the other packs until all of it is there. Then it becomes one file, and at last its index is written. Without an
+# index a pack is not looked at by anybody, so a power cut on the way leaves nothing but files that are deleted the next time.
+use base, zip, packs, objects, words
+const S_BUF = 0
+const S_FILL = 1
+const S_PARTS = 2       # how many pieces are on the disk
+const S_SIZE = 3        # how many bytes in all
+const S_ROWS = 4        # 64 bytes for each object: 0 its id, 20 checksum of its packed bytes, 24 where it begins, 32 what it is (0: not known yet), 36 the first one that
+const S_N = 5           # is built from it and 1 more, 40 the next one that is built from the same, 44 the id of what it is built from
+const S_SUM = 6         # the checksum of the whole pack
+const S_IDS = 7         # which objects are in it already: see ids() in base.txt
+const S_NAMED = 8       # places of ids that others are built from, in the order of these ids
+const PART = 4194304
+const OROW = 64
+fn sink_new(r) {
+    f = join(r[R_GIT], "/objects/pack")
+    l = p_list(r, f)
+    if kind(l) == 2 { at = 0 while at < len(l) { n = listed(l, at) if starts(n, "tmp_part_") or n == "tmp_new.pack" { p_remove(r, join(f, "/", n), 0) } at = after(l, at) } }
+    s = list(9)
+    s[S_BUF] = bytes(PART)
+    s[S_FILL] = 0
+    s[S_PARTS] = 0
+    s[S_SIZE] = 0
+    s[S_ROWS] = store(64 * OROW)
+    s[S_N] = 0
+    s[S_IDS] = ids(1024)
+    r[R_SINK] = s
+    return s
+}
+fn sink_name(r, k) { return join(r[R_GIT], "/objects/pack/tmp_part_", decimal(k)) }
+fn sink_put(r, b) {
+    s = r[R_SINK]
+    s[S_SIZE] = s[S_SIZE] + len(b)
+    while len(b) > 0 {
+        k = least(PART - s[S_FILL], len(b))
+        paste(s[S_BUF], s[S_FILL], b[0 : k])
+        s[S_FILL] = s[S_FILL] + k
+        b = b[k : len(b)]
+        if s[S_FILL] == PART { _part_out(r, s) }
+    }
+}
+fn _part_out(r, s) {
+    if not p_write(r, sink_name(r, s[S_PARTS]), s[S_BUF][0 : s[S_FILL]]) { return quit(r, "The disk is full, or cannot be written to. Nothing in the repository has changed.") }
+    s[S_PARTS] = s[S_PARTS] + 1
+    s[S_FILL] = 0
+}
+# Piece k of what is in the sink, "" behind the last one
+fn sink_piece(r, k) {
+    s = r[R_SINK]
+    if k < s[S_PARTS] { b = p_read(r, sink_name(r, k)) if kind(b) != 2 { return quit(r, "A file that was just written cannot be read") } return b }
+    if k == s[S_PARTS] { return s[S_BUF][0 : s[S_FILL]] }
+    return ""
+}
+fn sink_gone(r) { s = r[R_SINK] for k in 0 .. s[S_PARTS] { p_remove(r, sink_name(r, k), 0) } r[R_SINK] = nil }
+
+# ---- An object goes into it: what it is and its bytes. d: these bytes are what is different from the object that begins at `from` in this pack, or nil
+fn sink_begin(r) { sink_new(r) sink_put(r, "PACK\0\0\0\x02\0\0\0\0") }
+fn sink_object(r, k, b, w) {
+    s = r[R_SINK]
+    id = w[0]
+    from = s[S_SIZE]
+    i = room(s[S_ROWS], OROW)
+    paste(s[S_ROWS][0], i, bytes(OROW))
+    paste(s[S_ROWS][0], i, id)
+    set8(s[S_ROWS][0], i + 24, from)
+    ids_put(s[S_IDS], id, from)
+    s[S_N] = s[S_N] + 1
+    if w[1] > 0 { k = 6 }
+    h = _front(k, len(b), from - w[1])
+    p = packed(r, b)
+    c = _crc_more(r, _crc_more(r, 0xffffffff, h), p) ^ 0xffffffff
+    set4(s[S_ROWS][0], i + 20, c)
+    sink_put(r, h)
+    sink_put(r, p)
+}
+# What stands in front: its kind and length, and for a difference how far back the other object is
+fn _front(k, n, back) {
+    o = bytes(32)
+    o[0] = k << 4 | n & 15
+    n = n >> 4
+    at = 1
+    while n > 0 { o[at - 1] = o[at - 1] | 128 o[at] = n & 127 n = n >> 7 at += 1 }
+    if k == 6 {
+        t = bytes(12)
+        i = 11
+        t[i] = back & 127
+        back = back >> 7
+        while back > 0 { back -= 1 i -= 1 t[i] = 128 | back & 127 back = back >> 7 }
+        paste(o, at, t[i : 12])
+        at += 12 - i
+    }
+    return o[0 : at]
+}
+# CRC-32, by the function that all programs share. Its tables lie in r
+fn _crc_more(r, c, b) {
+    if kind(r[R_CRC]) != 2 {
+        t = bytes(4096)
+        for i in 0 .. 256 { v = i for k in 0 .. 8 { v = v >> 1 ^ (v & 1) * 0xedb88320 } set4(t, i * 4, v) }
+        for i in 256 .. 1024 { v = get4(t, i * 4 - 1024) set4(t, i * 4, get4(t, (v & 255) * 4) ^ v >> 8) }
+        r[R_CRC] = t
+    }
+    return host(5, "crc32", r[R_CRC], b, c)
+}
+fn crc_of(r, b) { return _crc_more(r, 0xffffffff, b) ^ 0xffffffff }
+
+# ---- The end. came 1: the pack came from somewhere else, and its last 20 bytes are its checksum. 0: it was made here, so its number of objects and its
+# checksum are still missing. Returns the name of its file without .pack
+fn sink_end(r, came) {
+    s = r[R_SINK]
+    f = join(r[R_GIT], "/objects/pack/")
+    if s[S_PARTS] == 0 {
+        n = s[S_FILL]
+        b = s[S_BUF][0 : n]
+        if came { sum = sha1(b[0 : n - 20]) if sum != b[n - 20 : n] { return _damaged(r) } b = join(b) }
+        else { set4b(b, 8, s[S_N]) sum = sha1(b) b = join(b, sum) }
+        name = join(f, "pack-", hex(sum))
+        if not p_write(r, join(name, ".pack"), b) { return quit(r, "The disk is full, or cannot be written to. Nothing in the repository has changed.") }
+        s[S_SUM] = join(sum)
+        return name
+    }
+    if s[S_FILL] > 0 { _part_out(r, s) }
+    if not p_big(r, join(f, "tmp_new.pack"), s[S_SIZE] + 20 * (1 - came)) { return quit(r, "There is not enough room on the disk for this. Nothing in the repository has changed.") }
+    h = sha_new()
+    rest = store(256)
+    for k in 0 .. s[S_PARTS] { _joined(r, s, k, pair_of(h, pair_of(rest, came))) }
+    x = all_in(rest)
+    if came { sum = sha_end(h, x[0 : len(x) - 20]) if sum != x[len(x) - 20 : len(x)] { return _damaged(r) } } else { sum = sha_end(h, x) }
+    if not came { k = _last_piece(r, s, sum) if not k { return quit(r, "The disk is full, or cannot be written to. Nothing in the repository has changed.") } }
+    if not p_big_end(r) { return quit(r, "The disk is full, or cannot be written to. Nothing in the repository has changed.") }
+    name = join(f, "pack-", hex(sum))
+    if not p_rename(r, join(f, "tmp_new.pack"), join(name, ".pack")) { return quit(r, "A file that was just written cannot get its name") }
+    for k in 0 .. s[S_PARTS] { p_remove(r, sink_name(r, k), 0) }
+    s[S_SUM] = join(sum)
+    return name
+}
+fn pair_of(a, b) { l = list(2) l[0] = a l[1] = b return l }
+fn _damaged(r) { sink_gone(r) return quit(r, "What came is damaged: its checksum is wrong. Nothing in the repository has changed. Please try it again.") }
+# The last piece of a pack that is made here waits until its checksum is known, because every piece but the last has to be a multiple of 4096 bytes long
+fn _joined(r, s, k, w) {
+    b = p_read(r, sink_name(r, k))
+    if kind(b) != 2 { return quit(r, "A file that was just written cannot be read") }
+    if k == 0 and not w[1][1] { b = join(b) set4b(b, 8, s[S_N]) }
+    rest = w[1][0]
+    d = join(all_in(rest), b)
+    keep = 20 * w[1][1]
+    n = most(len(d) - keep, 0) & -64
+    sha_more(w[0], d[0 : n])
+    rest[1] = 0
+    stored(rest, d[n : len(d)])
+    if k + 1 < s[S_PARTS] or w[1][1] { if not p_piece(r, b) { return quit(r, "The disk is full, or cannot be written to. Nothing in the repository has changed.") } }
+}
+fn _last_piece(r, s, sum) { b = p_read(r, sink_name(r, s[S_PARTS] - 1)) if s[S_PARTS] == 1 { b = join(b) set4b(b, 8, s[S_N]) } return p_piece(r, join(b, sum)) }
+
+# ---- The index: for each object, in the order of the ids, where it is. With it the pack counts
+fn index_out(r, name) {
+    s = r[R_SINK]
+    n = s[S_N]
+    t = s[S_ROWS][0]
+    k = bytes(n * 8 + 8)
+    for i in 0 .. n { set8(k, i * 8, i * OROW | 20 << 32) }
+    sort_names(t, k, n)
+    far = 0
+    for i in 0 .. n { far += get8(t, i * OROW + 24) >> 31 != 0 }
+    o = bytes(1032 + n * 28 + far * 8 + 40)
+    set4b(o, 0, 0xff744f63)
+    set4b(o, 4, 2)
+    far = 0
+    for i in 0 .. n {
+        a = get8(k, i * 8) & 0xffffffff
+        paste(o, 1032 + i * 20, t[a : a + 20])
+        set4b(o, 8 + t[a] * 4, i + 1)
+        set4b(o, 1032 + n * 20 + i * 4, get4(t, a + 20))
+        v = get8(t, a + 24)
+        if v >> 31 { x = 1032 + n * 28 + far * 8 set4b(o, x, v >> 32) set4b(o, x + 4, v & 0xffffffff) v = 0x80000000 | far far += 1 }
+        set4b(o, 1032 + n * 24 + i * 4, v)
+    }
+    for i in 1 .. 256 { if get4b(o, 8 + i * 4) == 0 { set4b(o, 8 + i * 4, get4b(o, 4 + i * 4)) } }
+    e = len(o) - 40
+    paste(o, e, s[S_SUM])
+    paste(o, e + 20, sha1(o[0 : e + 20]))
+    if not p_write(r, join(name, ".idx"), o) { return quit(r, "The disk is full, or cannot be written to. Nothing in the repository has changed.") }
+    r[R_SINK] = nil
+    r[R_COMING] = nil
+    p = list(4)
+    p[P_NAME] = name
+    p[P_IDS] = o
+    p[P_N] = n
+    p[P_SIZE] = get8(p_facts(r, join(name, ".pack")), 1)
+    pack_more(r, p)
+}
+# A pack that was made here is finished. How many objects it has
+fn sink_done(r) { n = r[R_SINK][S_N] if n == 0 { sink_gone(r) return 0 } index_out(r, sink_end(r, 0)) return n }
+
+# ---- A pack that came from somewhere else is gone through once: every object is unpacked and gets the id that its bytes give it. What is built from others comes
+# after those, always the deepest first, because what it is built from was just there
+fn pack_came(r) {
+    s = r[R_SINK]
+    if s[S_SIZE] < 32 { return quit(r, "What came is no pack. Nothing in the repository has changed.") }
+    name = sink_end(r, 1)
+    p = list(4)
+    p[P_NAME] = name
+    p[P_SIZE] = s[S_SIZE]
+    p[P_N] = 0
+    k = pack_more(r, p) << P_FAR
+    h = piece_at(r, k, 12)
+    if h[0 : 4] != "PACK" or get4b(h, 4) != 2 and get4b(h, 4) != 3 { return _not_so(r, name, "it is no pack") }
+    n = get4b(h, 8)
+    if n > s[S_SIZE] { return _not_so(r, name, "it makes no sense") }
+    s[S_ROWS] = store(n * OROW + OROW)
+    s[S_N] = n
+    r[R_COMING] = ids(n + 16)
+    at = 12
+    for i in 0 .. n { at = _one_seen(r, s, k, at) }
+    if at + 20 != s[S_SIZE] { return _not_so(r, name, "it is longer than what is in it") }
+    _families(r, s)
+    done = 0
+    for i in 0 .. n { b = s[S_ROWS][0] if get4(b, i * OROW + 32) < 5 { done += 1 done += _children(r, s, k, i) } }
+    if done != n { return _not_so(r, name, "objects are built from others that are not in it") }
+    index_out(r, name)
+    return n
+}
+fn _not_so(r, name, why) { p_remove(r, join(name, ".pack"), 0) return quit(r, join("What came is damaged: ", why, ". Nothing in the repository has changed. Please try it again.")) }
+# The object at `at`: a row for it, and where the next one begins
+fn _one_seen(r, s, k, at) {
+    i = room(s[S_ROWS], OROW)
+    b = s[S_ROWS][0]
+    what = head_at(r, k | at)
+    h = r[R_HEAD]
+    n = get8(h, 8)
+    from = get8(h, 16) - k
+    o = unpacked_at(r, k | from, n)
+    if kind(o) != 2 { return _not_so(r, r[R_PACKS][k >> P_FAR][P_NAME], "an object cannot be unpacked") }
+    e = from + r[R_USED]
+    set8(b, i + 24, at)
+    set4(b, i + 32, what)
+    if what == 6 { set8(b, i + 44, get8(h, 24) - k) }
+    if what == 7 { paste(b, i + 44, h[32 : 52]) }
+    if what < 5 { id = id_of(what, o) paste(b, i, id) ids_put(r[R_COMING], id, at) }
+    set4(b, i + 20, crc_of(r, piece_at(r, k | at, e - at)[0 : e - at]))
+    return e
+}
+# Everybody finds those that are built from it
+fn _families(r, s) {
+    b = s[S_ROWS][0]
+    n = s[S_N]
+    m = 0
+    for i in 0 .. n {
+        a = i * OROW
+        w = get4(b, a + 32)
+        if w == 7 { m += 1 }
+        if w != 6 { continue }
+        f = _row_at(b, n, get8(b, a + 44))
+        if f < 0 { continue }
+        set4(b, a + 40, get4(b, f * OROW + 36))
+        set4(b, f * OROW + 36, i + 1)
+    }
+    # those that name an id: in the order of these ids, so that they are found when it is known
+    k = bytes(m * 8 + 8)
+    m = 0
+    for i in 0 .. n { if get4(b, i * OROW + 32) == 7 { set8(k, m * 8, i * OROW + 44 | 20 << 32) m += 1 } }
+    sort_names(b, k, m)
+    s[S_NAMED] = k[0 : m * 8]
+}
+# The object that begins at `at`: they stand in the order of their places
+fn _row_at(b, n, at) {
+    a = 0
+    while a < n { m = a + n >> 1 v = get8(b, m * OROW + 24) if v == at { return m } if v < at { a = m + 1 } else { n = m } }
+    return -1
+}
+fn _first_named(b, k, id) {
+    a = 0
+    n = len(k) / 8
+    while a < n { m = a + n >> 1 p = get8(k, m * 8) & 0xffffffff if order(b[p : p + 20], id) < 0 { a = m + 1 } else { n = m } }
+    return a
+}
+# All that are built from object i, and all that are built from those. How many
+fn _children(r, s, k, i) {
+    t = store(256)
+    _push_children(s, t, i)
+    n = 0
+    while t[1] > 0 {
+        t[1] = t[1] - 4
+        i = get4(t[0], t[1])
+        b = s[S_ROWS][0]
+        if get4(b, i * OROW + 32) < 5 { continue }
+        _child(r, s, k, i)
+        n += 1
+        _push_children(s, t, i)
+    }
+    return n
+}
+fn _child(r, s, k, i) {
+    b = s[S_ROWS][0]
+    at = get8(b, i * OROW + 24)
+    v = packed_view(r, k | at)
+    id = id_of(r[R_KIND], v)
+    paste(b, i * OROW, id)
+    set4(b, i * OROW + 32, r[R_KIND])
+    ids_put(r[R_COMING], id, at)
+}
+fn _push_children(s, t, i) {
+    b = s[S_ROWS][0]
+    c = get4(b, i * OROW + 36)
+    while c > 0 { at = room(t, 4) set4(t[0], at, c - 1) c = get4(b, (c - 1) * OROW + 40) }
+    k = s[S_NAMED]
+    if len(k) == 0 { return 0 }
+    id = b[i * OROW : i * OROW + 20]
+    a = _first_named(b, k, id)
+    while a * 8 < len(k) { p = get8(k, a * 8) & 0xffffffff if b[p : p + 20] != id { break } at = room(t, 4) set4(t[0], at, p / OROW) a += 1 }
+}
+
+# ---- Objects that are stored while many come at once go into a pack, because each file takes one of the places this system has for files
+fn pack_begin(r) { sink_begin(r) }
+fn pack_done(r) { sink_done(r) }
+fn object_kept(r, k, b) {
+    if kind(r[R_SINK]) != 3 { return object_new(r, k, b) }
+    id = id_of(k, b)
+    if ids_get(r[R_SINK][S_IDS], id) >= 0 { return id }
+    if is_here(r, id) { return id }
+    sink_object(r, k, b, pair_of(id, 0))
+    return id
+}
+
+# ---- What is different: orders that make b from a, or nil if that takes more than `most_` bytes. Places in a are found by 16 bytes that are the same
+fn delta_of(a, b, most_) {
+    if len(a) < 16 or len(b) < 16 { return nil }
+    k = 256
+    while k < len(a) / 8 { k = k * 2 }
+    t = bytes(k * 4)
+    i = (len(a) - 16) / 16 * 16
+    while i >= 0 { h = _mix(a, i) & k - 1 set4(t, h * 4, i + 1) i -= 16 }
+    o = bytes(most_ + 64)
+    n = _size_out(o, _size_out(o, 0, len(a)), len(b))
+    x = list(4)
+    x[0] = a
+    x[1] = b
+    x[2] = o
+    x[3] = most_
+    i = 0
+    new = 0
+    while i + 16 <= len(b) {
+        p = get4(t, (_mix(b, i) & k - 1) * 4) - 1
+        if p < 0 { i += 1 continue }
+        if a[p : p + 16] != b[i : i + 16] { i += 1 continue }
+        v = _match(a, b, p | i << 32, new)
+        l = v & 0xffffffff
+        back = v >> 32
+        n = _new_bytes(x, n, new, i - back)
+        if n < 0 { return nil }
+        n = _copied_bytes(x, n, p - back, l + back)
+        if n < 0 { return nil }
+        i += l
+        new = i
+    }
+    n = _new_bytes(x, n, new, len(b))
+    if n < 0 { return nil }
+    return o[0 : n]
+}
+fn _mix(b, i) { h = mul64(get8(b, i) ^ get8(b, i + 8) << 1, 0x9e3779b97f4a7c1) return h >> 24 & 0xffffffff }
+fn _size_out(o, n, v) { while v > 127 { o[n] = v & 127 | 128 v = v >> 7 n += 1 } o[n] = v return n + 1 }
+# How many bytes are the same from here on | and how many before << 32, but not before `new`
+fn _match(a, b, w, new) {
+    p = w & 0xffffffff
+    i = w >> 32
+    l = 16
+    while p + l + 8 <= len(a) and i + l + 8 <= len(b) { if get8(a, p + l) != get8(b, i + l) { break } l += 8 }
+    while p + l < len(a) and i + l < len(b) { if a[p + l] != b[i + l] { break } l += 1 }
+    k = 0
+    while p - k > 0 and i - k > new { if a[p - k - 1] != b[i - k - 1] { break } k += 1 }
+    return l | k << 32
+}
+fn _new_bytes(x, n, from, to) {
+    o = x[2]
+    while from < to {
+        k = least(to - from, 127)
+        if n + k + 1 > x[3] { return -1 }
+        o[n] = k
+        paste(o, n + 1, x[1][from : from + k])
+        n += k + 1
+        from += k
+    }
+    return n
+}
+fn _copied_bytes(x, n, from, l) {
+    o = x[2]
+    while l > 0 {
+        k = least(l, 65536)
+        if n + 8 > x[3] { return -1 }
+        c = 128
+        e = n + 1
+        v = from
+        for i in 0 .. 4 { if v & 255 { o[e] = v & 255 e += 1 c = c | 1 << i } v = v >> 8 }
+        v = k & 0xffff
+        for i in 4 .. 6 { if v & 255 { o[e] = v & 255 e += 1 c = c | 1 << i } v = v >> 8 }
+        o[n] = c
+        n = e
+        from += k
+        l -= k
+    }
+    return n
+}
+
+# ---- Many objects go into one pack, and those that are alike as what is different from another one. l: 32 bytes for each: its id, 20 what it is, 24 a number made
+# from its name, 28 how long. The same names stand together, the longer ones first, and each is compared with the eight before it
+const TRIES = 8
+fn objects_out(r, l) {
+    n = len(l) / 32
+    k = bytes(n * 8 + 8)
+    s = bytes(n * 16)
+    for i in 0 .. n {
+        set4b(s, i * 16, get4(l, i * 32 + 20))
+        set4b(s, i * 16 + 4, get4(l, i * 32 + 24))
+        set4b(s, i * 16 + 8, 0xffffffff - get4(l, i * 32 + 28))
+        set4b(s, i * 16 + 12, i)
+        set8(k, i * 8, i * 16 | 16 << 32)
+    }
+    sort_names(s, k, n)
+    # the last ones that were written: their bytes in a store that is used again and again, 40 bytes about each: what, where in the store, how long, where in the pack, how deep
+    w = list(3)
+    w[0] = bytes(TRIES * 40)
+    w[1] = bytes(16777216)
+    w[2] = 0
+    for i in 0 .. n { x = get4b(s, (get8(k, i * 8) & 0xffffffff) + 12) _object_out(r, l[x * 32 : x * 32 + 32], w, i) }
+}
+fn _object_out(r, x, w, i) {
+    id = x[0 : 20]
+    if ids_get(r[R_SINK][S_IDS], id) >= 0 { return 0 }
+    b = object(r, id)
+    k = r[R_KIND]
+    from = r[R_SINK][S_SIZE]
+    deep = 0
+    best = nil
+    if len(b) >= 64 and len(b) <= 2097152 and k != COMMIT { best = _smallest(w, k, b) }
+    if kind(best) == 3 { deep = best[2] + 1 sink_object(r, k, best[0], pair_of(id, best[1])) } else { sink_object(r, k, b, pair_of(id, 0)) }
+    if len(b) > 2097152 or k == COMMIT { return 0 }
+    # it takes the place of the oldest one
+    at = i % TRIES * 2097152
+    paste(w[1], at, b)
+    q = w[0][i % TRIES * 40 : i % TRIES * 40 + 40]
+    set8(q, 0, k)
+    set8(q, 8, at)
+    set8(q, 16, len(b))
+    set8(q, 24, from)
+    set8(q, 32, deep)
+}
+# The shortest way to say b by one of the last ones: [orders, where that one is in the pack, how deep it is], or nil
+fn _smallest(w, k, b) {
+    limit = len(b) / 2 - 20
+    best = list(3)
+    for t in 0 .. TRIES {
+        q = w[0][t * 40 : t * 40 + 40]
+        if get8(q, 0) != k or get8(q, 32) > 40 { continue }
+        a = w[1][get8(q, 8) : get8(q, 8) + get8(q, 16)]
+        if len(a) > len(b) * 32 or len(b) > len(a) * 32 { continue }
+        d = delta_of(a, b, limit)
+        if kind(d) == 2 { limit = len(d) best[0] = d best[1] = get8(q, 24) best[2] = get8(q, 32) }
+    }
+    if kind(best[0]) != 2 { return nil }
+    return best
+}
+fn name_number(n) { h = 0 for i in 0 .. len(n) { if n[i] > ' ' { h = (h >> 2) + (n[i] << 24) & 0xffffffff } } return h }
+
+# ---- gc: all loose objects become one pack. Every single one is read again from the pack before its file goes. Nothing is thrown away, also not what no
+# branch leads to
+fn cmd_gc(r) {
+    needs_repository(r)
+    quiet = opt2(r, "-q", "--quiet")
+    auto = opt(r, "--auto")
+    opt(r, "--prune=now")
+    no_more_options(r)
+    if auto { if count_loose(r) < 1000 { return 0 } }
+    n = pack_loose(r)
+    if not quiet { if n == 0 { line(r, "There is nothing to tidy up.") } else { line(r, join(many(n, "object is", "objects are"), " in one file now, and no longer in single ones.")) } }
+    return 0
+}
+# About how many: one folder of 256 is counted
+fn count_loose(r) { l = p_list(r, join(r[R_GIT], "/objects/17")) if kind(l) != 2 { return 0 } n = 0 at = 0 while at < len(l) { n += 1 at = after(l, at) } return n * 256 }
+fn pack_loose(r) {
+    s = store(32 * 1024)
+    for i in 0 .. 256 { _loose_list(r, i, s) }
+    if s[1] == 0 { return 0 }
+    sink_begin(r)
+    objects_out(r, all_in(s))
+    n = sink_done(r)
+    p = r[R_PACKS][r[R_PACKN] - 1]
+    for i in 0 .. s[1] / 32 {
+        id = s[0][i * 32 : i * 32 + 20]
+        k = index_from(p, id)
+        ok = 0
+        if k < p[P_N] { if index_id(p[P_IDS], k) == id { b = packed_view(r, r[R_PACKN] - 1 << P_FAR | index_place(p, k)) ok = id_of(r[R_KIND], b) == id } }
+        if not ok { return quit(r, "An object cannot be read back from the new file. The single files were left as they are.") }
+    }
+    for i in 0 .. s[1] / 32 { p_remove(r, loose_name(r, s[0][i * 32 : i * 32 + 20]), 0) }
+    r[R_LOOSE] = nil
+    return n
+}
+fn _loose_list(r, i, s) {
+    d = bytes(1)
+    d[0] = i
+    h = hex(d)
+    l = p_list(r, join(r[R_GIT], "/objects/", h))
+    if kind(l) != 2 { return 0 }
+    at = 0
+    while at < len(l) {
+        x = listed(l, at)
+        at = after(l, at)
+        if len(x) != 38 { continue }
+        id = unhex(join(h, x))
+        if kind(id) != 2 { continue }
+        b = object(r, id)
+        a = room(s, 32)
+        paste(s[0], a, id)
+        set4(s[0], a + 20, r[R_KIND])
+        set4(s[0], a + 24, 0)
+        set4(s[0], a + 28, least(len(b), 0x7fffffff))
+    }
+}

@@ -1,0 +1,459 @@
+# Joining two lines of work. For each file there is what both had (the base), what we have and what they have. What only one side changed is taken from there.
+# Where both changed something, their lines are put together, and where both changed the same lines both stand in the file between marks, for the person to decide.
+use base, objects, refs, rev, history, table, index, paths, walk, words, diff, show, renames, work, cmd_look, cmd_make
+const J_LABELS = 0      # what stands behind the marks: ours, theirs
+const J_CHANGES = 1     # what will be different from ours: a table of changes
+const J_STAGES = 2      # files with a conflict: a table, up to three rows for each
+const J_SAYS = 3        # what the person is told about them
+const J_BAD = 4         # how many conflicts there are
+const J_DEEP = 5        # 1: this is only about the base of another merge
+# The trees base, ours and theirs (nil: nothing) become one. j gets what came of it
+fn joined(r, trees, labels, deep) {
+    j = list(6)
+    j[J_LABELS] = labels
+    j[J_CHANGES] = table(64)
+    j[J_STAGES] = table(16)
+    j[J_SAYS] = store(512)
+    j[J_BAD] = 0
+    j[J_DEEP] = deep
+    a = table(64)
+    tree_changes(r, pair(trees[0], trees[1]), a, nil)
+    b = table(64)
+    tree_changes(r, pair(trees[0], trees[2]), b, nil)
+    # a file that got another name on one side and was changed on the other one goes on under its new name
+    a = renamed_too(r, in_order(a))
+    b = renamed_too(r, in_order(b))
+    w = _renames_followed(r, a, b, j)
+    a = w[0]
+    b = w[1]
+    x = 0
+    y = 0
+    while y < b[T_N] {
+        n = name_at(b, y)
+        while x < a[T_N] { if order(name_at(a, x), n) >= 0 { break } x += 1 }
+        i = -1
+        if x < a[T_N] { if name_at(a, x) == n { i = x } }
+        _one_name(r, j, a, pair(i, pair(b, y)))
+        y += 1
+    }
+    _in_each_other(r, a, b)
+    j[J_CHANGES] = in_order(j[J_CHANGES])
+    j[J_STAGES] = in_order(j[J_STAGES])
+    return j
+}
+fn renamed_too(r, c) { return renamed(r, c) }
+# One side has a file where the other one has a folder now
+fn _in_each_other(r, a, b) {
+    for i in 0 .. a[T_N] { if mode_at(a, i) != 0 { _no_folder(r, b, name_at(a, i)) } }
+    for i in 0 .. b[T_N] { if mode_at(b, i) != 0 { _no_folder(r, a, name_at(b, i)) } }
+}
+fn _no_folder(r, t, n) {
+    i = row_from(t, join(n, "/"))
+    x = join(n, "/")
+    while i < t[T_N] {
+        if not starts(name_at(t, i), x) { return 0 }
+        if mode_at(t, i) != 0 { return quit(r, join("These two cannot be joined here: on one side ", n, " is a file, and on the other side a folder. Nothing was changed. Rename one of them first and commit that, then try it again.")) }
+        i += 1
+    }
+}
+# Rows R become a file that is gone and one that is new, but with the new names everybody follows: what the other side did to the old name happens to the new one
+fn _renames_followed(r, a, b, j) {
+    x = _plain_rows(a)
+    y = _plain_rows(b)
+    _follow_names(r, a, y, x)
+    _follow_names(r, b, x, y)
+    return pair(in_order(x), in_order(y))
+}
+fn _plain_rows(c) {
+    o = table(c[T_N] + 8)
+    for i in 0 .. c[T_N] {
+        if what_at(c, i) != 'R' { row_copied(o, c, i) continue }
+        old = both(old_mode(c, i), old_id(c, i))
+        change(o, old_name(c, i), old, nil)
+        change(o, name_at(c, i), nil, both(mode_at(c, i), id_at(c, i)))
+    }
+    return in_order(o)
+}
+# c: the changes of one side with its new names, other: those of the other side, own: those of c with plain rows. Where one side only gave a file another name and
+# the other side changed it, both are about the new name from now on
+fn _follow_names(r, c, other, own) {
+    n = c[T_N]
+    for i in 0 .. n {
+        if what_at(c, i) != 'R' { continue }
+        k = row_called(other, old_name(c, i))
+        if k < 0 { continue }
+        if what_at(other, k) != 'M' or flags_at(other, k) & GONE { continue }
+        if row_called(other, name_at(c, i)) >= 0 { continue }
+        base_ = both(old_mode(other, k), join(old_id(other, k)))
+        new = both(mode_at(other, k), join(id_at(other, k)))
+        flag_row(other, k, GONE)
+        change(other, join(name_at(c, i)), base_, new)
+        # on this side the old name goes, and the new one began as what both had
+        m = row_called(own, name_at(c, i))
+        if m >= 0 { paste(row(own, m), D_MODE, base_) set4(row(own, m), D_WHAT, 'M') }
+        change(other, join(old_name(c, i)), base_, nil)
+    }
+}
+fn _side(c, i) { if i < 0 { return nil } if mode_at(c, i) == 0 { return nil } return both(mode_at(c, i), join(id_at(c, i))) }
+# File y of b, which they changed. w[0]: the row in which we changed it, or -1
+fn _one_name(r, j, a, w) {
+    b = w[1][0]
+    y = w[1][1]
+    n = join(name_at(b, y))
+    theirs = _side(b, y)
+    base_ = nil
+    if old_mode(b, y) != 0 { base_ = both(old_mode(b, y), join(old_id(b, y))) }
+    if w[0] < 0 { change(j[J_CHANGES], n, base_, theirs) return 0 }
+    ours = _side(a, w[0])
+    if kind(ours) == 2 and kind(theirs) == 2 { if ours == theirs { return 0 } }
+    if kind(ours) != 2 and kind(theirs) != 2 { return 0 }
+    x = list(4)
+    x[0] = base_
+    x[1] = ours
+    x[2] = theirs
+    x[3] = n
+    if kind(ours) == 2 and kind(theirs) == 2 { return _both_changed(r, j, x) }
+    # one side deleted it, and the other one changed it: the file stays, and the person decides
+    if j[J_DEEP] { if kind(ours) != 2 { change(j[J_CHANGES], n, nil, base_) } else { change(j[J_CHANGES], n, ours, base_) } return 0 }
+    _stages(j, x)
+    if kind(ours) == 2 { _tell(j, join("CONFLICT: ", n, " was deleted in ", j[J_LABELS][1], join(" and changed in ", j[J_LABELS][0], ". It was left in the folder"))) }
+    else { _tell(j, join("CONFLICT: ", n, " was deleted in ", j[J_LABELS][0], join(" and changed in ", j[J_LABELS][1], ". It is in the folder again"))) change(j[J_CHANGES], n, nil, theirs) }
+}
+fn _tell(j, t) { stored(j[J_SAYS], t) stored(j[J_SAYS], "\n") j[J_BAD] = j[J_BAD] + 1 }
+fn _stages(j, x) {
+    for s in 0 .. 3 { if kind(x[s]) == 2 { k = row_new(j[J_STAGES], x[3], get4(x[s], 0), x[s][4 : 24]) set4(row(j[J_STAGES], k), W_STAGE, s + 1) } }
+}
+fn _both_changed(r, j, x) {
+    base_ = x[0]
+    a = get4(x[1], 0)
+    b = get4(x[2], 0)
+    o = 0
+    if kind(base_) == 2 { o = get4(base_, 0) }
+    n = x[3]
+    # the mark that a file is a program: whoever changed it decides
+    m = a
+    if a == o { m = b }
+    if a >> 12 != b >> 12 or a >> 12 != 8 {
+        _stages(j, x)
+        _tell(j, join("CONFLICT: ", n, " is something else on each side (a file, a link, or a repository of its own). Ours was left in the folder"))
+        return 0
+    }
+    if x[1][4 : 24] == x[2][4 : 24] { change(j[J_CHANGES], n, x[1], both(m, x[1][4 : 24])) return 0 }
+    if kind(base_) == 2 {
+        if base_[4 : 24] == x[1][4 : 24] { change(j[J_CHANGES], n, x[1], both(m, x[2][4 : 24])) return 0 }
+        if base_[4 : 24] == x[2][4 : 24] { if m != a { change(j[J_CHANGES], n, x[1], both(m, x[1][4 : 24])) } return 0 }
+    }
+    p = ""
+    if o >> 12 == 8 { p = object_as(r, base_[4 : 24], BLOB) }
+    q = object_as(r, x[1][4 : 24], BLOB)
+    s = object_as(r, x[2][4 : 24], BLOB)
+    if is_binary(p) or is_binary(q) or is_binary(s) {
+        if j[J_DEEP] { return 0 }
+        _stages(j, x)
+        _tell(j, join("CONFLICT: both sides changed ", n, ", and it is no text. Ours was left in the folder. Take the other one with: git checkout --theirs ", n))
+        return 0
+    }
+    t = texts_joined(p, q, s, j[J_LABELS])
+    id = object_new(r, BLOB, t[0])
+    change(j[J_CHANGES], n, x[1], both(m, id))
+    if t[1] == 0 or j[J_DEEP] { return 0 }
+    _stages(j, x)
+    if kind(base_) == 2 { _tell(j, join("CONFLICT: both sides changed ", n, ". Look for <<<<<<< in it")) } else { _tell(j, join("CONFLICT: both sides made ", n, " new. Look for <<<<<<< in it")) }
+}
+
+# ---- Three texts become one. Returns [the text, how many conflicts are in it]
+const Q_O = 0           # what was written so far
+const Q_A = 1           # what we changed: see diff.txt. The base is its first text
+const Q_B = 2           # what they changed
+const Q_LABELS = 3
+const Q_BAD = 4
+fn texts_joined(base_, ours, theirs, labels) {
+    q = list(5)
+    q[Q_O] = store(len(ours) + len(theirs) + 256)
+    q[Q_A] = diff_of(base_, ours, 0)
+    q[Q_B] = diff_of(base_, theirs, 0)
+    q[Q_LABELS] = labels
+    q[Q_BAD] = 0
+    m = _regions(q)
+    _settle(q, m)
+    return pair(join(all_in(q[Q_O])), q[Q_BAD])
+}
+# Where something is different from the base: 28 bytes each: what: 1 ours, 2 theirs, 3 both, 0 the same in both | lines of the base from, to | of ours | of theirs
+const REGION = 28
+fn _region(o, what, w, x) { at = room(o, REGION) b = o[0] set4(b, at, what) for i in 0 .. 2 { set4(b, at + 4 + i * 4, w[i]) set4(b, at + 12 + i * 4, x[0][i]) set4(b, at + 20 + i * 4, x[1][i]) } }
+fn _regions(q) {
+    a = changes_in(q[Q_A])
+    b = changes_in(q[Q_B])
+    o = store(1024)
+    i = 0
+    k = 0
+    # how far ours and theirs are ahead of the base
+    da = 0
+    db = 0
+    while i < len(a) or k < len(b) {
+        w = _together_from(a, b, i, k)
+        na = _ahead(a, i, w[2])
+        nb = _ahead(b, k, w[3])
+        x = pair(pair(w[0] + da, w[1] + da + na), pair(w[0] + db, w[1] + db + nb))
+        _region(o, (w[2] > i) | (w[3] > k) << 1, w, x)
+        da += na
+        db += nb
+        i = w[2]
+        k = w[3]
+    }
+    return all_in(o)
+}
+fn _ahead(a, i, e) { n = 0 while i < e { n += get4(a, i + 12) - get4(a, i + 4) i += 16 } return n }
+# The next group of changes that touch each other: lines of the base from, to, and where the changes of both sides go on
+fn _together_from(a, b, i, k) {
+    if k >= len(b) { first = 0 } else if i >= len(a) { first = 1 } else { first = get4(b, k) < get4(a, i) }
+    if first { from = get4(b, k) to = from + get4(b, k + 4) k += 16 } else { from = get4(a, i) to = from + get4(a, i + 4) i += 16 }
+    loop {
+        more = 0
+        if i < len(a) { if get4(a, i) <= to { to = most(to, get4(a, i) + get4(a, i + 4)) i += 16 more = 1 } }
+        if k < len(b) { if get4(b, k) <= to { to = most(to, get4(b, k) + get4(b, k + 4)) k += 16 more = 1 } }
+        if not more { break }
+    }
+    o = list(4)
+    o[0] = from
+    o[1] = to
+    o[2] = i
+    o[3] = k
+    return o
+}
+fn _settle(q, m) {
+    o = q[Q_O]
+    a = q[Q_A]
+    b = q[Q_B]
+    at = 0
+    i = 0
+    while i < len(m) {
+        x = m[i : i + REGION]
+        _copy(o, a, 0, pair(at, get4(x, 4)))
+        what = get4(x, 0)
+        if what == 1 { _copy(o, a, 1, pair(get4(x, 12), get4(x, 16))) }
+        if what == 2 { _copy(o, b, 1, pair(get4(x, 20), get4(x, 24))) }
+        if what == 3 { _both_here(q, pair(get4(x, 12), get4(x, 16)), pair(get4(x, 20), get4(x, 24))) }
+        at = get4(x, 8)
+        i += REGION
+    }
+    _copy(o, a, 0, pair(at, a[D_AN]))
+}
+# Lines of the first (0) or second (1) text of d
+fn _copy(o, d, second, w) {
+    if w[0] >= w[1] { return 0 }
+    s = d[D_AL + second]
+    stored(o, d[second][get4(s, w[0] * 4) : get4(s, w[1] * 4)])
+}
+fn _lines_of(d, second, w) { s = d[D_AL + second] return d[second][get4(s, w[0] * 4) : get4(s, w[1] * 4)] }
+fn _some(d, w) { s = d[D_BL] return d[D_B][get4(s, w[0] * 4) : get4(s, w[1] * 4)] }
+# Both sides changed the same place. Lines that both have there now are no conflict: what is left between them is. Conflicts with less than four lines between
+# them are easier to read as one
+fn _both_here(q, x, y) {
+    o = q[Q_O]
+    a = _some(q[Q_A], x)
+    b = _some(q[Q_B], y)
+    if a == b { stored(o, a) return 0 }
+    d = diff_of(a, b, 0)
+    s = changes_in(d)
+    # nothing in common on one of the sides
+    if d[D_AN] == 0 or d[D_BN] == 0 { _marked(q, a, b) return 0 }
+    at = 0
+    i = 0
+    while i < len(s) {
+        e = i + 16
+        while e < len(s) { if get4(s, e) - get4(s, e - 16) - get4(s, e - 12) > 3 { break } e += 16 }
+        _copy(o, d, 0, pair(at, get4(s, i)))
+        to = get4(s, e - 16) + get4(s, e - 12)
+        x = pair(get4(s, i), to)
+        y = pair(get4(s, i + 8), get4(s, e - 8) + get4(s, e - 4))
+        _marked(q, _lines_of(d, 0, x), _lines_of(d, 1, y))
+        at = to
+        i = e
+    }
+    _copy(o, d, 0, pair(at, d[D_AN]))
+}
+fn _marked(q, a, b) {
+    o = q[Q_O]
+    q[Q_BAD] = q[Q_BAD] + 1
+    end = "\n"
+    if _ends_so(a) or _ends_so(b) or _ends_so(q[Q_A][D_A]) and len(a) + len(b) == 0 { end = "\r\n" }
+    stored(o, join("<<<<<<< ", q[Q_LABELS][0], end))
+    stored(o, a)
+    if len(a) > 0 { if a[len(a) - 1] != '\n' { stored(o, end) } }
+    stored(o, join("=======", end))
+    stored(o, b)
+    if len(b) > 0 { if b[len(b) - 1] != '\n' { stored(o, end) } }
+    stored(o, join(">>>>>>> ", q[Q_LABELS][1], end))
+}
+fn _ends_so(a) { return ends(a, "\r\n") }
+
+# ---- The base of two commits. If there are several, they are joined first, and theirs too
+fn base_tree(r, a, b, depth) {
+    c = bases(r, a, b)
+    if len(c) == 0 { return nil }
+    t = join(tree_at(r, c[0 : 20]))
+    if len(c) == 20 or depth > 8 { return t }
+    i = 20
+    x = join(c[0 : 20])
+    while i < len(c) {
+        y = c[i : i + 20]
+        k = list(3)
+        k[0] = base_tree(r, x, y, depth + 1)
+        k[1] = t
+        k[2] = tree_at(r, y)
+        j = joined(r, k, pair("Temporary merge branch 1", "Temporary merge branch 2"), 1)
+        t = join(tree_with(r, t, j[J_CHANGES]))
+        i += 20
+    }
+    return t
+}
+# The tree t with these changes
+fn tree_with(r, t, c) {
+    h = table_of(r, t)
+    for i in 0 .. c[T_N] { k = row_called(h, name_at(c, i)) if k >= 0 { flag_row(h, k, GONE) } }
+    n = h[T_N]
+    for i in 0 .. c[T_N] { if mode_at(c, i) != 0 { row_new(h, name_at(c, i), mode_at(c, i), id_at(c, i)) } }
+    return trees_from(r, in_order(h))
+}
+
+# ---- merge
+const M_NOFF = 1
+const M_ONLYFF = 2
+const M_QUIET = 4
+const M_NOCOMMIT = 8
+fn cmd_merge(r) {
+    needs_files(r)
+    spread(r, "qn", "m")
+    how = 0
+    if opt(r, "--no-ff") { how = how | M_NOFF }
+    if opt(r, "--ff-only") { how = how | M_ONLYFF }
+    if opt2(r, "-q", "--quiet") { how = how | M_QUIET }
+    if opt(r, "--no-commit") { how = how | M_NOCOMMIT }
+    opt2(r, "--ff", "--no-edit")
+    opt2(r, "--stat", "-n")
+    end = opt(r, "--abort")
+    go = opt(r, "--continue")
+    text = value2(r, "-m", "--message")
+    if opt(r, "--squash") { return quit(r, "git merge --squash is not supported here") }
+    no_more_options(r)
+    if end { return _give_up(r) }
+    if go { if not has(p_facts(r, ref_file(r, "MERGE_HEAD"))) { return quit(r, "There is no merge that could go on") } r[R_WORDN] = 1 return cmd_commit(r) }
+    n = names(r)
+    if n > 1 { return quit(r, "Only one branch at a time can be merged here: git merge BRANCH") }
+    t = ""
+    if n == 1 { t = word(r, 1) } else {
+        b = branch_now(r)
+        if kind(b) == 2 { u = upstream(r, b) if kind(u) == 2 { t = ref_short(u) } }
+        if len(t) == 0 { return quit(r, "Which branch? git merge BRANCH") }
+    }
+    id = commit_called(r, t)
+    if kind(text) == 2 { text = tidy_text(text) } else { text = _merge_text(r, t) }
+    return merged(r, id, pair(t, text), how)
+}
+fn _merge_text(r, t) {
+    x = ref_called(r, t)
+    b = branch_now(r)
+    into = ""
+    if kind(b) == 2 { if b != "main" and b != "master" { into = join(" into ", b) } } else { into = " into HEAD" }
+    if kind(x) != 2 { return join("Merge commit '", t, "'", join(into, "\n")) }
+    if starts(x, "refs/remotes/") { return join("Merge remote-tracking branch '", ref_short(x), "'", join(into, "\n")) }
+    if starts(x, "refs/tags/") { return join("Merge tag '", ref_short(x), "'", join(into, "\n")) }
+    if starts(x, "refs/heads/") { return join("Merge branch '", ref_short(x), "'", join(into, "\n")) }
+    return join("Merge commit '", t, "'", join(into, "\n"))
+}
+fn _give_up(r) {
+    if not has(p_facts(r, ref_file(r, "MERGE_HEAD"))) { return quit(r, "There is no merge that could be given up") }
+    # files that have nothing to do with the merge keep their changes
+    t = index(r)
+    h = table_of(r, head_tree(r))
+    c = table(64)
+    for i in 0 .. h[T_N] {
+        n = name_at(h, i)
+        k = row_called(t, n)
+        same = 0
+        if k >= 0 { if stage_at(t, k) == 0 { same = id_at(t, k) == id_at(h, i) and mode_at(t, k) == mode_at(h, i) } }
+        if not same { change(c, n, nil, both(mode_at(h, i), id_at(h, i))) }
+    }
+    for i in 0 .. t[T_N] { n = name_at(t, i) if row_called(h, n) < 0 and row_called(c, n) < 0 { change(c, n, both(mode_at(t, i), id_at(t, i)), nil) } }
+    carry_out(r, in_order(c), N_FORCE)
+    merge_over(r)
+    line(r, "The merge was given up. Everything is as it was before it.")
+    return 0
+}
+# Commit id is joined with ours. w: what it is called, and the text of the commit
+fn merged(r, id, w, how) {
+    if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) or conflicts(index(r)) > 0 { return quit(r, "Another merge is not finished. Finish it with git commit, or give it up with git merge --abort") }
+    x = foreign_work(r)
+    if kind(x) == 2 { return quit(r, join(x, " was begun with another git and is not finished. Please finish it there first.")) }
+    head = head_id(r)
+    if kind(head) != 2 { files_to_empty(r, id) move_head(r, id, join("merge ", w[0], ": Fast-forward")) return 0 }
+    if is_before(r, id, head) { if not how & M_QUIET { line(r, join("There is nothing to do: everything from ", w[0], " is here already.")) } return 0 }
+    if is_before(r, head, id) and not how & M_NOFF { return _forward_to(r, head, id, pair(w[0], how)) }
+    if how & M_ONLYFF { return quit(r, join("Both sides have commits that the other one does not have, so your branch cannot simply move on to ", w[0], ". Nothing was changed. To join them: git merge ", w[0])) }
+    _index_clean(r)
+    k = list(3)
+    k[0] = base_tree(r, head, id, 0)
+    if kind(bases(r, head, id)) == 2 { if len(bases(r, head, id)) == 0 { return quit(r, join(w[0], " and your branch have no commit in common. They are not joined, because every file would be a conflict.")) } }
+    k[1] = tree_at(r, head)
+    k[2] = tree_at(r, id)
+    label = "HEAD"
+    j = joined(r, k, pair(label, w[0]), 0)
+    p_write(r, ref_file(r, "ORIG_HEAD"), join(hex(head), "\n"))
+    if j[J_BAD] > 0 or how & M_NOCOMMIT { return _open_merge(r, j, id, pair(w[1], how)) }
+    tree_ = tree_with(r, k[1], j[J_CHANGES])
+    me = who(r, 1)
+    c = commit_new(r, tree_, join(head, id), pair(me, join(me, "\n\n", tidy_text(w[1]))))
+    carry_out(r, j[J_CHANGES], 0)
+    move_head(r, c, join("merge ", w[0], ": Merge made by the 'ort' strategy."))
+    if not how & M_QUIET { line(r, join("Joined with ", w[0], ". The new commit is ", short(r, c))) _what_came(r, k[1], tree_) }
+    return 0
+}
+fn _what_came(r, a, b) { c = table(64) tree_changes(r, pair(a, b), c, nil) show_changes(r, renamed(r, in_order(c)), X_STAT) }
+fn _forward_to(r, head, id, w) {
+    files_to(r, id, 0)
+    p_write(r, ref_file(r, "ORIG_HEAD"), join(hex(head), "\n"))
+    move_head(r, id, join("merge ", w[0], ": Fast-forward"))
+    if not w[1] & M_QUIET { line(r, join("Your branch moved on from ", short(r, head), " to ", join(short(r, id), "."))) _what_came(r, tree_at(r, head), tree_at(r, id)) }
+    return 0
+}
+# There is no commit here yet: everything is taken as it is
+fn files_to_empty(r, id) { c = table(64) tree_changes(r, pair(nil, tree_at(r, id)), c, nil) return carry_out(r, in_order(c), 0) }
+fn _index_clean(r) {
+    c = staged(r, head_tree(r), list(0))
+    if c[T_N] > 0 { return quit(r, join("Nothing was changed, because the next commit has changes already that would get mixed up with the merge, for example ", name_at(c, 0), ". Commit them first: git commit -m \"what you changed\"")) }
+    return 1
+}
+fn _open_merge(r, j, id, w) {
+    # everything is looked at before the first file is written, so what the merge is about is noted last but before the files
+    carry_out_with(r, j, id, w[0])
+    say(r, all_in(j[J_SAYS]))
+    if j[J_BAD] == 0 { line(r, "The files are joined, and nothing was committed yet, as you wished. When it is right: git commit") return 0 }
+    line(r, "Not everything could be joined by itself. Put these files right (between <<<<<<< and >>>>>>> stand both versions), then: git add FILE, and git commit. Or give it up: git merge --abort")
+    return 1
+}
+fn carry_out_with(r, j, id, text) {
+    c = j[J_CHANGES]
+    k = carry_out_marked(r, c, pair(id, text), j)
+    return k
+}
+fn carry_out_marked(r, c, w, j) {
+    s = j[J_STAGES]
+    may_carry(r, c)
+    # from here on it is a merge that is not finished, whatever happens
+    t = store(256)
+    stored(t, w[1])
+    if len(w[1]) > 0 { if w[1][len(w[1]) - 1] != '\n' { stored(t, "\n") } }
+    last = nil
+    if s[T_N] > 0 { stored(t, "\n# Conflicts:\n") for i in 0 .. s[T_N] { n = name_at(s, i) if i > 0 { if name_at(s, i - 1) == n { continue } } stored(t, "#\t") stored(t, n) stored(t, "\n") } }
+    if not p_write(r, ref_file(r, "MERGE_MSG"), all_in(t)) { return quit(r, "The disk is full, or cannot be written to. Nothing was changed.") }
+    p_write(r, ref_file(r, "MERGE_MODE"), "")
+    p_write(r, ref_file(r, "MERGE_HEAD"), join(hex(w[0]), "\n"))
+    n = carry_out(r, c, 0)
+    if s[T_N] == 0 { return n }
+    t = index(r)
+    for i in 0 .. s[T_N] { out_of(t, name_at(s, i)) }
+    for i in 0 .. s[T_N] { row_copied(t, s, i) }
+    index_write(r)
+    return n
+}

@@ -4,6 +4,7 @@ use base, objects
 const T_ROWS = 0
 const T_NAMES = 1
 const T_N = 2
+const T_S = 3           # so many of the first rows are in order, -1: all. New rows of the index stand behind them until it is written
 const WIDE = 88
 const W_NAME = 0        # where its name lies, and how long it is
 const W_LONG = 4
@@ -16,7 +17,7 @@ const W_MORE = 80       # what version 3 of the index has more
 const GONE = 1          # it is not in the table any more, as soon as it is put in order
 const MARKED = 2
 const FRESH = 4
-fn table(n) { t = list(3) t[T_ROWS] = store(n * WIDE) t[T_NAMES] = store(n * 32 + 64) t[T_N] = 0 return t }
+fn table(n) { t = list(4) t[T_S] = -1 t[T_ROWS] = store(n * WIDE) t[T_NAMES] = store(n * 32 + 64) t[T_N] = 0 return t }
 # One more row at the end. Its number
 fn row_new(t, name, mode, id) {
     i = t[T_N]
@@ -45,17 +46,18 @@ fn row_copied(t, u, i) {
     paste(t[T_ROWS][0], k * WIDE + W_MODE, x[W_MODE : WIDE])
     return k
 }
+fn in_place(t) { if t[T_S] < 0 { return t[T_N] } return t[T_S] }
 # The first row that is not before `name`
 fn row_from(t, name) {
     a = 0
-    b = t[T_N]
+    b = in_place(t)
     while a < b { m = a + b >> 1 if order(name_at(t, m), name) < 0 { a = m + 1 } else { b = m } }
     return a
 }
 # The row with this name, or -1. The table has to be in order
-fn row_called(t, name) { i = row_from(t, name) if i < t[T_N] { if name_at(t, i) == name { return i } } return -1 }
+fn row_called(t, name) { i = row_from(t, name) if i < in_place(t) { if name_at(t, i) == name { return i } } return -1 }
 # Is there something in the folder `name`? The first row in it, or -1
-fn row_in(t, name) { n = join(name, "/") i = row_from(t, n) if i < t[T_N] { if starts(name_at(t, i), n) { return i } } return -1 }
+fn row_in(t, name) { n = join(name, "/") i = row_from(t, n) if i < in_place(t) { if starts(name_at(t, i), n) { return i } } return -1 }
 # Puts the rows in the order of their names and stages, and leaves out those that are gone. In a new table
 fn in_order(t) {
     n = t[T_N]

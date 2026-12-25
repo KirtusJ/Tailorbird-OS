@@ -5,7 +5,7 @@ fn index(r) { if kind(r[R_INDEX]) != 3 { index_read(r) } return r[R_INDEX] }
 fn index_read(r) {
     f = p_facts(r, index_file(r))
     d = p_read(r, index_file(r))
-    if kind(d) != 2 or kind(f) != 2 { r[R_STOOD] = nil r[R_INDEX] = table(256) return 0 }
+    if kind(d) != 2 or kind(f) != 2 { r[R_STOOD] = nil t = table(256) t[T_S] = 0 r[R_INDEX] = t return 0 }
     r[R_STOOD] = f
     if len(d) < 32 { return _bad(r, "it is too short") }
     if d[0 : 4] != "DIRC" { return _bad(r, "it does not begin like one") }
@@ -24,6 +24,7 @@ fn index_read(r) {
         at += 8 + get4b(d, at + 4)
     }
     for i in 1 .. n { if order(name_at(t, i - 1), name_at(t, i)) > 0 { return _bad(r, "it is not in order") } }
+    t[T_S] = n
     r[R_INDEX] = t
 }
 fn _bad(r, why) { return quit(r, join("the index of this repository cannot be used: ", why, " (", index_file(r), ")")) }
@@ -66,6 +67,7 @@ fn index_write(r) {
     f = p_facts(r, index_file(r))
     if not _same_file(f, r[R_STOOD]) { return quit(r, "somebody else changed the index of this repository in the meantime. Nothing of it was touched. Please try it again") }
     t = in_order(r[R_INDEX])
+    t[T_S] = t[T_N]
     r[R_INDEX] = t
     form = 2
     n = t[T_N]

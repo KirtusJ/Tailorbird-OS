@@ -1,0 +1,700 @@
+# Commands that need a server: clone, fetch, pull, push, ls-remote.
+use base, objects, config, refs, rev, history, table, index, paths, words, show, renames, work, cmd_look, cmd_make, merge, packs, sink, wire
+
+# ---- clone
+fn cmd_clone(r) {
+    spread(r, "q", "bo")
+    deep = _depth(r)
+    branch = value2(r, "-b", "--branch")
+    quiet = opt2(r, "-q", "--quiet")
+    bare = opt(r, "--bare")
+    empty = opt2(r, "-n", "--no-checkout")
+    opt(r, "--single-branch")
+    if opt(r, "--recursive") + opt(r, "--recurse-submodules") { line(r, "Repositories inside of this one (submodules) are not fetched here.") }
+    if opt(r, "--mirror") { return quit(r, "git clone --mirror is not supported here") }
+    no_more_options(r)
+    n = names(r)
+    if n < 1 or n > 2 { return quit(r, "What should be fetched, and into which folder? git clone ADDRESS [FOLDER]") }
+    url = word(r, 1)
+    no_password(r, url)
+    v = server(r, url)
+    f = _folder_name(url)
+    if n == 2 { f = word(r, 2) }
+    if len(f) == 0 { return quit(r, "Into which folder? git clone ADDRESS FOLDER") }
+    if f[0] != '/' { f = join(r[R_CWD], "/", f) }
+    f = join("/", path_plain(f))
+    l = p_list(r, f)
+    if kind(l) == 2 { if len(l) > 0 { return quit(r, join("There is something in the folder ", f, " already. Nothing was changed. Give another name: git clone ADDRESS FOLDER")) } }
+    if kind(l) != 2 { if kind(p_facts(r, f)) == 2 { return quit(r, join("There is a file called ", f, " already")) } }
+    read_settings(r)
+    if not quiet { line(r, join("Asking ", v[V_HOST], " ...")) shown(r) }
+    greeted(r, v)
+    t = their_refs(r, v)
+    d = f
+    if not bare { d = join(f, "/.git") }
+    # until HEAD is written it is no repository, so whatever ends this before leaves nothing that looks like one
+    b = _their_branch(r, t, branch)
+    repository_new(r, d, "main", bare)
+    r[R_ROOT] = f
+    if bare { r[R_ROOT] = nil }
+    r[R_GIT] = d
+    r[R_PRE] = ""
+    read_settings(r)
+    packs_in(r)
+    remote_new(r, "origin", url)
+    _clone_rest(r, v, pair(t, b), deep | quiet << 32 | (empty or bare) << 33)
+    return 0
+}
+fn _depth(r) { x = value(r, "--depth") if kind(x) != 2 { return 0 } if not is_number(x) or x == "0" { return quit(r, "How many commits? git clone --depth 1 ADDRESS fetches only the last one") } return least(number(x), 0x7fffffff) }
+# https://github.com/name/thing.git becomes thing
+fn _folder_name(u) {
+    n = len(u)
+    while n > 0 { if u[n - 1] != '/' { break } n -= 1 }
+    u = u[0 : n]
+    if ends(u, "/.git") { u = u[0 : len(u) - 5] }
+    if ends(u, ".git") { u = u[0 : len(u) - 4] }
+    i = len(u)
+    while i > 0 { if u[i - 1] == '/' or u[i - 1] == ':' { break } i -= 1 }
+    return u[i : len(u)]
+}
+# The line of this name in what their_refs gave, or -1
+fn _line_of(t, name) { at = 0 while at < len(t) { e = find(t, '\n', at) x = t[at + 41 : least(find(t, '\t', at), e)] if x == name { return at } at = e + 1 } return -1 }
+fn _id_of_line(t, at) { return unhex(t[at : at + 40]) }
+# Which branch to begin with: the one that was asked for, or the one the server's HEAD stands for. Its whole name, or that of a tag
+fn _their_branch(r, t, branch) {
+    if kind(branch) == 2 {
+        for i in 0 .. 2 { n = join("refs/heads/", branch) if i { n = join("refs/tags/", branch) } if _line_of(t, n) >= 0 { return n } }
+        return quit(r, join("The server has no branch and no tag called ", branch))
+    }
+    at = _line_of(t, "HEAD")
+    if at < 0 { return "refs/heads/main" }
+    e = find(t, '\n', at)
+    k = where(t[at : e], "\t=", 0)
+    if k >= 0 { return t[at + k + 2 : e] }
+    # HEAD without a name: a branch that is at the same commit
+    i = 0
+    while i < len(t) { e = find(t, '\n', i) if t[i : i + 40] == t[at : at + 40] and starts(t[i + 41 : e], "refs/heads/") { return t[i + 41 : least(find(t, '\t', i), e)] } i = e + 1 }
+    return "HEAD"
+}
+fn _clone_rest(r, v, w, how) {
+    t = w[0]
+    b = w[1]
+    deep = how & 0xffffffff
+    quiet = how >> 32 & 1
+    only = deep > 0
+    wants = store(4096)
+    seen = ids(256)
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        n = t[at + 41 : least(find(t, '\t', at), e)]
+        id = _id_of_line(t, at)
+        # with --depth only one branch comes
+        take = is_id(id) and n != "HEAD" and (not only and (starts(n, "refs/heads/") or starts(n, "refs/tags/")) or n == b)
+        if n == "HEAD" and b == "HEAD" { take = is_id(id) }
+        if take { if ids_get(seen, id) < 0 { ids_put(seen, id, 1) stored(wants, id) } }
+        at = e + 1
+    }
+    if wants[1] == 0 {
+        head_set(r, b, nil, nil)
+        if starts(b, "refs/heads/") { set(r, join("branch.", b[11 : len(b)], ".remote"), "origin") set(r, join("branch.", b[11 : len(b)], ".merge"), b) }
+        return line(r, "The repository is empty. It is here now, and waits for the first commit.")
+    }
+    fetched(r, v, all_in(wants), deep)
+    _their_names(r, t, pair(b, only))
+    at = _line_of(t, b)
+    id = _id_of_line(t, at)
+    o = r[R_PACKS][r[R_PACKN] - 1]
+    if not quiet { line(r, join(many(o[P_N], "object", "objects"), ", ", amount(o[P_SIZE]), ".")) shown(r) }
+    if starts(b, "refs/heads/") and not (how >> 33 & 1 and kind(r[R_ROOT]) != 2) {
+        x = b[11 : len(b)]
+        ref_set(r, b, id, told(nil, join("clone: from ", v[V_URL])))
+        set(r, join("branch.", x, ".remote"), "origin")
+        set(r, join("branch.", x, ".merge"), b)
+        p_write(r, ref_file(r, "refs/remotes/origin/HEAD"), join("ref: refs/remotes/origin/", x, "\n"))
+        head_set(r, b, id, join("clone: from ", v[V_URL]))
+    } else if starts(b, "refs/heads/") { ref_set(r, b, id, told(nil, nil)) head_set(r, b, nil, nil) } else { head_set(r, nil, commit_at(r, id), join("clone: from ", v[V_URL])) }
+    if kind(r[R_ROOT]) == 2 and not (how >> 33 & 1) {
+        k = files_to_empty(r, commit_at(r, id))
+        if not quiet { line(r, join("Finished: ", many(k, "file is", "files are"), " in ", join(r[R_ROOT], "."))) }
+        _inside_and_large(r)
+    } else if not quiet { line(r, join("Finished: the repository is in ", r[R_GIT], ".")) }
+}
+# What is in the folder now, and is not what somebody may expect
+fn _inside_and_large(r) {
+    t = index(r)
+    n = 0
+    for i in 0 .. t[T_N] { n += is_module(mode_at(t, i)) }
+    if n > 0 { line(r, join("It has ", many(n, "place", "places"), " for another repository (submodules). They stay empty: that is not supported here.")) }
+    d = p_read(r, work_name(r, ".gitattributes"))
+    if kind(d) == 2 { if where(d, "filter=lfs", 0) >= 0 { line(r, "It keeps its large files on another server (Git LFS). That is not supported here: instead of them there are small text files that say what belongs there.") } }
+}
+# All branches of the server get their names here in one file, and its tags, too
+fn _their_names(r, t, w) {
+    o = store(len(t) + 256)
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        k = least(find(t, '\t', at), e)
+        n = t[at + 41 : k]
+        ok = is_id(_id_of_line(t, at)) and (not w[1] or n == w[0])
+        if ok and starts(n, "refs/heads/") { stored(o, t[at : at + 41]) stored(o, "refs/remotes/origin/") stored(o, n[11 : len(n)]) stored(o, "\n") }
+        if ok and starts(n, "refs/tags/") { stored(o, t[at : k]) stored(o, "\n") }
+        at = e + 1
+    }
+    s = join("# pack-refs with: sorted \n", sorted_lines(all_in(o), 41, 1))
+    if not p_write(r, ref_file(r, "packed-refs"), s) { return quit(r, "The disk is full, or cannot be written to") }
+    r[R_REFS] = s
+}
+
+# ---- fetch
+fn cmd_fetch(r) {
+    needs_repository(r)
+    spread(r, "qptf", "")
+    deep = _depth(r)
+    if opt(r, "--unshallow") { deep = 0x7fffffff }
+    how = opt2(r, "-q", "--quiet") | opt2(r, "-p", "--prune") << 1 | opt2(r, "-t", "--tags") << 2
+    all = opt(r, "--all")
+    opt2(r, "-f", "--force")
+    no_more_options(r)
+    n = names(r)
+    if all { l = _servers(r) at = 0 while at < len(l) { e = find(l, '\n', at) fetch_from(r, l[at : e], pair(nil, deep), how) at = e + 1 } return 0 }
+    o = _server_for(r)
+    if n > 0 { o = word(r, 1) }
+    only = nil
+    if n > 1 { only = list(n - 1) for i in 2 .. n + 1 { only[i - 2] = word(r, i) } }
+    fetch_from(r, o, pair(only, deep), how)
+    return 0
+}
+fn _servers(r) {
+    l = r[R_CONF]
+    at = 0
+    o = store(64)
+    while at < len(l) { e = find(l, 0, at) f = find(l, 0, e + 1) n = l[at : e] if starts(n, "remote.") and ends(n, ".url") { stored(o, n[7 : len(n) - 4]) stored(o, "\n") } at = f + 1 }
+    return sorted_lines(all_in(o), 0, 1)
+}
+# The server the branch goes with, or origin, or the only one
+fn _server_for(r) {
+    b = branch_now(r)
+    if kind(b) == 2 { o = setting(r, join("branch.", b, ".remote")) if kind(o) == 2 { if o != "." { return o } } }
+    l = _servers(r)
+    if count(l, '\n') == 1 { return l[0 : len(l) - 1] }
+    return "origin"
+}
+fn address_of(r, o) {
+    if where(o, "://", 0) >= 0 { return o }
+    u = setting(r, join("remote.", o, ".url"))
+    if kind(u) != 2 { return quit(r, join("This repository knows no server called ", o, ". Add one with: git remote add ", o, " ADDRESS")) }
+    return u
+}
+# o: a server by its name or its address. w: [names of branches or rules, or nil for all, how deep]. how: 1 say nothing, 2 names that the server does not have any more go, 4 all tags.
+# Returns the lines for FETCH_HEAD
+fn fetch_from(r, o, w, how) {
+    u = address_of(r, o)
+    v = server(r, u)
+    greeted(r, v)
+    t = their_refs(r, v)
+    plan = _plan(r, o, t, w[0])
+    wants = _missing(r, plan, t, how)
+    if len(wants) > 0 or w[1] > 0 {
+        if w[1] > 0 { wants = _all_ids(plan) }
+        fetched(r, v, wants, w[1])
+    }
+    said = 0
+    at = 0
+    heads = store(256)
+    while at < len(plan) {
+        e = find(plan, '\n', at)
+        said += _name_moves(r, o, plan[at : e], pair(how, pair(heads, u)))
+        at = e + 1
+    }
+    # tags come along if what they stand for is here
+    more = _tags(r, v, t, how)
+    said += more
+    if how & 2 { said += _gone_there(r, o, t, how) }
+    if not p_write(r, ref_file(r, "FETCH_HEAD"), all_in(heads)) { return quit(r, "The disk is full, or cannot be written to") }
+    if said == 0 and how & 1 == 0 { line(r, join("Nothing new at ", host_of(u), ".")) }
+    return join(all_in(heads))
+}
+# What to take: lines "id their-name our-name", and in front + if ours may lose commits, or a space. our-name can be empty
+fn _plan(r, o, t, only) {
+    p = store(1024)
+    if kind(only) == 3 { for i in 0 .. len(only) { _plan_one(r, o, t, pair(p, only[i])) } return join(all_in(p)) }
+    k = 1
+    any = 0
+    loop {
+        s = setting_n(r, join("remote.", o, ".fetch"), k)
+        if kind(s) != 2 { break }
+        any = 1
+        _plan_rule(t, s, p)
+        k += 1
+    }
+    if not any { at = _line_of(t, "HEAD") if at >= 0 { stored(p, " ") stored(p, t[at : at + 40]) stored(p, " HEAD \n") } }
+    return join(all_in(p))
+}
+fn _plan_rule(t, s, p) {
+    at = 0
+    force = " "
+    if s[0] == '+' { force = "+" }
+    while at < len(t) {
+        e = find(t, '\n', at)
+        n = t[at + 41 : least(find(t, '\t', at), e)]
+        if n != "HEAD" { m = mapped(s, n) if kind(m) == 2 { if is_ref_name(m) { stored(p, force) stored(p, t[at : at + 41]) stored(p, n) stored(p, " ") stored(p, m) stored(p, "\n") } } }
+        at = e + 1
+    }
+}
+# main, or main:mine, or refs/tags/v1
+fn _plan_one(r, o, t, w) {
+    p = w[0]
+    s = w[1]
+    force = " "
+    if s[0] == '+' { force = "+" s = s[1 : len(s)] }
+    i = find(s, ':', 0)
+    n = s[0 : i]
+    m = s[least(i + 1, len(s)) : len(s)]
+    if find(s, '*', 0) < len(s) { return _plan_rule(t, w[1], p) }
+    at = _line_of(t, n)
+    for k in 0 .. 2 { if at < 0 { x = join("refs/heads/", n) if k { x = join("refs/tags/", n) } at = _line_of(t, x) if at >= 0 { n = x } } }
+    if at < 0 { return quit(r, join("The server has no branch and no tag called ", n)) }
+    if len(m) > 0 { if not starts(m, "refs/") { m = join("refs/heads/", m) } if not is_ref_name(m) { return quit(r, join("Nothing here can be called ", m)) } } else { x = tracking(r, o, n) if kind(x) == 2 { m = x force = "+" } }
+    stored(p, force)
+    stored(p, t[at : at + 41])
+    stored(p, n)
+    stored(p, " ")
+    stored(p, m)
+    stored(p, "\n")
+}
+fn _missing(r, plan, t, how) {
+    o = store(1024)
+    seen = ids(64)
+    at = 0
+    while at < len(plan) {
+        e = find(plan, '\n', at)
+        id = unhex(plan[at + 1 : at + 41])
+        if ids_get(seen, id) < 0 { ids_put(seen, id, 1) if not is_here(r, id) { stored(o, id) } }
+        at = e + 1
+    }
+    if how & 4 { at = 0 while at < len(t) { e = find(t, '\n', at) id = _id_of_line(t, at) if starts(t[at + 41 : e], "refs/tags/") { if ids_get(seen, id) < 0 { ids_put(seen, id, 1) if not is_here(r, id) { stored(o, id) } } } at = e + 1 } }
+    return join(all_in(o))
+}
+fn _all_ids(plan) { o = store(1024) at = 0 while at < len(plan) { e = find(plan, '\n', at) once_in(o, unhex(plan[at + 1 : at + 41])) at = e + 1 } return join(all_in(o)) }
+# One name here follows the one of the server. 1: something was said
+fn _name_moves(r, o, l, w) {
+    how = w[0]
+    heads = w[1][0]
+    id = unhex(l[1 : 41])
+    a = find(l, ' ', 42)
+    n = l[42 : a]
+    m = l[least(a + 1, len(l)) : len(l)]
+    stored(heads, join(hex(id), "\t"))
+    if not _for_merge(r, o, n) { stored(heads, "not-for-merge") }
+    stored(heads, join("\t", _what_is(n), " of ", join(w[1][1], "\n")))
+    if len(m) == 0 { return 0 }
+    old = ref_id_safe(r, m)
+    if kind(old) == 2 { if old == id { return 0 } }
+    h = head_ref(r)
+    if kind(h) == 2 and kind(r[R_ROOT]) == 2 { if h == m { return quit(r, join("You are on branch ", ref_short(m), ", so fetch cannot move it. Use git pull.")) } }
+    why = "fetch: storing head"
+    t = join("  new:     ", ref_short(m))
+    if kind(old) == 2 {
+        on = 0
+        if kind(commit_at(r, old)) == 2 and kind(commit_at(r, id)) == 2 { on = is_before(r, commit_at(r, old), commit_at(r, id)) }
+        if on { t = join("  moved on: ", ref_short(m), join("  ", short(r, old), " to ", short(r, id))) why = "fetch: fast-forward" }
+        else if l[0] == '+' { t = join("  rewritten on the server: ", ref_short(m), join("  ", short(r, old), " to ", short(r, id))) why = "fetch: forced-update" }
+        else { line(r, join("  not taken: ", ref_short(m), " has commits here that the server does not have")) return 1 }
+    }
+    ref_set(r, m, id, told(nil, why))
+    if how & 1 == 0 { line(r, t) }
+    return 1
+}
+fn _what_is(n) {
+    if starts(n, "refs/heads/") { return join("branch '", n[11 : len(n)], "'") }
+    if starts(n, "refs/tags/") { return join("tag '", n[10 : len(n)], "'") }
+    return join("'", n, "'")
+}
+fn _for_merge(r, o, n) {
+    b = branch_now(r)
+    if kind(b) != 2 { return 0 }
+    x = setting(r, join("branch.", b, ".remote"))
+    m = setting(r, join("branch.", b, ".merge"))
+    if kind(x) != 2 or kind(m) != 2 { return 0 }
+    return x == o and m == n
+}
+fn _tags(r, v, t, how) {
+    said = 0
+    for round in 0 .. 2 {
+        want = store(64)
+        at = 0
+        while at < len(t) {
+            e = find(t, '\n', at)
+            k = least(find(t, '\t', at), e)
+            n = t[at + 41 : k]
+            l = pair(at, pair(k, e))
+            at = e + 1
+            if not starts(n, "refs/tags/") { continue }
+            said += _one_tag(r, t, l, pair(want, how))
+        }
+        if want[1] == 0 { return said }
+        fetched(r, v, all_in(want), 0)
+    }
+    return said
+}
+fn _one_tag(r, t, l, w) {
+    at = l[0]
+    n = t[at + 41 : l[1][0]]
+    id = _id_of_line(t, at)
+    if kind(ref_id_safe(r, n)) == 2 { return 0 }
+    if is_here(r, id) { ref_set(r, n, id, told(nil, nil)) if w[1] & 1 == 0 { line(r, join("  new tag: ", ref_short(n))) } return 1 }
+    # the tag itself is missing, but the commit that it names is here
+    if l[1][0] + 41 <= l[1][1] { p = unhex(t[l[1][0] + 1 : l[1][0] + 41]) if kind(p) == 2 { if is_here(r, p) { stored(w[0], id) } } }
+    return 0
+}
+fn _gone_there(r, o, t, how) {
+    f = join("refs/remotes/", o, "/")
+    l = refs_below(r, f)
+    at = 0
+    n = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        x = l[at + 41 : e]
+        at = e + 1
+        if ends(x, "/HEAD") { continue }
+        if _line_of(t, join("refs/heads/", x[len(f) : len(x)])) < 0 { ref_gone(r, x) n += 1 if how & 1 == 0 { line(r, join("  deleted on the server: ", ref_short(x))) } }
+    }
+    return n
+}
+fn cmd_lsremote(r) {
+    find_repository(r)
+    if kind(r[R_GIT]) != 2 { read_settings(r) }
+    heads = opt2(r, "-h", "--heads") + opt(r, "--branches")
+    tags = opt2(r, "-t", "--tags")
+    no_more_options(r)
+    o = "origin"
+    if names(r) > 0 { o = word(r, 1) } else { o = _server_for(r) }
+    v = server(r, address_of(r, o))
+    greeted(r, v)
+    t = their_refs(r, v)
+    at = 0
+    while at < len(t) {
+        e = find(t, '\n', at)
+        k = least(find(t, '\t', at), e)
+        n = t[at + 41 : k]
+        ok = heads + tags == 0 or heads and starts(n, "refs/heads/") or tags and starts(n, "refs/tags/")
+        if ok and is_id(_id_of_line(t, at)) {
+            line(r, join(t[at : at + 40], "\t", n))
+            if k < e { if t[k + 1] != '=' { line(r, join(t[k + 1 : k + 41], "\t", n, "^{}")) } }
+        }
+        at = e + 1
+    }
+    return 0
+}
+
+# ---- pull: fetch, and then merge what goes with this branch
+fn cmd_pull(r) {
+    needs_files(r)
+    spread(r, "q", "")
+    how = opt2(r, "-q", "--quiet") * M_QUIET | (opt(r, "--ff-only") > 0) * M_ONLYFF | (opt(r, "--no-ff") > 0) * M_NOFF
+    if opt2(r, "-r", "--rebase") { return quit(r, "git pull --rebase is not supported here. git pull joins both sides with a merge.") }
+    opt2(r, "--no-rebase", "--no-edit")
+    opt(r, "--ff")
+    no_more_options(r)
+    n = names(r)
+    b = branch_now(r)
+    if has(p_facts(r, ref_file(r, "MERGE_HEAD"))) or conflicts(index(r)) > 0 { return quit(r, "A merge is not finished. Finish it with git commit, or give it up with git merge --abort. Then pull again.") }
+    o = _server_for(r)
+    if n > 0 { o = word(r, 1) }
+    only = nil
+    if n > 2 { return quit(r, "git pull [SERVER [BRANCH]] brings one branch") }
+    if n == 2 { only = list(1) only[0] = word(r, 2) }
+    else {
+        if kind(b) != 2 { return quit(r, "You are on no branch, so it is not known what to bring. git pull origin BRANCH") }
+        if kind(setting(r, join("branch.", b, ".merge"))) != 2 { return quit(r, join("Branch ", b, " goes with no branch of a server yet. Which one do you mean? git pull origin ", b, join("\nTo keep that in mind for later: git branch -u origin/", b))) }
+    }
+    f = fetch_from(r, o, pair(only, 0), how / M_QUIET & 1)
+    # the line that is meant for this branch, or the only one
+    id = nil
+    name = ""
+    at = 0
+    while at < len(f) {
+        e = find(f, '\n', at)
+        if starts_at(f, at + 40, "\t\t") or n == 2 { id = unhex(f[at : at + 40]) k = find(f, '\t', at + 41) name = f[k + 1 : e] }
+        at = e + 1
+    }
+    if kind(id) != 2 { return quit(r, join("The server does not have the branch any more that goes with ", b)) }
+    into = ""
+    if kind(b) == 2 { if b != "main" and b != "master" { into = join(" into ", b) } }
+    short_ = part(name, '\'', 1)
+    if kind(b) == 2 and n == 2 { if kind(setting(r, join("branch.", b, ".merge"))) != 2 { line(r, join("To keep in mind that this branch goes with that one: git branch -u ", o, "/", short_)) } }
+    return merged(r, commit_at(r, id), pair(hex(id), join("Merge ", name, into, "\n")), how)
+}
+
+# ---- push
+fn cmd_push(r) {
+    needs_repository(r)
+    spread(r, "ufqdn", "")
+    keep = opt2(r, "-u", "--set-upstream")
+    force = opt2(r, "-f", "--force")
+    quiet = opt2(r, "-q", "--quiet")
+    gone = opt2(r, "-d", "--delete")
+    tags = opt(r, "--tags")
+    all = opt(r, "--all")
+    dry = opt2(r, "-n", "--dry-run")
+    if opt(r, "--force-with-lease") { return quit(r, "git push --force-with-lease is not supported here. git push --force overwrites what is on the server, whatever it is.") }
+    no_more_options(r)
+    n = names(r)
+    o = _server_for(r)
+    if n > 0 { o = word(r, 1) }
+    b = branch_now(r)
+    s = store(256)
+    if n > 1 { for i in 2 .. n + 1 { _push_rule(r, word(r, i), s, gone) } }
+    else if gone { return quit(r, "Which branch of the server should be deleted? git push --delete origin NAME") }
+    else if not tags and not all { _push_this(r, b, o, s) }
+    if all { l = refs_below(r, "refs/heads/") _push_all(l, s) }
+    if tags { l = refs_below(r, "refs/tags/") _push_all(l, s) }
+    u = setting(r, join("remote.", o, ".pushurl"))
+    if kind(u) != 2 { u = address_of(r, o) }
+    v = server(r, u)
+    if s[1] == 0 { return line(r, "There is nothing to send.") }
+    t = their_refs_for_push(r, v)
+    p = _push_plan(r, v, t, pair(all_in(s), force))
+    if len(p) == 0 { if keep { _keep_pairs(r, o, all_in(s)) } if not quiet { line(r, join(host_of(u), " has all of this already.")) } return 0 }
+    if dry { return say(r, _in_words(r, p)) }
+    k = _pack_for(r, p, t)
+    if not quiet and k > 0 { line(r, join("Sending ", many(k, "object", "objects"), ", ", amount(r[R_SINK][S_SIZE]), " ...")) shown(r) }
+    a = pushed(r, v, p, k >= 0)
+    sink_gone_if(r)
+    bad = _push_result(r, o, p, pair(a, quiet))
+    if keep and not bad { _keep_pairs(r, o, all_in(s)) }
+    return bad
+}
+fn sink_gone_if(r) { if kind(r[R_SINK]) == 3 { sink_gone(r) } }
+# Lines "+id our-name their-name", + if theirs may lose commits. An id of zeros: it is deleted there
+fn _push_this(r, b, o, s) {
+    if kind(b) != 2 { return quit(r, "You are on no branch. Say what to send, and as what: git push origin HEAD:refs/heads/NAME") }
+    id = head_id(r)
+    if kind(id) != 2 { return quit(r, "There is no commit here yet that could be sent. First: git add FILE, git commit") }
+    m = setting(r, join("branch.", b, ".merge"))
+    x = setting(r, join("branch.", b, ".remote"))
+    if kind(m) != 2 or kind(x) != 2 { return quit(r, join("Branch ", b, " goes with no branch of a server yet. To send it, and to keep that in mind: git push -u ", o, join(" ", b))) }
+    if m != join("refs/heads/", b) and x == o { return quit(r, join("Branch ", b, " goes with ", ref_short(m), join(" on the server, which is called something else. Say which you mean: git push ", o, " HEAD:", join(m[11 : len(m)], "   or: git push ", o, join(" ", b))))) }
+    stored(s, join(" ", hex(id), " refs/heads/", join(b, " refs/heads/", b, "\n")))
+}
+fn _push_all(l, s) { at = 0 while at < len(l) { e = find(l, '\n', at) stored(s, " ") stored(s, l[at : e]) stored(s, " ") stored(s, l[at + 41 : e]) stored(s, "\n") at = e + 1 } }
+fn _push_rule(r, t, s, gone) {
+    f = " "
+    if len(t) > 0 { if t[0] == '+' { f = "+" t = t[1 : len(t)] } }
+    if len(t) == 0 { return quit(r, "An empty name cannot be sent") }
+    i = find(t, ':', 0)
+    a = t[0 : i]
+    if gone { a = "" m = t } else if i == len(t) { m = a } else { m = t[i + 1 : len(t)] }
+    if len(a) == 0 {
+        if not starts(m, "refs/") { m = join("refs/heads/", m) }
+        return stored(s, join(f, hex(no_id()), "  ", join(m, "\n")))
+    }
+    x = ref_called(r, a)
+    id = rev(r, a)
+    if kind(id) != 2 { return quit(r, join("There is no branch, tag or commit called ", a, " here")) }
+    if kind(x) == 2 { if x == "HEAD" and i == len(t) { h = head_ref(r) if kind(h) != 2 { return quit(r, "You are on no branch. Say what it should be called there: git push origin HEAD:refs/heads/NAME") } x = h m = h } } else { x = "" }
+    if not starts(m, "refs/") {
+        # the same kind of thing as here
+        if starts(x, "refs/tags/") and i == len(t) { m = x } else if starts(x, "refs/heads/") and i == len(t) { m = x } else if starts(x, "refs/") or x == "HEAD" { m = join("refs/heads/", m) } else { return quit(r, join("Is ", m, " a branch or a tag? Write refs/heads/ or refs/tags/ in front of it")) }
+    }
+    if not is_ref_name(m) { return quit(r, join("Nothing can be called ", m)) }
+    if starts(m, "refs/heads/") { c = commit_at(r, id) if kind(c) != 2 { return quit(r, join(a, " is no commit, so it can be no branch")) } }
+    stored(s, join(f, hex(id), " ", join(x, " ", m, "\n")))
+}
+fn _theirs(t, name) { at = 0 while at < len(t) { e = find(t, '\n', at) if t[at + 41 : e] == name { return unhex(t[at : at + 40]) } at = e + 1 } return nil }
+# What really has to happen: lines "old new name". Nothing goes that would throw commits away on the server, unless the person wants just that
+fn _push_plan(r, v, t, w) {
+    s = w[0]
+    o = store(256)
+    at = 0
+    while at < len(s) {
+        e = find(s, '\n', at)
+        new = unhex(s[at + 1 : at + 41])
+        k = find(s, ' ', at + 42)
+        m = s[k + 1 : e]
+        old = _theirs(t, m)
+        force = w[1] or s[at] == '+'
+        at = e + 1
+        if kind(old) != 2 { if not is_id(new) { return quit(r, join("The server has no ", ref_short(m), " that could be deleted")) } old = no_id() }
+        if old == new { continue }
+        if is_id(old) and is_id(new) and not force {
+            if starts(m, "refs/tags/") { return quit(r, join("The server has a tag ", ref_short(m), " already, and it stands for something else. Nothing was sent. To replace it: git push --force")) }
+            c = nil
+            if is_here(r, old) { c = commit_at(r, old) }
+            if kind(c) != 2 { return quit(r, join(v[V_HOST], " has commits in ", ref_short(m), " that are not here. Nothing was sent, because they would be lost. Bring them first: git pull")) }
+            if not is_before(r, c, commit_at(r, new)) { return quit(r, join(v[V_HOST], " has commits in ", ref_short(m), " that your branch does not have. Nothing was sent, because they would be lost. Join them first: git pull. If they really should go: git push --force")) }
+        }
+        if not is_id(new) and not server_can(v, "delete-refs") { return quit(r, join(v[V_HOST], " does not allow anything to be deleted")) }
+        stored(o, join(hex(old), " ", hex(new), join(" ", m, "\n")))
+    }
+    return join(all_in(o))
+}
+fn _in_words(r, p) {
+    o = store(256)
+    at = 0
+    while at < len(p) {
+        e = find(p, '\n', at)
+        a = unhex(p[at : at + 40])
+        b = unhex(p[at + 41 : at + 81])
+        n = ref_short(p[at + 82 : e])
+        if not is_id(b) { stored(o, join("  would be deleted: ", n, "\n")) } else if not is_id(a) { stored(o, join("  would be new: ", n, "\n")) } else { stored(o, join("  would move: ", n, join("  ", short(r, a), " to ", short(r, b)), "\n")) }
+        at = e + 1
+    }
+    return all_in(o)
+}
+# Everything that belongs to the new commits and that the server does not have, in the sink. How many objects, or -1 if only names are deleted
+fn _pack_for(r, p, t) {
+    h = history()
+    any = 0
+    at = 0
+    out = store(1024)
+    seen = ids(1024)
+    while at < len(p) {
+        e = find(p, '\n', at)
+        id = unhex(p[at + 41 : at + 81])
+        at = e + 1
+        if not is_id(id) { continue }
+        any = 1
+        # through tags down to the commit, or whatever it is
+        for i in 0 .. 20 { b = object(r, id) k = r[R_KIND] if k != TAG { break } _out_once(out, seen, id, pair(b, 0)) id = unhex(field(b, "object", 0)) }
+        if k == COMMIT { _take_from(r, h, id, 0) } else if k == TREE { _tree_out(r, id, list(0), pair(out, seen)) } else { _out_once(out, seen, id, pair(b, 0)) }
+    }
+    if not any { return -1 }
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) id = unhex(t[at : at + 40]) if is_here(r, id) { c = commit_at(r, id) if kind(c) == 2 { _take_from(r, h, c, F_NOT) } } at = e + 1 }
+    l = _to_send(r, h)
+    for i in 0 .. len(l) / 4 { _commit_out(r, h, get4(l, i * 4), pair(out, seen)) }
+    sink_begin(r)
+    objects_out(r, all_in(out))
+    n = r[R_SINK][S_N]
+    _finish_pack(r)
+    return n
+}
+fn _take_from(r, h, id, f) {
+    i = row_of(h, id)
+    if f { flag(h, i, f) }
+    if flags(h, i) & F_SEEN { return 0 }
+    flag(h, i, F_SEEN)
+    queue(r, h, i)
+}
+# Rows of the commits that the server does not have
+fn _to_send(r, h) {
+    o = store(1024)
+    more = 5
+    last = 0
+    loop {
+        i = next(h)
+        if i < 0 { break }
+        not_ = flags(h, i) & F_NOT
+        if not not_ { last = row_time(h, i) at = room(o, 4) set4(o[0], at, i) }
+        for n in 0 .. row_parents(h, i) {
+            p = row_parent(h, i, n)
+            if not_ { not_before(h, p) }
+            if flags(h, p) & F_SEEN { continue }
+            flag(h, p, F_SEEN)
+            queue(r, h, p)
+        }
+        if h[H_LIVE] == 0 { if row_time(h, i) <= last { more -= 1 if more == 0 { break } } }
+    }
+    l = store(o[1] + 4)
+    for k in 0 .. o[1] / 4 { i = get4(o[0], k * 4) if flags(h, i) & F_NOT == 0 { at = room(l, 4) set4(l[0], at, i) } }
+    return all_in(l)
+}
+fn _commit_out(r, h, i, w) {
+    id = join(row_id(h, i))
+    _out_once(w[0], w[1], id, pair(object_as(r, id, COMMIT), 0))
+    n = row_parents(h, i)
+    old = list(n)
+    k = 0
+    for j in 0 .. n { p = row_parent(h, i, j) row_read(r, h, p) old[j] = join(row_tree(h, p)) }
+    _tree_out(r, join(row_tree(h, i)), old, w)
+}
+# The tree id and what is in it, but for what one of the old trees has in the same place
+fn _tree_out(r, id, old, w) {
+    if ids_get(w[1], id) >= 0 { return 0 }
+    for i in 0 .. len(old) { if kind(old[i]) == 2 { if old[i] == id { return 0 } } }
+    b = tree(r, id)
+    _out_once(w[0], w[1], id, pair(b, 0))
+    t = list(len(old))
+    for i in 0 .. len(old) { t[i] = "" if kind(old[i]) == 2 { t[i] = tree(r, old[i]) } }
+    at = 0
+    while at < len(b) { _entry_too(r, b, at, pair(t, w)) at = entry_next(b, at) }
+}
+fn _entry_too(r, b, at, x) {
+    t = x[0]
+    w = x[1]
+    m = entry_mode(b, at)
+    if is_module(m) { return 0 }
+    n = entry_name(b, at)
+    id = entry_id(b, at)
+    if ids_get(w[1], id) >= 0 { return 0 }
+    o = list(len(t))
+    for i in 0 .. len(t) { k = _entry_called(t[i], n) if k >= 0 { if entry_id(t[i], k) == id { return 0 } if is_folder(entry_mode(t[i], k)) { o[i] = entry_id(t[i], k) } } }
+    if is_folder(m) { return _tree_out(r, id, o, w) }
+    _out_once(w[0], w[1], id, pair("", name_number(n)))
+}
+fn _entry_called(b, n) { at = 0 while at < len(b) { if entry_name(b, at) == n { return at } at = entry_next(b, at) } return -1 }
+fn _out_once(out, seen, id, w) {
+    if ids_get(seen, id) >= 0 { return 0 }
+    ids_put(seen, id, 1)
+    at = room(out, 32)
+    paste(out[0], at, bytes(32))
+    paste(out[0], at, id)
+    set4(out[0], at + 24, w[1])
+    set4(out[0], at + 28, len(w[0]))
+}
+# The number of objects and the checksum come into the pack that will be sent
+fn _finish_pack(r) {
+    s = r[R_SINK]
+    h = sha_new()
+    n = s[S_PARTS]
+    if n == 0 { b = s[S_BUF][0 : s[S_FILL]] set4b(b, 8, s[S_N]) sink_put(r, sha1(b)) return 0 }
+    for k in 0 .. n { b = join(sink_piece(r, k)) if k == 0 { set4b(b, 8, s[S_N]) if not p_write(r, sink_name(r, 0), b) { return quit(r, "The disk is full, or cannot be written to. Nothing was sent.") } } sha_more(h, b) }
+    b = s[S_BUF][0 : s[S_FILL]]
+    k = len(b) & -64
+    sha_more(h, b[0 : k])
+    sink_put(r, sha_end(h, b[k : len(b)]))
+}
+fn _keep_pairs(r, o, s) {
+    at = 0
+    while at < len(s) {
+        e = find(s, '\n', at)
+        k = find(s, ' ', at + 42)
+        a = s[at + 42 : k]
+        m = s[k + 1 : e]
+        if starts(a, "refs/heads/") and starts(m, "refs/heads/") { b = a[11 : len(a)] set(r, join("branch.", b, ".remote"), o) set(r, join("branch.", b, ".merge"), m) line(r, join("Branch ", b, " goes with ", o, join("/", m[11 : len(m)], " from now on."))) }
+        at = e + 1
+    }
+}
+# What the server says to each name. 1: something was not taken
+fn _push_result(r, o, p, w) {
+    a = w[0]
+    if not starts(a, "unpack ok") { return quit(r, join("The server could not use what was sent: ", a[least(7, len(a)) : find(a, '\n', 0)])) }
+    bad = 0
+    at = 0
+    while at < len(p) {
+        e = find(p, '\n', at)
+        new = unhex(p[at + 41 : at + 81])
+        old = unhex(p[at : at + 40])
+        n = p[at + 82 : e]
+        at = e + 1
+        k = where(join("\n", a), join("\nok ", n, "\n"), 0)
+        if k < 0 {
+            bad = 1
+            i = where(a, join("ng ", n, " "), 0)
+            why = "the server says nothing about it"
+            if i >= 0 { i += 4 + len(n) why = a[i : find(a, '\n', i)] }
+            paint(r, 4)
+            line(r, join("The server did not take ", ref_short(n), ": ", why))
+            paint(r, 1)
+            continue
+        }
+        x = tracking(r, o, n)
+        if is_id(new) { if kind(x) == 2 { ref_set(r, x, new, told(nil, "update by push")) } } else if kind(x) == 2 { if kind(ref_id_safe(r, x)) == 2 { ref_gone(r, x) } }
+        if w[1] { continue }
+        if not is_id(new) { line(r, join("  deleted: ", ref_short(n))) } else if not is_id(old) { line(r, join("  new:     ", ref_short(n))) } else { line(r, join("  sent:    ", ref_short(n), join("  ", short(r, old), " to ", short(r, new)))) }
+    }
+    return bad
+}

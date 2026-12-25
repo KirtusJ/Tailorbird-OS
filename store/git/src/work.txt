@@ -6,16 +6,7 @@ const N_FORCE = 1       # files that git knows may lose their changes: the perso
 const N_LEFT = 2        # the list of files that this system cannot hold is told
 # c: a table of changes, what is new is what the folder and the index shall have. how: see above. Returns how many files were written or deleted
 fn carry_out(r, c, how) {
-    s = bytes(c[T_N] + 1)
-    bad = store(512)
-    n = 0
-    for i in 0 .. c[T_N] {
-        v = _looked_at(r, c, i, how)
-        s[i] = v & 7
-        if v & 8 { n += 1 if n <= 20 { stored(bad, "\n  ") stored(bad, shown_name(r, name_at(c, i))) if v & 16 { stored(bad, "   (git does not know this file)") } } }
-    }
-    if n > 20 { stored(bad, join("\n  and ", decimal(n - 20), " more")) }
-    if n > 0 { return quit(r, join("Nothing was changed, because these files have changes that are in no commit and would be lost:", all_in(bad), "\nCommit them first (git add, git commit), or give the changes up with: git restore FILE")) }
+    s = _looks(r, c, how)
     k = 0
     for i in 0 .. c[T_N] { if mode_at(c, i) == 0 { _taken_away(r, c, i, s[i]) k += 1 } }
     left = 0
@@ -30,6 +21,21 @@ fn carry_out(r, c, how) {
     index_write(r)
     if left > 0 { _left_out(r, c, s, left) }
     return k
+}
+# Is there anything that would be lost? Then it ends here, before the first file is touched
+fn may_carry(r, c) { _looks(r, c, 0) return 1 }
+fn _looks(r, c, how) {
+    s = bytes(c[T_N] + 1)
+    bad = store(512)
+    n = 0
+    for i in 0 .. c[T_N] {
+        v = _looked_at(r, c, i, how)
+        s[i] = v & 7
+        if v & 8 { n += 1 if n <= 20 { stored(bad, "\n  ") stored(bad, shown_name(r, name_at(c, i))) if v & 16 { stored(bad, "   (git does not know this file)") } } }
+    }
+    if n > 20 { stored(bad, join("\n  and ", decimal(n - 20), " more")) }
+    if n > 0 { return quit(r, join("Nothing was changed, because these files have changes that are in no commit and would be lost:", all_in(bad), "\nCommit them first (git add, git commit), or give the changes up with: git restore FILE")) }
+    return s
 }
 fn _left_out(r, c, s, left) {
     line(r, join(many(left, "file was", "files were"), " not written into the folder, because this system cannot hold a file with such a name (too long, or with special characters):"))

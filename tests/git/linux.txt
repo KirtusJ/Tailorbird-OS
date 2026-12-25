@@ -124,3 +124,51 @@ fn p_big_end(r) {
     if p[L_BIGAT] != p[L_BIGN] { stop("the file was said to have ", decimal(p[L_BIGN]), " bytes, and it has ", decimal(p[L_BIGAT])) }
     return p_rename(r, join(p[L_BIG], ".coming"), p[L_BIG])
 }
+
+# ---- The network, with curl. What comes lies in a file until it is read
+fn _box(r) { return join("/tmp/git/box", decimal(number(_more_or(r[R_PLACE], "box ", "0")))) }
+fn _more_or(p, name, other) { v = _more(p, name) if kind(v) != 2 { return other } return v }
+fn p_ask(r, q) {
+    p = r[R_PLACE]
+    b = _box(r)
+    command(join("rm\0-f\0", b, ".head\0", b, ".body"), "")
+    w = join("curl\0-sS\0--http1.1\0-m\0600\0-D\0", b, join(".head\0-o\0", b, ".body\0"))
+    h = q[Q_HEAD]
+    at = 0
+    while at < len(h) { e = find(h, '\r', at) w = join(w, "-H\0", h[at : e], "\0") at = e + 2 }
+    w = join(w, "-A\0git/tailorbird-0.1\0")
+    if q[Q_WAY] == "POST" {
+        if kind(write(join(b[1 : len(b)], ".send"), q[Q_BODY])) != 1 { return "the body cannot be written" }
+        if q[Q_PIECES] { k = 0 loop { x = sink_piece(r, k) if len(x) == 0 { break } command(join("dd\0of=", b, ".send\0oflag=append\0conv=notrunc\0status=none"), x) k += 1 } }
+        w = join(w, "--data-binary\0@", b, ".send\0")
+    }
+    o = command(join(w, q[Q_URL]), "")
+    if o[len(o) - 1] != 0 { return "curl cannot reach it" }
+    h = read(join(b[1 : len(b)], ".head"))
+    # what a proxy says comes first
+    loop { i = where(h, "\r\n\r\n", 0) if i < 0 { return "there is no head" } if i + 4 >= len(h) { break } h = h[i + 4 : len(h)] }
+    p[L_REPLY] = h
+    p[L_AT] = 0
+    f = p_facts(r, join(b, ".body"))
+    p[L_SIZE] = 0
+    if kind(f) == 2 { p[L_SIZE] = get8(f, 1) }
+    i = find(h, ' ', 0)
+    return number(h[i + 1 : i + 4])
+}
+fn p_head(r, name) {
+    h = r[R_PLACE][L_REPLY]
+    at = 0
+    while at < len(h) { e = find(h, '\r', at) i = find(h, ':', at) if i < e { if lower(h[at : i]) == name { return trim(h[i + 1 : e]) } } at = e + 2 }
+    return nil
+}
+fn p_answer(r) {
+    p = r[R_PLACE]
+    n = least(p[L_SIZE] - p[L_AT], 1048576)
+    if n == 0 { return "" }
+    b = p_some(r, join(_box(r), ".body"), p[L_AT], n)
+    p[L_AT] = p[L_AT] + n
+    return b
+}
+fn p_done(r) { return 0 }
+fn p_near(r, host_) { return starts(host_, "127.0.0.1") or starts(host_, "localhost") }
+fn p_secret(r, host_, user) { v = _more(r[R_PLACE], "secret ") if kind(v) != 2 { return nil } i = find(v, ' ', 0) return join(v[0 : i], "\0", v[least(i + 1, len(v)) : len(v)]) }

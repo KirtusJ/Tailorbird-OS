@@ -103,6 +103,13 @@ fn obey(r) {
     if c == "show" { return cmd_show(r) }
     if c == "diff" { return cmd_diff(r) }
     if c == "init" { return cmd_init(r) }
+    if c == "merge" { return cmd_merge(r) }
+    if c == "clone" { return cmd_clone(r) }
+    if c == "fetch" { return cmd_fetch(r) }
+    if c == "pull" { return cmd_pull(r) }
+    if c == "push" { return cmd_push(r) }
+    if c == "ls-remote" { return cmd_lsremote(r) }
+    if c == "gc" { return cmd_gc(r) }
     if c == "add" { return cmd_add(r) }
     if c == "rm" { return cmd_rm(r) }
     if c == "mv" { return cmd_mv(r) }
@@ -152,6 +159,3 @@ fn all_(r) {
     return bad
 }
 fn one_(r, i, k) { p = r[R_PACKS][i] b = packed_view(r, i << P_FAR | index_place(p, k)) return id_of(r[R_KIND], b) != index_id(p[P_IDS], k) }
-fn pack_begin(r) { return 0 }
-fn pack_done(r) { return 0 }
-fn object_kept(r, k, d) { return object_new(r, k, d) }

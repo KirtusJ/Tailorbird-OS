@@ -1,0 +1,450 @@
+# How git talks with a server: over https, in lines that have their length in front (pkt-lines). Fetching uses version 2 of git's protocol, sending the only
+# one there is. Written from the documents of git: gitprotocol-v2, gitprotocol-http, gitprotocol-pack, gitprotocol-common, gitprotocol-capabilities.
+use base, objects, config, refs, rev, history, packs, sink
+const Q_WAY = 0         # what p_ask gets: GET or POST, the address, more lines for the head, the body, 1: behind the body come the pieces in the sink
+const Q_URL = 1
+const Q_HEAD = 2
+const Q_BODY = 3
+const Q_PIECES = 4
+const V_URL = 0         # the address of the repository, without / at the end
+const V_AUTH = 1        # the line with the password, or ""
+const V_BUF = 2         # what came and is not read yet
+const V_AT = 3
+const V_N = 4
+const V_CAPS = 5        # what the server says it can do: lines
+const V_OPEN = 6        # 1: an answer is still coming
+const V_HOST = 7        # for whom the password is
+const V_SAID = 8        # the last line the server showed about its work
+const FLUSH = 0
+const DELIM = 1
+fn server(r, url) {
+    n = len(url)
+    while n > 0 { if url[n - 1] != '/' { break } n -= 1 }
+    url = url[0 : n]
+    if not starts(url, "https://") and not starts(url, "http://") {
+        if starts(url, "git@") or starts(url, "ssh://") or where(url, "://", 0) < 0 and find(url, ':', 0) < len(url) { return quit(r, join("This address is for SSH, and only addresses that begin with https:// work here. For many servers the same repository is at https://", _as_https(url))) }
+        return quit(r, join("Only addresses that begin with https:// or http:// work here, and this one does not: ", url))
+    }
+    v = list(9)
+    v[V_AUTH] = ""
+    v[V_BUF] = bytes(4194304)
+    v[V_AT] = 0
+    v[V_N] = 0
+    v[V_CAPS] = ""
+    v[V_OPEN] = 0
+    v[V_SAID] = ""
+    v[V_URL] = join(url)
+    v[V_HOST] = host_of(url)
+    return v
+}
+# git@github.com:name/thing and ssh://git@github.com/name/thing
+fn _as_https(url) {
+    if starts(url, "ssh://") { url = url[6 : len(url)] }
+    k = find(url, '@', 0)
+    if k < len(url) { url = url[k + 1 : len(url)] }
+    k = find(url, ':', 0)
+    if k < find(url, '/', 0) { return join(url[0 : k], "/", url[k + 1 : len(url)]) }
+    return url
+}
+fn host_of(url) { i = where(url, "://", 0) + 3 e = find(url, '/', i) k = find(url, '@', i) if k < e { i = k + 1 } return url[i : e] }
+fn _user_in(url) { i = where(url, "://", 0) + 3 k = find(url, '@', i) if k < find(url, '/', i) { return url[i : least(find(url, ':', i), k)] } return "" }
+# The address as it is asked for: without a name in it
+fn _bare(url) { i = where(url, "://", 0) + 3 k = find(url, '@', i) if k < find(url, '/', i) { return join(url[0 : i], url[k + 1 : len(url)]) } return url }
+
+# ---- One question. path: what stands behind the address. It ends here if the server cannot be reached or says no
+fn _ask(r, v, way, w) {
+    _shut(r, v)
+    path = w[0]
+    tries = 0
+    for hops in 0 .. 12 {
+        q = list(5)
+        q[Q_WAY] = way
+        q[Q_URL] = join(_bare(v[V_URL]), path)
+        q[Q_HEAD] = join(w[1], v[V_AUTH])
+        q[Q_BODY] = w[2]
+        q[Q_PIECES] = w[3]
+        s = p_ask(r, q)
+        if kind(s) != 1 { return quit(r, join("There is no connection to ", v[V_HOST], ": ", join(s, ". Look at the network and at the address, and try it again."))) }
+        v[V_OPEN] = 1
+        v[V_AT] = 0
+        v[V_N] = 0
+        if s == 200 { return 200 }
+        if s >= 301 and s <= 308 and s != 304 { _moved_to(r, v, path) continue }
+        if s == 401 {
+            _shut(r, v)
+            if tries == 3 or len(v[V_AUTH]) > 0 and tries == 0 { return quit(r, join(v[V_HOST], " does not accept this name and password")) }
+            if tries > 0 { line(r, "The server does not accept this name and password. Once more:") shown(r) }
+            tries += 1
+            _password(r, v)
+            continue
+        }
+        _shut(r, v)
+        if s == 403 { return quit(r, join(v[V_HOST], " does not allow this (403). Either you may only read this repository, or your token has no right to do this.")) }
+        if s == 404 or s == 410 { return quit(r, join("There is no repository at ", v[V_URL], ", or you may not see it. Is the address right?")) }
+        if s == 413 { return quit(r, join(v[V_HOST], " does not take so much at once (413)")) }
+        if s == 429 { return quit(r, join(v[V_HOST], " says that too many questions came in a short time (429). Try it again later.")) }
+        if s >= 500 { return quit(r, join(v[V_HOST], " has a problem of its own (", decimal(s), "). Try it again later.")) }
+        return quit(r, join(v[V_HOST], " answers in a way that is not expected here (", decimal(s), ")"))
+    }
+    return quit(r, "The address leads in circles")
+}
+fn _shut(r, v) { if v[V_OPEN] { p_done(r) v[V_OPEN] = 0 } }
+fn _moved_to(r, v, path) {
+    l = p_head(r, "location")
+    _shut(r, v)
+    if kind(l) != 2 { return quit(r, "The server says that the repository is somewhere else, but not where") }
+    if len(l) > 0 { if l[0] == '/' { u = _bare(v[V_URL]) l = join(u[0 : find(u, '/', where(u, "://", 0) + 3)], l) } }
+    if not ends(l, path) { return quit(r, join("There is no repository at ", v[V_URL], ". The server sends us to ", l)) }
+    if starts(v[V_URL], "https://") and not starts(l, "https://") { return quit(r, "The server sends us to an address without encryption. That is not done.") }
+    v[V_URL] = join(l[0 : len(l) - len(path)])
+    # a password is only for the one it was typed for
+    if host_of(v[V_URL]) != v[V_HOST] { v[V_AUTH] = "" v[V_HOST] = join(host_of(v[V_URL])) line(r, join("The repository is at ", v[V_URL], " now.")) shown(r) }
+}
+fn _password(r, v) {
+    if starts(v[V_URL], "http://") { if not p_near(r, v[V_HOST]) { return quit(r, "The server wants a password, but the address has no encryption (http://). Everybody on the way could read it, so it is not sent. Use an address that begins with https://") } }
+    s = p_secret(r, v[V_HOST], _user_in(v[V_URL]))
+    if kind(s) != 2 { return quit(r, join(v[V_HOST], " wants to know who you are, and nothing was typed. Either the repository is private, or there is none at this address.")) }
+    # name, 0, password
+    e = find(s, 0, 0)
+    v[V_AUTH] = join("Authorization: Basic ", _base64(join(s[0 : e], ":", s[least(e + 1, len(s)) : len(s)])), "\r\n")
+}
+data LETTERS64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+fn _base64(b) {
+    o = bytes((len(b) + 2) / 3 * 4)
+    for i in 0 .. len(o) / 4 {
+        v = 0
+        for k in 0 .. 3 { v = v << 8 if i * 3 + k < len(b) { v = v | b[i * 3 + k] } }
+        for k in 0 .. 4 { o[i * 4 + k] = LETTERS64[v >> 18 - k * 6 & 63] }
+        n = len(b) - i * 3
+        if n < 3 { o[i * 4 + 3] = '=' }
+        if n < 2 { o[i * 4 + 2] = '=' }
+    }
+    return o
+}
+
+# ---- Lines with their length in front
+fn pkt(b) { h = bytes(4) n = len(b) + 4 for i in 0 .. 4 { h[i] = "0123456789abcdef"[n >> 12 - i * 4 & 15] } return join(h, b) }
+# At least n bytes are there. 0: the answer ended before
+fn _there(r, v, n) {
+    while v[V_N] - v[V_AT] < n {
+        p = p_answer(r)
+        if kind(p) != 2 { return quit(r, join("The connection to ", v[V_HOST], " broke. Nothing in the repository has changed. Please try it again.")) }
+        if len(p) == 0 { return 0 }
+        b = v[V_BUF]
+        if v[V_N] + len(p) > len(b) { paste(b, 0, b[v[V_AT] : v[V_N]]) v[V_N] = v[V_N] - v[V_AT] v[V_AT] = 0 }
+        if v[V_N] + len(p) > len(b) { return quit(r, "The answer of the server makes no sense") }
+        paste(b, v[V_N], p)
+        v[V_N] = v[V_N] + len(p)
+    }
+    return 1
+}
+# The next line: bytes (good until the next one is read), or FLUSH, DELIM or another small number, or nil at the end
+fn _pkt(r, v) {
+    if not _there(r, v, 4) { if v[V_N] == v[V_AT] { return nil } return quit(r, "The answer of the server breaks off") }
+    b = v[V_BUF]
+    n = 0
+    for i in 0 .. 4 { d = nibble(b[v[V_AT] + i]) if d < 0 { return quit(r, join("What answers at ", v[V_URL], " is no server for git")) } n = n << 4 | d }
+    v[V_AT] = v[V_AT] + 4
+    if n < 4 { return n }
+    n -= 4
+    if not _there(r, v, n) { return quit(r, "The answer of the server breaks off") }
+    b = v[V_BUF]
+    at = v[V_AT]
+    v[V_AT] = at + n
+    return b[at : at + n]
+}
+fn _cut(b) { if len(b) > 0 { if b[len(b) - 1] == '\n' { return b[0 : len(b) - 1] } } return b }
+
+# ---- What the server can do. v[V_CAPS]: its lines
+fn greeted(r, v) {
+    w = list(4)
+    w[0] = "/info/refs?service=git-upload-pack"
+    w[1] = "Git-Protocol: version=2\r\n"
+    w[2] = ""
+    w[3] = 0
+    _ask(r, v, "GET", w)
+    _right_kind(r, v, "application/x-git-upload-pack-advertisement")
+    p = _pkt(r, v)
+    if kind(p) == 2 { if starts(p, "# service=") { _pkt(r, v) p = _pkt(r, v) } }
+    if kind(p) != 2 { return quit(r, join("What answers at ", v[V_URL], " is no server for git")) }
+    if _cut(p) != "version 2" { return quit(r, join(v[V_HOST], " speaks only an older form of git's protocol, and only version 2 is known here")) }
+    s = store(1024)
+    loop { p = _pkt(r, v) if kind(p) != 2 { break } stored(s, _cut(p)) stored(s, "\n") }
+    v[V_CAPS] = join(all_in(s))
+    _shut(r, v)
+    k = _able(v, "object-format")
+    if kind(k) == 2 { if k != "sha1" { return quit(r, join("This repository names its objects with ", k, ". Only SHA-1 is supported.")) } }
+}
+fn _right_kind(r, v, k) {
+    t = p_head(r, "content-type")
+    if kind(t) == 2 { if starts(t, k) { return 1 } }
+    _shut(r, v)
+    return quit(r, join("What answers at ", v[V_URL], " is a website and no repository. Is the address right?"))
+}
+# What stands behind "name=", "" if there is only the name, or nil
+fn _able(v, name) {
+    l = v[V_CAPS]
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        x = l[at : e]
+        if x == name { return "" }
+        if starts(x, name) { if x[len(name)] == '=' { return x[len(name) + 1 : len(x)] } }
+        at = e + 1
+    }
+    return nil
+}
+fn _command(r, v, name, body) {
+    w = list(4)
+    w[0] = "/git-upload-pack"
+    w[1] = "Git-Protocol: version=2\r\nContent-Type: application/x-git-upload-pack-request\r\nAccept: application/x-git-upload-pack-result\r\n"
+    f = ""
+    if kind(_able(v, "object-format")) == 2 { f = pkt("object-format=sha1\n") }
+    w[2] = join(pkt(join("command=", name, "\n")), pkt("agent=git/tailorbird-0.1"), f, join("0001", body, "0000"))
+    w[3] = 0
+    _ask(r, v, "POST", w)
+    _right_kind(r, v, "application/x-git-upload-pack-result")
+}
+# The branches and tags of the server: lines "id name", with a tab and the id a tag leads to, and "= name" for what HEAD stands for. The first line may be HEAD
+fn their_refs(r, v) {
+    u = ""
+    k = _able(v, "ls-refs")
+    if kind(k) == 2 { if where(k, "unborn", 0) >= 0 { u = pkt("unborn\n") } }
+    _command(r, v, "ls-refs", join(pkt("peel\n"), pkt("symrefs\n"), u, join(pkt("ref-prefix HEAD\n"), pkt("ref-prefix refs/heads/\n"), pkt("ref-prefix refs/tags/\n"))))
+    s = store(8192)
+    loop {
+        p = _pkt(r, v)
+        if kind(p) != 2 { break }
+        p = _cut(p)
+        if starts(p, "ERR ") { return quit(r, join(v[V_HOST], " says: ", p[4 : len(p)])) }
+        i = find(p, ' ', 0)
+        e = find(p, ' ', i + 1)
+        n = p[least(i + 1, len(p)) : e]
+        # nobody can smuggle in a name that is none
+        if n != "HEAD" { if not starts(n, "refs/") or not is_ref_name(n) { continue } }
+        if i != 40 { if p[0 : i] != "unborn" { continue } stored(s, "0000000000000000000000000000000000000000") } else { if kind(unhex(p[0 : 40])) != 2 { continue } stored(s, p[0 : 40]) }
+        stored(s, " ")
+        stored(s, n)
+        x = where(p, " peeled:", e)
+        if x >= 0 { stored(s, "\t") stored(s, p[x + 8 : least(x + 48, len(p))]) }
+        x = where(p, " symref-target:", e)
+        if x >= 0 { stored(s, "\t=") stored(s, p[x + 15 : find(p, ' ', x + 1)]) }
+        stored(s, "\n")
+    }
+    _shut(r, v)
+    return join(all_in(s))
+}
+
+# ---- Bringing what is missing. wants: ids, one behind the other. deep: only so many commits, 0: all. 1: something came
+fn fetched(r, v, wants, deep) {
+    if len(wants) == 0 { return 0 }
+    if deep > 0 { k = _able(v, "fetch") ok = 0 if kind(k) == 2 { ok = where(k, "shallow", 0) >= 0 } if not ok { return quit(r, join(v[V_HOST], " cannot send only the last commits (--depth)")) } }
+    f = store(4096)
+    stored(f, pkt("ofs-delta\n"))
+    stored(f, pkt("include-tag\n"))
+    i = 0
+    while i < len(wants) { stored(f, pkt(join("want ", hex(wants[i : i + 20]), "\n"))) i += 20 }
+    s = r[R_SHALLOW]
+    if kind(s) == 2 { i = 0 while i < len(s) { stored(f, pkt(join("shallow ", hex(s[i : i + 20]), "\n"))) i += 20 } }
+    if deep > 0 { stored(f, pkt(join("deepen ", decimal(deep), "\n"))) }
+    fixed = join(all_in(f))
+    # commits that are here already, the newest first: more of them each time, until the server knows enough
+    o = _own_commits(r)
+    h = o[0]
+    common = store(400)
+    count_ = 32
+    loop {
+        l = _more_commits(r, o, count_)
+        done = len(l) == 0 or deep > 0
+        body = store(8192)
+        stored(body, fixed)
+        i = 0
+        while i < common[1] { stored(body, pkt(join("have ", hex(common[0][i : i + 20]), "\n"))) i += 20 }
+        i = 0
+        while i < len(l) { stored(body, pkt(join("have ", hex(l[i : i + 20]), "\n"))) i += 20 }
+        if done { stored(body, pkt("done\n")) }
+        _command(r, v, "fetch", all_in(body))
+        if _answered(r, v, common) { return 1 }
+        if done { return quit(r, join(v[V_HOST], " did not send what was asked for")) }
+        count_ = least(count_ * 2, 1024)
+        # what came long ago is hardly new to anybody
+        if o[1] > 8192 { o[2] = 1 }
+    }
+}
+# [history, how many were named, 1: enough]
+fn _own_commits(r) {
+    o = list(3)
+    h = history()
+    o[0] = h
+    o[1] = 0
+    o[2] = 0
+    t = refs_below(r, "refs/")
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) _start_from(r, h, unhex(t[at : at + 40])) at = e + 1 }
+    x = head_id(r)
+    if kind(x) == 2 { _start_from(r, h, x) }
+    return o
+}
+fn _start_from(r, h, id) {
+    c = commit_at(r, id)
+    if kind(c) != 2 { return 0 }
+    i = row_of(h, c)
+    if flags(h, i) & F_SEEN { return 0 }
+    flag(h, i, F_SEEN)
+    queue(r, h, i)
+}
+fn _more_commits(r, o, n) {
+    l = store(n * 20)
+    h = o[0]
+    if o[2] { return "" }
+    while l[1] < n * 20 {
+        i = next(h)
+        if i < 0 { break }
+        stored(l, row_id(h, i))
+        for k in 0 .. row_parents(h, i) { p = row_parent(h, i, k) if flags(h, p) & F_SEEN == 0 { flag(h, p, F_SEEN) queue(r, h, p) } }
+    }
+    o[1] = o[1] + l[1] / 20
+    return all_in(l)
+}
+# The answer to fetch: 1 a pack came and is stored, 0 the server wants to know more. common gets the commits that it knows, too
+fn _answered(r, v, common) {
+    cut = store(64)
+    whole = store(64)
+    loop {
+        p = _pkt(r, v)
+        if kind(p) != 2 { return 0 }
+        x = _cut(p)
+        if starts(x, "ERR ") { return quit(r, join(v[V_HOST], " says: ", x[4 : len(x)])) }
+        if x == "acknowledgments" {
+            ready = 0
+            loop {
+                p = _pkt(r, v)
+                if kind(p) != 2 { break }
+                x = _cut(p)
+                if x == "ready" { ready = 1 }
+                if starts(x, "ACK ") { id = unhex(x[4 : least(44, len(x))]) if kind(id) == 2 { once_in(common, id) } }
+            }
+            if not ready { _shut(r, v) return 0 }
+            continue
+        }
+        if x == "shallow-info" {
+            loop { p = _pkt(r, v) if kind(p) != 2 { break } x = _cut(p) if starts(x, "shallow ") { id = unhex(x[8 : len(x)]) if kind(id) == 2 { stored(cut, id) } } if starts(x, "unshallow ") { id = unhex(x[10 : len(x)]) if kind(id) == 2 { stored(whole, id) } } }
+            continue
+        }
+        if x == "packfile" { _pack_in(r, v) pack_came(r) _shallow_now(r, all_in(cut), all_in(whole)) return 1 }
+        # sections nobody asked for
+        loop { p = _pkt(r, v) if kind(p) != 2 { break } }
+    }
+}
+fn once_in(s, id) { i = 0 while i < s[1] { if s[0][i : i + 20] == id { return 0 } i += 20 } stored(s, id) }
+# The pack comes in lines whose first byte says what they are: 1 the pack, 2 what the server is doing, 3 what went wrong
+fn _pack_in(r, v) {
+    s = sink_new(r)
+    last = p_now(r)
+    while _pack_line(r, v) { t = p_now(r) if t > last + 2 { last = t line(r, join("Downloading: ", amount(s[S_SIZE]))) shown(r) } }
+    _shut(r, v)
+}
+fn amount(n) { if n < 1000000 { return join(decimal(n / 1000), " KB") } return join(decimal(n / 1000000), ".", decimal(n / 100000 % 10), " MB") }
+fn _pack_line(r, v) {
+    p = _pkt(r, v)
+    if kind(p) != 2 { return 0 }
+    if len(p) == 0 { return 1 }
+    if p[0] == 1 { sink_put(r, p[1 : len(p)]) }
+    if p[0] == 3 { return quit(r, join(v[V_HOST], " says: ", trim(p[1 : len(p)]))) }
+    return 1
+}
+# Commits whose parents were left out, and those whose parents are here now. It is written after the objects and before any name leads to them
+fn _shallow_now(r, cut, whole) {
+    if len(cut) + len(whole) == 0 { return 0 }
+    o = store(400)
+    old = r[R_SHALLOW]
+    if kind(old) != 2 { old = "" }
+    i = 0
+    while i < len(old) { x = old[i : i + 20] gone = 0 k = 0 while k < len(whole) { if whole[k : k + 20] == x { gone = 1 } k += 20 } if not gone { stored(o, x) } i += 20 }
+    i = 0
+    while i < len(cut) { once_in(o, cut[i : i + 20]) i += 20 }
+    t = store(400)
+    i = 0
+    while i < o[1] { stored(t, hex(o[0][i : i + 20])) stored(t, "\n") i += 20 }
+    f = join(r[R_GIT], "/shallow")
+    if t[1] > 0 { if not p_write(r, f, all_in(t)) { return quit(r, "The disk is full, or cannot be written to") } r[R_SHALLOW] = join(all_in(o)) } else { p_remove(r, f, 0) r[R_SHALLOW] = nil }
+}
+
+# ---- Sending. What the server has: lines "id name", v[V_CAPS] what it can do, with a space between
+fn their_refs_for_push(r, v) {
+    w = list(4)
+    w[0] = "/info/refs?service=git-receive-pack"
+    w[1] = ""
+    w[2] = ""
+    w[3] = 0
+    _ask(r, v, "GET", w)
+    _right_kind(r, v, "application/x-git-receive-pack-advertisement")
+    p = _pkt(r, v)
+    if kind(p) == 2 { if starts(p, "# service=") { _pkt(r, v) p = _pkt(r, v) } }
+    s = store(8192)
+    first = 1
+    while kind(p) == 2 {
+        p = _cut(p)
+        if starts(p, "ERR ") { return quit(r, join(v[V_HOST], " says: ", p[4 : len(p)])) }
+        if first { z = find(p, 0, 0) v[V_CAPS] = join(" ", p[least(z + 1, len(p)) : len(p)], " ") p = p[0 : z] first = 0 }
+        if len(p) > 41 { if starts(p[41 : len(p)], "refs/") or p[41 : len(p)] == ".have" { stored(s, p) stored(s, "\n") } }
+        p = _pkt(r, v)
+    }
+    _shut(r, v)
+    if where(v[V_CAPS], " object-format=sha256 ", 0) >= 0 { return quit(r, "This repository names its objects with SHA-256. Only SHA-1 is supported.") }
+    return join(all_in(s))
+}
+fn server_can(v, name) { return where(v[V_CAPS], join(" ", name, " "), 0) >= 0 }
+# orders: lines "old new name", with 40 letters each. pack 1: the sink holds what the server needs. Returns what the server says to each: "ok name" or "ng name why"
+fn pushed(r, v, orders, pack) {
+    if not server_can(v, "report-status") { return quit(r, join(v[V_HOST], " cannot say whether something arrived, so nothing is sent")) }
+    c = " report-status"
+    band = server_can(v, "side-band-64k")
+    if band { c = join(c, " side-band-64k") }
+    if server_can(v, "object-format=sha1") { c = join(c, " object-format=sha1") }
+    c = join(c, " agent=git/tailorbird-0.1")
+    b = store(1024)
+    at = 0
+    while at < len(orders) { e = find(orders, '\n', at) x = orders[at : e] if at == 0 { x = join(x, "\0", c) } stored(b, pkt(x)) at = e + 1 }
+    stored(b, "0000")
+    w = list(4)
+    w[0] = "/git-receive-pack"
+    w[1] = "Content-Type: application/x-git-receive-pack-request\r\nAccept: application/x-git-receive-pack-result\r\n"
+    w[2] = all_in(b)
+    w[3] = pack
+    _ask(r, v, "POST", w)
+    _right_kind(r, v, "application/x-git-receive-pack-result")
+    s = store(1024)
+    if band { _banded(r, v, s) _shut(r, v) return _reports(r, all_in(s)) }
+    loop { p = _pkt(r, v) if kind(p) != 2 { break } stored(s, p) if len(p) > 0 { if p[len(p) - 1] != '\n' { stored(s, "\n") } } }
+    _shut(r, v)
+    return join(all_in(s))
+}
+fn _banded(r, v, s) {
+    loop {
+        p = _pkt(r, v)
+        if kind(p) != 2 { return 0 }
+        if len(p) == 0 { continue }
+        if p[0] == 1 { stored(s, p[1 : len(p)]) }
+        # servers say here where to look at what was sent
+        if p[0] == 2 { say_raw(r, _as_lines(p[1 : len(p)])) }
+        if p[0] == 3 { return quit(r, join(v[V_HOST], " says: ", trim(p[1 : len(p)]))) }
+    }
+}
+# Lines that are written over each other elsewhere stand below each other here
+fn _as_lines(b) { b = join(b) for i in 0 .. len(b) { if b[i] == '\r' { b[i] = '\n' } } return b }
+# In the first band stand lines with their length in front once more
+fn _reports(r, b) {
+    o = store(len(b) + 16)
+    at = 0
+    while at + 4 <= len(b) {
+        n = 0
+        for i in 0 .. 4 { d = nibble(b[at + i]) if d < 0 { return join(all_in(o)) } n = n << 4 | d }
+        if n < 4 { break }
+        if at + n > len(b) { break }
+        stored(o, _cut(b[at + 4 : at + n]))
+        stored(o, "\n")
+        at += n
+    }
+    return join(all_in(o))
+}
