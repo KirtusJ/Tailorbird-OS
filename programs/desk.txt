@@ -34,8 +34,13 @@ const D_STARTED = 28
 const D_NET = 29        # what it said: lib/online.txt
 const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone
 
+const D_LEAVES = 31     # 0, or: 1 start again, 3 switch off, as soon as no window is left. 4 more: a person was told what is still open
+const D_UNTIL = 32      # when a person is told, and after that: when it is forgotten
+
 fn main() {
-    s = list(31)
+    s = list(33)
+    s[D_LEAVES] = 0
+    s[D_UNTIL] = 0
     s[D_LASTS] = 1
     s[D_STATUS] = 0
     s[D_HEARD] = now()
@@ -99,6 +104,7 @@ fn turn(s) {
     # the list of windows is old, or there are more events than it took in one go: those who ask something come first
     if s[D_LISTED] < 0 { t = 0 - s[D_LISTED] if now() >= t { list_windows(s) s[D_LISTED] = now() t = 0 } }
     if s[D_MORE] { t = 0 }
+    if s[D_LEAVES] { leaving(s) t = smaller(t, now() + SECOND / 10) }
     watch_status(s)
     if s[D_HEARD] + 3 * SECOND < t { t = larger(s[D_HEARD] + 3 * SECOND, now() + SECOND / 2) }
     m = wait(t)
@@ -321,8 +327,29 @@ fn kept_by(s, who, w, a) {
     if len(a) > 65536 { return nil }
     return write(n, a)
 }
+# Every window is asked to close first, as if its cross was clicked: a program with something unsaved asks a person.
+# Whoever says it a second time means it
 fn leave(s, how) {
-    host(5, 22, how)
+    list_windows(s)
+    n = s[D_WINDOWS][2047]
+    if n == 0 or s[D_LEAVES] & 4 { return host(5, 22, how) }
+    s[D_LEAVES] = how + 1
+    s[D_UNTIL] = now() + 3 * SECOND
+    for i in 0 .. n { ask(SCREEN | PLACE << 8, s[D_WINDOWS][i * 64], nil, ASKCLOSE) }
+}
+fn leaving(s) {
+    list_windows(s)
+    l = s[D_WINDOWS]
+    how = s[D_LEAVES] & 3
+    if l[2047] == 0 { return host(5, 22, how - 1) }
+    if now() < s[D_UNTIL] { return 0 }
+    if s[D_LEAVES] & 4 { s[D_LEAVES] = 0 return 0 }
+    s[D_LEAVES] = how | 4
+    s[D_UNTIL] = now() + 20 * SECOND
+    b = "Switch off"
+    if how == 1 { b = "Start again" }
+    notify(s, join(l[8 : find(l, 0, 8)], " is still open. Choose ", join(b, " once more to do it without saving.", "")))
+    s[D_NOTEEND] = s[D_UNTIL]
 }
 fn get_(s, name) {
     d = s[D_SETS]
@@ -663,6 +690,7 @@ fn paint_menu(s) {
     if g[G_EVENT] == E_KEY { s[D_ROLL] = larger(smaller(s[D_ROLL], s[D_CHOICE] / 5), s[D_CHOICE] / 5 - 3) }
     n = 0
     start_ = nil
+    off = 0
     for i in 0 .. N_APPS {
         l = app(s, i)
         if kind(l) == 0 { break }
@@ -675,9 +703,11 @@ fn paint_menu(s) {
     fill(c, box(20, 502, 552, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
     left(c, box(24, 508, 300, 40), "Tailorbird OS 0.9.3", tint(g, T_FAINT))
-    if link(g, box(372, 512, 96, 32), "Start again") { leave(s, 0) }
-    if link(g, box(476, 512, 96, 32), "Switch off") { leave(s, 2) }
+    if link(g, box(372, 512, 96, 32), "Start again") { off = 1 }
+    if link(g, box(476, 512, 96, 32), "Switch off") { off = 3 }
     show(g)
+    # without the menu, what still asks can be seen
+    if off { menu_off(s) return leave(s, off - 1) }
     if kind(start_) == 2 { menu_off(s) launch(s, start_, nil) }
 }
 # One program in the menu. 1 if it was clicked

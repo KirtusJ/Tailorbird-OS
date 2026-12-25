@@ -327,7 +327,9 @@ fn run(s, a) {
     p = read(join(f, "/program"))
     c = read(join(f, "/code"))
     if kind(p) != 2 or kind(c) != 2 { return "its program is not there" }
-    if hex_of(sha256(p)) != read(join(f, "/sum")) { return "its program is not the one that was installed" }
+    x = read(join(f, "/sum"))
+    if kind(x) != 2 { x = "" }
+    if hex_of(sha256(p)) != x { return "its program is not the one that was installed" }
     ask(FILES | FOLDER << 8, join(f, "/files"), nil, nil)
     # the kernel compares the code with the program once more when it starts
     x = two(sheet(len(p)), sheet(len(c)))
@@ -410,7 +412,7 @@ fn install(s, m, here) {
     if k == "app" or k == "script" { more = libraries(t, "/system/lib", miss) }
     if kind(more) != 2 { return reply(m, join("this library is not one of the system: ", miss[0])) }
     # A script runs beside other files. If one of them is called like a library it uses, it would get that one, and what is weighed here is not what runs
-    if k == "script" { if libraries(t, "/programs", miss) != more { return reply(m, "a file in /programs is called like a library this script uses, and would be taken instead. It has to do without that library") } }
+    if k == "script" { x = libraries(t, "/programs", miss) if kind(x) != 2 { x = "" } if x != more { return reply(m, "a file in /programs is called like a library this script uses, and would be taken instead. It has to do without that library") } }
     a = list(24)
     a[A_KIND] = copied(k)
     a[A_CHILD] = 0
@@ -455,7 +457,10 @@ fn path_for(a, target) {
         if k == "script" { f = "/programs/" }
         if k == "table" { e = ".csv" }
         if k == "page" { e = ".html" }
-        a[A_NAME] = free_file(f, folder_name(a[A_TITLE]), e)
+        n = folder_name(a[A_TITLE])
+        # a script called like a library of the system would be taken for it by all others beside it
+        if k == "script" and is_there_(join("/system/lib/", n, ".txt")) { n = join(n, "-script") }
+        a[A_NAME] = free_file(f, n, e)
         a[A_PATH] = join(f, a[A_NAME])
     }
     if len(target) == 0 { return 0 }
@@ -1097,7 +1102,9 @@ fn behind_word(t, at, k, end) {
     return k
 }
 fn folded(t) {
-    o = ""
+    # a buffer that grows: with a new text for each line, many empty ones would use up all memory
+    o = bytes(1024)
+    n = 0
     at = 0
     first = 1
     while at < len(t) {
@@ -1107,12 +1114,15 @@ fn folded(t) {
         e = behind_word(t, at, e, find(t, '\n', at))
         b = "    "
         if first { b = "" }
-        o = join(o, b, clean(t[at : e], 200), "\n")
+        l = join(b, clean(t[at : e], 200), "\n")
+        if n + len(l) > len(o) { p = bytes(len(o) * 2 + len(l)) paste(p, 0, o[0 : n]) o = p }
+        paste(o, n, l)
+        n += len(l)
         first = 0
         at = e
         if at < len(t) { if t[at] == '\n' { at += 1 } }
     }
-    return o
+    return o[0 : n]
 }
 fn use_decided(s, q, how) {
     if how == 2 or len(q[A_NAME]) == 0 { q[A_ROOM][R_ALLOWED] = join(q[A_ROOM][R_ALLOWED], use_line(q), "\n") }

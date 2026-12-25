@@ -42,11 +42,23 @@ fn say_line(t, x) {
 fn typed(c, t, b) {
     l = c[C_LINE]
     n = c[C_LONG]
-    if b == 13 or b == 10 { if n == 0 { return 0 } w = copied(l[0 : n]) c[C_LONG] = 0 say_line(t, join("> ", w)) return order(t, trim(w)) }
+    if b == 13 or b == 10 { if n == 0 { return 0 } w = copied(l[0 : n]) c[C_LONG] = 0 say_line(t, join("> ", without_key(w))) return order(t, trim(w)) }
     if b == 8 or b == 127 { if n > 0 { c[C_LONG] = n - 1 } return 0 }
     if b < 32 or n == len(l) { return 0 }
     l[n] = b
     c[C_LONG] = n + 1
+}
+# What is said here stands in the log of the kernel, which others can read. A key does not belong there
+fn without_key(w) {
+    w = trim(w)
+    n = 0
+    if starts(w, "key ") { n = 2 }
+    if starts(w, "server ") { n = 3 }
+    if n == 0 { return w }
+    at = 0
+    while n > 0 and at < len(w) { at = find(w, ' ', at) + 1 while at < len(w) { if w[at] != ' ' { break } at += 1 } n -= 1 }
+    if at >= len(w) { return w }
+    return join(w[0 : at], "...")
 }
 fn order(t, w) {
     e = find(w, ' ', 0)

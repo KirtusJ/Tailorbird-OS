@@ -6,7 +6,7 @@ const NOTIFY = 4        # show the text a for a moment
 const CHOOSE = 5        # the person picks a file. a: 0 one to open, 1 where to save, 2 one that
                         # opens in a window of its own; b: a name to begin with. Its name, or nil
 const APPS = 6          # the list of programs, see assets/apps.txt
-const LEAVE = 7         # switch off (2) or start again (0)
+const LEAVE = 7         # switch off (2) or start again (0), after every window was asked to close
 const OPENS = 8         # file a, with the program that knows its kind
 const RUN = 9           # the program in file a, in a terminal, without rights. b: 1 with windows
 const KEEP = 10         # the bytes a, for this program and nobody else. At most 64 KiB

@@ -62,7 +62,8 @@ jobs:
       - name: Conversations
         run: |
           sh tests/console.sh ../humboldt/humboldt kernel.canary /tmp/con.img; pip install --break-system-packages -q mcp || true
-          for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=40 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || tail -30 out.txt; done
+          python3 tests/allowed.py ../humboldt/humboldt && python3 tests/shelf_alone.py ../humboldt/humboldt
+          bad=0; for d in nvme usb; do DISK=$d timeout 900 python3 tests/talk.py /tmp/con.img > out.txt 2>&1 && r=0 || r=$?; echo "::notice title=40 conversations from $d::$(grep 'WRONG\|wrong$\|parts' out.txt | head -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; [ $r = 0 ] || { tail -30 out.txt; bad=1; }; done; exit $bad
       - name: The network over USB
         run: |
           python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1 && r=0 || r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
@@ -90,10 +91,10 @@ jobs:
       - name: The release with a model, a conversation in lines
         run: |
           sh tests/with_model.sh ../humboldt/humboldt kernel.canary model.gguf /tmp/lines.iso console
-          for q in 'what is a canary in a coal mine?' 'a shopping list with bread, milk and three more things for a breakfast'; do
-            ASK="$q" timeout 1000 python3 tests/lamp_talk.py /tmp/lines.iso 11000 4 900 > out.txt 2>&1 || true; cat out.txt
+          bad=0; for q in 'what is a canary in a coal mine?' 'a shopping list with bread, milk and three more things for a breakfast'; do
+            ASK="$q" timeout 1000 python3 tests/lamp_talk.py /tmp/lines.iso 11000 4 900 > out.txt 2>&1 || bad=1; cat out.txt
             echo "::notice title=Qwen 9B::$(tail -c 3000 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-          done; rm /tmp/lines.iso
+          done; rm /tmp/lines.iso; exit $bad
   with-model:
     # this one publishes, so it waits for the others. Nothing goes out if one of them found a fault
     needs: [without-model, conversations, model-talks]
