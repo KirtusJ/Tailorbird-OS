@@ -14,6 +14,7 @@ program fetch programs/fetch.txt
 program web programs/web.txt
 program weigh programs/weigh.txt
 program models programs/models.txt
+program partners programs/partners.txt
 program builder programs/builder.txt
 program kitmaker programs/kitmaker.txt
 program console programs/console.txt
@@ -124,11 +125,14 @@ file lib/picture.txt lib/picture.txt
 file lib/pieces.txt lib/pieces.txt
 file lib/shapes.txt lib/shapes.txt
 file lib/changes.txt lib/changes.txt
+file lib/stream.txt lib/stream.txt
 file lib/kept.txt lib/kept.txt
+file lib/journal.txt lib/journal.txt
 file lib/tools.txt lib/tools.txt
 file lib/voice.txt lib/voice.txt
 file lib/talk.txt lib/talk.txt
 file voice.txt assets/voice.txt
+file journal.txt assets/journal.txt
 file starters.txt assets/starters.txt
 file lib/png.txt lib/png.txt
 file lib/screen.txt lib/screen.txt

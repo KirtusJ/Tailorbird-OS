@@ -12,7 +12,9 @@ fn tool(u, model) {
     if k == "send" { e = find(x, ' ', 0) return fetched_(x[0 : e], "POST", read_mine(trim(x[smaller_(e + 1, len(x)) : len(x)]))) }
     if k == "ask" { return asked_(x) }
     if k == "method" { return method_(x) }
-    return "There is no such tool. There are: read, list, find, fetch, send, ask, method."
+    if k == "tools" { return others_(x, nil) }
+    if k == "call" { e = find(x, ' ', 0) return others_(x[0 : e], trim(x[smaller_(e + 1, len(x)) : len(x)])) }
+    return "There is no such tool. There are: read, list, find, fetch, send, ask, method, tools, call."
 }
 fn lower_(t) { t = copied(t) for i in 0 .. len(t) { t[i] = small_(t[i]) } return t }
 # A file or a folder. What the system consists of can be read by everybody
@@ -89,6 +91,15 @@ fn asked_(x) {
     r = ask(TAILOR | T_TELL << 8, B_ASK, x, nil)
     if kind(r) != 2 { return "Nobody answered." }
     return copied(r)
+}
+# Tools of others, on servers that the person has entered. x: the server, or nothing for the names of all. y: a tool and what it gets
+fn others_(x, y) {
+    r = ask(WEIGH | W_USE << 8, x, y, nil)
+    if kind(r) != 2 { return "That was not possible." }
+    if not starts(r, "+") { return join("It did not work: ", r) }
+    if len(r) == 1 and len(x) == 0 { return "The person has entered no servers." }
+    if len(x) == 0 { return join("Servers: ", r[1 : len(r)]) }
+    return copied(r[1 : len(r)])
 }
 fn method_(x) {
     d = read(join("/system/kits/method-", trim(lower_(x)), ".txt"))

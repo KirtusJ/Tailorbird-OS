@@ -1,0 +1,71 @@
+# The journal of the kernel in words, and in a form that other programs read. An entry has 128 bytes (kernel/layout.txt): number, time, what, stall |
+# term << 8, who, by whom, two numbers, 32 bytes of words or a checksum, and 32 bytes: the checksum of the one before and of this one
+use os, words
+fn entry_text(e) {
+    k = decimal(get8(e, 16))
+    a = get8(e, 48)
+    t = journal_words(join3(k, ".", decimal(a)))
+    if kind(t) != 2 { t = journal_words(k) }
+    if kind(t) != 2 { t = join3("Note ", k, ": {w}") }
+    o = ""
+    at = 0
+    while at < len(t) {
+        i = find(t, '{', at)
+        o = join3(o, t[at : i], "")
+        if i + 2 >= len(t) { break }
+        o = join3(o, entry_part(e, t[i + 1]), "")
+        at = i + 3
+    }
+    return o
+}
+fn journal_words(k) {
+    d = host(5, 12, "journal.txt", 0)
+    if kind(d) != 2 { return nil }
+    i = where_is(d, join3("\n", k, "|"), 0, 0)
+    if i < 0 { return nil }
+    i += len(k) + 2
+    return d[i : find(d, '\n', i)]
+}
+fn entry_part(e, c) {
+    if c == 'a' { return decimal(get8(e, 48)) }
+    if c == 'b' { return decimal(get8(e, 56)) }
+    if c == 'p' { return decimal(get8(e, 32) & 255) }
+    if c == 'w' { return entry_words(e) }
+    if c == 'c' { return hex_line(e[64 : 68]) }
+    if c == 'y' { x = 56 n = "act" } else { x = 48 n = "why" }
+    v = journal_words(join3(n, decimal(get8(e, x)), ""))
+    if kind(v) == 2 { return v }
+    return join3("number ", decimal(get8(e, x)), "")
+}
+fn entry_words(e) { n = copied(e[64 : 96]) n = n[0 : find(n, 0, 0)] for i in 0 .. len(n) { if n[i] < 32 { n[i] = ' ' } } return n }
+fn hex_line(b) { o = bytes(len(b) * 2) for i in 0 .. len(b) { o[i * 2] = "0123456789abcdef"[b[i] >> 4] o[i * 2 + 1] = "0123456789abcdef"[b[i] & 15] } return o }
+# One line of JSON. since: when the machine was started, in milliseconds since 1970. `raw` is the entry as the kernel keeps it: with it anybody can
+# compute again that each checksum is the one of the 32 bytes at the end of the entry before and the first 96 of this one (SHA-256)
+fn entry_json(e, since) {
+    t = copied(entry_text(e))
+    for i in 0 .. len(t) { if t[i] == '"' or t[i] == '\\' or t[i] > 126 { t[i] = '\'' } }
+    o = join4("{\"entry\":", decimal(get8(e, 0)), ",\"unix_ms\":", decimal(since + get8(e, 8) / 1000000))
+    o = join4(o, ",\"kind\":", decimal(get8(e, 16)), ",\"stall\":")
+    o = join4(o, decimal(get8(e, 24) & 255), ",\"process\":", decimal(get8(e, 32) & 255))
+    return join4(o, ",\"text\":\"", t, join4("\",\"raw\":\"", hex_line(e[0 : 128]), "\"}\n", ""))
+}
+# All that the kernel still has, as lines. Older ones lie in /journal, as it wrote them there
+fn journal_lines() {
+    since = host(0) - now() / 1000000
+    o = bytes(65536)
+    n = 0
+    at = 1
+    for turns in 0 .. 64 {
+        d = host(5, 31, at)
+        if kind(d) != 2 { break }
+        if len(d) < 128 { break }
+        for i in 0 .. len(d) / 128 {
+            l = entry_json(d[i * 128 : i * 128 + 128], since)
+            if n + len(l) > len(o) { p = bytes(len(o) * 2) paste(p, 0, o[0 : n]) o = p }
+            paste(o, n, l)
+            n += len(l)
+        }
+        at = get8(d, len(d) - 128) + 1
+    }
+    return o[0 : n]
+}

@@ -79,3 +79,12 @@ fn answer_of(d) {
     o[F_BODY] = d[n : len(d)]
     return o
 }
+# In the same house: a computer of one's own, where a request without encryption does not cross the world
+fn nearby(n) {
+    if n == "localhost" or ends(n, ".local") or ends(n, ".home.arpa") { return 1 }
+    # 10.evil.example is not such an address
+    for i in 0 .. len(n) { if n[i] != '.' and (n[i] < '0' or n[i] > '9') { return 0 } }
+    if starts(n, "127.") or starts(n, "10.") or starts(n, "192.168.") or starts(n, "169.254.") { return 1 }
+    if starts(n, "172.") { k = number(n[4 : len(n)]) return k >= 16 and k < 32 }
+    return 0
+}

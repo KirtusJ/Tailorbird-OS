@@ -92,6 +92,9 @@ fn kernel_(n) {
     if n == 82 { return got("map memory", host(5, 17, 0xb8000, 4096)) }
     if n == 83 { return got("all processes", host(5, 11)) }
     if n == 84 { k = 0 for i in 0 .. 4000 { b = sheet(1 << 20) if kind(b) != 2 { break } j = 0 while j < len(b) { b[j] = 1 j += 4096 } k += 1 log(".") } put("nothing: memory ends after ", decimal(k), " MiB") return 0 }
+    if n == 71 { return got("a tool of others", ask(WEIGH | W_USE << 8, "new", nil, nil)) }
+    if n == 72 { return got("a key for tools of others", ask(WEIGH | W_PKEY << 8, "new", "x", nil)) }
+    if n == 73 { return got("what was there before", ask(WEIGH | W_BACK << 8, "", nil, nil)) }
     if n == 85 { return got("commit for others", host(5, 29, 257, bytes(128))) }
     put("nothing: no such try")
 }
@@ -112,6 +115,8 @@ fn ordinary(n) {
     if n == 111 { return got("keep something for a program that is not of the desk", ask(DESK | 10 << 8, "x", nil, nil)) }
     if n == 112 { return got("the network", ask(NET | CONNECT << 8, "10.0.2.2", 80, now() + SECOND)) }
     if n == 113 { return got("a model", ask(MODELS | M_ASK << 8, "home", "x\x1ey\x1e", 10)) }
+    if n == 116 { return got("the key for a tool of others", read("/secret/partners/x")) }
+    if n == 117 { return got("a key of its own for it", write("/secret/partners/x", "y")) }
     if n == 114 { o = options("x", ALLRIGHTS, 1 << 24, none()) return got("start a program", begin("terminal", o)) }
     put("nothing: no such try")
 }

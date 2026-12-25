@@ -1,0 +1,89 @@
+# An answer over HTTP that comes line by line, with its pieces already taken apart. Whoever uses it has a function one_event(r, line), which gets
+# each line as soon as it is there and can set r[R_DONE] when nothing more is needed. If the status is not 200, or if the head says that it is
+# one single thing and no stream of events, nothing is given to it: then all of it lies in r[R_LINE], r[R_LINED] bytes long.
+use http, words
+const R_RAW = 0         # what came, from R_AT on not yet looked at
+const R_LONG = 1
+const R_AT = 2
+const R_HEAD = 3        # where the body begins, or 0
+const R_CHUNKS = 4      # it comes in pieces that have their length in front
+const R_LEFT = 5        # so much of this piece is still to come
+const R_LINE = 6        # the line that is not finished yet
+const R_LINED = 7
+const R_KIND = 8        # 1 anthropic, 0 openai
+const R_IN = 9
+const R_OUT = 10
+const R_WHY = 11
+const R_DONE = 12
+const R_ERROR = 13      # the status, if it is not 200: then all of the body is about what is wrong
+const R_WHOLE = 14      # 1: it is no stream of events
+const R_HEADS = 15      # the head of the answer
+# r has 16 places
+fn stream() {
+    r = list(16)
+    for i in 0 .. 16 { r[i] = 0 }
+    r[R_RAW] = bytes(1 << 20)
+    r[R_LINE] = bytes(1 << 20)
+    r[R_WHY] = ""
+    r[R_HEADS] = ""
+    return r
+}
+fn came(r, p) {
+    n = r[R_LONG]
+    b = r[R_RAW]
+    if r[R_AT] > 0 { paste(b, 0, b[r[R_AT] : n]) n -= r[R_AT] r[R_AT] = 0 }
+    if n + len(p) > len(b) { r[R_WHY] = "the answer makes no sense" return 0 }
+    paste(b, n, p)
+    n += len(p)
+    r[R_LONG] = n
+    if r[R_HEAD] == 0 {
+        i = where_is(b[0 : n], "\r\n\r\n", 0, 0)
+        if i < 0 { return 1 }
+        h = b[0 : i + 2]
+        s = number(b[9 : smaller_(12, n)])
+        if s != 200 { r[R_ERROR] = larger_(s, 1) }
+        v = header(h, "transfer-encoding")
+        if kind(v) == 2 { r[R_CHUNKS] = where_is(v, "chunked", 0, 1) >= 0 }
+        r[R_HEADS] = copied(h)
+        v = header(h, "content-type")
+        if r[R_WHOLE] < 0 { r[R_WHOLE] = 0 if kind(v) == 2 { r[R_WHOLE] = where_is(v, "event-stream", 0, 1) < 0 } }
+        r[R_HEAD] = 1
+        r[R_AT] = i + 4
+    }
+    if not r[R_CHUNKS] { text_came(r, b[r[R_AT] : n]) r[R_AT] = n return 1 }
+    while r[R_AT] < n {
+        at = r[R_AT]
+        if r[R_LEFT] > 0 {
+            k = smaller_(r[R_LEFT], n - at)
+            text_came(r, b[at : at + k])
+            r[R_AT] = at + k
+            r[R_LEFT] = r[R_LEFT] - k
+            continue
+        }
+        # the line with the length of the next piece, perhaps behind the end of the last one
+        if b[at] == 13 or b[at] == 10 { r[R_AT] = at + 1 continue }
+        e = find(b, '\n', at)
+        if e >= n { return 1 }
+        k = 0
+        for i in at .. smaller_(e, at + 8) { d = b[i] | 32 if d >= '0' and d <= '9' { k = k << 4 | d - 48 } else if d >= 'a' and d <= 'f' { k = k << 4 | d - 87 } else { break } }
+        r[R_AT] = e + 1
+        if k == 0 { return 0 }
+        r[R_LEFT] = k
+    }
+    return 1
+}
+fn text_came(r, p) {
+    l = r[R_LINE]
+    if r[R_ERROR] != 0 or r[R_WHOLE] { k = smaller_(len(p), len(l) - r[R_LINED]) paste(l, r[R_LINED], p[0 : k]) r[R_LINED] = r[R_LINED] + k return 0 }
+    at = 0
+    while at < len(p) {
+        e = find(p, '\n', at)
+        k = smaller_(e - at, len(l) - r[R_LINED])
+        paste(l, r[R_LINED], p[at : at + k])
+        r[R_LINED] = r[R_LINED] + k
+        if e == len(p) { return 0 }
+        one_event(r, trim(l[0 : r[R_LINED]]))
+        r[R_LINED] = 0
+        at = e + 1
+    }
+}

@@ -1,0 +1,405 @@
+# Talks to one MCP server that somebody else runs, for one single question, and ends. The checkweighman starts it after the person said yes
+# (W_USE), outside of the stall, so that neither the model nor its work ever sees the key.
+#
+# main(line, what, name, arguments). line: name|address, from /settings/partners. what: "list" for its tools, "call" for one of them, "key" to
+# keep `name` as the key (/secret/partners/NAME, which the file server shows to nobody but this program). It writes "+" and text, or why not.
+#
+# Spoken is the Model Context Protocol, revision 2026-07-28, over HTTP, and 2025-11-25 with servers that know no newer one. Not spoken: the
+# transport of 2024, tasks, resources and prompts, and questions that a server wants to have answered in the middle of a call.
+use os, words, url, json, http, stream, files
+data VERSION = "2026-07-28"
+data OLDER = "2025-11-25"
+const P_URL = 0
+const P_KEY = 1
+const P_OLD = 2         # 1: it speaks the older one
+const P_SESSION = 3     # what such a server wants to have back each time
+const P_ID = 4
+const P_WHY = 5
+const P_STATUS = 6
+const P_FOUND = 7       # the answer to our question, as JSON
+const P_MORE = 8        # lines of the head that a tool asks for
+
+fn main(line, what, name, x) {
+    i = find(line, '|', 0)
+    n = trim(line[0 : i])
+    if what == "key" {
+        f = join3("/secret/partners/", n, "")
+        if len(name) == 0 { ask(FILES | REMOVE << 8, f, nil, nil) put("+") return 0 }
+        if kind(write(f, name)) == 0 { put("it could not be kept") return 0 }
+        put("+")
+        return 0
+    }
+    s = list(9)
+    for k in 0 .. 9 { s[k] = 0 }
+    s[P_URL] = parts_of(trim(line[smaller_(i + 1, len(line)) : len(line)]))
+    s[P_KEY] = ""
+    s[P_SESSION] = ""
+    s[P_WHY] = ""
+    s[P_MORE] = ""
+    u = s[P_URL]
+    if kind(u) == 0 { put("its address in the list makes no sense") return 0 }
+    if u[0] == 0 and not nearby(u[1]) { put("this address is far away and has no encryption (https)") return 0 }
+    k = read(join3("/secret/partners/", n, ""))
+    if kind(k) == 2 { s[P_KEY] = trim(k) }
+    for i in 0 .. len(s[P_KEY]) { if s[P_KEY][i] < 33 or s[P_KEY][i] > 126 { put("the key has signs in it that no key has") return 0 } }
+    if what == "list" { r = told_tools(s) } else { r = used(s, name, x) }
+    if kind(r) == 2 { put("+", r) } else { put(s[P_WHY]) }
+    return 0
+}
+fn no_(s, why) { if len(s[P_WHY]) == 0 { s[P_WHY] = copied(why) } return nil }
+
+# ---- One question
+# more: what stands in the parameters, without the braces. The result as JSON, or nil
+fn asked(s, method, more, name) {
+    for turns in 0 .. 3 {
+        r = one_question(s, method, more, name)
+        if kind(r) != 2 { return nil }
+        e = json_in(r, "error")
+        if kind(e) != 2 {
+            r = json_in(r, "result")
+            if kind(r) != 2 { return no_(s, "the server answered something that makes no sense") }
+            return r
+        }
+        if s[P_OLD] or turns == 2 { return refused_(s, e) }
+        k = older_way(s, e)
+        if k == 0 { return refused_(s, e) }
+        if k < 0 { return nil }
+    }
+    return no_(s, "the server does not say which version it speaks")
+}
+fn refused_(s, e) {
+    t = json_text(json_in(e, "message"))
+    if kind(t) != 2 { t = "it does not say why" }
+    return no_(s, join4("the server refused (", decimal_(json_number(json_in(e, "code"), 0)), "): ", t[0 : smaller_(len(t), 500)]))
+}
+# Is e said by a server that does not know what was said to it? 1 it was begun anew in the older way, 0 it is something else, -1 it cannot be
+fn older_way(s, e) {
+    c = json_number(json_in(e, "code"), 0)
+    if c == -32022 {
+        if knows_older(json_at(e, "data.supported")) { return begun(s) * 2 - 1 }
+        no_(s, "the server speaks no version of the protocol that is known here")
+        return -1
+    }
+    if s[P_STATUS] < 400 or c == -32020 or c == -32021 { return 0 }
+    if s[P_STATUS] == 404 and c == -32601 { return 0 }
+    return begun(s) * 2 - 1
+}
+fn decimal_(n) { if n < 0 { return join3("-", decimal(0 - n), "") } return decimal(n) }
+fn knows_older(l) {
+    if kind(l) != 2 { return 0 }
+    for i in 0 .. 20 { v = json_text(json_in(l, decimal(i))) if kind(v) != 2 { return 0 } if v == OLDER or v == "2025-06-18" { return 1 } }
+    return 0
+}
+# The beginning that older servers want
+fn begun(s) {
+    s[P_OLD] = 1
+    r = one_question(s, "initialize", "\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"Tailorbird OS\",\"version\":\"0.1\"}", "")
+    if kind(r) != 2 { return 0 }
+    if kind(json_in(r, "result")) != 2 { no_(s, "the server does not want to begin") return 0 }
+    # this one has no answer
+    one_question(s, "notifications/initialized", nil, "")
+    s[P_WHY] = ""
+    return 1
+}
+fn one_question(s, method, more, name) {
+    s[P_ID] = s[P_ID] + 1
+    b = join4("{\"jsonrpc\":\"2.0\",\"id\":", decimal(s[P_ID]), ",\"method\":\"", method)
+    if kind(more) == 0 { b = join4("{\"jsonrpc\":\"2.0\",\"method\":\"", method, "\"}", "") } else {
+        if not s[P_OLD] {
+            if len(more) > 0 { more = join3(more, ",", "") }
+            more = join4(more, "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"", VERSION, "\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"Tailorbird OS\",\"version\":\"0.1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}")
+        }
+        b = join4(b, "\",\"params\":{", more, "}}")
+    }
+    return sent(s, method, b, name)
+}
+fn head_for(s, method, b, name) {
+    u = s[P_URL]
+    at = u[1]
+    if u[2] != 80 and u[2] != 443 { at = join4(at, ":", decimal(u[2]), "") }
+    h = join4(join4("POST ", u[3], " HTTP/1.1\r\nHost: ", at), "\r\nUser-Agent: TailorbirdOS/0.1\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: ", decimal(len(b)), "\r\n")
+    if len(s[P_KEY]) > 0 { h = join4(h, "Authorization: Bearer ", s[P_KEY], "\r\n") }
+    if s[P_OLD] {
+        if method != "initialize" { h = join4(h, "MCP-Protocol-Version: ", OLDER, "\r\n") }
+        if len(s[P_SESSION]) > 0 { h = join4(h, "Mcp-Session-Id: ", s[P_SESSION], "\r\n") }
+        return h
+    }
+    h = join4(join4(h, "MCP-Protocol-Version: ", VERSION, "\r\n"), "Mcp-Method: ", method, "\r\n")
+    if len(name) > 0 { h = join4(h, "Mcp-Name: ", in_head(name), "\r\n") }
+    return join3(h, s[P_MORE], "")
+}
+# The message that answers it, or nil
+fn sent(s, method, b, name) {
+    u = s[P_URL]
+    until = now() + 30 * SECOND
+    c = list(2)
+    c[0] = u[0]
+    if u[0] { c[1] = secure(u[1], u[2], until) if kind(c[1][T_WHY]) == 2 { return no_(s, c[1][T_WHY]) } }
+    else {
+        c[1] = connect(u[1], u[2], until)
+        # nothing was sent yet, so this can be tried once more
+        if kind(c[1]) != 1 { sleep(SECOND / 4) c[1] = connect(u[1], u[2], until) }
+        if kind(c[1]) != 1 { return no_(s, "there is no answer from its address") }
+    }
+    q = join3(head_for(s, method, b, name), "\r\n", b)
+    if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
+    if not ok { return no_(s, "the connection broke") }
+    r = stream()
+    r[R_WHOLE] = -1
+    r[R_KIND] = s
+    s[P_FOUND] = nil
+    end = now() + 60 * SECOND
+    whole_ = 0
+    loop {
+        p = some_from(c, end)
+        if kind(p) == 0 { break }
+        if len(p) == 0 { whole_ = 1 break }
+        if not came(r, p) { whole_ = 1 break }
+        if r[R_DONE] { break }
+        if r[R_WHOLE] == 1 and r[R_HEAD] { if all_here(r) { whole_ = 1 break } }
+    }
+    if u[0] { hang_up(c[1][T_C]) } else { hang_up(c[1]) }
+    if r[R_HEAD] == 0 { return no_(s, "the server gave no answer") }
+    s[P_STATUS] = 200
+    if r[R_ERROR] != 0 { s[P_STATUS] = r[R_ERROR] }
+    if s[P_OLD] and method == "initialize" { v = header(r[R_HEADS], "mcp-session-id") if kind(v) == 2 { if plain_word(v) { s[P_SESSION] = copied(v) } } }
+    if method == "notifications/initialized" { return "" }
+    if kind(s[P_FOUND]) == 2 { return s[P_FOUND] }
+    if s[P_STATUS] == 401 or s[P_STATUS] == 403 { return no_(s, "the server wants a key, or another one") }
+    d = r[R_LINE][0 : r[R_LINED]]
+    if r[R_ERROR] != 0 or r[R_WHOLE] {
+        if s[P_STATUS] == 200 and not whole_ { return no_(s, "the answer broke off") }
+        if json_whole(d) { if ours(s, d) { return copied(d) } if kind(json_in(d, "error")) == 2 { return copied(d) } }
+        # not of this protocol at all: an older server says no in its own way
+        if s[P_STATUS] >= 400 { return join3("{\"error\":{\"code\":0,\"message\":\"status ", decimal(s[P_STATUS]), "\"}}") }
+    }
+    return no_(s, "the answer broke off")
+}
+# Is the length reached that the head gave?
+fn all_here(r) {
+    if r[R_CHUNKS] { return 0 }
+    v = header(r[R_HEADS], "content-length")
+    if kind(v) != 2 { return 0 }
+    return r[R_LINED] >= number(v)
+}
+fn plain_word(v) { if len(v) == 0 or len(v) > 500 { return 0 } for i in 0 .. len(v) { if v[i] < 33 or v[i] > 126 { return 0 } } return 1 }
+fn json_whole(d) { i = json_space(d, 0) if i >= len(d) { return 0 } if d[i] != '{' { return 0 } e = json_skip(d, i) if e < 0 { return 0 } return json_space(d, e) == len(d) }
+# Does message d answer the question that was just asked?
+fn ours(s, d) { v = json_in(d, "id") if kind(v) != 2 { return 0 } return v == decimal(s[P_ID]) }
+# A line of a stream. Reports on the way are not for us
+fn one_event(r, l) {
+    if not starts(l, "data:") { return 0 }
+    d = trim(l[5 : len(l)])
+    s = r[R_KIND]
+    if not json_whole(d) { return 0 }
+    if ours(s, d) and (kind(json_in(d, "result")) == 2 or kind(json_in(d, "error")) == 2) { s[P_FOUND] = copied(d) r[R_DONE] = 1 }
+    return 0
+}
+
+# ---- Its tools
+# One after the other goes to each(s, tool, o). All pages of the list, but not without end
+fn all_tools(s) {
+    o = ""
+    next = ""
+    n = 0
+    for page in 0 .. 10 {
+        more = ""
+        if len(next) > 0 { more = join3("\"cursor\":", next, "") }
+        r = asked(s, "tools/list", more, "")
+        if kind(r) != 2 { return nil }
+        l = json_in(r, "tools")
+        if kind(l) != 2 { return no_(s, "the server has no tools") }
+        i = 0
+        while n < 200 {
+            t = json_in(l, decimal(i))
+            if kind(t) != 2 { break }
+            # a line for each, and in it the tool as JSON: that has no line ends of its own once they are made spaces
+            o = join3(o, one_line_(t), "\n")
+            i += 1
+            n += 1
+        }
+        next = json_in(r, "nextCursor")
+        if kind(next) != 2 { return o }
+        if kind(json_text(next)) != 2 { return o }
+        next = copied(next)
+    }
+    return o
+}
+fn one_line_(t) { t = copied(t) for i in 0 .. len(t) { if t[i] < 32 { t[i] = ' ' } } return t }
+fn told_tools(s) {
+    l = all_tools(s)
+    if kind(l) != 2 { return nil }
+    o = ""
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        t = l[at : e]
+        at = e + 1
+        n = json_text(json_in(t, "name"))
+        if kind(n) != 2 { continue }
+        c = json_in(t, "inputSchema")
+        if kind(c) != 2 { c = "{}" }
+        # one tool that is described wrongly does not spoil the others
+        if kind(headers_of(c)) != 2 { o = join4(o, "(a tool named ", clean_(n, 60), " is described wrongly and left out)\n") continue }
+        d = json_text(json_in(t, "description"))
+        if kind(d) != 2 { d = "" }
+        o = join4(o, join4(clean_(n, 128), ": ", clean_(d, 1500), "\n  takes "), c[0 : smaller_(len(c), 6000)], "\n")
+        if len(o) > 100000 { return join3(o, "(and more, which was left out)\n", "") }
+    }
+    if len(o) == 0 { return "It has no tools." }
+    return o
+}
+fn clean_(t, most) { t = copied(t[0 : smaller_(len(t), most)]) for i in 0 .. len(t) { if t[i] < 32 { t[i] = ' ' } } return t }
+fn used(s, name, x) {
+    if not json_whole(x) { return no_(s, "what the tool gets has to be a JSON object") }
+    # the list first: only there it says which values have to stand in the head as well
+    l = all_tools(s)
+    if kind(l) != 2 { return nil }
+    c = nil
+    at = 0
+    while at < len(l) {
+        e = find(l, '\n', at)
+        n = json_text(json_in(l[at : e], "name"))
+        if kind(n) == 2 { if n == name { c = json_in(l[at : e], "inputSchema") if kind(c) != 2 { c = "{}" } break } }
+        at = e + 1
+    }
+    if kind(c) != 2 { return no_(s, "the server has no tool with this name") }
+    h = headers_of(c)
+    if kind(h) != 2 { return no_(s, "the server describes this tool wrongly") }
+    if not s[P_OLD] { s[P_MORE] = in_heads(h, x) }
+    r = asked(s, "tools/call", join4("\"name\":", json_quote(name), ",\"arguments\":", x), name)
+    if kind(r) != 2 { return nil }
+    t = json_text(json_in(r, "resultType"))
+    if kind(t) == 2 { if t == "input_required" { return no_(s, "the server wants something answered before it goes on, and that cannot be done from here yet") } if t != "complete" { return no_(s, "the server gave a kind of answer that is not known here") } }
+    o = contents(json_in(r, "content"))
+    if len(o) == 0 { v = json_in(r, "structuredContent") if kind(v) == 2 { o = copied(v) } }
+    if len(o) == 0 { o = "(nothing)" }
+    e = json_in(r, "isError")
+    if kind(e) == 2 { if e == "true" { return join3("The tool says that it did not work: ", o, "") } }
+    return o
+}
+# What a tool brought, as text. Pictures and sounds are only named
+fn contents(l) {
+    o = ""
+    if kind(l) != 2 { return o }
+    for i in 0 .. 200 {
+        c = json_in(l, decimal(i))
+        if kind(c) != 2 { return o }
+        k = json_text(json_in(c, "type"))
+        if kind(k) != 2 { continue }
+        if k == "text" { t = json_text(json_in(c, "text")) if kind(t) == 2 { o = join3(o, t, "\n") } continue }
+        if k == "resource" { t = json_text(json_at(c, "resource.text")) if kind(t) == 2 { o = join3(o, t, "\n") continue } }
+        if k == "resource_link" { t = json_text(json_in(c, "uri")) if kind(t) == 2 { o = join4(o, "(it points to ", clean_(t, 500), ")\n") } continue }
+        o = join4(o, "(something of the kind ", clean_(k, 40), ", which is not shown)\n")
+    }
+    return o
+}
+
+# ---- Values that have to stand in the head (x-mcp-header). For each a line: the way to it, with 31 between the names, 30, and the name in the head
+# nil if the description breaks a rule: then the tool may not be used
+fn headers_of(c) {
+    o = walked(c, "", 0)
+    if kind(o) != 2 { return nil }
+    # each has to be where such a thing may be. If there are more of them than were found, one is not
+    n = 0
+    at = 0
+    loop { at = where_is(c, "\"x-mcp-header\"", at, 0) if at < 0 { break } if named_there(c, at) { n += 1 } at += 14 }
+    if count(o, '\n') != n { return nil }
+    # none twice, whether large or small
+    at = 0
+    while at < len(o) {
+        e = find(o, '\n', at)
+        a = o[find(o, 30, at) + 1 : e]
+        k = e + 1
+        while k < len(o) { f = find(o, '\n', k) if is_named(o[find(o, 30, k) + 1 : f], a) { return nil } k = f + 1 }
+        at = e + 1
+    }
+    return o
+}
+# Is it the name of something, and not a text that only says so?
+fn named_there(c, at) { i = json_space(c, at + 14) if i >= len(c) { return 0 } return c[i] == ':' }
+fn walked(c, way, deep) {
+    o = ""
+    if deep > 8 { return nil }
+    h = json_in(c, "x-mcp-header")
+    if kind(h) == 2 {
+        h = json_text(h)
+        t = json_text(json_in(c, "type"))
+        if kind(h) != 2 or kind(t) != 2 or len(way) == 0 { return nil }
+        if not token(h) or t != "string" and t != "integer" and t != "boolean" { return nil }
+        o = join4(way, "\x1e", h, "\n")
+    }
+    p = json_in(c, "properties")
+    if kind(p) != 2 { return o }
+    i = json_space(p, 0)
+    if p[i] != '{' { return o }
+    i = json_space(p, i + 1)
+    while i < len(p) {
+        if p[i] != '"' { return o }
+        e = json_string(p, i)
+        n = json_text(p[i : e])
+        i = json_space(p, json_space(p, e) + 1)
+        e = json_skip(p, i)
+        if kind(n) != 2 or e < 0 { return nil }
+        for k in 0 .. len(n) { if n[k] < 32 { return nil } }
+        w = n
+        if len(way) > 0 { w = join3(way, "\x1f", n) }
+        r = walked(p[i : e], w, deep + 1)
+        if kind(r) != 2 { return nil }
+        o = join3(o, r, "")
+        i = json_space(p, e)
+        if i >= len(p) { return o }
+        if p[i] != ',' { return o }
+        i = json_space(p, i + 1)
+    }
+    return o
+}
+fn token(h) {
+    if len(h) == 0 or len(h) > 100 { return 0 }
+    for i in 0 .. len(h) { c = h[i] d = c | 32 if not (d >= 'a' and d <= 'z' or c >= '0' and c <= '9' or find("!#$%&'*+-.^_`|~", c, 0) < 15) { return 0 } }
+    return 1
+}
+fn in_heads(h, x) {
+    o = ""
+    at = 0
+    while at < len(h) {
+        e = find(h, '\n', at)
+        m = find(h, 30, at)
+        v = x
+        i = at
+        while i < m and kind(v) == 2 { k = smaller_(find(h, 31, i), m) v = member(v, h[i : k]) i = k + 1 }
+        if kind(v) == 2 { if v != "null" { if v[0] == '"' { v = json_text(v) } o = join4(o, "Mcp-Param-", h[m + 1 : e], join3(": ", in_head(v), "\r\n")) } }
+        at = e + 1
+    }
+    return o
+}
+# Like json_in, for a name that can be written with \ in the object
+fn member(t, name) {
+    i = json_space(t, 0)
+    if i >= len(t) { return nil }
+    if t[i] != '{' { return nil }
+    q = json_quote(name)
+    return json_in(t, q[1 : len(q) - 1])
+}
+# A value as it can stand in a head
+fn in_head(v) {
+    good = len(v) > 0
+    for i in 0 .. len(v) { if v[i] < 32 and v[i] != 9 or v[i] > 126 { good = 0 } }
+    if good { if v[0] <= 32 or v[len(v) - 1] <= 32 { good = 0 } }
+    if good { if starts(v, "=?base64?") and v[len(v) - 1] == '=' { good = 0 } }
+    if good or len(v) == 0 { return v }
+    return join3("=?base64?", base64(v), "?=")
+}
+data SIGNS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+fn base64(b) {
+    n = (len(b) + 2) / 3
+    o = bytes(n * 4)
+    for i in 0 .. n {
+        v = b[i * 3] << 16
+        k = 2
+        if i * 3 + 1 < len(b) { v = v | b[i * 3 + 1] << 8 k = 3 }
+        if i * 3 + 2 < len(b) { v = v | b[i * 3 + 2] k = 4 }
+        for j in 0 .. 4 { o[i * 4 + j] = '=' if j < k { o[i * 4 + j] = SIGNS[v >> 18 - j * 6 & 63] } }
+    }
+    return o
+}

@@ -66,6 +66,9 @@ const W_ANSWER = 14     # for the system without a desk (programs/console.txt), 
                         # the whole folder, 0 no: that is the answer of the person to it
 const W_BACK = 15       # what was at a before it was changed or removed comes back, or with "" whatever was changed last. What is there now is
                         # kept as well. "+" and the place, or text: why not. For whoever manages the system
+const W_USE = 16        # tools of others (programs/partners.txt). a: a server from /settings/partners, or "" for their names. b: nil for the tools it
+                        # has, or a tool, a space and a JSON object. The person sees every value before it is sent. "+" and text, or why not
+const W_PKEY = 17       # the key b belongs to the server a. For whoever manages the system
 # What models can be asked: see programs/models.txt
 const M_ASK = 1
 const M_MORE = 2

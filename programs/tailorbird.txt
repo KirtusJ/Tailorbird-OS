@@ -1,7 +1,7 @@
 # Tailorbird. Server 12. The person says what they want, and Taylor shows how it is built: each step, and each line as it is written.
 # This window belongs to the system, the work does not: it happens in a stall, and what this window shows of it is what it was told by
 # whoever works there. Whether something goes into the system is asked by another program, the checkweighman (programs/weigh.txt).
-use os, gui, icon, sprite, stall, files, words, crypto, desk, plain, shapes, voice
+use os, gui, icon, sprite, stall, files, words, crypto, desk, plain, shapes, voice, journal
 const S_G = 0
 const S_TAB = 1         # 0 build, 1 applications, 2 models, 3 journal
 const S_WISH = 2        # the field
@@ -40,6 +40,7 @@ const S_KEPT = 34       # which versions there are from before, as lines (lib/ke
 const S_QUESTION = 35   # a question of the model: who waits for the answer, or 0
 const S_NEXT = 36       # what comes when this is done, or ""
 const S_CARE = 37       # 1: somebody else reads it before it is weighed
+const S_PARTNERS = 39   # servers with tools of others: name|address, a line for each
 const S_NAME = 38       # the title, in the letters of the family
 const TALKS = 200
 const MOST = 6000
@@ -60,7 +61,8 @@ const M_STOP = 4
 
 fn main(wish) {
     if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, "Tailorbird is open already", nil, nil) return 0 }
-    s = list(39)
+    s = list(40)
+    s[S_PARTNERS] = ""
     for i in 0 .. 38 { s[i] = 0 }
     s[S_LINES] = list(MOST)
     s[S_TALK] = list(TALKS)
@@ -800,6 +802,11 @@ fn models_read(s) {
     l = ask(MODELS | M_LIST << 8, nil, nil, nil)
     if kind(l) != 2 { l = "" }
     s[S_MODELS] = copied(l)
+    d = read("/settings/partners")
+    o = ""
+    at = 0
+    if kind(d) == 2 { while at < len(d) { e = find(d, '\n', at) if find(d, '|', at) < e { o = join(o, trim(d[at : e]), "\n") } at = e + 1 } }
+    s[S_PARTNERS] = o
     if s[S_MODEL] > model_count(s) { s[S_MODEL] = 0 }
 }
 fn model_count(s) { return count(s[S_MODELS], '\n') }
@@ -815,19 +822,21 @@ fn models(s) {
     n = model_count(s)
     f = s[S_FIELDS]
     for i in 0 .. n { model_row(s, i, y) y += 54 }
-    y += 8
+    y = partner_rows(s, y) + 8
     pen(s, SANS, 14)
     entry(s, box(16, y, 150, 36), f[0], "name")
     kind_ = piece_(line_text(f[1]), 0)
-    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x1e3f5e | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else { line_set(f[1], "anthropic") } again(g) }
+    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x1e3f5e | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else if kind_ == "openai" { line_set(f[1], "tools, MCP") } else { line_set(f[1], "anthropic") } again(g) }
     entry(s, box(302, y, g[G_WIDE] - 318, 36), f[2], "address, https://...")
     y += 44
-    entry(s, box(16, y, 278, 36), f[3], "what it is called there")
-    entry(s, box(302, y, 150, 36), f[4], "tokens at most")
-    entry(s, box(460, y, g[G_WIDE] - 476, 36), f[5], "key (stays as it is if this is empty)")
+    if starts(kind_, "tools") { secret_entry(s, box(16, y, g[G_WIDE] - 32, 36), f[5], "key, if the server wants one (stays as it is if this is empty)") } else {
+        entry(s, box(16, y, 278, 36), f[3], "what it is called there")
+        entry(s, box(302, y, 150, 36), f[4], "tokens at most")
+        secret_entry(s, box(460, y, g[G_WIDE] - 476, 36), f[5], "key (stays as it is if this is empty)")
+    }
     y += 48
     if press(s, box(16, y, 150, 36), "Keep it", TEAL | 0x06202b << 32) { keep_model(s) }
-    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x1e3f5e | NOTWELL << 32) { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) s[S_PICK] = 0 models_read(s) again(g) } }
+    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x1e3f5e | NOTWELL << 32) { if starts(kind_, "tools") { change_partners(s, line_text(f[0]), nil, "") } else { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) } s[S_PICK] = 0 models_read(s) again(g) } }
 }
 fn model_row(s, i, y) {
     g = s[S_G]
@@ -848,11 +857,67 @@ fn model_row(s, i, y) {
     left(c, box(g[G_WIDE] - 40 - width(c, t), y, 10, 46), t, k)
     if clicked(g, b) { s[S_PICK] = i + 1 for j in 0 .. 5 { line_set(f[j], piece_(l, j)) } line_set(f[5], "") again(g) }
 }
+# Whoever looks over a shoulder sees how long it is, and nothing else
+fn secret_entry(s, b, f, hint) {
+    entry(s, b, f, hint)
+    n = f[L_LONG]
+    if n == 0 { return 0 }
+    c = s[S_G][G_C]
+    fill(c, inner(b, 4), 0x0b1d2f)
+    for i in 0 .. smaller(n, (bw(b) - 24) / 9) { disc(c, (bx(b) + 14 + i * 9) * 2, (by(b) + bh(b) / 2) * 2, WHITE | 5 << 32) }
+}
+fn partner_rows(s, y) {
+    g = s[S_G]
+    c = g[G_C]
+    f = s[S_FIELDS]
+    d = s[S_PARTNERS]
+    at = 0
+    i = 100
+    while at < len(d) {
+        e = find(d, '\n', at)
+        l = d[at : e]
+        at = e + 1
+        i += 1
+        b = box(16, y, g[G_WIDE] - 32, 46)
+        k = PANEL
+        if s[S_PICK] == i { k = 0x1e3f5e } else if hot(g, b) { k = mix(PANEL, WHITE, 16) }
+        pill(c, b, k, 9)
+        pen(s, BOLD, 14)
+        left(c, box(32, y, 10, 46), piece_(l, 0), WHITE)
+        pen(s, SANS, 13)
+        left(c, box(150, y, 10, 46), fitting(c, piece_(l, 1), g[G_WIDE] - 420), QUIET)
+        t = "tools, each use is asked for"
+        left(c, box(g[G_WIDE] - 40 - width(c, t), y, 10, 46), t, QUIET)
+        if clicked(g, b) { s[S_PICK] = i line_set(f[0], piece_(l, 0)) line_set(f[1], "tools, MCP") line_set(f[2], piece_(l, 1)) line_set(f[5], "") again(g) }
+        y += 54
+    }
+    return y
+}
+# The server n gets this address, or goes if that is nil
+fn change_partners(s, n, address, key) {
+    d = s[S_PARTNERS]
+    o = "# name|address: servers with tools of others, over MCP\n"
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) if piece_(d[at : e], 0) != n { o = join(o, d[at : e], "\n") } at = e + 1 }
+    if kind(address) == 2 { o = join(o, n, "|", address, "\n") }
+    if kind(write("/settings/partners", o)) == 0 { ask(DESK | NOTIFY << 8, "It could not be kept.", nil, nil) return 0 }
+    # an empty key takes away the old one. With an address and no key the old one stays
+    if kind(address) == 0 or len(key) > 0 { ask(WEIGH | W_PKEY << 8, n, key, nil) }
+}
 fn keep_model(s) {
     f = s[S_FIELDS]
     n = trim(line_text(f[0]))
     for i in 0 .. len(n) { if n[i] == '/' or n[i] == '|' or n[i] == ' ' { n = "" break } }
     if len(n) == 0 or n[0 : smaller(1, len(n))] == "." { ask(DESK | NOTIFY << 8, "It needs a name without spaces, / and |", nil, nil) return 0 }
+    if starts(line_text(f[1]), "tools") {
+        a = trim(line_text(f[2]))
+        if not starts(a, "http://") and not starts(a, "https://") or find(a, '|', 0) < len(a) { ask(DESK | NOTIFY << 8, "Its address begins with https://", nil, nil) return 0 }
+        k = trim(line_text(f[5]))
+        change_partners(s, n, a, k)
+        line_set(f[5], "") paste(f[5][L_TEXT], 0, bytes(len(k)))
+        models_read(s)
+        return again(s[S_G])
+    }
     w = number(line_text(f[4]))
     if w < 100 { w = 8000 }
     l = join(n, "|", trim(line_text(f[1])), "|", trim(line_text(f[2])))
@@ -917,7 +982,9 @@ fn journal(s) {
     t = join(t, decimal(j[J_COUNT]), " that are here fit together. The journal says what was done, and never that it was right.")
     k = QUIET
     if j[J_WRONG] != 0 { k = NOTWELL t = join("Entry ", decimal(j[J_WRONG]), " does not fit to the one before it. Do not trust this journal.") }
-    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 44), t, k | 21 << 32) + 8
+    y = flowing(g, box(20, 66, g[G_WIDE] - 250, 66), t, k | 21 << 32) + 8
+    if press(s, box(g[G_WIDE] - 216, 70, 200, 34), "Write it into a file", 0x1e3f5e | WHITE << 32) { hand_out(s) }
+    pen(s, SANS, 13)
     r = box(16, y, g[G_WIDE] - 32, g[G_HIGH] - y - 16)
     pill(c, r, 0x0b1d2f, 10)
     r = inner(r, 8)
@@ -929,6 +996,12 @@ fn journal(s) {
     # the newest is at the top
     for i in s[S_SCROLL] / 22 .. smaller(n, (s[S_SCROLL] + bh(r)) / 22 + 1) { entry_line(s, box(bx(r), by(r) + i * 22 - s[S_SCROLL], bw(r), 22), j[J_ALL][(n - 1 - i) * 128 : (n - i) * 128]) }
     c[C_CLIP] = k
+}
+# For whoever keeps books elsewhere: a line of JSON for each entry, with which others can check the chain
+fn hand_out(s) {
+    f = "/notes/journal.jsonl"
+    if kind(write(f, journal_lines())) == 0 { ask(DESK | NOTIFY << 8, "The disk did not take it.", nil, nil) return 0 }
+    ask(DESK | NOTIFY << 8, join("It is in ", f), nil, nil)
 }
 fn entry_line(s, b, e) {
     c = s[S_G][G_C]
@@ -943,38 +1016,5 @@ fn entry_line(s, b, e) {
     t = "system"
     if stall != 0 { t = join("stall ", decimal(stall)) }
     left(c, box(x + 140, by(b), 10, 22), t, QUIET)
-    left(c, box(x + 210, by(b), 10, 22), fitting(c, entry_text(e, what_), bw(b) - 230), w)
-}
-fn words_of(e) { n = e[64 : 96] return plain_text(n[0 : find(n, 0, 0)]) }
-fn entry_text(e, k) {
-    a = get8(e, 48)
-    b = get8(e, 56)
-    if k == 1 { return "The system began" }
-    if k == 2 { return join("Program ", decimal(get8(e, 32) & 255), " began: ", words_of(e)) }
-    if k == 3 { if a == 0 { return join("Program ", decimal(get8(e, 32) & 255), " ended as it should") } return join("Program ", decimal(get8(e, 32) & 255), " was ended, reason ", decimal(a)) }
-    if k == 4 { return join("The stall was opened: ", words_of(e), ", for at most ", decimal(a), " programs") }
-    if k == 5 { if a == 1 { return "The stall was halted. One program ended, and its grants are void" } return join("The stall was halted. ", decimal(a), " programs ended, and its grants are void") }
-    if k == 6 { return join("Grant ", decimal(a), " was given: ", act_text(b)) }
-    if k == 7 { return join("Done with grant ", decimal(a), ": ", decimal(b), ", checksum ", hex_text(get4b_(e, 64), 8)) }
-    if k == 8 { return join("Refused: ", act_text(b), ", ", refusal_text(a)) }
-    if k == 9 { return "The stall was closed" }
-    if k == 10 { return join("Grant ", decimal(a), " was taken back") }
-    return join("Note ", decimal(k), ": ", words_of(e))
-}
-fn get4b_(b, i) { return b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3] }
-fn act_text(a) {
-    if a == A_WRITE { return "write" }
-    if a == A_REMOVE { return "remove" }
-    if a == A_RENAME { return "rename" }
-    if a == A_MAKE { return "make a folder" }
-    if a == A_CONNECT { return "connect" }
-    if a == A_SEND { return "send" }
-    if a == A_MODEL { return "ask a model" }
-    return join("act ", decimal(a))
-}
-fn refusal_text(a) {
-    if a == 1 { return "nobody allowed it" }
-    if a == 2 { return "it was stopped" }
-    if a == 3 { return "what it was given is used up" }
-    return join("reason ", decimal(a))
+    left(c, box(x + 210, by(b), 10, 22), fitting(c, entry_text(e), bw(b) - 230), w)
 }

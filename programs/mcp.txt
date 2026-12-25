@@ -131,7 +131,7 @@ fn answered(s, q) {
     if kind(a) == 2 { if len(a) > 7 { ok = where_is(a[0 : 7], "bearer ", 0, 1) == 0 and same(trim(a[7 : len(a)]), s[S_TOKEN]) } }
     if not ok {
         s[S_WRONG] = s[S_WRONG] + 1
-        host(5, 33, 67, s[S_WRONG], "mcp: a wrong token")
+        host(5, 33, 70, s[S_WRONG], "mcp: a wrong token")
         sleep(SECOND)
         q[Q_STATUS] = "401 Unauthorized"
         return ""
@@ -228,7 +228,7 @@ fn call(s, q, p) {
     if kind(a) != 2 { a = "{}" }
     if now() - s[S_SPAN] > 10 * SECOND { s[S_SPAN] = now() s[S_CALLS] = 0 }
     s[S_CALLS] = s[S_CALLS] + 1
-    host(5, 33, 68, s[S_CALLS], join("mcp: ", n[0 : smaller_(len(n), 26)]))
+    host(5, 33, 71, s[S_CALLS], join("", n[0 : smaller_(len(n), 26)]))
     if s[S_CALLS] > 40 { r = two(BAD, "Too many calls. At most 40 in ten seconds.") } else { r = tool(n, a) }
     if kind(r) != 3 { return wrong_(q, "200 OK", 32602, join("Unknown tool: ", n)) }
     e = "false"
