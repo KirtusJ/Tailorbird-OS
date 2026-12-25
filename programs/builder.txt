@@ -464,6 +464,18 @@ fn criticised(s) {
     s[S_STEPS] = join(s[S_STEPS], "The critic: ", rest[0 : smaller_(len(rest), 1000)], "\n")
     return course(s, E_READ, bad, two(s[S_USED], 0))
 }
+# The use of a tool in words for a person. The kinds are those of lib/tools.txt
+fn use_said(u) {
+    u = trim(u[0 : smaller_(len(u), 120)])
+    e = find(u, ' ', 0)
+    k = lower_(u[0 : e])
+    x = trim(u[smaller_(e + 1, len(u)) : len(u)])
+    if where_is(" read list find fetch send ask method tools call ", join(" ", k, " "), 0, 0) < 0 { return worded("use_other", u, nil) }
+    if k == "find" { return worded("use_find", x, nil) }
+    e = find(x, ' ', 0)
+    y = trim(x[smaller_(e + 1, len(x)) : len(x)])
+    return worded(join("use_", k), x[0 : e], y[0 : find(y, ' ', 0)])
+}
 # What the model wants to have done, one after the other. The answers go to it
 fn use_tools(s) {
     o = ""
@@ -472,7 +484,7 @@ fn use_tools(s) {
     while i < 8 {
         if kind(l[i]) != 2 { break }
         u = l[i]
-        step_(s, worded("step_tool", u[0 : smaller_(len(u), 80)], nil))
+        step_(s, worded("step_tool", use_said(u), nil))
         r = tool(u, s[S_MODEL])
         if len(r) > 60000 { r = join(r[0 : 60000], "\n(and more, which was cut off)") }
         o = join(o, "RESULT of ", u, ":\n", r, "\n\n")

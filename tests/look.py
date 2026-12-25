@@ -19,7 +19,7 @@ def window():
     global X, Y
     p = v.picture().convert('RGB'); s = [(x, y) for y in range(40, H, 2) for x in range(0, W, 4) if p.getpixel((x, y)) == (0x10, 0x28, 0x3f)]
     if s: X, Y = min(x for x, y in s), min(y for x, y in s)
-TABS = [418, 529, 647, 754, 880]      # the middle of each page's name, in the order in which they stand
+TABS = [428, 556, 683, 805, 929]      # the middle of each page's name, in the order in which they stand
 def tab(i): v.click(X + TABS[i], Y + 30); time.sleep(.6)
 def desk(): shot('desk', 0); v.key('meta_l'); shot('menu'); v.key('esc'); time.sleep(.5)
 def tailorbird():
@@ -37,7 +37,7 @@ def permission():
 def tools():
     model('USE: call harbour store {"region": "Cape Breton", "deep": {"count": 3, "loud": true}, "text": "Buy rope. Ask Ada about the lamp. Meet at nine at the headframe, and bring gloves for everybody who comes along."}\n', 'It is kept with the harbour.\n'); tell('keep my plan with the harbour'); shot('tool-asked', 5); yes(560); shot('tool-done', 4)
 def app():
-    good = open(os.path.dirname(os.path.abspath(__file__)) + '/answers/good.txt').read(); model(good); tell('count my glasses of water'); shot('app-asked', 9); yes(580); shot('app-done', 2)
+    good = open(os.path.dirname(os.path.abspath(__file__)) + '/answers/good.txt').read(); model(good); tell('count my glasses of water'); shot('app-asked', 9); yes(530); shot('app-done', 2)
 def pages():
     for i, n in ((1, 'made'), (2, 'models'), (3, 'taylors-settings'), (4, 'log')): tab(i); shot(n, 1)
     tab(0)

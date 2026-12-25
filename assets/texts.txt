@@ -10,14 +10,14 @@ check_title_file_change|Save the changes to "{a}"?
 check_who_app|Tailorbird made this program because you asked for it. So far it has only run in a closed test area, away from your files and the internet.
 check_who_app_change|Tailorbird made a new version of this program because you asked for it. Until you decide, the version you have now stays as it is.
 check_who_file|Tailorbird made this because you asked for it. It is not saved yet.
-check_who_file_change|Tailorbird made these changes because you asked for them. Until you decide, the file stays as it is.
+check_who_file_change|You asked Tailorbird for these changes. Until you decide, the file stays as it is.
 check_who_other|This program was sent by another computer. Tailorbird did not make it. If you did not expect it, choose "Don't install".
 check_says_model|What the AI model "{a}" says about it (nobody has checked this):
 check_says_template|What it is:
 check_says_other|What the sender says about it (nobody has checked this):
 check_can|• open windows. They are always marked in yellow\n• save files in a folder of its own\n• open another file, but only if you pick it yourself\n• see the date and the time|If you install it, it can:
 check_cannot|• see or change your other files\n• use the internet or an AI model\n• start or stop other programs\n• read what you type in other windows|It cannot:
-check_did|What the Safety check did:|It read all of the program text and built the program from exactly this text. ({a}.) It cannot tell whether the program does what you want. Try it first: its window is open already.|Checksum, for comparing copies:
+check_did|What the Safety check did:|It read all of the program text ({a}) and built the program from exactly this text. It cannot tell whether the program does what you want. Try it first: its window is open already.|Checksum, for comparing copies:
 check_facts|What it is|Saved as|What it can do
 check_file_can|Nothing by itself. It only holds information.
 check_script_can|It runs only when you start it in the program Terminal. It gets no files and no internet unless you allow that there.
@@ -28,8 +28,8 @@ check_buttons_app|Don't install|Read the program text|Install program|If you cho
 check_buttons_app_change|Don't change|Read the new text|Change program|If you choose "Don't change", you keep the version you have.
 check_buttons_file|Don't save|Read all of it|Save file|If you choose "Don't save", nothing on this computer changes.
 check_buttons_file_change|Don't save|Read all of it|Save changes|If you choose "Don't save", the file stays as it is.
-check_who_model|The AI model "{a}" asked for this while working on your request. Nothing has been allowed yet.
-check_who_job|This is asked for while working on your request. Nothing has been allowed yet.
+check_who_model|The AI model "{a}" asked for this while working on your request.
+check_who_job|This is asked for while working on your request.
 check_model_there|"{a}", which runs on another computer: {b}
 check_read|Allow Tailorbird to read this file?
 check_read_sent|The whole file ({a}) is sent to the AI model {b}.
@@ -107,6 +107,16 @@ step_look|Checking that nothing is missing in it
 step_write|Making it from a template
 step_second|The AI model reads the result once more
 step_tool|The AI model wants to {a}
+use_read|read {a}
+use_list|see what is in {a}
+use_find|search a file for {a}
+use_fetch|download {a}
+use_send|send something to {a}
+use_ask|ask you something
+use_method|read how reviews are done here
+use_tools|see which tools {a} has
+use_call|use the tool {b} on the server {a}
+use_other|use a tool: {a}
 step_ask|Waiting for your answer in the window "Safety check"
 work_words|The AI model has written as much as it may write for one request, and was not finished. What was wrong last: {a}
 work_tries|After {a} tries it still does not work. What was wrong last: {b}
@@ -179,7 +189,7 @@ console_version|Tailorbird OS {a}, started without a desktop
 #
 # ---- The window of Tailorbird (programs/tailorbird.txt)
 tb_open|Tailorbird is open already. Its window is in the bar at the top.
-tb_tabs|Ask Taylor|What Taylor made|AI models|Taylor's settings|Activity log
+tb_tabs|Ask Taylor|What Taylor made|AI models|Activity log|Taylor's settings
 tb_hint|What do you need? For example: a shopping list with milk and bread|What do you need?
 tb_change|What should be different about "{a}"?
 tb_send|Send to Taylor|Stop the work
@@ -214,7 +224,7 @@ tb_example_openai|openai||https://api.openai.com/v1/chat/completions|gpt-6.2-sol
 tb_example_local|qwen||/models/qwen-4b.gguf|Qwen3.5 4B|1500
 tb_example_tools|weather||https://example.com/mcp
 tb_key_hint|Without a key, most companies do not answer|Leave this empty to keep the key that is saved
-tb_longest|tokens at most in an answer. A token is about 3/4 of a word, so 8000 tokens are about 6000 words.
+tb_longest|tokens: the longest answer. 8000 tokens are about 6000 words.
 tb_form_buttons|Save|Delete entry|Cancel|Download an AI model
 tb_form_says|Give it a name without spaces, and without the characters # and /|The address has to begin with https:// or http://|It could not be saved: the disk is full, or cannot be written to.|"{a}" is deleted, and its API key too.|"{a}" is saved. You can choose it on the page "Ask Taylor", below the text field.
 tb_sure|Delete the entry "{a}" and its API key? This cannot be undone.|Delete for good

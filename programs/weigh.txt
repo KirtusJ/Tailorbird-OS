@@ -507,6 +507,8 @@ fn question(s) {
     x = ((z & 0xffff) - BROAD) / 2
     z = z >> 16 & 0xffff
     h = 580
+    # an application shows no text of its own, so what is said about it decides how much room it needs
+    if a[A_KIND] == "app" { h = 510 + larger(1, len(a[A_ABOUT]) / 85) * 20 }
     if a[A_KIND] == "may" { h = 350 + rows_of(a[A_PATH]) * 20 if a[A_WHAT] == W_USE { h = 560 } }
     if kind(a[A_LINES]) == 2 and a[A_KIND] != "may" { h = 690 a[A_LINES] = wrapped(a[A_LINES]) }
     h = smaller(h, z - 90)
@@ -857,7 +859,7 @@ fn weighed_app(g, a, y) {
         face(g, SANS | 13 << 8)
         flowing(g, box(x + 18, y + 34, w - 34, n), worded(t, nil, nil), k | 21 << 32)
     }
-    y = told_card(g, y + n + 52, worded("check_did", nil, nil), wording("check_did", 1, text_fact(a), nil))
+    y = told_card(g, y + n + 52, worded("check_did", nil, nil), wording("check_did", 1, long_is(a), nil))
     # for whoever wants to compare it with a copy
     face(g, SANS | 13 << 8)
     if y + 22 > g[G_HIGH] - 84 { return 0 }
@@ -933,9 +935,9 @@ fn changed_line(g, y, l) {
 }
 # What it is, and how long: "A text: 5 lines, 109 bytes"
 fn text_fact(a) {
-    n = count(a[A_TEXT], '\n') + (a[A_TEXT][len(a[A_TEXT]) - 1] != '\n')
-    return join(worded(join("kind_", a[A_KIND]), nil, nil), ": ", so_many(n, "line"), ", ", much(len(a[A_TEXT])))
+    return join(worded(join("kind_", a[A_KIND]), nil, nil), ": ", long_is(a))
 }
+fn long_is(a) { return join(so_many(count(a[A_TEXT], '\n') + (a[A_TEXT][len(a[A_TEXT]) - 1] != '\n'), "line"), ", ", much(len(a[A_TEXT]))) }
 # What it can do once it is there. how: 1 it is there already, and changes
 fn can_do(a, how) {
     if a[A_KIND] == "script" { return worded("check_script_can", nil, nil) }

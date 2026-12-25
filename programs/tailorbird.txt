@@ -48,6 +48,9 @@ const S_MENUX = 41      # where that button is
 const S_ROLL = 42       # rows of it that are scrolled away
 const S_SAYS = 43       # what the page of AI models has to say about what was typed there, and whether that is good news
 const S_SURE = 44       # what is really to be deleted, or ""
+const S_ROWS = 45       # for each line of what is made, in which row of the view it begins, 4 bytes each. Long lines go on in the next row
+const S_ROWED = 46      # for how many lines that is worked out
+const S_COLS = 47       # and for which width: letters in a row, or points if it is a text
 const TALKS = 200
 const MOST = 6000
 # The colours of the brand: ground, panel, text, quiet, teal, what needs attention, well, not well
@@ -67,7 +70,7 @@ const M_STOP = 4
 
 fn main(wish) {
     if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, worded("tb_open", nil, nil), nil, nil) return 0 }
-    s = list(45)
+    s = list(48)
     s[S_PARTNERS] = ""
     for i in 0 .. 38 { s[i] = 0 }
     s[S_LINES] = list(MOST)
@@ -77,6 +80,7 @@ fn main(wish) {
     for i in S_KIND .. 35 { s[i] = "" }
     for i in S_MENU .. 43 { s[i] = 0 }
     s[S_SAYS] = two(1, "") s[S_SURE] = ""
+    s[S_ROWS] = bytes(MOST * 4 + 4) s[S_ROWED] = 0 s[S_COLS] = 0
     s[S_NEXT] = ""
     s[S_PAINTED] = 0 s[S_OUT] = 0 s[S_ASKED] = 0 s[S_KEEP] = 0
     s[S_FACTS] = ""
@@ -203,7 +207,7 @@ fn her_place(s) {
 }
 fn begin_work(s, w) {
     stop_work(s, 0)
-    s[S_COUNT] = 0
+    s[S_COUNT] = 0 s[S_ROWED] = 0
     s[S_SEEN] = 0
     s[S_PAINTED] = 0
     s[S_FACTS] = ""
@@ -273,7 +277,7 @@ fn told(s, m) {
         if s[S_COUNT] < MOST { s[S_LINES][s[S_COUNT]] = t s[S_COUNT] = s[S_COUNT] + 1 }
         return s[S_COUNT] - s[S_SEEN] > 200
     }
-    if k == B_AGAIN { s[S_COUNT] = 0 s[S_SEEN] = 0 s[S_PAINTED] = 0 }
+    if k == B_AGAIN { s[S_COUNT] = 0 s[S_ROWED] = 0 s[S_SEEN] = 0 s[S_PAINTED] = 0 }
     if k == B_KIND { s[S_KIND] = t }
     if k == B_STEP and len(t) > 0 {
         put_talk(s, "S", t)
@@ -672,7 +676,8 @@ fn program(s, b) {
     left(c, box(bx(b) + 16, by(b) + 4, 10, 28), fitting(c, head_text(s), bw(b) - 32), QUIET)
     fill(c, box(bx(b), by(b) + 34, bw(b), 1), PANEL)
     r = box(bx(b) + 8, by(b) + 40, bw(b) - 14, bh(b) - 48)
-    all = s[S_SEEN] * 18
+    pen(s, MONO, 13)
+    all = rows_worked_out(s, bw(r) - 66) * 18
     end = larger(0, all - bh(r))
     at = s[S_AT]
     if at < 0 { at = end }
@@ -682,23 +687,60 @@ fn program(s, b) {
     if at != old or s[S_AT] >= 0 { s[S_AT] = at if at >= end { s[S_AT] = -1 } }
     k = c[C_CLIP]
     c[C_CLIP] = common(k, r)
-    pen(s, MONO, 13)
-    n = width(c, "0")
-    for i in at / 18 .. smaller(s[S_SEEN], (at + bh(r)) / 18 + 1) {
-        y = by(r) + i * 18 - at
-        v = decimal(i + 1)
-        left(c, box(bx(r) + 34 - len(v) * n, y, 10, 18), v, 0x7491aa)
-        if in_words(s[S_KIND]) { left(c, box(bx(r) + 46, y, 10, 18), s[S_LINES][i], 0xdbe6ee) } else { coloured(c, bx(r) + 46, y, s[S_LINES][i]) }
-    }
+    lines_from(s, r, at)
     if s[S_STALL] != 0 and s[S_COUNT] > 0 and s[S_MOOD] == M_WORK { fill(c, box(bx(r) + 46, by(r) + all - at + 2, 8, 14), 0xf2c230) }
     c[C_CLIP] = k
+}
+fn lines_from(s, r, at) {
+    pen(s, MONO, 13)
+    i = line_in_row(s, at / 18)
+    while i < s[S_SEEN] {
+        y = by(r) + get4(s[S_ROWS], i * 4) * 18 - at
+        if y > by(r) + bh(r) { break }
+        a_line(s, i, xy(bx(r), y), bw(r) - 66)
+        i += 1
+    }
+}
+# How many rows all lines need that are shown so far, each w points wide
+fn rows_worked_out(s, w) {
+    c = s[S_G][G_C]
+    o = s[S_ROWS]
+    n = w
+    if not in_words(s[S_KIND]) { n = larger(20, w / width(c, "0")) }
+    if n != s[S_COLS] or s[S_ROWED] > s[S_SEEN] { s[S_COLS] = n s[S_ROWED] = 0 }
+    i = s[S_ROWED]
+    if i == 0 { set4(o, 0, 0) }
+    while i < s[S_SEEN] {
+        t = s[S_LINES][i]
+        if in_words(s[S_KIND]) { h = lines_in(c, t, w) } else { h = larger(1, (len(t) + n - 1) / n) }
+        set4(o, i * 4 + 4, get4(o, i * 4) + h)
+        i += 1
+    }
+    s[S_ROWED] = i
+    return get4(o, i * 4)
+}
+# Which line is in this row? By halves
+fn line_in_row(s, row) {
+    a = 0
+    b = s[S_ROWED]
+    while b - a > 1 { m = (a + b) / 2 if get4(s[S_ROWS], m * 4) <= row { a = m } else { b = m } }
+    return a
+}
+# Line i with its number, at a place, w points wide
+fn a_line(s, i, at, w) {
+    g = s[S_G]
+    c = g[G_C]
+    v = decimal(i + 1)
+    n = width(c, "0")
+    left(c, box(bx(at) + 34 - len(v) * n, by(at), 10, 18), v, 0x7491aa)
+    if in_words(s[S_KIND]) { return flowing(g, box(bx(at) + 46, by(at), w, 18 * 400), s[S_LINES][i], 0xdbe6ee | 18 << 32) }
+    coloured(c, xy(bx(at) + 46, by(at)), s[S_LINES][i], s[S_COLS])
 }
 data KEYS = " fn use const data if else while for in loop return break continue and or not nil "
 # A line of the program, with colours for its kinds of words
 # Only programs have words that mean something to a compiler
 fn in_words(k) { return k == "text" or k == "table" or k == "page" or k == "answer" }
-fn coloured(c, x, y, t) {
-    n = width(c, "0")
+fn coloured(c, at, t, cols) {
     i = 0
     while i < len(t) {
         a = i
@@ -710,8 +752,20 @@ fn coloured(c, x, y, t) {
             while i < len(t) { if not part_of_name(t[i]) { break } i += 1 }
             if d >= '0' and d <= '9' { k = AMBER } else { if where_is(KEYS, join(" ", t[a : i], " "), 0, 0) >= 0 { k = TEAL } }
         } else { while i < len(t) { d = t[i] if part_of_name(d) or d == '#' or d == '"' or d == '\'' { break } i += 1 } }
-        if x + a * n > 4000 { return 0 }
-        left(c, box(x + a * n, y, 10, 18), t[a : i], k)
+        in_columns(c, at, t[a : i], a | cols << 16 | k << 32)
+    }
+}
+# These letters stand from column n on. What does not fit goes on in the next row. w: n | columns << 16 | colour << 32
+fn in_columns(c, at, t, w) {
+    n = w & 0xffff
+    cols = w >> 16 & 0xffff
+    wide = width(c, "0")
+    i = 0
+    while i < len(t) {
+        e = smaller(len(t), i + cols - n % cols)
+        left(c, box(bx(at) + n % cols * wide, by(at) + n / cols * 18, 10, 18), t[i : e], w >> 32)
+        n += e - i
+        i = e
     }
 }
 fn part_of_name(d) { return d >= 'a' and d <= 'z' or d >= 'A' and d <= 'Z' or d >= '0' and d <= '9' or d == '_' }
@@ -776,7 +830,7 @@ fn made_rows(s, r, d, high) {
     # the newest is at the top
     while at < len(d) {
         e = find(d, '\n', at)
-        if y > by(r) - high and y < g[G_HIGH] { j = made_row(s, box(16, y, bw(r) - 18, high - 8), d[at : e]) if j > 0 { k = j l = copied(d[at : e]) } }
+        if y > by(r) - high and y < g[G_HIGH] { j = made_row(s, box(16, y, bw(r) - 18 * (n * high > bh(r)), high - 8), d[at : e]) if j > 0 { k = j l = copied(d[at : e]) } }
         y -= high
         at = e + 1
     }
@@ -839,7 +893,7 @@ fn lay_out(s, p) {
     if kind(d) != 2 { return 0 }
     s[S_KIND] = k
     s[S_FACTS] = ""
-    s[S_COUNT] = 0
+    s[S_COUNT] = 0 s[S_ROWED] = 0
     s[S_PAINTED] = 0
     at = 0
     while at < len(d) and s[S_COUNT] < MOST { e = find(d, '\n', at) s[S_LINES][s[S_COUNT]] = plain_text(d[at : e]) s[S_COUNT] = s[S_COUNT] + 1 at = e + 1 }
@@ -1007,6 +1061,8 @@ fn models_read(s) {
     at = 0
     if kind(d) == 2 { while at < len(d) { e = find(d, '\n', at) if find(d, '|', at) < e and not remark(d[at : e]) { o = join(o, trim(d[at : e]), "\n") } at = e + 1 } }
     s[S_PARTNERS] = o
+    # the address of the first kind stands there already
+    if s[S_PICK] == 0 and len(line_text(s[S_FIELDS][2])) == 0 { take_kind(s, kind_there(s)) }
     if s[S_MODEL] > model_count(s) { s[S_MODEL] = 0 }
 }
 fn model_count(s) { return count(s[S_MODELS], '\n') }
@@ -1028,7 +1084,7 @@ fn models(s) {
     s[S_SCROLL] = scroll(g, r, s[S_SCROLL] + wheel(g, r) * 54, n * 54 | bh(r) << 32)
     old = c[C_CLIP]
     c[C_CLIP] = common(old, r)
-    if c[C_CLIP] != 0 { for i in 0 .. n { b = box(16, y + i * 54 - s[S_SCROLL], bw(r) - 16, 46) if by(b) > y - 50 and by(b) < y + bh(r) { model_row(s, i, b, within(r, g[G_X], g[G_Y])) } } }
+    if c[C_CLIP] != 0 { for i in 0 .. n { b = box(16, y + i * 54 - s[S_SCROLL], bw(r) - 16 * (n * 54 > bh(r)), 46) if by(b) > y - 50 and by(b) < y + bh(r) { model_row(s, i, b, within(r, g[G_X], g[G_Y])) } } }
     c[C_CLIP] = old
     model_form(s, f)
 }

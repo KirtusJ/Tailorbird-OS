@@ -459,7 +459,7 @@ fn without(d, w) {
 # ---- About this computer
 fn about(g, s) {
     title(g, s, "About this computer")
-    fact(g, s, "System", join("Tailorbird OS ", VERSION))
+    fact(g, s, "System", join("Tailorbird OS ", OS_VERSION))
     n = host(5, 20, 11)
     t = " cores"
     if n == 1 { t = " core" }
