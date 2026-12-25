@@ -7,6 +7,11 @@ const FOLDER = 6        # a new folder a
 const FACTS = 7         # of a: 1 kind, 8 size, 8 time
 const SPACE = 8         # 8 bytes in all, 8 bytes free, 1: 1 if it lasts, 0 if everything is only in memory
 const SOME = 9          # of file a the c bytes from b on
+# A file that is larger than memory comes in pieces. Until COMPLETE is answered there is no such file, and the old one stays; whoever began it and
+# ends, or begins another one, leaves nothing behind. One at a time in the whole system
+const COMING = 10       # file a will have b bytes. 1, or nil: there is no room, or somebody else's is still coming
+const PIECE_OF = 11     # the next bytes, a. Each piece but the last has a multiple of 4096 bytes. How many there are now
+const COMPLETE = 12     # that was the last one
 const A_FILE = 1
 const A_FOLDER = 2
 fn list_of(name) { l = ask(FILES | LIST << 8, name, nil, nil) if kind(l) != 2 { return "" } return l }

@@ -1,0 +1,24 @@
+# Test: programs that end and get their numbers from those before them, all of them asking the network at once (tests/again.sh). A question must not
+# get lost because somebody with the same number has just ended
+use os, net, words
+fn main(role) {
+    if kind(role) == 2 { a = connect("10.0.2.2", 8084, now() + 2 * SECOND) return kind(a) == 1 }
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, none()))
+    while not host(5, 26, NET) { sleep(50000000) }
+    sleep(4 * SECOND)
+    good = 0
+    lost = 0
+    n = 0
+    for round in 0 .. 300 {
+        p = list(4)
+        for i in 0 .. 4 { o = options("asker", ALLRIGHTS, 1 << 22, one("x")) set4(o, 28, 1) p[i] = begin("start", o) }
+        for i in 0 .. 4 {
+            until = now() + 3 * SECOND
+            r = nil
+            while kind(r) == 0 and now() < until { sleep(300000) r = host(5, 9, p[i]) }
+            n += 1
+            if kind(r) == 2 { if get8(r, 8) == 1 { good += 1 } else { lost += 1 } } else { lost += 1 host(5, 8, p[i]) host(5, 9, p[i]) }
+        }
+    }
+    log(join("AGAIN: ", decimal(n), " asked, ")) log(join(decimal(lost), " got no answer\n"))
+}

@@ -130,7 +130,7 @@ fn tidy(s) {
     }
 }
 fn ended(s, m) {
-    for i in 0 .. ROOMS { r = s[S_ROOMS][i] if kind(r) == 3 { if r[R_FIRST] > 0 { if ended_in(m, r[R_FIRST]) {
+    for i in 0 .. ROOMS { r = s[S_ROOMS][i] if kind(r) == 3 { if r[R_FIRST] > 0 { if is_gone(m, r[R_FIRST]) {
         d = host(5, 9, r[R_FIRST])
         r[R_FIRST] = 0
         r[R_END] = 1
@@ -139,8 +139,8 @@ fn ended(s, m) {
     run_ended(s, m)
     a = s[S_ASK]
     if kind(a) == 3 {
-        if ended_in(m, a[A_TOKEN]) { return drop_it(s, nil) }
-        if a[A_CHILD] > 0 { if ended_in(m, a[A_CHILD]) { made(s) } }
+        if is_gone(m, a[A_TOKEN]) { return drop_it(s, nil) }
+        if a[A_CHILD] > 0 { if is_gone(m, a[A_CHILD]) { made(s) } }
     }
 }
 
@@ -1097,8 +1097,8 @@ fn run_ended(s, m) {
     for i in 0 .. 8 {
         r = s[S_RUNS][i]
         if kind(r) != 3 { continue }
-        if ended_in(m, r[N_TOKEN]) { s[S_RUNS][i] = nil host(5, 8, r[N_CHILD]) continue }
-        if not ended_in(m, r[N_CHILD]) { continue }
+        if is_gone(m, r[N_TOKEN]) { s[S_RUNS][i] = nil host(5, 8, r[N_CHILD]) continue }
+        if not is_gone(m, r[N_CHILD]) { continue }
         s[S_RUNS][i] = nil
         d = host(5, 9, r[N_CHILD])
         v = "the program that asks it stopped"

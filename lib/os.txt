@@ -67,6 +67,11 @@ const L_BEGAN = 88
 const L_NAME = 96
 fn listing() { return host(5, 11) }
 fn row_in(t, who) { return t[(who & 127) * 128 : (who & 127) * 128 + 128] }
+# Is there still a program with this token? The list keeps the token of one that ended until its number is given again, so the state counts, too:
+# 0 nobody, 5 it has ended and its parent has not asked yet how, 7 its memory is being given back. Needs SEES
+fn lives(who) { r = row_in(listing(), who) x = get8(r, L_STATE) return get8(r, L_TOKEN) == who and x != 0 and x != 5 and x != 7 }
+# Has `who` really ended? Its number may belong to a new one by the time the message is read
+fn is_gone(m, who) { if not ended_in(m, who) { return 0 } return not lives(who) }
 fn is_there(r) { x = get8(r, L_STATE) return x > 0 and x != 7 }
 fn called(r) { n = r[L_NAME : L_NAME + 32] return n[0 : find(n, 0, 0)] }
 # Starts a program: its name in the system, or [program, machine code]. o comes from `options`. Its number, or -1.

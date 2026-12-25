@@ -44,6 +44,7 @@ const S_AN = 30
 const S_BATCH = 31      # bytes of contents in this batch
 const S_FRESH = 32      # first blocks of the files that this batch wrote, and how many
 const S_FRN = 33
+const S_BIG = 34        # a file that comes in pieces: [who, name, item, bytes so far, checksum], or nil
 const GATHERED = 1048576
 const WAITING = 64
 const FREEDS = 4096
@@ -71,7 +72,7 @@ data MARK = "HUMSHELF"
 data OURS = "HUMBOLDT OS DATA"
 
 fn main() {
-    s = list(34)
+    s = list(35)
     for i in S_GAT .. S_FRN + 1 { s[i] = 0 }
     s[S_FRESH] = bytes(WAITING * 4)
     s[S_GATHER] = bytes(GATHERED)
@@ -716,6 +717,79 @@ fn store(s, n, d) {
     put_item(s, e, n)
     return 1
 }
+# ---- A file that comes in pieces. Its blocks are taken at once and written as they come. No record speaks of them before the last one is there, so
+# after a power cut they are simply free again
+fn coming(s, m, n, size) {
+    if kind(s[S_BIG]) == 3 { if s[S_BIG][0] != get8(m, 0) and lives(s[S_BIG][0]) { return nil } given_up(s) }
+    if size < 1 or s[S_BAD] { return nil }
+    if not parents(s, n) or not fits_(s) { return nil }
+    old = find_item(s, n)
+    if old >= 0 { if get2(s[S_ITEMS], old * ITEM + I_KIND) == A_FOLDER { return nil } }
+    left = (size + BLOCK - 1) / BLOCK
+    # some stays free, so that the system can go on writing
+    if left + 1024 > s[S_FREE] { return nil }
+    e = bytes(ITEM)
+    set2(e, I_KIND, A_FILE)
+    set8(e, I_SIZE, size)
+    k = 0
+    while left > 0 {
+        r = 0
+        if k < RUNS { r = free_run(s, left) }
+        if r == 0 { taken_back(s, e, k) return nil }
+        use(s, r & 0xffffffff, r >> 32)
+        set4(e, I_RUN + k * 8, r & 0xffffffff)
+        set4(e, I_RUN + k * 8 + 4, r >> 32)
+        left -= r >> 32
+        k += 1
+    }
+    set4(e, I_RUNS, k)
+    b = list(5)
+    b[0] = get8(m, 0)
+    b[1] = copied_(n)
+    b[2] = e
+    b[3] = 0
+    b[4] = 0xffffffff
+    s[S_BIG] = b
+    return 1
+}
+fn given_up(s) { b = s[S_BIG] taken_back(s, b[2], get4(b[2], I_RUNS)) s[S_BIG] = nil }
+fn piece_came(s, m, d) {
+    b = s[S_BIG]
+    if kind(b) != 3 or kind(d) != 2 or s[S_BAD] { return nil }
+    if b[0] != get8(m, 0) or b[3] & BLOCK - 1 != 0 or b[3] + len(d) > get8(b[2], I_SIZE) or len(d) == 0 { return nil }
+    if s[S_GN] > 0 { if not gathered_out(s) { s[S_BAD] = 1 return nil } }
+    i = 0
+    while i < len(d) {
+        # in which of its pieces of the disk does this lie?
+        at = (b[3] + i) / BLOCK
+        k = 0
+        while at >= get4(b[2], I_RUN + k * 8 + 4) { at -= get4(b[2], I_RUN + k * 8 + 4) k += 1 }
+        n = smaller_(smaller_(len(d) - i, 1 << 20), (get4(b[2], I_RUN + k * 8 + 4) - at) * BLOCK)
+        paste(s[S_BUFFER], 0, d[i : i + n])
+        if not blocks(s, WRITE, get4(b[2], I_RUN + k * 8) + at | (n + BLOCK - 1) / BLOCK << 40, 0) { s[S_BAD] = 1 return nil }
+        i += n
+    }
+    b[4] = crc_more(s[S_CRC], b[4], d)
+    b[3] = b[3] + len(d)
+    return b[3]
+}
+fn completed(s, m) {
+    b = s[S_BIG]
+    if kind(b) != 3 { return 0 }
+    if b[0] != get8(m, 0) or b[3] != get8(b[2], I_SIZE) { return 0 }
+    # all contents are safe before the record that speaks of them is written: nobody could compare so much after a power cut
+    if not make_safe(s) or not safe(s) { return 0 }
+    e = b[2]
+    set4(e, I_CRC, b[4] ^ 0xffffffff)
+    set8(e, I_TIME, host(0))
+    if not settled(s, b[1]) { return 0 }
+    if not record(s, 1, e, one(b[1])) { return 0 }
+    old = find_item(s, b[1])
+    if old >= 0 { if not free_later(s, old) { return 0 } }
+    put_item(s, e, b[1])
+    s[S_BIG] = nil
+    return make_safe(s)
+}
 fn taken_back(s, e, k) { for i in 0 .. k { unuse(s, get4(e, I_RUN + i * 8), get4(e, I_RUN + i * 8 + 4)) } }
 fn folder(s, n) {
     if len(n) == 0 { return 1 }
@@ -888,7 +962,8 @@ fn one_order(s, m) {
         o[16] = s[S_DISK] >= 0
         return reply(m, o)
     }
-    n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER)
+    if w == PIECE_OF or w == COMPLETE { if stall_of(m) != 0 { return reply(m, nil) } if w == PIECE_OF { return reply(m, piece_came(s, m, a)) } r = nil if completed(s, m) { r = 1 } return reply(m, r) }
+    n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER or w == COMING)
     if kind(n) == 0 { return reply(m, nil) }
     if ours(n) { return reply(m, system(s, m, w, n)) }
     if stall_of(m) != 0 { if w == 2 or w == REMOVE or w == RENAME or w == FOLDER { if not from_stall(s, m, w, n) { return reply(m, nil) } } }
@@ -898,6 +973,7 @@ fn one_order(s, m) {
         if w == RENAME { b = whole(s, m, b, 1) if kind(b) == 0 { return reply(m, nil) } if not stick(b) { return reply(m, nil) } b = b[6 : len(b)] }
         return reply(m, ask(STICKS | w << 8, n[6 : len(n)], b, arg(m, 2)))
     }
+    if w == COMING { if stall_of(m) != 0 or len(n) == 0 { return reply(m, nil) } return reply(m, coming(s, m, n, int(m, 1))) }
     if w == LIST { return reply(m, listed(s, n)) }
     if w == 2 { d = arg(m, 1) if kind(d) != 2 or len(n) == 0 { return reply(m, nil) } return when_safe(s, m, store(s, n, d)) }
     if w == FOLDER { return when_safe(s, m, folder(s, n)) }

@@ -383,7 +383,7 @@ fn close(s, i) {
 }
 # Processes ended: mask m. Their windows go too.
 fn gone(s, m) {
-    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if ended_in(m, get8(s[S_WIN], i * WIN + W_OWNER)) { close(s, i) } } }
+    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if is_gone(m, get8(s[S_WIN], i * WIN + W_OWNER)) { close(s, i) } } }
     for p in 0 .. 128 { if ended_in(m, p) {
         set8(s[S_WAITS], p * 16, 0)
         set8(s[S_WAITS], p * 16 + 8, 0)

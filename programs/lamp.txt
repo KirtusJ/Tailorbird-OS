@@ -83,7 +83,7 @@ fn fails(s, why) {
 }
 # A worker is gone. 6: the processor does not know an instruction
 fn ended_(s, m) {
-    for i in 0 .. s[S_N] { if ended_in(m, get8(s[S_KIDS], i * 8)) {
+    for i in 0 .. s[S_N] { if is_gone(m, get8(s[S_KIDS], i * 8)) {
         r = host(5, 9, get8(s[S_KIDS], i * 8))
         k = 0
         if kind(r) == 2 { k = get8(r, 0) & 255 }
@@ -297,7 +297,7 @@ fn hand_out(s) {
 fn worker(i, n, where) {
     # if the processor does not know this, it ends here and not in the middle of loading
     host(5, "lamp_blocks", bytes(1024), bytes(292))
-    if ask(LAMP | L_TURN << 8, i, nil, nil) != 1 { return 1 }
+    if kind(ask(LAMP | L_TURN << 8, i, nil, nil)) != 1 { return 1 }
     g = list(LAMP_FACTS)
     r = source(g, where)
     if kind(r) != 2 {
@@ -312,7 +312,7 @@ fn worker(i, n, where) {
     ask(LAMP | L_LOADED << 8, r, nil, nil)
     if kind(r) == 2 or kind(g[G_BOARD]) != 2 { return 1 }
     loop {
-        if ask(LAMP | L_MEET << 8, 1, nil, nil) != 1 { return 1 }
+        if kind(ask(LAMP | L_MEET << 8, 1, nil, nil)) != 1 { return 1 }
         if get8(g[G_BOARD], 8) == 0 { model_forget(g) }
         model_step(g)
     }

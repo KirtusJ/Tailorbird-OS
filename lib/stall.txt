@@ -86,6 +86,9 @@ const M_LIST = 5
 const M_KEY = 6
 const M_PIECE = 7
 const M_END = 8
+const M_GET = 10        # bring model a of the gallery, or, if it is one elsewhere, put it into the list. "" stops what is coming. 1, or why not
+const M_GOT = 11        # only from programs/getter.txt: so many bytes, "" done, or why not
+const M_GETS = 12       # what is coming: name | bytes | of how many | what went wrong
 const M_BUDGET = 9      # only for the checkweighman: stall a (with its term) can have b words written in all, counted as they come
 # What the builder tells Tailorbird: ask(TAILOR | T_TELL << 8, what, text)
 const T_TELL = 1

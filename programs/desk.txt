@@ -203,6 +203,7 @@ fn rights_of(words) {
     if has(words, "own") { r = r | READS | WRITES }
     if has(words, "net") { r = r | 1 << 8 + NET }
     if has(words, "sees") { r = r | SEES }
+    if has(words, "models") { r = r | 1 << 8 + MODELS }
     if has(words, "start") { r = r | STARTS }
     if has(words, "space") { r = r | 1 << 8 + FILES }
     if has(words, "programs") { r = r | 1 << 6 | 1 << 8 + MAKER }

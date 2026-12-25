@@ -1,0 +1,93 @@
+# The gallery of models: those that run on this computer and are brought over the network, and those that are asked over it. assets/gallery.txt
+use os, gui, words, files, stall, desk, online, net
+const ROWS = 62
+fn main() {
+    g = ui("Models", 760, 600, 0)
+    s = list(4)
+    s[0] = host(5, 12, "gallery.txt", 0)
+    s[1] = ""                   # what was said last
+    s[2] = ""                   # what is coming
+    s[3] = ""                   # the list of those that are ready to be asked
+    while step(g, now() + SECOND / 2) {
+        v = ask(MODELS | M_GETS << 8, nil, nil, nil)
+        if kind(v) == 2 { s[2] = copied(v) }
+        v = ask(MODELS | M_LIST << 8, nil, nil, nil)
+        if kind(v) == 2 { s[3] = copied(v) }
+        picture(g, s)
+    }
+}
+fn bar_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return l[at : find(l, '|', at)] }
+fn picture(g, s) {
+    clear(g)
+    c = g[G_C]
+    w = g[G_WIDE]
+    face(g, SERIF | 24 << 8)
+    text(c, xy(20, 40), "Models", tint(g, T_SEA))
+    face(g, SANS | 14 << 8)
+    memory_ = host(5, 20, 6) << 12
+    text(c, xy(124, 39), join3("This computer has ", decimal(memory_ + 500000000 >> 30), " GB of memory."), tint(g, T_FAINT))
+    y = titled(g, 66, "On this computer. Nothing you write leaves it, and no network is needed")
+    d = s[0]
+    for part in 0 .. 2 {
+        if part { y = titled(g, y + 16, "Over the network, with a key of your own. What you write goes there") }
+        at = 0
+        while at < len(d) {
+            e = find(d, '\n', at)
+            l = d[at : e]
+            at = e + 1
+            if len(l) < 3 { continue }
+            if l[0] == '#' or (bar_(l, 1) == "here") == part { continue }
+            row(g, s, l, y)
+            y += ROWS - 8 * part
+        }
+    }
+    if len(s[1]) > 0 { fill(c, box(0, g[G_HIGH] - 34, w, 34), tint(g, T_SHADE)) left(c, box(20, g[G_HIGH] - 34, 10, 34), fitting(c, s[1], w - 40), tint(g, T_INK)) }
+    show(g)
+}
+fn titled(g, y, t) { c = g[G_C] face(g, BOLD | 13 << 8) text(c, xy(20, y + 14), t, tint(g, T_INK)) fill(c, box(20, y + 22, g[G_WIDE] - 40, 1), tint(g, T_LINE)) return y + 30 }
+fn listed_(s, name) { d = s[3] at = 0 while at < len(d) { e = find(d, '\n', at) if bar_(d[at : e], 0) == name { return 1 } at = e + 1 } return 0 }
+fn row(g, s, l, y) {
+    c = g[G_C]
+    w = g[G_WIDE]
+    here = bar_(l, 1) == "here"
+    name = bar_(l, 0)
+    b = box(12, y, w - 24, ROWS - 10 - 8 * (1 - here))
+    if hot(g, b) { pill(c, b, mix(tint(g, T_PAPER), tint(g, T_CHOSEN), 90), 8) }
+    face(g, BOLD | 15 << 8)
+    text(c, xy(24, y + 20), bar_(l, 2), tint(g, T_INK))
+    x = 24 + width(c, bar_(l, 2)) + 12
+    face(g, SANS | 13 << 8)
+    if here { text(c, xy(x, y + 20), sizes(l), tint(g, T_FAINT)) }
+    k = 7
+    if not here { k = 6 }
+    text(c, xy(24, y + 40), fitting(c, bar_(l, k), w - 200), tint(g, T_FAINT))
+    r = box(w - 150, y + 10, 130, 32)
+    v = s[2]
+    if bar_(v, 0) == name and len(bar_(v, 3)) == 0 and bar_(v, 1) != bar_(v, 2) { return coming_(g, s, v, r) }
+    if listed_(s, name) { face(g, BOLD | 13 << 8) left(c, r, "Ready", tint(g, T_SEA)) return 0 }
+    if here and number(bar_(l, 6)) > (host(5, 20, 6) << 12) + 700000000 >> 30 { left(c, r, "too little memory", tint(g, T_FAINT)) return 0 }
+    t = "Get it"
+    if not here { t = "Put into my list" }
+    face(g, SANS | 14 << 8)
+    if button(g, r, t) { bring(s, name, l) again(g) }
+    if bar_(v, 0) == name and len(bar_(v, 3)) > 0 { s[1] = join3(bar_(l, 2), ": ", bar_(v, 3)) }
+}
+fn sizes(l) { n = (number(bar_(l, 3)) + 50000000) / 100000000 return join4(join3(decimal(n / 10), ".", decimal(n % 10)), " GB to bring, needs ", bar_(l, 6), " GB of memory") }
+fn coming_(g, s, v, r) {
+    c = g[G_C]
+    n = number(bar_(v, 1))
+    m = larger(1, number(bar_(v, 2)))
+    q = box(bx(r), by(r) + 20, bw(r), 7)
+    pill(c, q, tint(g, T_LINE), 3)
+    pill(c, box(bx(r), by(r) + 20, larger(6, bw(r) * (n >> 16) / larger(1, m >> 16)), 7), tint(g, T_SEA), 3)
+    face(g, SANS | 13 << 8)
+    text(c, xy(bx(r), by(r) + 12), join3(decimal(n / (m / 100 + 1)), " %", ""), tint(g, T_INK))
+    if button(g, box(bx(r) + 66, by(r) - 8, 64, 24), "Stop") { ask(MODELS | M_GET << 8, "", nil, nil) s[1] = "Stopped. Nothing of it was kept." again(g) }
+}
+fn bring(s, name, l) {
+    if bar_(l, 1) == "here" { a = ask(NET | STATE << 8, nil, nil, nil) if standing_of(a) != CONNECTED { s[1] = join3(standing_word(a), ". ", standing_why(a)) return 0 } }
+    r = ask(MODELS | M_GET << 8, name, nil, nil)
+    if kind(r) == 2 { s[1] = copied(r) return 0 }
+    if kind(r) != 1 { s[1] = "The part of the system for models does not answer." return 0 }
+    if bar_(l, 1) == "here" { s[1] = join3(bar_(l, 2), " is coming. You can go on working. Its checksum is compared at the end.", "") } else { s[1] = join3(bar_(l, 2), " is in the list. It needs a key: Tailorbird, page Models.", "") }
+}

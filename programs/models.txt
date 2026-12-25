@@ -27,12 +27,17 @@ const J_IN = 9          # words of the question, as the other side counts them, 
 const J_OUT = 10
 const J_PURSE = 11      # the entry in the journal
 const J_STALL = 12      # the stall of who asked, with its term, until its words were counted
+const G_NAME = 0        # what is coming from the gallery: its line, who brings it, bytes, what went wrong
+const G_WHO = 1
+const G_GOT = 2
+const G_BAD = 3
 const JOBS = 8
 const LONGEST = 1000000
 
 fn main(line, talk, words, key) {
     if kind(line) == 2 { return work(line, talk, number(words), key) }
-    s = list(JOBS + 1)
+    s = list(JOBS + 2)
+    s[JOBS + 1] = nil
     # for each stall that was given some: its number with its term, and how many words are left
     s[JOBS] = bytes(64 * 16)
     serve(MODELS)
@@ -54,9 +59,11 @@ fn tired(s) { for i in 0 .. JOBS { if kind(s[i]) == 3 { j = s[i] if j[J_WAITS] !
 fn stopped_(s, m) {
     for i in 0 .. JOBS { if kind(s[i]) == 3 {
         j = s[i]
-        if j[J_WORKER] != 0 { if ended_in(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = "the part that talks to it stopped" words_used(s, j) } hand_over(j) } }
-        if ended_in(m, j[J_WHO]) { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[i] = nil }
+        if j[J_WORKER] != 0 { if is_gone(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = "the part that talks to it stopped" words_used(s, j) } hand_over(j) } }
+        if is_gone(m, j[J_WHO]) { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[i] = nil }
     } }
+    g = s[JOBS + 1]
+    if kind(g) == 3 { if g[G_WHO] > 0 { if is_gone(m, g[G_WHO]) { g[G_WHO] = 0 if len(g[G_BAD]) == 0 { g[G_BAD] = "the part that brings it stopped" } } } }
 }
 fn hand_over(j) {
     if j[J_WAITS] == 0 { return 0 }
@@ -67,6 +74,9 @@ fn answer(s, m, w) {
     a = arg(m, 0)
     b = arg(m, 1)
     if w == M_LIST { return reply(m, listed(m)) }
+    if w == M_GET { if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 or kind(a) != 2 { return reply(m, nil) } return reply(m, get_model(s, a)) }
+    if w == M_GOT { return reply(m, got_model(s, m, a)) }
+    if w == M_GETS { g = s[JOBS + 1] if kind(g) != 3 { return reply(m, "") } return reply(m, join(part_of(g[G_NAME], 0), "|", decimal(g[G_GOT]), "|", part_of(g[G_NAME], 3), "|", g[G_BAD])) }
     if w == M_KEY {
         if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 or kind(a) != 2 or kind(b) != 2 { return reply(m, nil) }
         if not plain_name(a) { return reply(m, nil) }
@@ -91,6 +101,58 @@ fn answer(s, m, w) {
     if w == M_HOW { return reply(m, join(j[J_WHY], "\n", decimal(j[J_IN]), "\n", decimal(j[J_OUT]))) }
     if w == M_LEAVE { words_used(s, j) if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[a] = nil return reply(m, 1) }
     return reply(m, nil)
+}
+# ---- The gallery
+fn gallery_line(name) {
+    d = host(5, 12, "gallery.txt", 0)
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) if d[at] != '#' { if part_of(d[at : e], 0) == name { return copied(d[at : e]) } } at = e + 1 }
+    return nil
+}
+fn get_model(s, name) {
+    g = s[JOBS + 1]
+    if kind(g) == 3 { if g[G_WHO] > 0 { if len(name) > 0 { return "one model at a time: another one is still coming" } host(5, 8, g[G_WHO]) s[JOBS + 1] = nil return 1 } }
+    if len(name) == 0 { s[JOBS + 1] = nil return 1 }
+    l = gallery_line(name)
+    if kind(l) != 2 { return "there is no such model in the gallery" }
+    if part_of(l, 1) != "here" { return in_list(name, join(name, "|", part_of(l, 1), "|", part_of(l, 3), "|", part_of(l, 4), "|", part_of(l, 5))) }
+    f = join("/models/", name, ".gguf")
+    r = ask(FILES | FACTS << 8, f, nil, nil)
+    if kind(r) == 2 { if get8(r, 1) == number(part_of(l, 3)) { return in_list(name, local_line(l)) } }
+    o = options("getter", SYSTEM | TIMES | RANDOMS | LOGS | 1 << 8 + NET | 1 << 8 + FILES | 1 << 8 + MODELS, 1 << 27, one(l))
+    paste(o, 64, "/models")
+    paste(o, 128, "/models")
+    p = begin("getter", o)
+    if p < 0 { return "it could not be started: no room for another program" }
+    g = list(4)
+    g[G_NAME] = l
+    g[G_WHO] = p
+    g[G_GOT] = 0
+    g[G_BAD] = ""
+    s[JOBS + 1] = g
+    return 1
+}
+fn local_line(l) { return join(part_of(l, 0), "|local|/models/", part_of(l, 0), ".gguf|", part_of(l, 2), "|1500") }
+fn got_model(s, m, a) {
+    g = s[JOBS + 1]
+    if kind(g) != 3 { return nil }
+    if g[G_WHO] != get8(m, 0) { return nil }
+    if kind(a) == 1 { g[G_GOT] = a return 1 }
+    if kind(a) != 2 { return nil }
+    g[G_WHO] = 0
+    if len(a) > 0 { g[G_BAD] = copied(a) return 1 }
+    g[G_GOT] = number(part_of(g[G_NAME], 3))
+    in_list(part_of(g[G_NAME], 0), local_line(g[G_NAME]))
+    return 1
+}
+# The line of the list with this name is this one from now on
+fn in_list(name, l) {
+    d = list_text()
+    o = ""
+    at = 0
+    while at < len(d) { e = find(d, '\n', at) if part_of(d[at : e], 0) != name { o = join(o, d[at : e], "\n") } at = e + 1 }
+    if kind(write("/settings/models", join(o, l, "\n"))) == 0 { return "it could not be kept" }
+    return 1
 }
 fn plain_name(n) {
     if len(n) == 0 or len(n) > 40 { return 0 }
@@ -257,7 +319,10 @@ fn for_anthropic(line, talk, words) {
 }
 fn for_openai(line, talk, words) {
     e = find(talk, 30, 0)
-    return join("{\"model\":", json_quote(part_of(line, 3)), ",\"max_tokens\":", decimal(words), ",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"messages\":[{\"role\":\"system\",\"content\":", json_quote(talk[0 : e]), "},", turns_of(talk, e + 1), "]}")
+    # OpenAI itself has another name for it than all the others that speak like it
+    most = "max_tokens"
+    if starts(part_of(line, 2), "https://api.openai.com/") { most = "max_completion_tokens" }
+    return join("{\"model\":", json_quote(part_of(line, 3)), ",\"", most, "\":", decimal(words), ",\"stream\":true,\"stream_options\":{\"include_usage\":true},\"messages\":[{\"role\":\"system\",\"content\":", json_quote(talk[0 : e]), "},", turns_of(talk, e + 1), "]}")
 }
 fn turns_of(talk, at) {
     o = ""

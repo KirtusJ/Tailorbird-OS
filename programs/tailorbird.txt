@@ -826,7 +826,7 @@ fn models(s) {
     pen(s, SANS, 14)
     entry(s, box(16, y, 150, 36), f[0], "name")
     kind_ = piece_(line_text(f[1]), 0)
-    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x1e3f5e | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else if kind_ == "openai" { line_set(f[1], "tools, MCP") } else { line_set(f[1], "anthropic") } again(g) }
+    if press(s, box(174, y, 120, 36), join("", kind_, " "), 0x1e3f5e | WHITE << 32) or len(kind_) == 0 { if kind_ == "anthropic" { line_set(f[1], "openai") } else if kind_ == "openai" { line_set(f[1], "local") } else if kind_ == "local" { line_set(f[1], "tools, MCP") } else { line_set(f[1], "anthropic") } again(g) }
     entry(s, box(302, y, g[G_WIDE] - 318, 36), f[2], "address, https://...")
     y += 44
     if starts(kind_, "tools") { secret_entry(s, box(16, y, g[G_WIDE] - 32, 36), f[5], "key, if the server wants one (stays as it is if this is empty)") } else {
@@ -836,6 +836,7 @@ fn models(s) {
     }
     y += 48
     if press(s, box(16, y, 150, 36), "Keep it", TEAL | 0x06202b << 32) { keep_model(s) }
+    if press(s, box(g[G_WIDE] - 186, y, 170, 36), "Gallery of models", 0x1e3f5e | WHITE << 32) { ask(DESK | LAUNCH << 8, "gallery", nil, nil) }
     if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x1e3f5e | NOTWELL << 32) { if starts(kind_, "tools") { change_partners(s, line_text(f[0]), nil, "") } else { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) } s[S_PICK] = 0 models_read(s) again(g) } }
 }
 fn model_row(s, i, y) {
@@ -853,7 +854,7 @@ fn model_row(s, i, y) {
     left(c, box(150, y, 10, 46), fitting(c, join(piece_(l, 3), "   ", piece_(l, 2)), g[G_WIDE] - 400), QUIET)
     t = "no key"
     k = AMBER
-    if piece_(l, 5) == "yes" { t = "has a key" k = WELL } else if piece_(l, 1) == "openai" and starts(piece_(l, 2), "http://") { t = "needs none" k = QUIET }
+    if piece_(l, 1) == "local" { t = "runs here" k = WELL } else if piece_(l, 5) == "yes" { t = "has a key" k = WELL } else if piece_(l, 1) == "openai" and starts(piece_(l, 2), "http://") { t = "needs none" k = QUIET }
     left(c, box(g[G_WIDE] - 40 - width(c, t), y, 10, 46), t, k)
     if clicked(g, b) { s[S_PICK] = i + 1 for j in 0 .. 5 { line_set(f[j], piece_(l, j)) } line_set(f[5], "") again(g) }
 }

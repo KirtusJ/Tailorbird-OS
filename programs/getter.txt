@@ -1,0 +1,142 @@
+# Brings a model from the gallery (assets/gallery.txt) into /models. Started by models.txt, because a person said so. It knows one address and one
+# checksum. What comes is written as it comes, and only if the checksum of all of it is the one in the gallery there is a file at the end.
+# If the connection breaks it goes on where it was.
+use os, words, files, stall, url, http, crypto
+const D_HASH = 0        # SHA-256 so far, and bytes that did not fill 64 yet
+const D_REST = 1
+const D_GOT = 2
+const D_SIZE = 3
+const D_WHERE = 4       # the address now, after others pointed there
+const D_BUF = 5         # what waits to be written, and how much
+const D_FULL = 6
+const D_TOLD = 7
+const CHUNK = 1048576
+fn main(line) {
+    d = list(8)
+    h = bytes(32)
+    paste(h, 0, "\x67\xe6\x09\x6a\x85\xae\x67\xbb\x72\xf3\x6e\x3c\x3a\xf5\x4f\xa5\x7f\x52\x0e\x51\x8c\x68\x05\x9b\xab\xd9\x83\x1f\x19\xcd\xe0\x5b")
+    d[D_HASH] = h
+    d[D_REST] = ""
+    d[D_GOT] = 0
+    d[D_SIZE] = number(field_(line, 3))
+    d[D_WHERE] = field_(line, 5)
+    d[D_BUF] = bytes(CHUNK)
+    d[D_FULL] = 0
+    d[D_TOLD] = 0
+    f = join("/models/", field_(line, 0), ".gguf")
+    if kind(ask(FILES | COMING << 8, f, d[D_SIZE], nil)) != 1 { return over("there is not enough room on this disk") }
+    tries = 0
+    loop {
+        before = d[D_GOT]
+        why = one_go(d)
+        if d[D_GOT] == d[D_SIZE] { break }
+        if starts(why, "!") { return over(why[1 : len(why)]) }
+        if d[D_GOT] > before { tries = 0 }
+        tries += 1
+        if tries > 8 { return over(join("the connection broke: ", why)) }
+        sleep(tries * SECOND)
+    }
+    if not written(d) { return over("the disk does not take it") }
+    if digest(d) != field_(line, 4) { return over("what came is not what the gallery names: its checksum is another one. Nothing was kept") }
+    if kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) != 1 { return over("the disk does not take it") }
+    over("")
+}
+fn field_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } return copied(l[at : find(l, '|', at)]) }
+fn over(why) { ask(MODELS | M_GOT << 8, why, nil, nil) return 0 }
+# From where it is up to the end, or until something breaks. Why it ended. ! : trying again is no use
+fn one_go(d) {
+    for hops in 0 .. 6 {
+        u = parts_of(d[D_WHERE])
+        if kind(u) == 0 { return "!its address makes no sense" }
+        until = now() + 30 * SECOND
+        c = list(2)
+        c[0] = u[0]
+        if u[0] { c[1] = secure(u[1], u[2], until) if kind(c[1][T_WHY]) == 2 { return c[1][T_WHY] } }
+        else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return "there is no answer from its address" } }
+        at = u[1]
+        if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
+        q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9\r\nAccept: */*\r\nConnection: close\r\nRange: bytes=", decimal(d[D_GOT]), "-\r\n\r\n")
+        if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
+        if not ok { return "the connection broke" }
+        r = taken(d, c)
+        if u[0] { hang_up(c[1][T_C]) } else { hang_up(c[1]) }
+        if r != "again" { return r }
+    }
+    return "!its address leads in circles"
+}
+fn taken(d, c) {
+    b = bytes(65536)
+    n = 0
+    head = -1
+    while head < 0 {
+        p = some_from(c, now() + 60 * SECOND)
+        if kind(p) != 2 { return "nothing came" }
+        if len(p) == 0 or n + len(p) > len(b) { return "the answer broke off" }
+        paste(b, n, p)
+        n += len(p)
+        head = where_is(b[0 : n], "\r\n\r\n", 0, 0)
+    }
+    h = b[0 : head + 2]
+    code = 0
+    if n > 12 { code = number(b[9 : 12]) }
+    if code >= 301 and code <= 308 and code != 304 {
+        l = header(h, "location")
+        if kind(l) != 2 { return "!its address leads nowhere" }
+        if len(l) == 0 { return "!its address leads nowhere" }
+        if l[0] == '/' { k = where_is(d[D_WHERE], "/", 8, 0) if k < 0 { k = len(d[D_WHERE]) } l = join(d[D_WHERE][0 : k], l) }
+        d[D_WHERE] = copied(l)
+        return "again"
+    }
+    if code != 206 and not (code == 200 and d[D_GOT] == 0) { return join("the other side says ", decimal(code)) }
+    if not comes(d, b[head + 4 : n]) { return "!the disk does not take it" }
+    while d[D_GOT] < d[D_SIZE] {
+        p = some_from(c, now() + 60 * SECOND)
+        if kind(p) != 2 { return "nothing came for a minute" }
+        if len(p) == 0 { return "it broke off" }
+        if not comes(d, p) { return "!the disk does not take it" }
+    }
+    return ""
+}
+# More than was announced is not taken
+fn comes(d, p) {
+    if len(p) > d[D_SIZE] - d[D_GOT] { p = p[0 : d[D_SIZE] - d[D_GOT]] }
+    i = 0
+    while i < len(p) {
+        k = len(p) - i
+        if k > CHUNK - d[D_FULL] { k = CHUNK - d[D_FULL] }
+        paste(d[D_BUF], d[D_FULL], p[i : i + k])
+        d[D_FULL] = d[D_FULL] + k
+        d[D_GOT] = d[D_GOT] + k
+        i += k
+        if d[D_FULL] == CHUNK { if not written(d) { return 0 } }
+    }
+    return 1
+}
+fn written(d) {
+    n = d[D_FULL]
+    if n == 0 { return 1 }
+    b = d[D_BUF][0 : n]
+    # CHUNK is a multiple of 64, so only the last piece leaves a rest
+    k = host(5, "sha256_blocks", d[D_HASH], b, nil)
+    d[D_REST] = copied(b[k : n])
+    if kind(ask(FILES | PIECE_OF << 8, b, nil, nil)) != 1 { return 0 }
+    d[D_FULL] = 0
+    if now() - d[D_TOLD] > SECOND / 2 { d[D_TOLD] = now() ask(MODELS | M_GOT << 8, d[D_GOT], nil, nil) }
+    return 1
+}
+fn digest(d) {
+    r = d[D_REST]
+    n = d[D_SIZE]
+    t = bytes(128)
+    paste(t, 0, r)
+    t[len(r)] = 0x80
+    k = 64
+    if len(r) > 55 { k = 128 }
+    set4b_(t, k - 8, n >> 29)
+    set4b_(t, k - 4, n << 3 & 0xffffffff)
+    host(5, "sha256_blocks", d[D_HASH], t[0 : k], nil)
+    o = bytes(64)
+    for i in 0 .. 8 { v = get4(d[D_HASH], i * 4) for j in 0 .. 8 { o[i * 8 + j] = "0123456789abcdef"[v >> 28 - j * 4 & 15] } }
+    return o
+}
+fn set4b_(b, at, v) { b[at] = v >> 24 & 255 b[at + 1] = v >> 16 & 255 b[at + 2] = v >> 8 & 255 b[at + 3] = v & 255 }

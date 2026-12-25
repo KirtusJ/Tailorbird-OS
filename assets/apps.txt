@@ -2,6 +2,7 @@
 # files: all files. own: only the file it is given. net: the network. sees: all processes. space: how full the disk is. start: other programs with no
 # more rights than its own. stalls: opens and stops them. mcp: its token. programs: power 6 of the language. manages: settings, and programs in windows with the rights of this list.
 tailorbird|Tailorbird|Say what you need, and watch it being built|files manages sees stalls|256
+gallery|Models|Get a model for this computer, or name one elsewhere|net manages models|64
 terminal|Terminal|Type commands and run programs|files net sees start manages programs stalls|512
 files_|Files|Look through your files|files manages|128
 text|Text|Write text and programs|own runs|256

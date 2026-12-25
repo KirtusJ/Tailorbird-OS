@@ -15,6 +15,8 @@ program web programs/web.txt
 program weigh programs/weigh.txt
 program models programs/models.txt
 program lamp programs/lamp.txt
+program getter programs/getter.txt
+program gallery programs/gallery.txt
 program partners programs/partners.txt
 program builder programs/builder.txt
 program kitmaker programs/kitmaker.txt
@@ -49,6 +51,7 @@ file clock.icon assets/icons/clock.icon
 file drawing.icon assets/icons/drawing.icon
 file files_.icon assets/icons/files_.icon
 file guide.icon assets/icons/guide.icon
+file gallery.icon assets/icons/gallery.icon
 file alex.icon assets/icons/alex.icon
 file taylor/away.sprite assets/taylor/away.sprite
 file taylor/done0.sprite assets/taylor/done0.sprite
@@ -138,6 +141,7 @@ file lib/tools.txt lib/tools.txt
 file lib/voice.txt lib/voice.txt
 file lib/talk.txt lib/talk.txt
 file lamp.txt assets/lamp.txt
+file gallery.txt assets/gallery.txt
 file voice.txt assets/voice.txt
 file journal.txt assets/journal.txt
 file starters.txt assets/starters.txt

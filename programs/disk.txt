@@ -101,7 +101,7 @@ fn buffer(s, m) {
     who = get8(m, 0)
     free = -1
     for i in 0 .. PLACES { o = get8(t, i * 16) if o == who { return lend(m, s[8][i]) } if o == 0 and free < 0 { free = i } }
-    if free < 0 { l = listing() for i in 0 .. PLACES { if free < 0 and get8(row_in(l, get8(t, i * 16)), L_TOKEN) != get8(t, i * 16) { free = i } } }
+    if free < 0 { for i in 0 .. PLACES { if free < 0 and not lives(get8(t, i * 16)) { free = i } } }
     if free < 0 { return reply(m, nil) }
     if kind(s[8][free]) == 0 { s[8][free] = piece(1 << 20) }
     if kind(s[8][free]) == 0 { return reply(m, nil) }

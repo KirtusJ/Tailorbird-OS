@@ -673,15 +673,16 @@ fn leave_(s, c) {
     # what came and was not read is lost, and they should know
     if get8(t, r) != OPEN_ or get8(t, r + C_RXN) > 0 { if get8(t, r) != DONE { segment(s, c, F_RST | F_ACK, 0) } return over(s, c) }
     if get8(t, r + C_CLOSING) == 0 { set8(t, r + C_CLOSING, 1) }
+    set8(t, r + C_READTIME, now())
     push_out(s, c)
 }
 fn gone(s, m) {
     t = s[N_T]
-    for c in 0 .. 64 { if get8(t, c * REC) != FREE { if get8(t, c * REC + C_OWNER) != 0 and ended_in(m, get8(t, c * REC + C_OWNER)) {
+    for c in 0 .. 64 { if get8(t, c * REC) != FREE { if get8(t, c * REC + C_OWNER) != 0 and is_gone(m, get8(t, c * REC + C_OWNER)) {
         if get8(t, c * REC) == LISTENS { set8(t, c * REC, FREE) } else { leave_(s, c) }
     } } }
     o = s[N_ASKS]
-    for i in 0 .. 16 { if get8(o, i * 512) != 0 { if ended_in(m, get8(o, i * 512)) { set8(o, i * 512, 0) } } }
+    for i in 0 .. 16 { if get8(o, i * 512) != 0 { if is_gone(m, get8(o, i * 512)) { set8(o, i * 512, 0) } } }
 }
 fn listen(s, m, port) {
     if port < 1 or port > 65535 or stall_of(m) != 0 { return nil }
@@ -739,8 +740,17 @@ fn accept(s, m, a) {
 fn free_place(s) {
     t = s[N_T]
     for c in 0 .. 64 { if get8(t, c * REC) == FREE { paste(t, c * REC, bytes(REC)) return c } }
-    return -1
+    # none: whoever has nobody here any more and waits only for the other side goes, the oldest first
+    old = -1
+    for c in 0 .. 64 { v = left_since(t, c) if v > 0 { if old < 0 { old = c } else if v < left_since(t, old) { old = c } } }
+    if old < 0 { return -1 }
+    segment(s, old, F_RST | F_ACK, 0)
+    over(s, old)
+    paste(t, old * REC, bytes(REC))
+    return old
 }
+# When its program left it and it began to wait for the end of the other side, or 0
+fn left_since(t, c) { if get8(t, c * REC) != OPEN_ or get8(t, c * REC + C_OWNER) != 0 { return 0 } return get8(t, c * REC + C_READTIME) }
 fn begin_(s, w) {
     # w: address | port << 32 of theirs
     c = free_place(s)
@@ -1311,6 +1321,8 @@ fn connection_time(s, c, t) {
     o = s[N_T]
     r = c * REC
     k = get8(o, r)
+    # the other side has a minute to end it too, as it has elsewhere. Otherwise it could keep all places taken
+    if left_since(o, c) > 0 and t - left_since(o, c) > 60 * SECOND { segment(s, c, F_RST | F_ACK, 0) return over(s, c) }
     # somebody waited long enough
     token = get8(o, r + C_READER)
     u = get8(o, r + C_READTIME)
