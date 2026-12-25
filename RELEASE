@@ -1,4 +1,4 @@
-v0.9.2
+v0.9.3
 **A release for trying out, not for the only copy of anything.** Everything below ran in emulated computers. It was never started on a real one, and nobody outside has reviewed it.
 
 | | |
@@ -30,3 +30,10 @@ Nothing is written to the disks of the computer unless you do it yourself.
 - The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
 
 **New since 0.9.0**, earlier the same day: the network over USB (0.9.1), and a welcome text that is about this system (0.9.2).
+
+**0.9.3 repairs what can cost files. Whoever uses an older one with USB sticks or a computer with disks of its own should take this one:**
+
+- A stick that is swapped for another one no longer gets what was meant for the first, and `boot` only writes to the disk the system was started from.
+- The part for files grows with the disk, also when it is already in use. An image that was made larger after its first start stayed at 50 MB.
+- When the disk with the files is taken out, the bar says so, and it goes on when the same one comes back. No program loses an unsaved text because it could not be saved.
+- Fourteen faults that another session found in a review of the whole system: files on sticks, keys that reached the wrong window, JSON, the journal, lengths of messages.
