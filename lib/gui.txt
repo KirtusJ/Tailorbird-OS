@@ -87,6 +87,8 @@ fn ui_of(n, w, h) {
     c = g[G_C]
     c[C_MORE] = g[G_FACES]
     for i in G_EVENT .. G_ACTIVE + 1 { g[i] = 0 }
+    g[G_FINEX] = 0
+    g[G_FINEY] = 0
     g[G_AGAIN] = 1
     g[G_FIELD] = 0
     g[G_FOCUS] = 1

@@ -32,6 +32,8 @@ Each says what would count against it. "Seen" means by a test that can fail, or 
 | P10 | Wi-Fi works on the computer that was named, an HP EliteBook 840 G7 | it does not connect to an ordinary WPA2 network there. **Nobody here has that computer.** Without a person who tries it, this stays UNRESOLVED, whatever is built |
 | P11 | The system can be installed on a disk and starts from it without the stick | it does not start, or another disk was touched |
 | P12 | It looks like the work of people who mean it | a person says no. A model is no judge of that |
+| P13 | Somebody without any context understands every text at once: what it means and what happens if they press it | a reader who gets only the picture of the window says something else. The rules are in [brand/words.md](../../brand/words.md) (added on 25 December, after Kirtus Justus said that short texts here cannot be read without knowing what was meant) |
+| P14 | The brand shows the bird where it lives, and what is said about bird and place is true | a plant, a landscape or a fact in it does not belong to the range of the common tailorbird |
 
 ## The strongest case for the other side
 
