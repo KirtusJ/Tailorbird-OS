@@ -11,7 +11,7 @@ For x86-64 computers with UEFI. **0.9.3 is a release for trying out.** It has on
 | | Get it | |
 |---|---|---|
 | **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 90 MB, version 0.9.3, at the front of this repository | no model inside. Bring one with the window *Models*, use one over the network, or none at all |
-| **With Qwen3.5 9B** | [release 0.9.0](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.0), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2. It is older: no network over USB yet, and it still has faults that can cost files on USB sticks and other disks (repaired in 0.9.3) |
+| **With Qwen3.5 9B** | [release 0.9.3](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v0.9.3), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2. It is the same system, made from the same state of this repository |
 
 With [Rufus](https://rufus.ie): choose the file, press Start, take **DD image**. Then start the computer from the stick, with Secure Boot off. [More about sticks](#on-a-stick).
 
