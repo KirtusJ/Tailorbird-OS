@@ -1,6 +1,8 @@
 # Notes: where the work stands
 
-Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 05:20 UTC, with 0.9.2. Delete what is no longer true.
+Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, about 15:30 UTC, with 0.9.3. Delete what is no longer true. What changed from version to version stands in [CHANGES.md](CHANGES.md).
+
+**In work, not on `main`:** version 0.10 on the branch `round-2`, with [its own review](acr/round-2/README.md). Branches `round-2-…` belong to helpers of that round.
 
 ## What works, in the emulator
 
@@ -22,6 +24,7 @@ Each of these ran in QEMU without hardware support, with two cores and 1 GiB unl
 | Hostile programs | 83 ways, none open |
 | Greedy programs | 16 kinds, four of each. The longest wait for the desk 0.4 s |
 | Writing files | power cuts, damaged writes and disks that refuse, played by a judge: some hundred disks. The same on a whole system was not tried |
+| Disks that come and go | `tests/plugged.py`: a stick swapped for another with the same name, the system's own stick taken out and put back, a disk that was enlarged, `boot` in a computer with a loader of its own. `tests/bad_reads.py`: a folder and a log that cannot be read once |
 | Drivers for disks | a disk that answers too late, and one with bad places: NVMe, AHCI, virtio, USB stick (`tests/slow_disk.py`, `tests/bad_sector.py`) |
 | Firewall, MCP | 12,000 questions against a second reading, 61 questions from outside (the latter before the last changes) |
 | Whom the system believes on the network | by Claude 2, and run again by Claude 1: 7,803 questions of Wycheproof, 9,799 chains of x509-limbo (19 wrongly taken, explained), 56 servers that break one rule each, 3,207 keys nobody would make who means well. `run.py tls` and `damaged` |
