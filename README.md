@@ -10,12 +10,12 @@ For x86-64 computers with UEFI. **0.9.2 is a release for trying out.** It has on
 
 | | Get it | |
 |---|---|---|
-| **The default** | [`tailorbird.iso`](tailorbird.iso), 90 MB, here at the front of the repository and in [the release](https://github.com/KirtusJ/Tailorbird-OS/releases) | no model inside. Bring one with the window *Models*, use one over the network, or none at all |
+| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 90 MB, here at the front of the repository and in [the release](https://github.com/KirtusJ/Tailorbird-OS/releases) | no model inside. Bring one with the window *Models*, use one over the network, or none at all |
 | **With Qwen3.5 9B** | [the release](https://github.com/KirtusJ/Tailorbird-OS/releases), three pieces that [become one file](RELEASE), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory and AVX2 |
 
 With [Rufus](https://rufus.ie): choose the file, press Start, take **DD image**. Then start the computer from the stick, with Secure Boot off. [More about sticks](#on-a-stick).
 
-It starts to a desk in about three seconds there, with windows, files, a terminal, a small web browser, settings and a firewall. In the middle of it is Tailorbird: you type what you need, watch the program being written, try it, and decide whether it goes into your system.
+In an emulator it starts to a desk in about three seconds, with windows, files, a terminal, a small web browser, settings and a firewall. In the middle of it is Tailorbird: you type what you need, watch the program being written, try it, and decide whether it goes into your system.
 
 ![Tailorbird, with things that can be asked for](docs/start.png)
 
