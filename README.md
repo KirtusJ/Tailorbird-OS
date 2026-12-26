@@ -77,6 +77,14 @@ sh hall/make.sh "$C" "$H" "$PWD/hall.humboldt"
 qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -cpu max -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive format=raw,file=tailorbird.iso,if=virtio -nic user,model=virtio-net-pci
 ```
 
+**The image has little room for files.** A model needs 1 to 7 GB more. Shut the system down, make the file larger, and start it again. Your files stay:
+
+```
+qemu-img resize -f raw tailorbird.iso 12G
+```
+
+In PowerShell on Windows, in the folder of the image: `& "C:\Program Files\qemu\qemu-img.exe" resize -f raw tailorbird.iso 12G`. The next start takes longer, once, because Windows fills the new part of the file with zeros. The screen shows how far it is. `space` in the Terminal then says how much there is.
+
 ## On a stick
 
 1. Take a stick that may be **erased**: 1 GB, or 16 GB for the one with the model.

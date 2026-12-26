@@ -32,6 +32,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `image_with.sh HUMBOLDT KERNEL tests/programs/odd_places.txt OUT`, then `odd_places.py OUT [KIND]` | orders for a disk that nobody should give: places near the largest number, and memory that begins inside a page |
 | the same with `card_swap.txt`, then `card_swap.py OUT` | a card is changed just before everything is made safe. **The emulator gives the reason twice, so this passes without the repair too** |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/doors.txt OUT`, then `net_doors.py OUT` | closed doors, names with a point at the end, names that lead home, and answers nobody asked for. This file plays the network |
+| `slow_end.py FILE.iso [RATE]` | an image that was made larger on a computer that fills it with zeros first, as Windows does. Also stopped in the middle of it |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
 | `shop.py HUMBOLDT KERNEL` | a shop that this file plays: 16 packages, most of them wrong in some way. Installing, updating, going back, uninstalling, stopping, downloads that break, lists that are old or none, and a program that tries to get out of its folder. 57 answers are compared |
 | `windows.py HUMBOLDT KERNEL [--size WxH] [--press]` | every window, looked at by a machine: text that is cut off or lies over other text, buttons that do nothing. `faulty` as a name tries a window with planted faults |
