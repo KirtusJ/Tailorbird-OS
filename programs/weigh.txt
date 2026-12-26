@@ -61,16 +61,18 @@ fn main() {
     host(5, 33, 64, 0, "the checkweighman is here")
     until = now() + SECOND
     loop {
-        t = until
-        m = wait(t)
-        if kind(m) == 2 {
-            w = what(m)
-            if w == -1 { asked_person(s) }
-            if w == -2 { ended(s, m) }
-            if w >= 0 { answer(s, m, w) }
-        }
+        turn(s, until)
         if now() >= until { drain(s) tidy(s) runs_late(s) if kind(s[S_ASK]) == 3 { if kind(s[S_ASK][A_WINDOW]) == 3 { paint(s) } } until = now() + SECOND }
     }
+}
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn turn(s, until) {
+    m = wait(until)
+    if kind(m) != 2 { return 0 }
+    w = what(m)
+    if w == -1 { asked_person(s) }
+    if w == -2 { ended(s, m) }
+    if w >= 0 { answer(s, m, w) }
 }
 
 # ---- The journal
@@ -115,6 +117,8 @@ fn room(s, r, p, o) {
     r[R_STALL] = n
     r[R_END] = 0
     set8(o, 232, n & 255)
+    # `ended` asks how it ended. Without this the kernel has forgotten it by then, and nobody is told
+    set4(o, 28, 1)
     r[R_FIRST] = begin(p, o)
     s[S_ROOMS][i] = r
     if r[R_FIRST] < 0 { r[R_END] = 1 return "it could not be started" }
@@ -139,7 +143,7 @@ fn ended(s, m) {
         d = host(5, 9, r[R_FIRST])
         r[R_FIRST] = 0
         r[R_END] = 1
-        if kind(d) == 2 { if get8(d, 0) != 0 and get8(d, 0) != 43 and get8(d, 0) != 44 { ask(DESK | 4 << 8, join(r[R_NAME], " stopped: ", reason_text(get8(d, 0))), nil, nil) } }
+        if kind(d) == 2 and r[R_KIND] == 2 { if get8(d, 0) != 0 and get8(d, 0) != 43 and get8(d, 0) != 44 { ask(DESK | 15 << 8, r[R_NAME], d[0 : 32], nil) } }
     } } } }
     run_ended(s, m)
     a = s[S_ASK]
@@ -510,11 +514,13 @@ fn question(s) {
     # without a desk the console asks
     if not host(5, 26, DESK) { return 0 }
     # always at the same place, in the middle
-    z = ask(SCREEN | WIDTH << 8, nil, nil, nil)
+    z = screen_size()
+    x = ((z & 0xffff) - 640) / 2
+    z = z >> 16 & 0xffff
     h = 520
-    if a[A_KIND] == "may" { h = 300 if a[A_WHAT] == W_USE { h = 470 } }
-    if kind(a[A_LINES]) == 2 and a[A_KIND] != "may" { h = smaller(690, (z >> 16) - 90) a[A_LINES] = wrapped(a[A_LINES]) }
-    a[A_WINDOW] = ui_at("The checkweighman asks", box(((z & 0xffff) - 640) / 2, larger(66, ((z >> 16) - h) / 2 + 17), 640, h), FIXED | ABOVE)
+    if a[A_KIND] == "may" { h = 300 + longer_by(a) if a[A_WHAT] == W_USE { h = 470 } }
+    if kind(a[A_LINES]) == 2 and a[A_KIND] != "may" { h = smaller(690, z - 90) a[A_LINES] = wrapped(a[A_LINES]) }
+    a[A_WINDOW] = ui_at("The checkweighman asks", box(x, larger(66, (z - h) / 2 + 17), 640, h), FIXED | ABOVE)
     a[A_SINCE] = now()
     attend(a[A_WINDOW])
     paint(s)
@@ -573,7 +579,24 @@ fn may_text(q, model) {
     q[A_ABOUT] = to
     if kind(f) == 2 { if f[0] == 1 { q[A_ABOUT] = join(decimal(get8(f, 1)), " bytes. ", to) } } else { q[A_ABOUT] = "There is nothing with this name." }
     if w == W_LOOK and q[A_MUCH] == 2 { q[A_TITLE] = "May Tailorbird see what lies in this folder?" q[A_ABOUT] = "Only the names, and how large everything is." q[A_NAME] = copied(q[A_PATH]) if len(model) > 0 { q[A_ABOUT] = join("Only the names, and how large everything is. They go to the model \"", model, "\".") } }
-    if w == W_CONNECT { q[A_TITLE] = "May Tailorbird talk to this computer?" q[A_ABOUT] = join("It can ask it for something, and send it up to ", decimal(q[A_MUCH]), " bytes each time.") }
+    if w == W_CONNECT { q[A_TITLE] = connect_title(q[A_PATH]) q[A_ABOUT] = join("It can ask it for something, and send it up to ", decimal(q[A_MUCH]), " bytes each time.") }
+}
+# The question names the address, without a port that goes without saying. A name that is long or has unusual signs could be taken for another one: then
+# the question says so little that a person has to look at the whole address, which stands below it in any case
+data CONNECT_NO_NAME = "May Tailorbird connect to this address?"
+fn connect_title(a) {
+    n = len(a)
+    if ends(a, ":443") { n -= 4 } else if ends(a, ":80") { n -= 3 }
+    if n == 0 or n > 60 { return CONNECT_NO_NAME }
+    for i in 0 .. n { c = a[i] if not (c >= 'a' and c <= 'z' or c >= '0' and c <= '9' or c == '.' or c == '-' or c == ':') { return CONNECT_NO_NAME } }
+    return join("May Tailorbird connect to ", a[0 : n], "?")
+}
+# How much higher the window has to be, so that all of a long address or name is seen: 66 signs in a line, two lines have room
+fn longer_by(q) {
+    if q[A_KIND] != "may" or q[A_WHAT] == W_USE { return 0 }
+    n = (len(q[A_PATH]) + 65) / 66
+    if n > 1 and find(q[A_PATH], ' ', 0) < len(q[A_PATH]) { n += 1 }
+    return larger(0, n - 2) * 20
 }
 # What is wrong with a name, or nil
 fn wrong_name(w, a) {
@@ -687,18 +710,24 @@ fn paint_may(s, a, g) {
     clear(g)
     ink_ = tint(g, T_INK)
     scales(c, 52, 52, ink_)
+    t = a[A_TITLE]
     face(g, SERIF | 24 << 8)
-    left(c, box(104, 18, 500, 36), fitting(c, a[A_TITLE], 510), ink_)
+    if width(c, t) > 510 { face(g, SERIF | 20 << 8) }
+    if width(c, t) > 510 { face(g, SERIF | 17 << 8) }
+    # an address is never cut
+    if a[A_WHAT] == W_CONNECT and width(c, t) > 510 { t = CONNECT_NO_NAME face(g, SERIF | 24 << 8) }
+    left(c, box(104, 18, 500, 36), fitting(c, t, 510), ink_)
+    m = longer_by(a)
     face(g, SANS | 13 << 8)
     left(c, box(104, 54, 516, 22), join("It works in stall ", decimal(a[A_ROOM][R_STALL] & 255), ", and nobody has allowed this yet."), tint(g, T_FAINT))
-    card(g, box(20, 96, 600, 92))
+    card(g, box(20, 96, 600, 92 + m))
     face(g, MONO | 14 << 8)
-    flowing(g, box(36, 106, 568, 40), clean(a[A_PATH], 250), ink_ | 20 << 32)
+    flowing(g, box(36, 106, 568, 40 + m), clean(a[A_PATH], 250), ink_ | 20 << 32)
     face(g, SANS | 14 << 8)
-    flowing(g, box(36, 152, 568, 24), a[A_ABOUT], ink_ | 20 << 32)
-    left(c, box(24, 200, 590, 20), "It counts for this piece of work, and ends with it.", tint(g, T_FAINT))
+    flowing(g, box(36, 152 + m, 568, 24), a[A_ABOUT], ink_ | 20 << 32)
+    left(c, box(24, 200 + m, 590, 20), "It counts for this piece of work, and ends with it.", tint(g, T_FAINT))
     face(g, SANS | 15 << 8)
-    y = 250
+    y = 250 + m
     no = button(g, box(20, y, 110, 34), "No")
     ready = now() - a[A_SINCE] > SECOND * 9 / 10
     all = 0

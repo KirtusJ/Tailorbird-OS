@@ -1,0 +1,15 @@
+# Reads the picture behind the windows, cuts it from its middle as the screen needs it, and gives back the finished points, four bytes each.
+# The desk starts this and goes on meanwhile: a large picture takes a second or more. name: a file in the system, or of the person
+use os, picture
+fn main(name, wide, high) {
+    w = number(wide)
+    h = number(high)
+    d = read(name)
+    if kind(d) != 2 or w < 1 or h < 1 { return nil }
+    p = picture_of(d, 0)
+    if kind(p) != 3 { return nil }
+    c = canvas(bytes(w * h * 4), w, w, h)
+    covering(c, p)
+    put(c[C_BUF])
+    return 0
+}

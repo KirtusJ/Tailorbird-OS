@@ -1,0 +1,59 @@
+# Test: installs two applications, one that fails when a key is pressed and one whose machine code was changed. Then it writes down each change in the
+# list of windows, and ends the program that /notes/end names. tests/stopped.py uses the system meanwhile
+use os, words, files, screen, make, crypto
+fn told(w, d) { d = copied(d) for i in 0 .. len(d) { if d[i] < 32 { d[i] = '~' } } log(join(w, d, "\n")) }
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    was = ""
+    made = 0
+    loop {
+        sleep(SECOND / 20)
+        if not host(5, 26, SCREEN) or not host(5, 26, FILES) { continue }
+        l = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
+        if kind(l) == 2 { if l != was {
+            was = copied(l)
+            o = "WINDOWS "
+            for i in 0 .. len(l) / 64 {
+                r = l[i * 64 : i * 64 + 64]
+                t = r[8 : find(r, 0, 8)]
+                x = get8(r, 56)
+                o = join(o, t, "|", join(decimal(r[2]), "|", decimal(get4(r, 4)), "|"), join(decimal(x & 0xffff), "|", decimal(x >> 16 & 0xffff), ";"))
+            }
+            log(join(o, "\n"))
+        } }
+        if not made { made = 1 log(join("MADE ", applications(), "\n")) }
+        d = read("/notes/end")
+        if kind(d) == 2 { if len(d) > 0 { d = trim(d) write("/notes/end", "") t = listing() for i in 2 .. 127 { r = row_in(t, i) if get8(r, L_STATE) != 0 { if called(r) == d { host(5, 8, get8(r, L_TOKEN)) } } } } }
+    }
+}
+fn over(p) { loop { m = wait(-1) if what(m) == -2 { if ended_in(m, p) { return host(5, 9, p) } } } }
+fn roomy(b) { x = sheet(len(b) + 1) paste(x, 0, b) return x[0 : len(b)] }
+data TEA = "use gui, words\nfn main() {\n    g = ui(\"Tea timer\", 300, 200, 0)\n    loop {\n        e = step(g, -1)\n        if e == 0 { return 0 }\n        clear(g)\n        show(g)\n        if g[G_EVENT] == E_KEY { x = list(2) x[g[G_KEY] + 9] = 1 }\n    }\n}\n"
+fn applications() {
+    miss = list(1)
+    more = libraries(TEA, "/system/lib", miss)
+    if kind(more) != 2 { return "no library" }
+    r = over(start_compiler(roomy(TEA), roomy(more)))
+    v = get8(r, 8)
+    if v < 0 or get8(r, 0) != 0 { return "not compiled" }
+    p = roomy(r[32 : 32 + v])
+    r = over(start_translator(p))
+    if get8(r, 0) != 0 { return "not translated" }
+    c = copied(r[32 : len(r)])
+    ask(FILES | FOLDER << 8, "/apps", nil, nil)
+    installed("tea", "Tea timer", p, c)
+    for i in 0 .. 16 { c[len(c) / 2 + i] = 15 }
+    installed("bent", "Bent spoon", p, c)
+    return "well"
+}
+fn installed(n, title, p, c) {
+    f = join("/apps/", n)
+    ask(FILES | FOLDER << 8, f, nil, nil)
+    write(join(f, "/app"), join(title, "\nIt is here for a test\n"))
+    write(join(f, "/program"), p)
+    write(join(f, "/code"), c)
+    x = sha256(p)
+    o = ""
+    for i in 0 .. 32 { o = join(o, hex_text(x[i], 2)) }
+    write(join(f, "/sum"), o)
+}

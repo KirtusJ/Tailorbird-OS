@@ -20,4 +20,4 @@ The drivers, the file system, the network, TLS and most programs began in an ear
 
 **Taylor** is drawn after [her picture](https://github.com/KirtusJ/tailorbird/blob/main/tailorbird.svg) in Kirtus Justus' project Tailorbird. [`taylor.py`](assets/make/taylor.py) turns it into the 13 pictures of her movements.
 
-**The valley and the mine behind the windows** are drawn by [`wallpaper.txt`](lib/wallpaper.txt) from a few numbers. There is no such place.
+**The place behind the windows** where a tailorbird lives is a drawing of this project: [what is true in it](brand/tailorbird/habitat.md). There is no such place.

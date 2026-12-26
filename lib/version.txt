@@ -1,0 +1,2 @@
+# Which version this is. Every program that says it takes it from here
+data OS_VERSION = "1.1-draft3"

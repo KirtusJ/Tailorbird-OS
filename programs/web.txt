@@ -263,7 +263,7 @@ fn arrived(s, x) {
     }
     keep(s, front, d)
     p = s[S_PAGE]
-    for i in 0 .. 200 { if kind(p[P_READY][i]) == 3 { drop(p[P_READY][i][C_BUF]) } p[P_READY][i] = nil s[S_LINES][i] = nil }
+    for i in 0 .. 200 { if kind(p[P_READY][i]) == 3 { stale(p[P_READY][i], 1) } p[P_READY][i] = nil s[S_LINES][i] = nil }
     s[S_AT] = 0
     s[S_LAID] = 0
     s[S_PICI] = 0
@@ -450,7 +450,9 @@ fn keys(s, g, r) {
 # What came is written to a file the person chooses.
 fn save_it(s, g) {
     u = here(s)
-    if starts(u, "home:") or s[S_LONG] < s[S_BODY] { return 0 }
+    if starts(u, "home:") { return 0 }
+    again(g)
+    if s[S_LONG] <= s[S_BODY] { s[S_SAYS] = "There is nothing in it to save" return 0 }
     u = u[0 : smaller(find(u, '?', 0), find(u, '#', 0))]
     n = last_of(u)
     if len(n) == 0 or len(n) > 40 { n = "page.html" }

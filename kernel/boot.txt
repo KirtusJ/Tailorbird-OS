@@ -334,17 +334,31 @@ fn parts_read(k: write u64[K], g: gate) -> u64 gives result <= 1
     i = 0
   link more
     if i >= n -> done
-    if i >= 1984 -> done
+    if i >= 1984 -> rest
     x = k[i + SCRATCH + 8]
     k[i + PARTS] = x
     i += 1
     -> more
+  link rest
+    # records 248 to 399
+    a += 15936
+    x = g.bring(a, 0, 9728)
+    if x == 0 -> no
+    i = 0
+  link second
+    j = i + 1984
+    if j >= n -> done
+    if i >= 1216 -> done
+    x = k[i + SCRATCH]
+    k[i + PARTS + 1984] = x
+    i += 1
+    -> second
   link done
     # is each inside of the parcel?
     i = 0
   link each
     if i >= n -> yes
-    if i >= 1984 -> yes
+    if i >= 3200 -> yes
     a = k[i + PARTS + 4]
     x = k[i + PARTS + 5]
     if a > m -> no
@@ -370,7 +384,7 @@ fn hall_ready(keep k: write u64[K], keep t: write u64[T])
     i = 0
   link more
     if i >= n -> done
-    if i >= 1984 -> done
+    if i >= 3200 -> done
     x = k[i + PARTS]
     if x != 0x6c6c6168 -> next
     x = k[i + PARTS + 1]

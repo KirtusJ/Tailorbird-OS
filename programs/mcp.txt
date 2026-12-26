@@ -4,7 +4,7 @@
 #
 # Whoever comes in here can look at the page about the language, try whether a program compiles, use one shared folder, and propose an
 # application. A proposal is worked on in a stall, and the person decides. There is no tool that decides instead of the person.
-use os, net, files, words, json, stall, make, crypto, http
+use os, net, files, words, json, stall, make, crypto, http, version
 const MCP = 13
 const PORT = 7332
 const S_DOOR = 0        # the number of the listener, or nil
@@ -32,8 +32,7 @@ fn main() {
     look = 0
     loop {
         if kind(s[S_DOOR]) != 1 {
-            m = wait(now() + 3 * SECOND)
-            if kind(m) == 2 { settings_ask(s, m) }
+            hears(s, now() + 3 * SECOND)
             if now() > look { look = now() + 3 * SECOND s[S_DOOR] = ask(NET | LISTEN << 8, PORT, nil, nil) }
             continue
         }
@@ -41,9 +40,11 @@ fn main() {
         c = ask(NET | ACCEPT << 8, s[S_DOOR], t + SECOND / 2, nil)
         # an answer before its time without a connection: the door was shut
         if kind(c) == 1 { one_request(s, c) hang_up(c) } else if now() - t < SECOND / 3 { s[S_DOOR] = nil sleep(SECOND / 10) }
-        loop { m = wait(0) if kind(m) != 2 { break } settings_ask(s, m) }
+        while hears(s, 0) { }
     }
 }
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn hears(s, until) { m = wait(until) if kind(m) != 2 { return 0 } settings_ask(s, m) return 1 }
 # 24 random bytes as text. They lie where only this program can read them
 fn token(s, fresh) {
     t = nil
@@ -274,7 +275,7 @@ fn status() {
     t = ""
     a = ask(FILES | SPACE << 8, nil, nil, nil)
     if kind(a) == 2 { t = join(t, "\nfree on the disk: ", decimal(get8(a, 8)), " bytes") }
-    return join("Tailorbird OS 1.0.0, experimental\nup for ", decimal(now() / SECOND), " seconds\ncores: ", decimal(host(5, 20, 11)), "\nmemory: ", decimal(host(5, 20, 6) << 12), " bytes", t)
+    return join(join("Tailorbird OS ", OS_VERSION, ", experimental\nup for "), decimal(now() / SECOND), " seconds\ncores: ", decimal(host(5, 20, 11)), "\nmemory: ", decimal(host(5, 20, 6) << 12), " bytes", t)
 }
 fn checked(t) {
     miss = list(1)

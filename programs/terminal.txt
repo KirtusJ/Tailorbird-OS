@@ -1,5 +1,5 @@
 # The terminal: commands, and programs from their text.
-use os, gui, desk, files, words, make, net, url, talk, online
+use os, gui, desk, files, words, make, net, url, talk, version
 const S_G = 0
 const S_OUT = 1         # what was written. A byte below 8 says which colour follows.
 const S_LONG = 2
@@ -314,17 +314,16 @@ fn obey(s, c, w, n) {
     if c == "ls" { return ls(s, a) }
     if c == "cd" { return cd(s, a) }
     if c == "date" { return date_(s) }
-    if c == "version" { return line(s, "Tailorbird OS 1.0.0, experimental, with Humboldt 0.6") }
+    if c == "version" { return line(s, join("Tailorbird OS ", OS_VERSION, ", experimental, with Humboldt 0.6")) }
     if c == "ps" { return ps(s) }
     if c == "log" { return line(s, host(5, 14)) }
     if c == "space" { return space(s) }
     if c == "memory" { return memory(s) }
-    if c == "net" { return net_state(s) }
     if c == "build" { return build(s, a) }
     if c == "off" or c == "restart" { ask(DESK | LEAVE << 8, (c == "off") * 2, nil, nil) return 0 }
     if n < 2 {
-        if c == "run" or c == "cat" or c == "rm" or c == "mkdir" or c == "cp" or c == "mv" or c == "edit" or c == "find" or c == "stop" or c == "open" or c == "make" or c == "write" or c == "get" or c == "ping" or c == "boot" { return wrong(s, "this needs a name: ", c) }
-        return wrong(s, "there is no command ", c)
+        if c == "run" or c == "cat" or c == "rm" or c == "mkdir" or c == "cp" or c == "mv" or c == "edit" or c == "find" or c == "stop" or c == "open" or c == "make" or c == "write" or c == "get" or c == "boot" { return wrong(s, "this needs a name: ", c) }
+        return package(s, c, w)
     }
     if c == "run" or c == "make" { return run(s, w) }
     if c == "cat" { d = read(full(s, a)) if kind(d) == 0 { return wrong(s, "this cannot be read: ", a) } return cat(s, d) }
@@ -335,13 +334,26 @@ fn obey(s, c, w, n) {
     if c == "stop" { return stopped(s, number(a)) }
     if c == "get" { return get_url(s, w) }
     if c == "boot" { return boot(s, a) }
-    if c == "ping" { return ping(s, a) }
     if c == "find" { f = here(s) if n > 2 { f = full(s, w[2]) } return find_in(s, a, f) }
     if n < 3 { return wrong(s, "this needs two names: ", c) }
     if c == "cp" { return cp(s, full(s, a), full(s, w[2])) }
     if c == "mv" { return mv(s, full(s, a), full(s, w[2])) }
     if c == "write" { return put_line(s, w, n) }
-    return wrong(s, "there is no command ", c)
+    return package(s, c, w)
+}
+
+# ---- `net` and `ping` are a program of their own: netline.txt. It gets its words, each with a 0 behind it. What it logs is seen at once
+fn package(s, c, w) {
+    if c != "net" and c != "ping" { return wrong(s, "there is no command ", c) }
+    t = join(c, "\0")
+    for i in 1 .. count_words(w) { t = join(t, w[i], "\0") }
+    o = options(c, LOGS | TIMES | SYSTEM | 1 << 8 + NET, 1 << 25, one(t))
+    set4(o, 28, 3)
+    p = begin("netline", o)
+    s[S_WHAT] = kept_words(w)
+    s[S_PROGRAM] = nil
+    s[S_CHILD] = p
+    s[S_STAGE] = 5
 }
 fn put_line(s, w, n) {
     o = bytes(2000)
@@ -535,19 +547,6 @@ fn find_one(s, w, n) {
 }
 
 # ---- The network
-fn net_state(s) {
-    x = ask(NET | STATE << 8, nil, nil, nil)
-    line(s, join3(standing_word(x), ". ", standing_why(x)))
-    if kind(x) != 2 { return 0 }
-    line(s, join4("card ", hex_text(get4(x, 0), 8), " ", join4("address ", dotted(x, 6), ", way out ", dotted(x, 10))))
-    line(s, join4("names from ", dotted(x, 14), ", received ", join4(size_text(get8(x, 18)), ", sent ", size_text(get8(x, 26)), "")))
-}
-fn dotted(b, at) { return join4(join3(decimal(b[at]), ".", decimal(b[at + 1])), ".", join3(decimal(b[at + 2]), ".", decimal(b[at + 3])), "") }
-fn ping(s, n) {
-    t = ask(NET | PING << 8, n, now() + 3 * SECOND, nil)
-    if kind(t) == 0 { return wrong(s, "no answer from ", n) }
-    line(s, join3(decimal(t / 1000), " microseconds", ""))
-}
 fn get_url(s, w) {
     u = w[1]
     if where_is(u, "://", 0, 0) < 0 { u = join3("https://", u, "") }
@@ -638,6 +637,12 @@ fn ended(s) {
         return start_it(s, out)
     }
     if s[S_STAGE] == 4 { if why != 0 { wrong(s, reason_text(why), "") } else { got(s, out) } return clean(s) }
+    if s[S_STAGE] == 5 {
+        s[S_PROGRAM] = nil
+        if len(out) > 0 { say(s, "\x01") cat(s, out) }
+        if why != 0 { wrong(s, join(s[S_WHAT][0], " stopped: "), reason_text(why)) }
+        return clean(s)
+    }
     finish(s, why, r)
     clean(s)
 }

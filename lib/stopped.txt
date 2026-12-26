@@ -1,0 +1,66 @@
+# What a person reads when a program stopped by itself. Everything here is said only as far as the system knows it: how it ended comes from
+# the kernel, and what it could reach comes from its line in assets/apps.txt.
+use words, make, gui
+const T_WHICH = 0       # its name in assets/apps.txt, with @ in front if it lives in a stall
+const T_WHY = 1         # the reason, see reason_text in lib/make.txt
+const T_PLACE = 2       # where in its code
+const T_WITH = 4        # what it was opened with, or nil
+const T_AGAIN = 5       # 1: it did that a few minutes ago, too
+const SCREENLOST = 100  # no reason of the kernel: the part that draws the screen stopped, and everything with a window went with it
+
+fn stop_title(t, name) {
+    if t[T_WHY] == SCREENLOST { return "The screen had to start again" }
+    if t[T_WHY] == 1 { return join3(name, " could not be opened", "") }
+    if t[T_AGAIN] { return join3(name, " has stopped again", "") }
+    return join3(name, " has stopped", "")
+}
+# Why
+fn stop_cause(r) {
+    if r == SCREENLOST { return "The part of the system that draws the screen has stopped. Every program that had a window was closed with it." }
+    if r == 1 { return "Its code did not pass the check that every program goes through, so none of it ran." }
+    if r == 39 { return "It tried something it has no permission for, so the system ended it. The fault is in the program, not in what you did." }
+    if r == 37 { return "It needed more memory than it may use, so the system ended it." }
+    if r == 36 or r == 40 { return "It went over one of its limits, so the system ended it. The fault is in the program, not in what you did." }
+    return "There is a fault in the program, so the system ended it. It is not something you did."
+}
+# What is lost, and what still works. rights: what it may do, in the words of assets/apps.txt
+fn stop_lost(t, rights) {
+    if t[T_WHY] == SCREENLOST { return "Anything you had not saved is lost. Saved files are still there, and the system is working again." }
+    if t[T_WHY] == 1 { return "Your files were not touched. The rest of the system is running." }
+    if t[T_WHICH][0] == '@' or holds(rights, "own") or holds(rights, "saves") or holds(rights, "files") { return "Anything you had not saved in it is lost. The rest of the system is still running." }
+    return "Your files were not touched. The rest of the system is still running."
+}
+fn stop_more(n) {
+    if n == 0 { return "" }
+    if n == 1 { return "One more program stopped before it. That message comes next." }
+    return join3(decimal(n), " more programs stopped before it. Those messages come next.", "")
+}
+fn holds(words, w) {
+    at = 0
+    while at < len(words) {
+        e = find(words, ' ', at)
+        if words[at : e] == w { return 1 }
+        at = e + 1
+    }
+    return 0
+}
+# For whoever repairs it
+fn stop_details(t) {
+    o = join4("Program: ", t[T_WHICH], "\nReason ", decimal(t[T_WHY]))
+    o = join4(o, ": ", reason_text(t[T_WHY]), "")
+    # after a fault of the processor the kernel does not know the place for certain
+    if t[T_WHY] != 42 and t[T_WHY] != 1 { o = join4(o, "\nPlace in its code: ", decimal(t[T_PLACE]), "") }
+    return join3(o, "\nAll that happened is in Task Manager, under Log.", "")
+}
+# So many lines s takes where `flowing` writes it
+fn lines_of(c, s, wide) {
+    n = 0
+    at = 0
+    while at < len(s) {
+        e = find(s, '\n', at)
+        at += line_fits(c, s[at : e], wide)
+        n += 1
+        if at < len(s) { if s[at] == ' ' or s[at] == '\n' { at += 1 } }
+    }
+    return n
+}

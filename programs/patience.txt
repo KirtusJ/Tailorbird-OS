@@ -1,0 +1,42 @@
+# What a person sees when the disk needs longer than two seconds at the start: that nothing is broken, and how far it is. start.txt starts it, and it
+# ends by itself as soon as there are files. Mostly this is an image that was made larger: see walked_to in files.txt
+use os, gui, words
+fn main() {
+    z = screen_size()
+    g = ui_at("", box(((z & 0xffff) - 620) / 2, ((z >> 16 & 0xffff) - 150) / 2, 620, 150), BARE | ABOVE)
+    while not host(5, 26, FILES) {
+        if not step(g, now() + SECOND / 4) { return 0 }
+        clear(g)
+        c = g[G_C]
+        d = host(5, 14)
+        at = last_of(d, "Making room for files: ")
+        face(g, SERIF | 24 << 8)
+        t = "Waiting for the disk"
+        why = "It takes longer than usual to answer. Tailorbird starts as soon as it does."
+        if at >= 0 {
+            t = "Making room for your files"
+            why = "The disk is larger than last time. This happens once, and your files stay as they are. If it is interrupted, it goes on at the next start."
+            l = d[at + 23 : find(d, '\n', at)]
+            i = find(l, ' ', 0)
+            got = number(l[0 : i])
+            all = larger(1, number(l[smaller(i + 4, len(l)) : find(l, ' ', smaller(i + 4, len(l)))]))
+            pill(c, box(28, 112, 564, 8), tint(g, T_LINE), 4)
+            pill(c, box(28, 112, larger(8, 564 * got / all), 8), tint(g, T_SEA), 4)
+        }
+        text(c, xy(28, 46), t, tint(g, T_SEA))
+        face(g, SANS | 14 << 8)
+        flowing(g, box(28, 60, 564, 44), why, tint(g, T_INK) | 20 << 32)
+        show(g)
+    }
+}
+fn last_of(d, w) {
+    k = -1
+    at = 0
+    loop {
+        at = where_is(d, w, at, 0)
+        if at < 0 { return k }
+        # a line that is only half there is not read
+        if find(d, '\n', at) < len(d) { k = at }
+        at += 1
+    }
+}

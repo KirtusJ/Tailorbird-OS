@@ -402,7 +402,7 @@ fn part_of(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
 # 13: the names of all parts, a zero behind each, and one more at the end
 fn part_names(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
     b: u8[] = k + 770048
-    c: u8[] = k + 622592
+    c: u8[] = k + 630784
     n = 0
     i = 0
   link more
@@ -429,7 +429,7 @@ fn part_names(k: write u64[K], t: write u64[T], g: gate, p) needs p < P
   link done
     c[n] = 0
     n += 1
-    give(k, t, g, p, n)
+    give_high(k, t, g, p, n)
     return
 
 # How much of the log there is, and at which place the oldest letter stands

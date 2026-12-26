@@ -1,0 +1,62 @@
+# Test: asks the shop for one thing after the other, and starts what was installed as the terminal would. tests/shop.py plays the server and reads the log
+use os, words, files, shop, screen, desk
+fn say(a, b) { log(join("SHOP ", a, ": ", b, "\n")) }
+fn do_(w) {
+    r = ask(SHOP | SHOP_DO << 8, w, nil, nil)
+    if kind(r) == 2 { return say(w, r) }
+    if kind(r) == 0 { return say(w, "no answer") }
+    was = ""
+    n = 0
+    loop {
+        h = ask(SHOP | SHOP_HOW << 8, nil, nil, nil)
+        if kind(h) != 2 { return say(w, "the shop is gone") }
+        t = h[16 : len(h)]
+        if find(t, '|', 0) == 0 { return say(w, shop_field(t, 2)) }
+        if get8(h, 0) > 0 and w == "add slow" and get8(h, 0) > 200000 { ask(SHOP | SHOP_STOP << 8, nil, nil, nil) w = "add slow " }
+        n += 1
+        if n > 1200 { return say(w, "it takes too long") }
+        sleep(SECOND / 10)
+    }
+}
+fn run_(name, words) {
+    l = shop_line(shop_installed(), name)
+    if kind(l) != 2 { return say(join("run ", name), "not installed") }
+    p = shop_start(l, two(words, "/notes"))
+    if kind(p) == 2 { return say(join("run ", name), p) }
+    loop {
+        m = wait(now() + 20 * SECOND)
+        if kind(m) == 0 { return say(join("run ", name), "it does not end") }
+        if what(m) == 0xffff { if kind(arg(m, 0)) == 2 { say(join("live ", name), trim(arg(m, 0))) } reply(m, nil) continue }
+        if what(m) == -2 { if ended_in(m, p) { break } continue }
+        if what(m) >= 0 { reply(m, nil) }
+    }
+    r = host(5, 9, p)
+    say(join("run ", name), join(decimal(get8(r, 0)), " ", r[32 : len(r)]))
+}
+fn lists(w) {
+    l = shop_installed()
+    at = 0
+    o = ""
+    while at < len(l) { e = find(l, '\n', at) o = join(o, shop_field(l[at : e], 0), " ", shop_field(l[at : e], 1), ", ") at = e + 1 }
+    say(w, o)
+}
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    sleep(6 * SECOND)
+    d = read("/settings/shop_try")
+    if kind(d) != 2 { return 0 }
+    at = 0
+    while at < len(d) {
+        e = find(d, '\n', at)
+        l = d[at : e]
+        at = e + 1
+        if starts(l, "do ") { do_(l[3 : len(l)]) }
+        if starts(l, "run ") { i = find(l, ' ', 4) run_(l[4 : i], l[smaller_(i + 1, len(l)) : len(l)]) }
+        if starts(l, "read ") { x = read(l[5 : len(l)]) if kind(x) != 2 { x = "nothing" } say(l, x) }
+        if starts(l, "write ") { say(l, decimal(is_saved(l[6 : len(l)], "changed by somebody"))) }
+        if starts(l, "launch ") { p = ask(DESK | LAUNCH << 8, l[7 : len(l)], nil, nil) t = "nothing" if kind(p) == 1 { t = "started" } say(l, t) sleep(2 * SECOND) }
+        if l == "list" { lists("list") }
+    }
+    log("SHOP DONE\n")
+    loop { m = wait(EVER) if what(m) >= 0 { reply(m, nil) } }
+}

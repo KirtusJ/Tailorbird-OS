@@ -49,13 +49,13 @@ class Real:
         k[25] = (self.region + 60 + 16 + 1024) << 12
         k[45] = CORES
         # What the parcel holds: a table of parts, and behind it the parts
-        head = bytearray(15936); body = b''; at_ = 15936
+        F = 25664; head = bytearray(F); body = b''; at_ = F
         head[0:8] = b'TAIRBOS1'; head[8:16] = struct.pack('<Q', len(parts))
         for i, (name, program, code) in enumerate(parts):
             if name == 'hall': body += bytes(-(at_ + len(body)) % 4096); self.hall = at_ + len(body), len(program)      # it begins with a page
             struct.pack_into('<32sQQQQ', head, 64 + 64 * i, name.encode(), at_ + len(body), len(program), at_ + len(body) + len(program), len(code)); body += program + code
-        self.parcel = self.region - (15936 + len(body) + 4095 >> 12); at_ = self.parcel << 12; self.m[at_:at_ + 15936 + len(body)] = bytes(head) + body
-        k[29], k[30] = at_, 15936 + len(body)
+        self.parcel = self.region - (F + len(body) + 4095 >> 12); at_ = self.parcel << 12; self.m[at_:at_ + F + len(body)] = bytes(head) + body
+        k[29], k[30] = at_, F + len(body)
         for i in range(8): k[36 + i] = 0x1111111111111111 * (i + 1)
         for i in range(16): k[48 + i] = 1000 + i
         k[48 + 12] = 1
@@ -255,6 +255,8 @@ class Test:
         r = self.r = random.Random(seed); self.seed = seed
         blob = lambda n: r.randbytes(n)
         self.parts = [('receiver', blob(1432), blob(9000)), ('start', blob(3000), blob(70000)), ('hall', blob(38000), b''), ('app', blob(100), blob(4032)), ('desk', blob(5000), blob(4033)), ('a name with thirty-one letters.', blob(1), blob(1)), ('empty', b'', b'')]
+        # the kernel reads the table in two pieces: sometimes there are more than fit into the first, and the parts that are used lie behind
+        if seed % 2: self.parts = self.parts[:2] + [(f'another part {i}', b'x', b'') for i in range(r.choice((239, 240, 241, 242, 300, 393)))] + self.parts[2:]
         self.real = Real(so, self.parts); self.m = Model(self.real, r); self.events = 0
         real, m = self.real, self.m
         x = real.l.do_boot(); check(x == 0, 'boot says', x)

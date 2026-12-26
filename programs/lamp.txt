@@ -46,8 +46,10 @@ fn main(role, i, n, where) {
     s[S_LOADS] = bytes(16 * 8)
     s[S_TEXT] = bytes(65536)
     serve(LAMP)
-    loop { m = wait(-1) w = what(m) if w == -2 { ended_(s, m) } else if w >= 0 { answer(s, m, w) } }
+    loop { turn(s) }
 }
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn turn(s) { m = wait(-1) if kind(m) == 0 { return 0 } w = what(m) if w == -2 { ended_(s, m) } else if w >= 0 { answer(s, m, w) } }
 fn answer(s, m, w) {
     if w == L_MEET { return arrived(s, m) }
     if w == L_BOARD { return lend(m, s[S_BOARD]) }

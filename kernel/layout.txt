@@ -35,8 +35,8 @@ const CORES = 45                # how many there are
 const JOURNALED = 46            # how many entries the journal had
 const DRAINED = 47              # and how many of them are on the disk
 const MACHINE = 48              # 16 facts about the machine
-const PARTMAX = 248             # as many as fit into the scratch when they are read
-const PARTS = 96256             # 248 records of 8 words: the parts this system came with. Name (4), program, length, machine code, length
+const PARTMAX = 400             # their names have to fit into 8 KiB: see part_names. They are read in two pieces, because the scratch holds 248
+const PARTS = 96256             # 400 records of 8 words: the parts this system came with. Name (4), program, length, machine code, length
 const RANGES = 640              # 64 pairs: memory that programs can get, from frame to frame
 const RANGEEND = RANGES - 1
 const RANGEFROM = RANGES - 2
@@ -243,7 +243,7 @@ const JOURNAL = 61440           # number, time, what, stall | term << 8, who, by
 const JOURNALMAX = 1024
 
 # ---- k: a place for bytes on their way, and what was said
-const SCRATCH = 77824           # 1024 words
+const SCRATCH = 77824           # 2048 words. The upper 1024 only for the parts: read at the start, and their names
 const SHORT = SCRATCH + 512     # the upper half is for small things
 const SHORTS = 4096             # its place in bytes
 const OPTIONS = SCRATCH + 544    # 32 words of what a new process should be: 0 rights, 1 memory in bytes, 2 steps, 3 level and flags,

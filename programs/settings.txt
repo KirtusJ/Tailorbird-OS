@@ -1,233 +1,458 @@
-# Settings. The desk keeps them.
-use os, gui, desk, words, files, screen, net, wall, online, mark
+# Settings. The desk keeps most of them. On the left the pages, on the right one of them, which can be longer than the window.
+# Each page writes from above to below: `s[S_Y]` is where the next thing goes. So no text can run into another one, however long it gets.
+use os, gui, desk, words, files, screen, net, wall, online, mark, zone, version
 const S_VIEW = 0
-const S_FIELD = 1
+const S_FIELD = 1       # the line for a rule of the firewall
 const S_RULES = 2       # of the firewall
-const S_SAYS = 3
+const S_SAYS = 3        # what came of the last step on this page
+const S_Y = 4
+const S_W = 5           # how wide the page is
+const S_ROLL = 6
+const S_LONG = 7        # how long the page was the last time
+const S_FIND = 8        # the line for a place
+const S_TRY = 9         # what was typed to try the keyboard
+const S_WAY = 10        # of a new rule: allow or block, and in or out
+const S_DIR = 11
+const X = 214           # where the pages begin
 data RULES = "/settings/firewall"
+const V_LOOK = 0
+const V_KEYS = 1
+const V_TIME = 2
+const V_NET = 3
+const V_WALL = 4
+const V_DOOR = 5
+const V_ABOUT = 6
+data VIEWS = "Appearance\0Keyboard\0Date and time\0Network\0Firewall\0AI access (MCP)\0About this computer\0"
+data WORDS_ = "look\0keyboard\0time\0network\0firewall\0mcp\0about\0"
+
 # view: which page to begin with
 fn main(view) {
-    g = ui("Settings", 560, 420, FIXED)
-    s = list(4)
-    s[S_VIEW] = 0
-    if kind(view) == 2 { if view == "network" { s[S_VIEW] = 3 } }
+    g = ui("Settings", 800, 600, 0)
+    s = list(12)
+    for i in 0 .. 12 { s[i] = 0 }
+    if kind(view) == 2 { s[S_VIEW] = page_called(view) }
     s[S_FIELD] = line_of("", 120)
+    s[S_FIND] = line_of("", 60)
+    s[S_TRY] = line_of("", 120)
     s[S_RULES] = read(RULES)
     if kind(s[S_RULES]) != 2 { s[S_RULES] = "" }
     s[S_SAYS] = ""
-    while step(g, now() + SECOND * (5 - 4 * (s[S_VIEW] == 3))) { picture(g, s) }
+    while step(g, now() + SECOND * (5 - 4 * (s[S_VIEW] == V_NET))) {
+        # it is open already, and somebody wants another page
+        if g[G_EVENT] == E_TOLD { w = ask(DESK | WORD << 8, nil, nil, nil) if kind(w) == 2 { turn_to(g, s, page_called(w)) } }
+        picture(g, s)
+    }
+}
+fn turn_to(g, s, i) { if i != s[S_VIEW] { s[S_VIEW] = i s[S_ROLL] = 0 s[S_LONG] = 0 s[S_SAYS] = "" g[G_FIELD] = 0 } }
+fn page_called(w) {
+    at = 0
+    for i in 0 .. V_ABOUT + 1 { e = find(WORDS_, 0, at) if WORDS_[at : e] == w { return i } at = e + 1 }
+    return 0
 }
 fn set_to(name, v) { ask(DESK | SET << 8, name, v, nil) }
 fn picture(g, s) {
     clear(g)
     c = g[G_C]
-    fill(c, box(0, 0, 150, 420), tint(g, T_SHADE))
-    fill(c, box(150, 0, 1, 420), tint(g, T_LINE))
-    face(g, SANS | 15 << 8)
-    at = 0
-    names = "Look\0Keyboard\0Time\0Network\0Firewall\0MCP\0This machine\0"
-    for i in 0 .. 7 {
-        e = find(names, 0, at)
-        r = box(8, 12 + i * 36, 134, 32)
-        if i == s[S_VIEW] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
-        left(c, box(20, 12 + i * 36, 10, 32), names[at : e], tint(g, T_INK))
-        if clicked(g, r) { s[S_VIEW] = i again(g) }
-        at = e + 1
-    }
+    all = box(X - 24, 0, g[G_WIDE] - X + 24, g[G_HIGH])
+    s[S_W] = smaller(600, g[G_WIDE] - X - 34)
+    s[S_ROLL] = scroll(g, all, larger(0, s[S_ROLL] + wheel(g, all) * 48), s[S_LONG] | g[G_HIGH] << 32)
+    s[S_Y] = 24 - s[S_ROLL]
     k = s[S_VIEW]
-    if k == 0 { look(g, c) }
-    if k == 1 { keyboard(g, c) }
-    if k == 2 { zone(g, c) }
-    if k == 3 { network(g, c) }
-    if k == 4 { firewall(g, s) }
-    if k == 5 { door(g, s) }
-    if k == 6 { machine(g, c) }
+    if k == V_LOOK { look(g, s) }
+    if k == V_KEYS { keyboard(g, s) }
+    if k == V_TIME { clock_(g, s) }
+    if k == V_NET { network(g, s) }
+    if k == V_WALL { firewall(g, s) }
+    if k == V_DOOR { door(g, s) }
+    if k == V_ABOUT { about(g, s) }
+    s[S_LONG] = s[S_Y] + s[S_ROLL] + 24
+    pages(g, s)
     show(g)
 }
-fn head(g, c, t) { face(g, SERIF | 24 << 8) text(c, xy(174, 46), t, tint(g, T_SEA)) face(g, SANS | 15 << 8) }
-fn look(g, c) {
-    head(g, c, "Look")
+fn pages(g, s) {
+    c = g[G_C]
+    w = X - 24
+    fill(c, box(0, 0, w, g[G_HIGH]), tint(g, T_SHADE))
+    fill(c, box(w, 0, 1, g[G_HIGH]), tint(g, T_LINE))
+    face(g, SANS | 15 << 8)
+    at = 0
+    for i in 0 .. V_ABOUT + 1 {
+        e = find(VIEWS, 0, at)
+        r = box(8, 12 + i * 38, w - 16, 34)
+        if i == s[S_VIEW] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
+        left(c, box(20, by(r), 10, 34), VIEWS[at : e], tint(g, T_INK))
+        if clicked(g, r) { turn_to(g, s, i) again(g) }
+        at = e + 1
+    }
+}
+
+# ---- What pages are made of
+fn title(g, s, t) { face(g, SERIF | 26 << 8) text(g[G_C], xy(X, s[S_Y] + 26), t, tint(g, T_SEA)) face(g, SANS | 15 << 8) s[S_Y] = s[S_Y] + 48 }
+# A sentence, in as many lines as it needs
+fn say(g, s, t) { said(g, s, t, tint(g, T_FAINT)) }
+fn said(g, s, t, k) { face(g, SANS | 14 << 8) s[S_Y] = flowing(g, box(X, s[S_Y], s[S_W], 4000), t, k | 21 << 32) + 8 }
+fn label(g, s, t) { face(g, BOLD | 15 << 8) left(g[G_C], box(X, s[S_Y], 10, 22), t, tint(g, T_INK)) face(g, SANS | 15 << 8) s[S_Y] = s[S_Y] + 28 }
+fn gap(s, n) { s[S_Y] = s[S_Y] + n }
+# The next n points of the page, w wide
+fn place(s, w, n) { b = box(X, s[S_Y], smaller(w, s[S_W]), n) s[S_Y] = s[S_Y] + n + 12 return b }
+# A name on the left, and what it is
+fn fact(g, s, name, v) {
+    face(g, SANS | 14 << 8)
+    c = g[G_C]
+    left(c, box(X, s[S_Y], 10, 22), name, tint(g, T_FAINT))
+    s[S_Y] = flowing(g, box(X + 150, s[S_Y], s[S_W] - 150, 400), v, tint(g, T_INK) | 21 << 32) + 5
+}
+
+# ---- Appearance
+data SIZES = "Automatic\075%\0100%\0125%\0150%\0200%\0"
+data QUARTERS = 00 03 04 05 06 08
+fn look(g, s) {
+    title(g, s, "Appearance")
+    label(g, s, "Colours")
     dark_ = setting("theme", "light") == "dark"
-    text(c, xy(174, 86), "Colours", tint(g, T_INK))
-    v = choice(g, box(174, 98, 240, 34), "Day\0Night\0", dark_)
+    v = choice(g, place(s, 260, 36), "Light\0Dark\0", dark_)
     if v == 0 { set_to("theme", "light") again(g) }
     if v == 1 { set_to("theme", "dark") again(g) }
-    text(c, xy(174, 166), "Tailorbird speaks", tint(g, T_INK))
+    gap(s, 10)
+    label(g, s, "Size of text and windows")
+    a = number(setting("size", "0"))
+    n = 0
+    for i in 0 .. 6 { if QUARTERS[i] == a { n = i } }
+    v = choice(g, place(s, 540, 36), SIZES, n)
+    if v >= 0 { set_to("size", decimal(QUARTERS[v])) }
+    k = g[G_C][C_SCALE]
+    t = join("Now everything is shown at ", decimal(k * 25), "%.")
+    if a == 0 { t = join(t, " Automatic chooses the size that suits this screen.") }
+    else { if a != k { t = join(t, " A larger size would leave too little room for windows on this screen.") } }
+    say(g, s, t)
+    gap(s, 10)
+    label(g, s, "How Tailorbird speaks to you")
     v = read("/settings/voice")
     plain_ = 0
     if kind(v) == 2 { plain_ = starts(v, "plain") }
-    v = choice(g, box(174, 178, 240, 34), "As Taylor\0Plainly\0", plain_)
+    v = choice(g, place(s, 260, 36), "As Taylor\0Plainly\0", plain_)
     if v == 0 { write("/settings/voice", "taylor\n") again(g) }
     if v == 1 { write("/settings/voice", "plain\n") again(g) }
-    face(g, SANS | 14 << 8)
-    text(c, xy(174, 236), "This is about its own sentences. What a model says is", tint(g, T_FAINT))
-    text(c, xy(174, 256), "shown as it comes, and no model is told how to speak.", tint(g, T_FAINT))
-    text(c, xy(174, 306), "The valley and the mine behind the windows are drawn", tint(g, T_FAINT))
-    text(c, xy(174, 326), "when the machine starts. There is no such place.", tint(g, T_FAINT))
+    say(g, s, "Taylor is the bird in Tailorbird, and she is cheerful. \"Plainly\" says the same without her. This does not change what an AI model answers.")
 }
-fn keyboard(g, c) {
-    head(g, c, "Keyboard")
-    v = choice(g, box(174, 72, 330, 34), "US\0UK\0Deutsch\0", number(setting("keyboard", "0")))
+
+# ---- Keyboard
+fn keyboard(g, s) {
+    title(g, s, "Keyboard")
+    label(g, s, "Layout of your keyboard")
+    v = choice(g, place(s, 480, 36), "English (US)\0English (UK)\0German\0", number(setting("keyboard", "0")))
     if v >= 0 { set_to("keyboard", decimal(v)) again(g) }
-    face(g, SANS | 14 << 8)
-    k = tint(g, T_FAINT)
-    text(c, xy(174, 142), "Try it here:", k)
-    if g[G_EVENT] == E_KEY and g[G_CHAR] > 32 { g[21] = g[G_CHAR] }
-    if g[21] > 32 { face(g, SERIF | 60 << 8) text(c, xy(174, 214), utf8(g[21]), tint(g, T_INK)) }
+    say(g, s, "If a key writes another sign than the one printed on it, choose another layout. Other layouts are not there yet.")
+    gap(s, 10)
+    label(g, s, "Try it")
+    field(g, place(s, 420, 36), s[S_TRY], "Click here and type")
 }
-fn zone(g, c) {
-    head(g, c, "Time")
+
+# ---- Date and time
+fn clock_(g, s) {
+    title(g, s, "Date and time")
+    t = local_time()
+    d = date(t)
+    face(g, SERIF | 44 << 8)
+    text(g[G_C], xy(X, s[S_Y] + 40), join(two_digits(d >> 8 & 255), ":", two_digits(d & 255)), tint(g, T_INK))
+    gap(s, 58)
     z = number(setting("zone", "0"))
-    text(c, xy(174, 86), "Hours before or after universal time", tint(g, T_INK))
-    if button(g, box(174, 98, 40, 34), "\xe2\x88\x92") { z -= 30 again(g) }
-    if button(g, box(304, 98, 40, 34), "+") { z += 30 again(g) }
-    z = larger(-720, smaller(840, z))
-    a = larger(z, 0 - z)
-    t = join4("+", decimal(a / 60), ":", two_digits(a % 60))
-    if z < 0 { t = join3("\xe2\x88\x92", t[1 : len(t)], "") }
-    centred(c, box(214, 98, 90, 34), t, tint(g, T_INK))
-    if decimal(z) != setting("zone", "0") { set_to("zone", decimal(z)) }
-    d = date(host(0) + z * 60000)
-    face(g, SERIF | 40 << 8)
-    text(c, xy(174, 196), join3(two_digits(d >> 8 & 255), ":", two_digits(d & 255)), tint(g, T_INK))
-    face(g, SANS | 14 << 8)
-    text(c, xy(174, 228), "The clock of the machine is taken to show universal time.", tint(g, T_FAINT))
+    here_ = setting("place", "")
+    said(g, s, join(long_date(t), "   ", zone_text(z)), tint(g, T_INK))
+    gap(s, 10)
+    label(g, s, "Time zone")
+    say(g, s, join("The clock follows ", place_name(here_), ". Summer time is taken care of."))
+    face(g, SANS | 15 << 8)
+    field(g, place(s, 420, 36), s[S_FIND], "Type a city or a country")
+    places(g, s, here_)
+    say(g, s, "The clock inside the computer has to run on universal time (UTC), as it does on Macs and on Linux. If a computer also starts Windows, the time shown here can be some hours off. Then choose a place that makes it right.")
 }
-fn fact_line(g, c, y, w) {
-    # w: two texts
-    text(c, xy(174, y), w[0], tint(g, T_FAINT))
-    text(c, xy(300, y), w[1], tint(g, T_INK))
+fn long_date(t) {
+    d = date(t)
+    n = "Thursday Friday   Saturday Sunday   Monday   Tuesday  Wednesday"
+    i = t / 86400000 % 7 * 9
+    m = "January  February March    April    May      June     July     August   SeptemberOctober  November December"
+    j = (d >> 24 & 255) * 9 - 9
+    return join(trim(n[i : i + 9]), ", ", join(decimal(d >> 16 & 255), " ", trim(m[j : smaller(j + 9, len(m))]), " ", decimal(d >> 32)))
 }
-# First the answer, then why, then what was looked at and how long ago. A sentence that nobody can check does not stand here
-fn network(g, c) {
+# place: city|country|part|rule|exceptions, as in assets/zones.txt
+fn place_name(l) {
+    if len(l) == 0 { return "no place yet" }
+    return join(part_of(l, 0), ", ", part_of(l, 1))
+}
+fn part_of(l, n) {
+    at = 0
+    while n > 0 { at = find(l, '|', at) + 1 n -= 1 }
+    if at > len(l) { return "" }
+    return l[at : find(l, '|', at)]
+}
+# At most six that fit to what was typed
+fn places(g, s, here_) {
+    w = trim(line_text(s[S_FIND]))
+    if len(w) == 0 { return 0 }
+    d = host(5, 12, "zones.txt", 0)
+    n = 0
+    at = find(d, '\n', 0) + 1
+    # what begins like that comes first
+    for turn in 0 .. 2 {
+        i = at
+        while i < len(d) and n < 6 {
+            e = find(d, '\n', i)
+            l = d[i : e]
+            i = e + 1
+            if fits_place(l, w) != turn + 1 { continue }
+            if one_place(g, s, l) { return 0 }
+            n += 1
+        }
+    }
+    if n == 0 { said(g, s, "No place with this name. Try the largest city near you, or the country.", tint(g, T_CORAL)) }
+    gap(s, 14)
+}
+# 1: the city begins with w, 2: it is somewhere in the city, the country or its part, 0: neither
+fn fits_place(l, w) {
+    if where_is(l, w, 0, 1) == 0 { return 1 }
+    return 2 * (where_is(l[0 : find(l, '|', len(part_of(l, 0)) + len(part_of(l, 1)) + 2)], w, 0, 1) > 0)
+}
+fn one_place(g, s, l) {
+    c = g[G_C]
+    b = place(s, s[S_W], 30)
+    gap(s, -8)
+    if hot(g, b) { pill(c, b, tint(g, T_SHADE), 6) }
+    left(c, moved(b, 10, 0), fitting(c, place_name(l), bw(b) - 120), tint(g, T_INK))
+    t = zone_text(zone_at(l[at_rule(l) : len(l)], host(0)))
+    left(c, box(bx(b) + bw(b) - 10 - width(c, t), by(b), 10, 30), t, tint(g, T_FAINT))
+    if clicked(g, b) { set_to("place", l) line_set(s[S_FIND], "") again(g) return 1 }
+    return 0
+}
+fn at_rule(l) { at = 0 for i in 0 .. 3 { at = find(l, '|', at) + 1 } return smaller(at, len(l)) }
+
+# ---- Network. First the answer, then why, then what was looked at and how long ago. A sentence that nobody can check does not stand here
+fn network(g, s) {
+    c = g[G_C]
     a = ask(NET | STATE << 8, nil, nil, nil)
     k = standing_of(a)
-    standing_mark(c, k, xy(182, 38), tint(g, T_PAPER))
-    face(g, SERIF | 24 << 8)
-    text(c, xy(198, 46), standing_word(a), tint(g, T_SEA))
-    face(g, SANS | 15 << 8)
+    title(g, s, "Network")
+    b = place(s, s[S_W], 76)
+    ground = tint(g, T_SHADE)
+    pill(c, b, ground, 10)
+    standing_mark(c, k, xy(bx(b) + 24, by(b) + 26), ground)
+    face(g, BOLD | 18 << 8)
+    left(c, box(bx(b) + 44, by(b) + 12, 10, 28), long_word(k), tint(g, T_INK))
     t = standing_why(a)
     if len(t) == 0 {
-        t = "Somebody outside of this network answers."
-        if k == CONNECTING { t = "Asking the network who is there. This takes some seconds at most." }
+        t = "Websites and other computers on the internet can be reached."
+        if k == CONNECTING { t = "Looking for the internet. This takes a few seconds." }
     }
-    flowing(g, box(174, 58, 372, 40), t, tint(g, T_INK) | 18 << 32)
+    face(g, SANS | 14 << 8)
+    y = flowing(g, box(bx(b) + 44, by(b) + 42, bw(b) - 60, 200), t, tint(g, T_INK) | 20 << 32)
+    s[S_Y] = larger(s[S_Y], y + 14)
     if kind(a) != 2 { return 0 }
     if len(a) < 77 { return 0 }
     w = a[35]
-    y = 116
-    up = a[60] == 1 or a[60] == 2 and w != BY_CARD and w != BY_DRIVER
-    checked(g, 116, w != BY_CARD and w != BY_DRIVER, two("Network card", card_fact(a, w)))
-    if w == BY_CARD or w == BY_DRIVER { return 0 }
-    checked(g, 140, up, two("Cable", line_fact(a, up)))
-    has_ = get4(a, 6) != 0
-    checked(g, 164, up and has_, two("Address", address_fact(a, up and has_)))
-    n = int_at(a, 44)
-    checked(g, 188, up and has_ and n >= 0 and w != BY_ROUTER, two("Router", heard_fact(n, address(a, 10), get4(a, 10))))
-    n = int_at(a, 52)
-    checked(g, 212, k == CONNECTED, two("Outside", heard_fact(n, "somebody", k == CONNECTED or n >= 0)))
-    face(g, SANS | 14 << 8)
+    if w == BY_SIGN { if main_button(g, place(s, 240, 36), "Open the sign-in page") { sign_in(a) } }
+    label(g, s, "Step by step")
+    say(g, s, "Each of these has to work for the next one. The first that does not is the one to look at.")
+    card_ = w != BY_CARD and w != BY_DRIVER
+    checked(g, s, card_, two("Network adapter", card_fact(a, w)))
+    up = card_ and (a[60] == 1 or a[60] == 2)
+    if card_ { checked(g, s, up, two("Cable", line_fact(a, up))) }
+    has_ = up and get4(a, 6) != 0
+    if up { checked(g, s, has_, two("Address", address_fact(a, has_))) }
+    n = get8(a, 44)
+    if has_ { checked(g, s, n >= 0 and w != BY_ROUTER, two("Router", heard_fact(n, join("The router (", address(a, 10), ")"), get4(a, 10)))) }
+    n = get8(a, 52)
+    if has_ { checked(g, s, k == CONNECTED, two("Internet", heard_fact(n, "A server on the internet", k == CONNECTED or n >= 0))) }
+    gap(s, 10)
     if has_ {
-        fact_line(g, c, 252, two("Names from", address(a, 14)))
-        fact_line(g, c, 276, two("Received", size_text(get8(a, 18))))
-        fact_line(g, c, 300, two("Sent", size_text(get8(a, 26))))
+        label(g, s, "Details")
+        fact(g, s, "Name server (DNS)", address(a, 14))
+        fact(g, s, "Received", size_text(get8(a, 18)))
+        fact(g, s, "Sent", size_text(get8(a, 26)))
+        if card_ { fact(g, s, "Hardware address", hardware(a)) }
+        gap(s, 6)
     }
-    if w == BY_SIGN { if button(g, box(174, 330, 170, 34), "Open its page") { sign_in(a) } }
-    face(g, SANS | 14 << 8)
-    flowing(g, box(174, 380, 372, 40), "To hear somebody outside, this system asks for a name that nobody has, at most once a minute.", tint(g, T_FAINT) | 17 << 32)
+    say(g, s, "To know whether the internet can be reached, this system asks a name server for a name that does not exist, at most once a minute. Nothing about you is sent.")
 }
-fn int_at(a, i) { return get8(a, i) }
+fn long_word(k) {
+    if k == CONNECTED { return "Connected to the internet" }
+    if k == NO_INTERNET { return "Connected to the network, but not to the internet" }
+    if k == CONNECTING { return "Connecting ..." }
+    return "Not connected"
+}
 fn sign_in(a) { u = "http://example.com/" if len(a) > 77 { u = copied(a[77 : len(a)]) } ask(DESK | LAUNCH << 8, "web", u, nil) }
-fn checked(g, y, ok, w) {
+fn checked(g, s, ok, w) {
     c = g[G_C]
     k = NOT_CONNECTED
     if ok { k = CONNECTED }
-    standing_mark(c, k, xy(182, y - 5), tint(g, T_PAPER))
-    text(c, xy(198, y), w[0], tint(g, T_INK))
-    text(c, xy(300, y), fitting(c, w[1], 246), tint(g, T_FAINT))
+    face(g, SANS | 15 << 8)
+    y = s[S_Y]
+    standing_mark(c, k, xy(X + 8, y + 11), tint(g, T_PAPER))
+    left(c, box(X + 26, y, 10, 22), w[0], tint(g, T_INK))
+    s[S_Y] = flowing(g, box(X + 170, y, s[S_W] - 170, 200), w[1], tint(g, T_FAINT) | 22 << 32) + 6
 }
 fn card_fact(a, w) {
-    if w == BY_CARD { return "there is none" }
-    if w == BY_DRIVER { return "no driver for it" }
-    o = ""
-    for i in 0 .. 6 { o = join3(o, hex_text(a[i], 2), ":") }
-    return o[0 : 17]
+    if w == BY_CARD { return "This computer has none that could be found." }
+    if w == BY_DRIVER { return join("There is ", strange_card(a), ", but this system cannot use it yet. A USB network adapter or a phone connected by USB can help.") }
+    return "Found, and working"
 }
+fn hardware(a) { o = "" for i in 0 .. 6 { o = join(o, hex_text(a[i], 2), ":") } return o[0 : 17] }
 fn line_fact(a, up) {
-    if not up { return "out" }
+    if not up { return "Nothing is plugged in, or the device at the other end is switched off." }
     n = get4(a, 61)
-    if n == 0 { return "in" }
-    return join3("in, ", decimal(n), " Mbit/s")
+    if n == 0 { return "Plugged in" }
+    return join("Plugged in, ", decimal(n), " Mbit/s")
 }
 fn address_fact(a, ok) {
-    if not ok { return "none" }
+    if not ok { return "The network has not given this computer an address." }
     n = get4(a, 73) / 60 + 1
-    if n >= 120 { return join4(address(a, 6), ", for ", decimal(n / 60), " hours") }
-    return join4(address(a, 6), ", for ", decimal(n), " minutes")
+    t = " minutes"
+    if n >= 120 { n = n / 60 t = " hours" }
+    return join(address(a, 6), ", valid for another ", decimal(n), t)
 }
 fn heard_fact(n, who, known) {
-    if not known { return "not heard" }
-    if n < 0 { return join3(who, " was not heard", "") }
-    return join4(who, " answered ", decimal(n / SECOND), " s ago")
+    if not known { return "It has not answered yet." }
+    if n < 0 { return join(who, " has not answered.") }
+    n = n / SECOND
+    if n < 2 { return join(who, " answered just now.") }
+    if n < 120 { return join(who, " answered ", decimal(n), " seconds ago.") }
+    return join(who, " answered ", decimal(n / 60), " minutes ago.")
 }
-# The rules, one below the other, a line for a new one, and what was refused last
+fn address(a, i) {
+    if get4(a, i) == 0 { return "none yet" }
+    return join(decimal(a[i]), ".", decimal(a[i + 1]), ".", decimal(a[i + 2]), ".", decimal(a[i + 3]))
+}
+
+# ---- Firewall
 fn firewall(g, s) {
+    title(g, s, "Firewall")
+    said(g, s, "The firewall is always on. Other computers cannot start a connection to this one unless you allow it here. Your programs can reach the internet unless you block it here.", tint(g, T_INK))
+    say(g, s, "Programs that Tailorbird is still trying out in the test area never reach the internet without asking you.")
+    gap(s, 6)
+    label(g, s, "Your rules")
+    rules(g, s)
+    gap(s, 8)
+    label(g, s, "Add a rule")
+    v = choice(g, place(s, 300, 34), "Allow\0Block\0", s[S_WAY])
+    if v >= 0 { s[S_WAY] = v again(g) }
+    v = choice(g, place(s, 460, 34), "Connections to this computer\0Connections from it\0", s[S_DIR])
+    if v >= 0 { s[S_DIR] = v again(g) }
+    face(g, SANS | 15 << 8)
+    b = place(s, s[S_W], 36)
+    go = field(g, box(bx(b), by(b), bw(b) - 120, 36), s[S_FIELD], "terminal 192.168.1.* 8080")
+    if button(g, box(bx(b) + bw(b) - 110, by(b), 110, 36), "Add rule") { go = 1 }
+    if len(s[S_SAYS]) > 0 { said(g, s, s[S_SAYS], tint(g, T_CORAL)) }
+    say(g, s, "Three things, with a space between them: the program (its short name, or * for all), the other computer (a name or an address; * stands for anything), and the port (a number, or * for all).")
+    if go { add_rule(s) again(g) }
+    gap(s, 10)
+    refused(g, s)
+}
+fn rules(g, s) {
     c = g[G_C]
-    head(g, c, "Firewall")
-    face(g, SANS | 13 << 8)
-    k = tint(g, T_FAINT)
-    flowing(g, box(174, 58, 372, 60), "Nothing comes in unless a rule allows it. Programs of the system may go out unless a rule says no. What works in a stall gets no network at all without you.", k | 18 << 32)
-    y = 120
     d = s[S_RULES]
     at = 0
     gone = -1
     n = 0
-    while at < len(d) and y < 220 {
+    while at < len(d) {
         e = find(d, '\n', at)
-        b = box(174, y, 372, 24)
-        if hot(g, b) { pill(c, b, tint(g, T_SHADE), 5) }
-        left(c, box(180, y, 10, 24), fitting(c, d[at : e], 320), tint(g, T_INK))
-        if link(g, box(518, y, 26, 24), "\xc3\x97") { gone = at }
-        y += 25
-        n += 1
+        if e > at {
+            b = place(s, s[S_W], 34)
+            gap(s, -6)
+            plate(c, b, tint(g, T_LINE) | tint(g, T_FIELD) << 32, 6)
+            face(g, SANS | 14 << 8)
+            left(c, moved(b, 12, 0), fitting(c, rule_text(d[at : e]), bw(b) - 110), tint(g, T_INK))
+            if link(g, box(bx(b) + bw(b) - 84, by(b) + 3, 80, 28), "Delete") { gone = at }
+            n += 1
+        }
         at = e + 1
     }
-    if n == 0 { left(c, box(180, y, 10, 24), "There are no rules of yours.", tint(g, T_INK)) y += 25 }
-    if at < len(d) { left(c, box(180, y, 10, 20), join("and ", decimal(count(d, '\n') - n), " more in /settings/firewall"), k) }
-    go = field(g, box(174, 250, 300, 30), s[S_FIELD], "allow in terminal 192.168.1.* 8080")
-    if button(g, box(482, 250, 64, 30), "Add") { go = 1 }
-    left(c, box(178, 280, 10, 22), s[S_SAYS], tint(g, T_CORAL))
-    refused(g, 306)
+    if n == 0 { say(g, s, "You have not made any rules. The firewall works as described above.") }
     if gone >= 0 { e = smaller(find(d, '\n', gone) + 1, len(d)) change_rules(s, join(d[0 : gone], d[e : len(d)])) again(g) }
-    if go { add_rule(s) again(g) }
 }
-# The door for models elsewhere: programs/mcp.txt
+# "allow in terminal 192.168.1.* 8080" as a sentence
+fn rule_text(l) {
+    if not a_rule(l) { return join("Not understood, so it does nothing: ", l) }
+    a = "Block "
+    if word_at(l, 0) == "allow" { a = "Allow " }
+    p = word_at(l, 2)
+    if p == "*" { p = "all programs" }
+    o = word_at(l, 3)
+    if o == "*" { o = "any computer" }
+    n = word_at(l, 4)
+    if n == "*" { n = ", all ports" } else if n == "ping" { n = ", ping" } else { n = join(", port ", n) }
+    if word_at(l, 1) == "in" { return join(join(a, o, " to connect to "), p, n) }
+    return join(join(a, p, " to connect to "), o, n)
+}
+fn add_rule(s) {
+    w = "allow "
+    if s[S_WAY] { w = "deny " }
+    d = "in "
+    if s[S_DIR] { d = "out " }
+    l = join(w, d, trim(line_text(s[S_FIELD])))
+    if not a_rule(l) { s[S_SAYS] = "This rule is not complete. It needs a program, another computer and a port, for example: terminal 192.168.1.* 8080" return 0 }
+    s[S_SAYS] = ""
+    # a new one stands before the others, so that it counts
+    change_rules(s, join(l, "\n", s[S_RULES]))
+    line_set(s[S_FIELD], "")
+}
+fn change_rules(s, d) {
+    if kind(write(RULES, d)) == 0 { s[S_SAYS] = "The rules could not be saved: the disk is full, or cannot be written to. The rules are as before." return 0 }
+    s[S_RULES] = d
+    ask(NET | WALL << 8, 1, nil, nil)
+}
+fn refused(g, s) {
+    d = ask(NET | WALL << 8, 0, nil, nil)
+    if kind(d) != 2 { return 0 }
+    at = find(d, '\n', 0)
+    label(g, s, "Blocked since the computer was started")
+    if number(d[0 : at]) == 0 { return say(g, s, "Nothing.") }
+    said(g, s, join(d[0 : at], " connections. The last ones:"), tint(g, T_INK))
+    for i in 0 .. 6 {
+        at += 1
+        if at >= len(d) { return 0 }
+        e = find(d, '\n', at)
+        l = d[at : e]
+        t = date(number(l) * 1000 + number(setting("zone", "0")) * 60000)
+        say(g, s, join(two_digits(t >> 8 & 255), ":", two_digits(t & 255), "   ", l[smaller(find(l, ' ', 0) + 1, len(l)) : len(l)]))
+        gap(s, -6)
+        at = e
+    }
+}
+
+# ---- The door for models elsewhere: programs/mcp.txt
 fn door(g, s) {
-    c = g[G_C]
-    head(g, c, "MCP")
-    face(g, SANS | 13 << 8)
-    k = tint(g, T_FAINT)
-    flowing(g, box(174, 58, 372, 80), "An AI model on another machine can look at the language here, use the folder /shared, and propose applications. What it proposes is tried in a stall, and you are asked. It cannot see your files.", k | 18 << 32)
+    title(g, s, "AI access (MCP)")
+    said(g, s, "This lets an AI model that runs on another computer work together with this one, over a standard called MCP (Model Context Protocol).", tint(g, T_INK))
+    say(g, s, "It can read about this system, use the folder /shared, and suggest programs. Each suggestion is tried in a closed test area first, and nothing is installed without your permission. It cannot see your other files.")
     d = ask(13 | 1 << 8, nil, nil, nil)
-    if kind(d) != 2 { text(c, xy(174, 160), "Its program does not run.", tint(g, T_CORAL)) return 0 }
+    if kind(d) != 2 { return said(g, s, "The part of the system for this has stopped. Restart the computer to use it.", tint(g, T_CORAL)) }
     a = ask(NET | 1 << 8, nil, nil, nil)
     if kind(a) != 2 { a = bytes(34) }
     open_ = starts(d, "open")
     t = d[find(d, '\n', 0) + 1 : find(d, '\n', find(d, '\n', 0) + 1)]
-    say_ = "shut: no rule of the firewall allows it"
-    if open_ { say_ = "open for the addresses in the firewall" }
-    fact_line(g, c, 160, two("It is", say_))
-    fact_line(g, c, 184, two("Address", join("http://", address(a, 6), ":7332/mcp")))
-    face(g, MONO | 12 << 8)
-    text(c, xy(174, 212), t, tint(g, T_INK))
-    face(g, SANS | 13 << 8)
-    if button(g, box(174, 224, 110, 30), "Copy the token") { ask(SCREEN | COPY << 8, t, nil, nil) }
-    if button(g, box(292, 224, 90, 30), "A new one") { ask(13 | 2 << 8, nil, nil, nil) again(g) }
+    gap(s, 8)
     near = join(decimal(a[10]), ".", decimal(a[11]), ".", decimal(a[12]), ".*")
     if a[10] == 10 { near = "10.*" }
-    if open_ { if button(g, box(174, 274, 208, 32), "Shut it") { change_rules(s, without(s[S_RULES], "allow in mcp ")) again(g) } }
-    else { if main_button(g, box(174, 274, 208, 32), join("Open it for ", near)) { change_rules(s, join("allow in mcp ", near, " 7332\n", s[S_RULES])) again(g) } }
-    flowing(g, box(174, 318, 372, 60), "The line has no encryption, and whoever listens there can read the token. Open it only in a network that is yours.", tint(g, T_CORAL) | 18 << 32)
+    if open_ {
+        label(g, s, "Access is on")
+        if button(g, place(s, 220, 36), "Turn access off") { change_rules(s, without(s[S_RULES], "allow in mcp ")) again(g) }
+    } else {
+        label(g, s, "Access is off")
+        if get4(a, 10) == 0 { say(g, s, "To turn it on, connect this computer to a network first.") } else {
+            if main_button(g, place(s, 220, 36), "Turn access on") { change_rules(s, join("allow in mcp ", near, " 7332\n", s[S_RULES])) again(g) }
+            say(g, s, join("Only computers in your own network (", near, ") will be able to connect."))
+        }
+    }
+    said(g, s, "Turn it on only in a network that you trust, for example at home. The connection is not encrypted, so others in the same network could read the access code.", tint(g, T_CORAL))
+    if len(s[S_SAYS]) > 0 { said(g, s, s[S_SAYS], tint(g, T_CORAL)) }
+    gap(s, 8)
+    label(g, s, "What to enter on the other computer")
+    fact(g, s, "Address", join("http://", address(a, 6), ":7332/mcp"))
+    fact(g, s, "Access code", t)
+    gap(s, 4)
+    b = place(s, 400, 36)
+    if button(g, box(bx(b), by(b), 180, 36), "Copy the access code") { ask(SCREEN | COPY << 8, t, nil, nil) ask(DESK | NOTIFY << 8, "The access code is copied", nil, nil) }
+    if button(g, box(bx(b) + 190, by(b), 210, 36), "Make a new access code") { ask(13 | 2 << 8, nil, nil, nil) again(g) }
+    say(g, s, "The access code (also called a token) works like a password. After you make a new one, the old one no longer works.")
 }
 fn without(d, w) {
     o = ""
@@ -235,52 +460,35 @@ fn without(d, w) {
     while at < len(d) { e = find(d, '\n', at) if not starts(d[at : e], w) { o = join(o, d[at : e], "\n") } at = e + 1 }
     return o
 }
-fn add_rule(s) {
-    l = trim(line_text(s[S_FIELD]))
-    if not a_rule(l) { s[S_SAYS] = "allow or deny, in or out, program, other side, port" return 0 }
-    s[S_SAYS] = ""
-    # a new one stands before the others, so that it counts
-    change_rules(s, join(l, "\n", s[S_RULES]))
-    line_set(s[S_FIELD], "")
-}
-fn change_rules(s, d) {
-    s[S_RULES] = d
-    if kind(write(RULES, d)) == 0 { s[S_SAYS] = "The disk did not take it. The rules are as before." return 0 }
-    ask(NET | WALL << 8, 1, nil, nil)
-}
-fn refused(g, y) {
-    c = g[G_C]
-    d = ask(NET | WALL << 8, 0, nil, nil)
-    if kind(d) != 2 { return 0 }
-    at = find(d, '\n', 0)
-    left(c, box(178, y, 10, 20), join("Refused since the start: ", d[0 : at]), tint(g, T_INK))
-    for i in 0 .. 4 {
-        at += 1
-        if at >= len(d) { return 0 }
-        e = find(d, '\n', at)
-        l = d[at : e]
-        t = date(number(l) * 1000 + number(setting("zone", "0")) * 60000)
-        left(c, box(178, y + 20 + i * 18, 10, 18), fitting(c, join(two_digits(t >> 8 & 255), ":", two_digits(t & 255), "   ", l[smaller(find(l, ' ', 0) + 1, len(l)) : len(l)]), 360), tint(g, T_FAINT))
-        at = e
-    }
-}
-fn address(a, i) {
-    if get4(a, i) == 0 { return "not yet" }
-    return join4(join3(decimal(a[i]), ".", decimal(a[i + 1])), ".", decimal(a[i + 2]), join3(".", decimal(a[i + 3]), ""))
-}
-fn machine(g, c) {
-    head(g, c, "This machine")
-    fact_line(g, c, 86, two("System", "Tailorbird OS 1.0.0, experimental"))
-    fact_line(g, c, 112, two("Memory", size_text(host(5, 20, 6) << 12)))
+
+# ---- About this computer
+fn about(g, s) {
+    title(g, s, "About this computer")
+    fact(g, s, "System", join("Tailorbird OS ", OS_VERSION, ", experimental"))
+    n = host(5, 20, 11)
+    t = " cores"
+    if n == 1 { t = " core" }
+    fact(g, s, "Processor", join(join(decimal(n), t, ", "), tenth(host(5, 20, 7) / 100000000, " GHz")))
+    fact(g, s, "Memory", join(size_text(host(5, 20, 6) << 12), ", of which ", size_text(host(5, 20, 5) << 12), " free"))
     w = ask(SCREEN | WIDTH << 8, nil, nil, nil)
-    fact_line(g, c, 138, two("Screen", join3(decimal(w & 0xffff), " \xc3\x97 ", decimal(w >> 16))))
-    fact_line(g, c, 164, two("Clock", join3(decimal(host(5, 20, 7) / 1000000), " MHz", "")))
+    fact(g, s, "Screen", join(join(decimal(w & 0xffff), " \xc3\x97 ", decimal(w >> 16 & 0xffff)), " pixels, shown at ", decimal((w >> 32 & 255) * 25), "%"))
     x = ask(FILES | SPACE << 8, nil, nil, nil)
-    if kind(x) == 2 {
-        fact_line(g, c, 190, two("Files", join3(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0)))))
-        if x[16] == 0 { text(c, xy(174, 216), "Files are only in memory. No disk has a part for them.", tint(g, T_CORAL)) }
+    if kind(x) == 2 { storage(g, s, x) }
+    gap(s, 14)
+    label(g, s, "Who made this")
+    say(g, s, "Tailorbird OS is a project of Kirtus Justus. Claude, an AI model by Anthropic, writes it with him. The licences of everything in it are in the folder /system.")
+    if button(g, place(s, 220, 36), "Open the guide") { ask(DESK | LAUNCH << 8, "guide", nil, nil) }
+}
+fn storage(g, s, x) {
+    fact(g, s, "Storage", join(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0)), " for your files"))
+    k = x[16]
+    if k == 0 { said(g, s, "Your files are not being kept. No disk with room for them was found, so they are gone when the computer is shut down.", tint(g, T_CORAL)) }
+    if k == 4 { said(g, s, "Your files are not being kept. Two disks hold Tailorbird, and it cannot tell which one it was started from. Shut down, take one out, and start again.", tint(g, T_CORAL)) }
+    if k == 2 { said(g, s, "Your files can only be read. The disk refused what was written to it. Copy what matters to another disk.", tint(g, T_CORAL)) }
+    if k == 3 { said(g, s, "The disk with your files was taken out. Put it back in to go on.", tint(g, T_CORAL)) }
+    if k == 1 and get8(x, 0) < 4 << 30 { say(g, s, "This is all the room on the disk or USB stick that this system was started from. AI models need 1 to 7 GB.")
+        say(g, s, "More room on a stick: put the system on a larger one. It uses all of it.")
+        say(g, s, "More room in QEMU: shut down, make the image file larger, and start again. Your files stay. The command, with the name of your file:")
+        say(g, s, "qemu-img resize -f raw tailorbird.iso 12G")
     }
-    face(g, SANS | 14 << 8)
-    text(c, xy(174, 360), "Tailorbird OS is a project of Kirtus Justus.", tint(g, T_FAINT))
-    text(c, xy(174, 380), "Claude, an AI model by Anthropic, writes it with him.", tint(g, T_FAINT))
 }

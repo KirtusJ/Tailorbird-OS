@@ -90,9 +90,11 @@ fn main() {
     while n > 0 and now() < end { for i in 0 .. n { ports(h[H_CONTROLS][i]) } sleep(20000000) for i in 0 .. n { events(h[H_CONTROLS][i]) } }
     for i in 0 .. n { hubs(h[H_CONTROLS][i]) }
     serve(USB)
-    if n == 0 { loop { m = wait(-1) if what(m) >= 0 { reply(m, nil) } } }
+    if n == 0 { loop { nobody_here() } }
     loop { turn(h, n) }
 }
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn nobody_here() { m = wait(-1) if what(m) >= 0 { reply(m, nil) } }
 fn control_of(h, p, n) {
     u = list(26)
     u[U_ALL] = h

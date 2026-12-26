@@ -1,5 +1,9 @@
 # Drawing into a picture: 4 bytes for each point, 0xRRGGBB. A picture is a list, made by `canvas`. The loops over points are in Canary
 # (hall/draw.txt); here is decided where.
+#
+# All places and sizes are counted in points of the program, and a canvas knows how many points of the screen that is (C_SCALE, in quarters: 4 is
+# one to one, 8 twice as many). So a program looks the same on every screen, and letters, lines and corners are drawn as sharp as the screen can.
+# Only what ends with an underscore here, and what programs put into C_BUF themselves, counts in points of the screen.
 const C_BUF = 0         # its bytes
 const C_WIDE = 1        # points from one row to the next
 const C_CLIP = 2        # the box that can change
@@ -8,7 +12,10 @@ const C_FONT = 4        # the one in use: its place there
 const C_SIZE = 5        # the box of all of it
 const C_MORE = 6        # for `missing`
 const C_WHERE = 7       # what the functions in Canary are told: 8 numbers
-const C_DISCS = 8       # discs of the radii up to 32, for round corners
+const C_DISCS = 8       # discs of the radii up to 64, for round corners
+const C_SCALE = 9       # quarters: so many points of the screen are 4 of the program
+const C_REAL = 10       # its size in points of the screen
+const C_HALF = 11       # the same half as large, once it was needed: see `scaled`
 
 # A box in one number: x and y, which can be below 0, width and height below 32768
 fn box(x, y, w, h) { if w < 0 { w = 0 } if h < 0 { h = 0 } return (x & 0xffff) | (y & 0xffff) << 16 | w << 32 | h << 48 }
@@ -39,9 +46,50 @@ fn around(a, b) {
     return box(x, y, larger(bx(a) + bw(a), bx(b) + bw(b)) - x, larger(by(a) + bh(a), by(b) + bh(b)) - y)
 }
 
+# Points of the program in points of the screen
+fn on(c, v) { return sar(v * c[C_SCALE] + 2, 2) }
+# How wide a thin line is there
+fn thin(c) { return larger(1, c[C_SCALE] + 1 >> 2) }
+# Box b in points of the screen. Edges that meet there meet here, and what reaches the end of the canvas reaches it here too. A line one point
+# wide is as wide as every other one
+fn real(c, b) {
+    k = c[C_SCALE]
+    if k == 4 { return b }
+    x = sar(bx(b) * k + 2, 2)
+    y = sar(by(b) * k + 2, 2)
+    w = sar((bx(b) + bw(b)) * k + 2, 2) - x
+    h = sar((by(b) + bh(b)) * k + 2, 2) - y
+    if bw(b) == 1 { w = thin(c) }
+    if bh(b) == 1 { h = thin(c) }
+    r = c[C_REAL]
+    if bx(b) + bw(b) >= bw(c[C_SIZE]) { w = bw(r) - x }
+    if by(b) + bh(b) >= bh(c[C_SIZE]) { h = bh(r) - y }
+    return box(x, y, w, h)
+}
+# The part of box b that can change, in points of the screen, or 0
+fn seen_of(c, b) { return common(real(c, b), real(c, c[C_CLIP])) }
+# The same picture, seen by somebody who counts in points of the screen
+fn plain(c) {
+    if c[C_SCALE] == 4 { return c }
+    p = list(12)
+    for i in 0 .. 11 { p[i] = c[i] }
+    p[C_CLIP] = real(c, c[C_CLIP])
+    p[C_SIZE] = c[C_REAL]
+    p[C_SCALE] = 4
+    return p
+}
+# From now on canvas c shows w and h points, k quarters each, and has `real` points in truth
+fn sized(c, r, k) {
+    c[C_SCALE] = k
+    c[C_REAL] = r
+    c[C_SIZE] = box(0, 0, bw(r) * 4 / k, bh(r) * 4 / k)
+    c[C_CLIP] = c[C_SIZE]
+}
 fn canvas(b, wide, w, h) {
-    c = list(9)
-    c[C_DISCS] = list(33)
+    c = list(12)
+    c[C_SCALE] = 4
+    c[C_REAL] = box(0, 0, w, h)
+    c[C_DISCS] = list(65)
     c[C_BUF] = b
     c[C_WIDE] = wide
     c[C_CLIP] = box(0, 0, w, h)
@@ -51,17 +99,27 @@ fn canvas(b, wide, w, h) {
     c[C_WHERE] = bytes(64)
     return c
 }
+# An empty picture of w and h points that is as fine as c
+fn like(c, w, h) {
+    k = c[C_SCALE]
+    r = box(0, 0, sar(w * k + 2, 2), sar(h * k + 2, 2))
+    n = canvas(bytes(bw(r) * bh(r) * 4), bw(r), bw(r), bh(r))
+    n[C_SCALE] = k
+    n[C_SIZE] = box(0, 0, w, h)
+    n[C_CLIP] = n[C_SIZE]
+    return n
+}
 # Between two colours. a: 0 the first, 256 the second
 fn mix(d, s, a) {
     b = 256 - a
     return ((s & 0xff00ff) * a + (d & 0xff00ff) * b >> 8 & 0xff00ff) | ((s & 0xff00) * a + (d & 0xff00) * b >> 8 & 0xff00)
 }
-fn fill(c, b, colour) {
-    b = common(b, c[C_CLIP])
+fn fill(c, b, colour) { return fill_(c, seen_of(c, b), colour) }
+fn fill_(c, b, colour) {
     if b == 0 { return 0 }
     host(5, "draw_fill", c[C_BUF], for_hall(c, b, colour))
 }
-# Box b of the picture for a function in Canary, and a colour
+# Box b of the picture for a function in Canary, and a colour. In points of the screen
 fn for_hall(c, b, colour) {
     g = c[C_WHERE]
     set8(g, 0, by(b) * c[C_WIDE] + bx(b))
@@ -73,7 +131,7 @@ fn for_hall(c, b, colour) {
 }
 # The colour over what is there. a: 0 to 256
 fn veil(c, b, colour, a) {
-    b = common(b, c[C_CLIP])
+    b = seen_of(c, b)
     if b == 0 { return 0 }
     g = for_hall(c, b, colour)
     set8(g, 56, a)
@@ -81,17 +139,27 @@ fn veil(c, b, colour, a) {
 }
 fn dot(c, x, y, w) {
     # w: colour | how much, 0 to 256, << 32
-    if not within(c[C_CLIP], x, y) { return 0 }
+    if c[C_SCALE] != 4 { return veil(c, box(x, y, 1, 1), w & 0xffffff, w >> 32) }
+    dot_(c, c[C_CLIP], x | y << 32, w)
+}
+# One point of the screen, if it lies in box b
+fn dot_(c, b, at, w) {
+    x = at & 0xffffffff
+    y = at >> 32
+    if not within(b, x, y) { return 0 }
     at = (y * c[C_WIDE] + x) * 4
     p = c[C_BUF]
     if w >> 32 >= 256 { set4(p, at, w & 0xffffff) } else { set4(p, at, mix(get4(p, at), w & 0xffffff, w >> 32)) }
 }
 # The lines around a box, inside it
 fn frame(c, b, colour) {
-    fill(c, box(bx(b), by(b), bw(b), 1), colour)
-    fill(c, box(bx(b), by(b) + bh(b) - 1, bw(b), 1), colour)
-    fill(c, box(bx(b), by(b), 1, bh(b)), colour)
-    fill(c, box(bx(b) + bw(b) - 1, by(b), 1, bh(b)), colour)
+    n = thin(c)
+    b = real(c, b)
+    c = plain(c)
+    fill(c, box(bx(b), by(b), bw(b), n), colour)
+    fill(c, box(bx(b), by(b) + bh(b) - n, bw(b), n), colour)
+    fill(c, box(bx(b), by(b), n, bh(b)), colour)
+    fill(c, box(bx(b) + bw(b) - n, by(b), n, bh(b)), colour)
 }
 fn root(n) {
     if n < 2 { return n }
@@ -110,6 +178,7 @@ fn cover_disc(dx, dy, r) {
 }
 # A box with round corners of radius r
 fn pill(c, b, colour, r) {
+    if c[C_SCALE] != 4 { r = on(c, r) b = real(c, b) c = plain(c) }
     r = smaller(r, smaller(bw(b), bh(b)) / 2)
     fill(c, box(bx(b), by(b) + r, bw(b), bh(b) - 2 * r), colour)
     fill(c, box(bx(b) + r, by(b), bw(b) - 2 * r, r), colour)
@@ -155,16 +224,21 @@ fn round_corner(c, b, m, w) {
 }
 # The line around such a box, `colour` outside and `within_` inside
 fn plate(c, b, colours, r) {
+    n = thin(c)
+    if c[C_SCALE] != 4 { r = on(c, r) b = real(c, b) c = plain(c) }
     pill(c, b, colours & 0xffffff, r)
-    pill(c, inner(b, 1), colours >> 32, r - 1)
+    pill(c, inner(b, n), colours >> 32, r - n)
 }
 fn disc(c, x, y, w) {
     # x and y of the middle and the radius in half points. w: colour | radius << 32
-    r = w >> 32
+    r = on(c, w >> 32)
     colour = w & 0xffffff
-    for j in sar(y - r, 1) .. sar(y + r, 1) + 1 { for i in sar(x - r, 1) .. sar(x + r, 1) + 1 {
+    x = on(c, x)
+    y = on(c, y)
+    k = real(c, c[C_CLIP])
+    for j in larger(0, sar(y - r, 1)) .. sar(y + r, 1) + 1 { for i in larger(0, sar(x - r, 1)) .. sar(x + r, 1) + 1 {
         a = cover_disc(2 * i + 1 - x, 2 * j + 1 - y, r)
-        if a > 0 { dot(c, i, j, colour | a << 32) }
+        if a > 0 { dot_(c, k, i | j << 32, colour | a << 32) }
     } }
 }
 # A place in 1/16 points, for stroke. Both numbers can be below 0.
@@ -177,18 +251,23 @@ fn stroke(c, a, b, w) {
     dy = sar(b, 32) - y
     n = larger(larger(dx, 0 - dx), larger(dy, 0 - dy)) / 8 + 1
     if n > 100000 { return 0 }
-    for i in 0 .. n + 1 { spot_(c, x + dx * i / n, y + dy * i / n, w) }
+    k = c[C_SCALE]
+    if k != 4 { n = n * k / 4 c = plain(c) w = w & 0xffffffff | (w >> 32) * k / 4 << 32 }
+    for i in 0 .. n + 1 { spot_(c, (x + dx * i / n) * k / 4, (y + dy * i / n) * k / 4, w) }
 }
 fn spot_(c, x, y, w) {
     r = w >> 32
-    for j in sar(y - r, 4) .. sar(y + r, 4) + 1 { for i in sar(x - r, 4) .. sar(x + r, 4) + 1 {
+    k = c[C_CLIP]
+    for j in larger(0, sar(y - r, 4)) .. sar(y + r, 4) + 1 { for i in larger(0, sar(x - r, 4)) .. sar(x + r, 4) + 1 {
         d = root((i * 16 + 8 - x) * (i * 16 + 8 - x) + (j * 16 + 8 - y) * (j * 16 + 8 - y))
         a = (r / 2 - d + 8) * 16
-        if a > 0 { dot(c, i, j, w & 0xffffff | smaller(a, 256) << 32) }
+        if a > 0 { dot_(c, k, i | j << 32, w & 0xffffff | smaller(a, 256) << 32) }
     } }
 }
-# Copies box b of picture d to x, y of c.
+# Copies box b of picture d to x, y of c. If they do not count alike, it is made as large as it has to be
 fn copy(c, d, b, xy) {
+    if d[C_SCALE] != c[C_SCALE] { return stretched_copy(c, d, b, xy) }
+    if c[C_SCALE] != 4 { r = real(c, box(bx(xy), by(xy), bw(b), bh(b))) b = real(d, b) b = box(bx(b), by(b), bw(r), bh(r)) xy = r c = plain(c) d = plain(d) }
     x = bx(xy)
     y = by(xy)
     t = common(box(x, y, bw(b), bh(b)), c[C_CLIP])
@@ -207,6 +286,118 @@ fn copy(c, d, b, xy) {
         at += y
         i -= 1
     }
+}
+
+fn stretched_copy(c, d, b, xy) {
+    r = real(d, b)
+    t = box(bx(xy), by(xy), bw(b), bh(b))
+    q = real(c, t)
+    if bw(q) == 0 or bh(q) == 0 { return 0 }
+    dx = (bw(r) << 16) / bw(q)
+    dy = (bh(r) << 16) / bh(q)
+    stretch(c, plain(d), t, list_of4(bx(r) << 16, by(r) << 16, dx, dy))
+}
+# All of c is covered with picture p: cut from its middle, as large as it has to be so that nothing of c stays empty
+fn covering(c, p) {
+    w = bw(c[C_SIZE])
+    h = bh(c[C_SIZE])
+    pw = bw(p[C_SIZE])
+    ph = bh(p[C_SIZE])
+    k = smaller((pw << 16) / w, (ph << 16) / h)
+    x = (pw << 16) - w * k >> 1
+    y = (ph << 16) - h * k >> 1
+    while k >= 131072 {
+        p = halved(p)
+        k = k >> 1
+        x = x >> 1
+        y = y >> 1
+    }
+    stretch(c, p, c[C_SIZE], list_of4(x, y, k, k))
+}
+fn list_of4(a, b, d, e) { l = list(4) l[0] = a l[1] = b l[2] = d l[3] = e return l }
+# Picture p in box b of c. v: which place of it comes to the corner of b, and how far it goes on with each point of the screen, x and y, all in
+# 1/65536 points of p. It goes over smoothly, or stays in squares if a point of p has more than 3 of the screen
+fn stretch(c, p, b, v) {
+    q = real(c, b)
+    t = common(q, real(c, c[C_CLIP]))
+    if t == 0 { return 0 }
+    stretch_rows(c, p, t, list_of4(v[0] + (bx(t) - bx(q)) * v[2], v[1] + (by(t) - by(q)) * v[3], v[2], v[3]))
+}
+# Box t in points of the screen. This is what several programs can do together, each some rows
+fn stretch_rows(c, p, t, v) {
+    w = bw(t)
+    near = v[2] < 21845
+    # the middle of a point of the screen lies on the middle of what it shows
+    x = v[0] + v[2] / 2 - 32768 * (1 - near)
+    z = list(9)
+    z[Z_P] = p
+    z[Z_FIRST] = larger(0, sar(x, 16))
+    x -= z[Z_FIRST] << 16
+    if x < 0 { x = 0 }
+    z[Z_K] = x | v[2] << 32
+    z[Z_M] = bytes(w * 8)
+    z[Z_A] = -1
+    z[Z_E] = -1
+    at = (by(t) * c[C_WIDE] + bx(t)) * 4
+    for j in 0 .. bh(t) {
+        y = v[1] + v[3] * j + v[3] / 2 - 32768 * (1 - near)
+        if y < 0 { y = 0 }
+        if near { near_row(z, c[C_BUF][at : at + w * 4], y) } else { smooth_row(z, c[C_BUF][at : at + w * 4], y) }
+        at += c[C_WIDE] * 4
+    }
+}
+const Z_P = 0           # the picture it is made from
+const Z_FIRST = 1       # its first point in each row
+const Z_K = 2           # what scale_line is told
+const Z_M = 3           # two rows that are stretched already
+const Z_A = 4           # which ones
+const Z_E = 5
+fn row_from(z, i) { p = z[Z_P] at = i * p[C_WIDE] return p[C_BUF][(at + z[Z_FIRST]) * 4 : (at + bw(p[C_SIZE])) * 4] }
+fn near_row(z, o, y) {
+    i = smaller(sar(y, 16), bh(z[Z_P][C_SIZE]) - 1)
+    if i != z[Z_A] { z[Z_A] = i host(5, "scale_near", z[Z_M][0 : len(o)], row_from(z, i), z[Z_K]) }
+    paste(o, 0, z[Z_M][0 : len(o)])
+}
+fn smooth_row(z, o, y) {
+    m = z[Z_M]
+    n = len(o)
+    last = bh(z[Z_P][C_SIZE]) - 1
+    i = smaller(sar(y, 16), last)
+    if i != z[Z_A] { if i == z[Z_E] { paste(m, 0, m[n : 2 * n]) } else { host(5, "scale_line", m[0 : n], row_from(z, i), z[Z_K]) } z[Z_A] = i }
+    i = smaller(i + 1, last)
+    if i != z[Z_E] { host(5, "scale_line", m[n : 2 * n], row_from(z, i), z[Z_K]) z[Z_E] = i }
+    host(5, "scale_between", o, m, sar(y, 8) & 255)
+}
+# All of picture p in box b of c, as large as it has to be. What is seen much smaller is halved first, once, and kept with the picture
+fn scaled(c, p, b) {
+    r = real(c, b)
+    if bw(r) == 0 or bh(r) == 0 { return 0 }
+    while bw(p[C_SIZE]) >= 2 * bw(r) and bh(p[C_SIZE]) >= 2 * bh(r) {
+        if kind(p[C_HALF]) != 3 { p[C_HALF] = halved(p) }
+        # there was no room for it
+        if p[C_HALF][C_SIZE] == p[C_SIZE] { break }
+        p = p[C_HALF]
+    }
+    if bw(p[C_SIZE]) == bw(r) and bh(p[C_SIZE]) == bh(r) { return copy(plain(c), p, p[C_SIZE], xy(bx(r), by(r))) }
+    stretch(c, p, b, list_of4(0, 0, (bw(p[C_SIZE]) << 16) / bw(r), (bh(p[C_SIZE]) << 16) / bh(r)))
+}
+# Picture p has changed, so what was made of it is old. Or it is needed no more: all = 1
+fn stale(p, all) {
+    h = p[C_HALF]
+    p[C_HALF] = nil
+    if kind(h) == 3 { if h[C_BUF] != p[C_BUF] { stale(h, 1) } }
+    if all { drop(p[C_BUF]) }
+}
+# Half as wide and half as high, for what is to be seen much smaller: otherwise most of its points would not count at all
+fn halved(p) {
+    w = bw(p[C_SIZE]) / 2
+    h = bh(p[C_SIZE]) / 2
+    if w < 1 or h < 1 { return p }
+    c = canvas(sheet(w * h * 4), w, w, h)
+    if kind(c[C_BUF]) != 2 { return p }
+    r = p[C_WIDE] * 4
+    for y in 0 .. h { host(5, "scale_half", c[C_BUF][y * w * 4 : (y + 1) * w * 4], p[C_BUF][2 * y * r : (2 * y + 2) * r], p[C_WIDE]) }
+    return c
 }
 
 # ---- Text, in UTF-8
@@ -235,8 +426,10 @@ fn glyph(c, f, v) {
 }
 # Writes s with its line at y (where most letters stand). Returns the x behind it.
 fn text(c, at, s, colour) {
-    x = bx(at) << 6
-    y = by(at)
+    k = c[C_SCALE]
+    if k != 4 { c = plain(c) }
+    x = bx(at) * k * 16
+    y = sar(by(at) * k + 2, 2)
     f = c[C_FONTS][c[C_FONT]]
     i = 0
     while i < len(s) {
@@ -248,9 +441,10 @@ fn text(c, at, s, colour) {
             x += get2(f, g)
         }
     }
-    return x + 32 >> 6
+    return (sar(x, 4) + k / 2) / k
 }
 fn width(c, s) {
+    k = c[C_SCALE]
     x = 0
     f = c[C_FONTS][c[C_FONT]]
     i = 0
@@ -260,9 +454,10 @@ fn width(c, s) {
         g = glyph(c, f, v * 4 | x >> 4 & 3)
         if g > 0 { x += get2(f, g) }
     }
+    if k != 4 { return ((x >> 4) + k - 1) / k }
     return x + 32 >> 6
 }
-# One letter, g, of the font in use
+# One letter, g, of the font in use, in points of the screen
 fn ink(c, at, g, colour) {
     f = c[C_FONTS][c[C_FONT]]
     b = box(sar(at << 48, 48) + get2(f, g + 2) - 256, sar(at, 32) - get2(f, g + 4) + 256, get2(f, g + 6), get2(f, g + 8))
@@ -275,8 +470,21 @@ fn ink(c, at, g, colour) {
     set8(t, 24, w)
     host(5, "draw_ink", c[C_BUF], f, t)
 }
-# A picture whose highest byte says how much of each point is seen, `wide` points in a row, with its corner at that of b
+const SMALL_ONE = 262144
+fn some_room(n) { if n > SMALL_ONE { return sheet(n) } return bytes(n) }
+# A picture whose highest byte says how much of each point is seen, `wide` points in a row, with its corner at that of b. One of its points is one
+# of the program: on a finer screen it is made larger first
 fn seen(c, p, wide, b) {
+    if c[C_SCALE] != 4 {
+        r = real(c, b)
+        if bw(b) == 0 or bh(b) == 0 { return 0 }
+        l = canvas(some_room(bw(r) * bh(r) * 4), bw(r), bw(r), bh(r))
+        if kind(l[C_BUF]) != 2 { return 0 }
+        stretch(l, canvas(p, wide, bw(b), bh(b)), l[C_SIZE], list_of4(0, 0, (bw(b) << 16) / bw(r), (bh(b) << 16) / bh(r)))
+        seen(plain(c), l[C_BUF], bw(r), r)
+        if len(l[C_BUF]) > SMALL_ONE { drop(l[C_BUF]) }
+        return 0
+    }
     t = common(b, c[C_CLIP])
     if t == 0 { return 0 }
     g = for_hall(c, t, 0)
@@ -284,8 +492,8 @@ fn seen(c, p, wide, b) {
     set8(g, 24, wide)
     host(5, "draw_ghost", c[C_BUF], p, g)
 }
-fn up(c) { return get4(c[C_FONTS][c[C_FONT]], 4) }
-fn line_height(c) { return get4(c[C_FONTS][c[C_FONT]], 8) }
+fn up(c) { return (get4(c[C_FONTS][c[C_FONT]], 4) * 4 + 2) / c[C_SCALE] }
+fn line_height(c) { return (get4(c[C_FONTS][c[C_FONT]], 8) * 4 + c[C_SCALE] - 1) / c[C_SCALE] }
 # Text in the middle of a box, or at its left side
 fn centred(c, b, s, colour) {
     w = width(c, s)
@@ -294,7 +502,7 @@ fn centred(c, b, s, colour) {
 fn left(c, b, s, colour) { return text(c, xy(bx(b), base(c, b)), s, colour) }
 # Where letters stand if they are to be in the middle of b
 fn base(c, b) {
-    s = get4(c[C_FONTS][c[C_FONT]], 0)
+    s = get4(c[C_FONTS][c[C_FONT]], 0) * 4 / c[C_SCALE]
     return by(b) + (bh(b) + s * 7 / 10) / 2
 }
 # As much of s as fits into n points, with … if that is not all

@@ -40,8 +40,9 @@ fn paint(g, s) {
     c = g[G_C]
     r = box(0, 52, g[G_WIDE], g[G_HIGH] - 52)
     p = s[S_P]
-    x = g[G_X] * 16
-    y = (g[G_Y] - 52) * 16
+    # as exact as the screen can say it
+    x = quot(g[G_FINEX] * 64, c[C_SCALE])
+    y = quot(g[G_FINEY] * 64, c[C_SCALE]) - 52 * 16
     if s[S_ASKS] { r = box(0, 0, 0, 0) }
     if pressed(g, r) and g[G_BUTTON] & 15 == 1 { paste(s[S_OLD], 0, p[C_BUF]) s[S_X] = x s[S_Y] = y draw_to(s, x, y) } else if held(g, r) and g[G_EVENT] == E_MOVE { draw_to(s, x, y) }
     if chord(g, 'z') and s[S_ASKS] == 0 { undo_(s) }
@@ -50,6 +51,7 @@ fn paint(g, s) {
     if s[S_ASKS] { question(g, s, c) } else { tools(g, s, c) }
     show(g)
 }
+fn quot(a, b) { if a < 0 { return 0 - (0 - a) / b } return a / b }
 # In place of the tools, when it is to be closed and was changed
 fn question(g, s, c) {
     fill(c, box(0, 0, g[G_WIDE], 51), tint(g, T_SHADE))
