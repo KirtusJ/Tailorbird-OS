@@ -15,12 +15,15 @@ const MOST_ = 8
 fn main() {
     s = list(MOST_)
     serve(MAKER)
-    loop {
-        m = wait(-1)
-        w = what(m)
-        if w == -2 { for i in 0 .. MOST_ { if kind(s[i]) == 3 { if is_gone(m, s[i][M_WHO]) { forget(s[i]) s[i] = nil } } } }
-        if w >= 0 { reply(m, answer(s, m, w)) }
-    }
+    loop { turn(s) }
+}
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn turn(s) {
+    m = wait(-1)
+    if kind(m) == 0 { return 0 }
+    w = what(m)
+    if w == -2 { for i in 0 .. MOST_ { if kind(s[i]) == 3 { if is_gone(m, s[i][M_WHO]) { forget(s[i]) s[i] = nil } } } }
+    if w >= 0 { reply(m, answer(s, m, w)) }
 }
 fn forget(c) { for i in M_IN .. M_IN + 6 { put_in(c, i, nil) } put_in(c, M_OUT, nil) c[M_HOW] = nil }
 fn put_in(c, i, b) {

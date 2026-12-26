@@ -61,16 +61,18 @@ fn main() {
     host(5, 33, 64, 0, "the checkweighman is here")
     until = now() + SECOND
     loop {
-        t = until
-        m = wait(t)
-        if kind(m) == 2 {
-            w = what(m)
-            if w == -1 { asked_person(s) }
-            if w == -2 { ended(s, m) }
-            if w >= 0 { answer(s, m, w) }
-        }
+        turn(s, until)
         if now() >= until { drain(s) tidy(s) runs_late(s) if kind(s[S_ASK]) == 3 { if kind(s[S_ASK][A_WINDOW]) == 3 { paint(s) } } until = now() + SECOND }
     }
+}
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn turn(s, until) {
+    m = wait(until)
+    if kind(m) != 2 { return 0 }
+    w = what(m)
+    if w == -1 { asked_person(s) }
+    if w == -2 { ended(s, m) }
+    if w >= 0 { answer(s, m, w) }
 }
 
 # ---- The journal
@@ -115,6 +117,8 @@ fn room(s, r, p, o) {
     r[R_STALL] = n
     r[R_END] = 0
     set8(o, 232, n & 255)
+    # `ended` asks how it ended. Without this the kernel has forgotten it by then, and nobody is told
+    set4(o, 28, 1)
     r[R_FIRST] = begin(p, o)
     s[S_ROOMS][i] = r
     if r[R_FIRST] < 0 { r[R_END] = 1 return "it could not be started" }
@@ -139,7 +143,7 @@ fn ended(s, m) {
         d = host(5, 9, r[R_FIRST])
         r[R_FIRST] = 0
         r[R_END] = 1
-        if kind(d) == 2 { if get8(d, 0) != 0 and get8(d, 0) != 43 and get8(d, 0) != 44 { ask(DESK | 4 << 8, join(r[R_NAME], " stopped: ", reason_text(get8(d, 0))), nil, nil) } }
+        if kind(d) == 2 and r[R_KIND] == 2 { if get8(d, 0) != 0 and get8(d, 0) != 43 and get8(d, 0) != 44 { ask(DESK | 15 << 8, r[R_NAME], d[0 : 32], nil) } }
     } } } }
     run_ended(s, m)
     a = s[S_ASK]

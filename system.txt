@@ -240,3 +240,4 @@ file programs/carry.txt programs/carry.txt
 file programs/netline.txt programs/netline.txt
 file programs/patience.txt programs/patience.txt
 file lib/sha.txt lib/sha.txt
+file lib/stopped.txt lib/stopped.txt

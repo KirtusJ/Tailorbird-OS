@@ -11,6 +11,7 @@ const OPENS = 8         # file a, with the program that knows its kind
 const RUN = 9           # the program in file a, in a terminal, without rights. b: 1 with windows
 const KEEP = 10         # the bytes a, for this program and nobody else. At most 64 KiB
 const KEPT_ = 11        # what it kept
+const FELL = 15         # the application a in a stall stopped by itself. b: how, as from `result_of`. Only from programs/weigh.txt
 const STANDS = 12       # how the network stands: a, from lib/online.txt. b: 1 if files are kept, 0 if they lie in memory only. Only from programs/status.txt
 # SET, LAUNCH, LEAVE and OPENS are only for programs with the right MANAGES.
 fn setting(name, other_) { v = ask(DESK | GET << 8, name, nil, nil) if kind(v) != 2 { return other_ } return v }
