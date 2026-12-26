@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa, utils, x
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
 H = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); D = tempfile.mkdtemp(); os.chdir(D)
 for f in glob.glob(HERE + '/../../lib/*.txt'): shutil.copy(f, '.')
-for t in ('aes', 'crypto', 'deflate', 'inflate', 'picture'):
+for t in ('aes', 'crypto', 'deflate', 'inflate', 'picture', 'gunzip'):
     shutil.copy(f'{HERE}/{t}.txt', t + '_.txt'); r = subprocess.run([H, 'make', t + '_.txt', t + '.hb'], capture_output=True, text=True); assert r.returncode == 0, r.stderr
 def go(program, *a):
     for i, x in enumerate(a):
@@ -94,4 +94,16 @@ for i in range(200):
     d = bytearray(enc(src.resize((90, 60)), format=R.choice(['PNG', 'JPEG', 'BMP'])))
     for _ in range(R.randrange(1, 5)): d[R.randrange(len(d))] = R.randrange(256)
     n += seen(bytes(d[:R.randrange(17, len(d))] if R.random() < .3 else d)) is None
-print('pictures of 16 kinds as Pillow sees them, and 200 damaged ones,', n, 'of them refused'); shutil.rmtree(D)
+print('pictures of 16 kinds as Pillow sees them, and 200 damaged ones,', n, 'of them refused')
+# Files of a few bytes that say something impossible. Each has to be refused, quickly and without the memory that it asks for
+def part(t, d): return len(d).to_bytes(4, 'big') + t + d + zlib.crc32(t + d).to_bytes(4, 'big')
+def png(w, h, depth, kind, data=b'\0' * 99, more=b''): return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', w.to_bytes(4, 'big') + h.to_bytes(4, 'big') + bytes([depth, kind, 0, 0, 0])) + more + part(b'IDAT', zlib.compress(data)) + part(b'IEND', b'')
+def jpg(w, h, scan): return b'\xff\xd8\xff\xc0\0\x0b\x08' + h.to_bytes(2, 'big') + w.to_bytes(2, 'big') + b'\1\1\x11\0' + b'\xff\xda' + (len(scan) + 2).to_bytes(2, 'big') + scan + b'\0' * 9
+ok = enc(src, format='PNG'); small = [ok[:i] for i in range(17, 60)] + [png(4, 4, k, t) for k in range(256) for t in (0, 2, 3, 4, 6) if k < 34 or k > 250] + [png(4, 4, 8, t) for t in range(256)] + [png(4, 4, 8, 3, more=part(b'PLTE', b'\1' * i)) for i in range(3)] + [png(7000, 8000, 16, 6), png(31999, 1, 8, 6), jpg(7000, 8000, b'\1\1\0\0\x3f\0'), jpg(8, 8, b'')]
+t = time.time()
+for d in small: seen(d)
+assert seen(small[-1]) is None and seen(small[-2]) is None and seen(small[-4]) is None; w = time.time() - t
+z = gzip.compress(b'some words ' * 50); assert go('gunzip', z) == b'some words ' * 50; h = z[:3]; bad = [h + bytes([f]) + z[4:10] + b'\xff' * k + z[10:] for f in range(1, 32) for k in (0, 1, 2, 3, 9)] + [h + bytes([f]) + b'\xff' * k for f in range(32) for k in (6, 14, 15, 16, 17, 40)] + [z[:-4] + (59 << 20).to_bytes(4, 'little')]
+for d in bad: go('gunzip', d)
+assert go('gunzip', bad[-1]) == b'damaged'
+print(len(small), 'small pictures that cannot be true in', round(w, 1), 's, and', len(bad), 'such texts packed with gzip: no program stopped'); shutil.rmtree(D)

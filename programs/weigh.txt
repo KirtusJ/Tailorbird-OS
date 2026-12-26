@@ -11,6 +11,7 @@ const S_SEEN = 2        # the last entry of the journal that is on the disk
 const S_TARGET = 4      # of the work that is just beginning
 const S_PAGE = 3        # that part of the journal, as it is on the disk
 const ROOMS = 32
+const S_START = 6       # the folder of the journal since this program began. The clock may be set in the meantime
 const S_RUNS = 5        # questions to tools of others that are under way: the process, who waits, the room, until when
 const R_STALL = 0       # its number | term << 8
 const R_KIND = 1        # 1 work, 2 an application, 3 a program that came from elsewhere
@@ -49,7 +50,8 @@ const R_MODEL = 8       # the model that works in it, or ""
 const PAGE = 512        # entries in one file
 
 fn main() {
-    s = list(6)
+    s = list(7)
+    s[S_START] = started()
     s[S_RUNS] = list(8)
     s[S_TARGET] = ""
     s[S_ROOMS] = list(ROOMS)
@@ -84,7 +86,7 @@ fn drain(s) {
         # all in one file
         page = a / PAGE
         n = smaller(n, (page + 1) * PAGE - a)
-        f = join("/journal/", started(s), "/", decimal(page))
+        f = join("/journal/", s[S_START], "/", decimal(page))
         if a % PAGE == 0 or s[S_SEEN] == 0 { paste(s[S_PAGE], 0, bytes(PAGE * 128)) }
         # The checkweighman may have been started again in the middle of a file. What stands in it already is forgotten by the kernel, and stays
         if a % PAGE > 0 and s[S_SEEN] == 0 { b = read(f) if kind(b) == 2 { paste(s[S_PAGE], 0, b[0 : smaller(len(b), a % PAGE * 128)]) } }
@@ -95,7 +97,7 @@ fn drain(s) {
     }
 }
 # Each start of the machine has a folder of its own, named after its time
-fn started(s) { return decimal((host(0) - now() / 1000000) / 60000 * 60) }
+fn started() { return decimal((host(0) - now() / 1000000) / 60000 * 60) }
 
 # ---- Stalls
 fn room_of(s, stall) {
@@ -325,7 +327,9 @@ fn run(s, a) {
     p = read(join(f, "/program"))
     c = read(join(f, "/code"))
     if kind(p) != 2 or kind(c) != 2 { return "its program is not there" }
-    if hex_of(sha256(p)) != read(join(f, "/sum")) { return "its program is not the one that was installed" }
+    x = read(join(f, "/sum"))
+    if kind(x) != 2 { x = "" }
+    if hex_of(sha256(p)) != x { return "its program is not the one that was installed" }
     ask(FILES | FOLDER << 8, join(f, "/files"), nil, nil)
     # the kernel compares the code with the program once more when it starts
     x = two(sheet(len(p)), sheet(len(c)))
@@ -397,8 +401,9 @@ fn install(s, m, here) {
     d = read(join(r[R_FOLDER], "/app.txt"))
     if kind(t) != 2 or kind(d) != 2 { return reply(m, "there has to be piece and app.txt") }
     if len(t) > 400000 { return reply(m, "the program is too long") }
+    if len(t) == 0 { return reply(m, "there is nothing in it") }
     k = trim(d[third_line(d) : len(d)])
-    if where_is(" app script text picture table page review ", join(" ", k, " "), 0, 0) < 0 { return reply(m, "this is no kind of thing that can go into the system") }
+    if find(k, ' ', 0) < len(k) or where_is(" app script text picture table page review ", join(" ", k, " "), 0, 0) < 0 { return reply(m, "this is no kind of thing that can go into the system") }
     if k != "app" and k != "script" { if not only_text(t) { return reply(m, "there are signs in it that no text has") } }
     if k == "picture" { if not only_shapes(t) { return reply(m, "there is something in it that is no shape") } }
     miss = list(1)
@@ -407,7 +412,7 @@ fn install(s, m, here) {
     if k == "app" or k == "script" { more = libraries(t, "/system/lib", miss) }
     if kind(more) != 2 { return reply(m, join("this library is not one of the system: ", miss[0])) }
     # A script runs beside other files. If one of them is called like a library it uses, it would get that one, and what is weighed here is not what runs
-    if k == "script" { if libraries(t, "/programs", miss) != more { return reply(m, "a file in /programs is called like a library this script uses, and would be taken instead. It has to do without that library") } }
+    if k == "script" { x = libraries(t, "/programs", miss) if kind(x) != 2 { x = "" } if x != more { return reply(m, "a file in /programs is called like a library this script uses, and would be taken instead. It has to do without that library") } }
     a = list(24)
     a[A_KIND] = copied(k)
     a[A_CHILD] = 0
@@ -452,7 +457,10 @@ fn path_for(a, target) {
         if k == "script" { f = "/programs/" }
         if k == "table" { e = ".csv" }
         if k == "page" { e = ".html" }
-        a[A_NAME] = free_file(f, folder_name(a[A_TITLE]), e)
+        n = folder_name(a[A_TITLE])
+        # a script called like a library of the system would be taken for it by all others beside it
+        if k == "script" and is_there_(join("/system/lib/", n, ".txt")) { n = join(n, "-script") }
+        a[A_NAME] = free_file(f, n, e)
         a[A_PATH] = join(f, a[A_NAME])
     }
     if len(target) == 0 { return 0 }
@@ -531,9 +539,14 @@ fn may(s, m, w, ab) {
     r = room_of(s, stall_of(m))
     if kind(r) != 3 or not still(m) or kind(a) != 2 { return reply(m, nil) }
     if r[R_KIND] != 1 { return reply(m, "only what Tailorbird works on can ask for that") }
-    if len(a) == 0 or len(a) > 250 or not only_text(a) { return reply(m, "that is no name") }
-    if w == W_LOOK { if a[0] != '/' { return reply(m, "the name of a file begins with /") } if starts(a, "/secret") { return reply(m, "nobody can allow that") } }
-    if is_allowed(r, line_of_may(w, a)) { return reply(m, allowed_result(s, get8(m, 64), three_of(w, a, ab[1]))) }
+    # "/notes/" is the folder /notes
+    if w == W_LOOK and len(a) > 1 { if a[len(a) - 1] == '/' { a = a[0 : len(a) - 1] } }
+    t = wrong_name(w, a)
+    if kind(t) == 2 { return reply(m, t) }
+    # work can send anything here, also nothing at all, and whoever compares with that stops
+    if w == W_LOOK { if kind(ab[1]) != 1 { ab[1] = 1 } }
+    if w == W_CONNECT { if kind(ab[1]) == 1 { ab[1] = rounded(ab[1]) } else { ab[1] = 32768 } }
+    if was_allowed(r, w, a, ab[1]) { return reply(m, allowed_result(s, get8(m, 64), three_of(w, a, ab[1]))) }
     if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }
     q = list(24)
     q[A_KIND] = "may"
@@ -547,6 +560,7 @@ fn may(s, m, w, ab) {
     q[A_MUCH] = ab[1]
     q[A_NAME] = folder_of(q[A_PATH])
     if w == W_CONNECT { q[A_NAME] = "" }
+    if w == W_LOOK and ab[1] != 2 { q[A_MUCH] = 1 }
     may_text(q, r[R_MODEL])
     s[S_ASK] = q
     question(s)
@@ -561,22 +575,64 @@ fn may_text(q, model) {
     q[A_ABOUT] = to
     if kind(f) == 2 { if f[0] == 1 { q[A_ABOUT] = join(decimal(get8(f, 1)), " bytes. ", to) } } else { q[A_ABOUT] = "There is nothing with this name." }
     if w == W_LOOK and q[A_MUCH] == 2 { q[A_TITLE] = "May Tailorbird see what lies in this folder?" q[A_ABOUT] = "Only the names, and how large everything is." q[A_NAME] = copied(q[A_PATH]) if len(model) > 0 { q[A_ABOUT] = join("Only the names, and how large everything is. They go to the model \"", model, "\".") } }
-    if w == W_CONNECT { q[A_TITLE] = "May Tailorbird talk to this computer?" q[A_ABOUT] = "It can ask it for something, and send" if kind(q[A_MUCH]) == 1 { q[A_ABOUT] = join("It can ask it for something, and send it up to ", decimal(larger(q[A_MUCH], 0)), " bytes.") } }
+    if w == W_CONNECT { q[A_TITLE] = "May Tailorbird talk to this computer?" q[A_ABOUT] = join("It can ask it for something, and send it up to ", decimal(q[A_MUCH]), " bytes each time.") }
 }
-# What stands in the list of what was allowed
-fn line_of_may(w, a) { if w == W_CONNECT { return join("net ", a) } return join("read ", a) }
-fn is_allowed(r, l) {
+# What is wrong with a name, or nil
+fn wrong_name(w, a) {
+    if len(a) == 0 or len(a) > 250 or not single_line(a) { return "that is no name" }
+    if w != W_LOOK { return nil }
+    if a[0] != '/' { return "the name of a file begins with /" }
+    if not plain_path(a) { return "this name goes a strange way: no //, no . and no .." }
+    if starts(a, "/secret") { return "nobody can allow that" }
+    return nil
+}
+# What stands in the list of what was allowed. To see the names in a folder is something else than to read what lies in it
+fn line_of_may(w, a, b) {
+    if w == W_CONNECT { return join("net ", a, " ", decimal(b)) }
+    if b == 2 { return join("list ", a) }
+    return join("read ", a)
+}
+fn was_allowed(r, w, a, b) {
+    if w == W_CONNECT {
+        # to the same computer, and not more at once than the person was told
+        n = 32768
+        while n < b { n = n * 2 }
+        while n <= 1 << 26 { if has_line(r, line_of_may(w, a, n)) { return 1 } n = n * 2 }
+        return 0
+    }
+    if has_line(r, line_of_may(w, a, b)) or in_folder(r, line_of_may(w, a, b)) { return 1 }
+    # whoever may read everything in a folder may also know what is there
+    return b == 2 and in_folder(r, join("read ", a))
+}
+# How much it may send at once: in steps, so that not every question with a few letters more is asked about again
+fn rounded(n) { k = 32768 while k < n and k < 1 << 26 { k = k * 2 } return k }
+# No signs that do something, not even the end of a line: the list of what was allowed has one thing in each line
+fn single_line(t) { for i in 0 .. len(t) { if t[i] < 32 or t[i] == 127 { return 0 } } return 1 }
+# /a/b, and no other way to say the same
+fn plain_path(a) {
+    if a == "/" { return 1 }
+    at = 1
+    loop {
+        e = find(a, '/', at)
+        n = a[at : e]
+        if len(n) == 0 or n == "." or n == ".." { return 0 }
+        if e == len(a) { return 1 }
+        at = e + 1
+    }
+}
+# Exactly this line
+fn has_line(r, l) {
     t = r[R_ALLOWED]
     at = 0
-    while at < len(t) {
-        e = find(t, '\n', at)
-        x = t[at : e]
-        at = e + 1
-        if x == l { return 1 }
-        # a whole folder: its line ends with /
-        if len(x) > 0 and len(l) >= len(x) { if x[len(x) - 1] == '/' { if l[0 : len(x)] == x { return 1 } } }
-        if join(l, "/") == x { return 1 }
-    }
+    while at < len(t) { e = find(t, '\n', at) if t[at : e] == l { return 1 } at = e + 1 }
+    return 0
+}
+# A folder that it lies in, or that it is: such a line begins with "all " and ends with /
+fn in_folder(r, l) {
+    l = join("all ", l, "/")
+    t = r[R_ALLOWED]
+    at = 0
+    while at < len(t) { e = find(t, '\n', at) x = t[at : e] if starts(x, "all ") and starts(l, x) { return 1 } at = e + 1 }
     return 0
 }
 # how: 0 no, 1 yes, 2 yes and for everything in the same folder
@@ -586,8 +642,10 @@ fn decided(s, how) {
     r = q[A_ROOM]
     if get8(record(r[R_STALL] & 255), 0) != 1 { return drop_it(s, "its work was stopped") }
     if q[A_WHAT] == W_USE { return use_decided(s, q, how) }
-    l = line_of_may(q[A_WHAT], q[A_PATH])
-    if how == 2 { l = join("read ", q[A_NAME], "/") }
+    # "all" is meant for a folder. For another computer, or something that lies in no folder, it means only this
+    if len(q[A_NAME]) < 2 { how = 1 }
+    l = line_of_may(q[A_WHAT], q[A_PATH], q[A_MUCH])
+    if how == 2 { l = join("all ", line_of_may(q[A_WHAT], q[A_NAME], q[A_MUCH]), "/") }
     r[R_ALLOWED] = join(r[R_ALLOWED], l, "\n")
     host(5, 33, 67, r[R_STALL] & 255, l[0 : smaller(len(l), 63)])
     v = allowed_result(s, r[R_STALL], three_of(q[A_WHAT], q[A_PATH], q[A_MUCH]))
@@ -646,7 +704,7 @@ fn paint_may(s, a, g) {
     no = button(g, box(20, y, 110, 34), "No")
     ready = now() - a[A_SINCE] > SECOND * 9 / 10
     all = 0
-    if len(a[A_NAME]) > 1 { t = join("Yes, all in ", a[A_NAME]) all = button(g, box(240, y, 230, 34), fitting(c, t, 210)) }
+    if len(a[A_NAME]) > 1 { t = join("Yes, all in ", a[A_NAME]) if a[A_WHAT] == W_LOOK and a[A_MUCH] == 2 { t = "Yes, and the folders in it" } all = button(g, box(240, y, 230, 34), fitting(c, t, 210)) }
     yes = 0
     if ready { yes = main_button(g, box(480, y, 140, 34), "Yes, this") } else { button(g, box(480, y, 140, 34), "Yes, this") }
     show(g)
@@ -978,7 +1036,7 @@ fn may_use(s, m, a, b) {
         i = find(b, ' ', 0)
         t = b[0 : i]
         x = trim(b[smaller(i + 1, len(b)) : len(b)])
-        if len(t) == 0 or len(t) > 128 or not only_text(t) { return reply(m, "that is no name of a tool") }
+        if len(t) == 0 or len(t) > 128 or not single_line(t) { return reply(m, "that is no name of a tool") }
         if len(x) == 0 { x = "{}" }
         if len(x) > 20000 { return reply(m, "that is too much for one question") }
         if x[0] != '{' { return reply(m, "behind the tool belongs a JSON object") }
@@ -995,9 +1053,11 @@ fn may_use(s, m, a, b) {
     q[A_NAME] = copied(t)
     q[A_TEXT] = copied(x)
     q[A_ROLL] = 0
-    if is_allowed(r, use_line(q)) { return run_partner(s, q, get8(m, 0)) }
+    if has_line(r, use_line(q)) { return run_partner(s, q, get8(m, 0)) }
     if kind(s[S_ASK]) == 3 { return reply(m, "the person is being asked about something else") }
     q[A_LINES] = values_in(x)
+    # a long name does not fit above. What is not to be seen there stands in front of what is sent
+    if len(t) > 40 { q[A_LINES] = join(folded(join("The tool: ", t)), q[A_LINES]) }
     n = l[0 : find(l, '|', 0)]
     to = "nobody else"
     if len(r[R_MODEL]) > 0 { to = join("the model \"", r[R_MODEL], "\"") }
@@ -1046,7 +1106,9 @@ fn behind_word(t, at, k, end) {
     return k
 }
 fn folded(t) {
-    o = ""
+    # a buffer that grows: with a new text for each line, many empty ones would use up all memory
+    o = bytes(1024)
+    n = 0
     at = 0
     first = 1
     while at < len(t) {
@@ -1056,12 +1118,15 @@ fn folded(t) {
         e = behind_word(t, at, e, find(t, '\n', at))
         b = "    "
         if first { b = "" }
-        o = join(o, b, clean(t[at : e], 200), "\n")
+        l = join(b, clean(t[at : e], 200), "\n")
+        if n + len(l) > len(o) { p = bytes(len(o) * 2 + len(l)) paste(p, 0, o[0 : n]) o = p }
+        paste(o, n, l)
+        n += len(l)
         first = 0
         at = e
         if at < len(t) { if t[at] == '\n' { at += 1 } }
     }
-    return o
+    return o[0 : n]
 }
 fn use_decided(s, q, how) {
     if how == 2 or len(q[A_NAME]) == 0 { q[A_ROOM][R_ALLOWED] = join(q[A_ROOM][R_ALLOWED], use_line(q), "\n") }
@@ -1074,7 +1139,8 @@ fn run_partner(s, q, token) {
     what = "call"
     if len(q[A_NAME]) == 0 { what = "list" }
     l = use_line(q)
-    host(5, 33, 68, q[A_ROOM][R_STALL] & 255, l[0 : smaller(len(l), 63)])
+    # The kernel does not see what is sent there, so the journal is looked at here: without room in it nothing goes out, as with everything else
+    if host(5, 33, 68, q[A_ROOM][R_STALL] & 255, l[0 : smaller(len(l), 63)]) - s[S_SEEN] > 900 { return host(5, 3, token, "the journal cannot be written, so nothing goes out") }
     n = partner(q[A_PATH], what, q[A_NAME], q[A_TEXT])
     if n < 0 { return host(5, 3, token, "it could not be started") }
     r = list(4)
@@ -1119,6 +1185,9 @@ fn runs_late(s) { for i in 0 .. 8 { r = s[S_RUNS][i] if kind(r) == 3 { if now() 
 fn partner_key(s, m, a, b) {
     if kind(a) != 2 or kind(b) != 2 { return reply(m, nil) }
     if folder_name(a) != a or len(b) > 4000 { return reply(m, nil) }
+    free = 0
+    for i in 0 .. 8 { if kind(s[S_RUNS][i]) != 3 { free = 1 } }
+    if not free { return reply(m, nil) }
     p = partner(join(a, "|"), "key", b, "")
     if p < 0 { return reply(m, nil) }
     for i in 0 .. 8 { if kind(s[S_RUNS][i]) != 3 { r = list(4) r[N_CHILD] = p r[N_TOKEN] = get8(m, 0) r[N_ROOM] = nil r[N_END] = now() + 10 * SECOND s[S_RUNS][i] = r return 0 } }

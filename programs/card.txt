@@ -120,6 +120,7 @@ fn all_that_came(s) {
             i = get4(r, e)
             l = get4(r, e + 4) - 12
             from = i * PIECE + 12
+            if i >= COMES { l = 0 }
         } else {
             i = n % COMES
             l = get2(r, i * 16 + 8)

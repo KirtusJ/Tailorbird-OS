@@ -1,5 +1,5 @@
 # The terminal: commands, and programs from their text.
-use os, gui, desk, files, words, make, net, url, talk, shop
+use os, gui, desk, files, words, make, net, url, talk, version
 const S_G = 0
 const S_OUT = 1         # what was written. A byte below 8 says which colour follows.
 const S_LONG = 2
@@ -306,7 +306,7 @@ fn words_of(t) {
     }
     return w
 }
-data HELP = "\x03ls\x01 [folder]           what is in it         \x03cd\x01 folder       go there\n\x03cat\x01 file              show it               \x03edit\x01 file       change it\n\x03cp\x01 from to           copy a file           \x03mv\x01 from to      give it another name or place\n\x03rm\x01 name              remove it             \x03mkdir\x01 folder    make one\n\x03find\x01 text [folder]   files that have it    \x03write\x01 file text \x02one line into a file\n\x03run\x01 file [input...]  run a program         \x03make\x01 file       only turn text into a program\n\x03ps\x01                   what runs             \x03stop\x01 number     end it\n\x03open\x01 program [file]  start one with windows\n\x03get\x01 address [file]     fetch from the web    \x03ping\x01 name       is it there?\n\x03net\x01                  our address           \x03off  restart\x01\n\x03build\x01 [folder]        make the system anew   \x03boot\x01 file       start with it from now on\n\x03date  space  memory  log  clear  version\x01\n\x03shop\x01                   install more programs    \x02also: shop list, install NAME, remove NAME\n\x03tailorbird\x01 wish        say what you need  \x02also: models, model NAME, stop, change FILE: ...\n\nA program gets nothing but its inputs. Behind its name you can allow more:\n  --read FOLDER  --write FOLDER  --allow time random files windows net system programs\n  --steps N  --memory N  --output FILE\nAn input is a file, or =TEXT. Tab finishes names, Ctrl+C ends a program.\n"
+data HELP = "\x03ls\x01 [folder]           what is in it         \x03cd\x01 folder       go there\n\x03cat\x01 file              show it               \x03edit\x01 file       change it\n\x03cp\x01 from to           copy a file           \x03mv\x01 from to      give it another name or place\n\x03rm\x01 name              remove it             \x03mkdir\x01 folder    make one\n\x03find\x01 text [folder]   files that have it    \x03write\x01 file text \x02one line into a file\n\x03run\x01 file [input...]  run a program         \x03make\x01 file       only turn text into a program\n\x03ps\x01                   what runs             \x03stop\x01 number     end it\n\x03open\x01 program [file]  start one with windows\n\x03get\x01 address [file]     fetch from the web    \x03ping\x01 name       is it there?\n\x03net\x01                  our address           \x03off  restart\x01\n\x03build\x01 [folder]        make the system anew   \x03boot\x01 file       start with it from now on\n\x03date  space  memory  log  clear  version\x01\n\x03tailorbird\x01 wish        say what you need  \x02also: models, model NAME, stop, change FILE: ...\n\nA program gets nothing but its inputs. Behind its name you can allow more:\n  --read FOLDER  --write FOLDER  --allow time random files windows net system programs\n  --steps N  --memory N  --output FILE\nAn input is a file, or =TEXT. Tab finishes names, Ctrl+C ends a program.\n"
 fn obey(s, c, w, n) {
     a = w[1]
     if c == "help" { return say(s, HELP) }
@@ -314,7 +314,7 @@ fn obey(s, c, w, n) {
     if c == "ls" { return ls(s, a) }
     if c == "cd" { return cd(s, a) }
     if c == "date" { return date_(s) }
-    if c == "version" { return line(s, "Tailorbird OS 0.9.3, with Humboldt 0.6") }
+    if c == "version" { return line(s, join("Tailorbird OS ", OS_VERSION, ", experimental, with Humboldt 0.6")) }
     if c == "ps" { return ps(s) }
     if c == "log" { return line(s, host(5, 14)) }
     if c == "space" { return space(s) }
@@ -342,25 +342,14 @@ fn obey(s, c, w, n) {
     return package(s, c, w)
 }
 
-# ---- Programs from the shop. What `shop` can do itself is in shopline.txt
-# A command that was installed. It gets its words, each with a 0 behind it, and the folder we are in. What it logs is seen at once
+# ---- `net` and `ping` are a program of their own: netline.txt. It gets its words, each with a 0 behind it. What it logs is seen at once
 fn package(s, c, w) {
-    t = ""
+    if c != "net" and c != "ping" { return wrong(s, "there is no command ", c) }
+    t = join(c, "\0")
     for i in 1 .. count_words(w) { t = join(t, w[i], "\0") }
-    f = nil
-    if c == "shop" { if len(t) == 0 { return ask(DESK | LAUNCH << 8, "store", nil, nil) } f = "shopline" }
-    if c == "net" or c == "ping" { f = "netline" t = join(c, "\0", t) }
-    if kind(f) == 2 {
-        o = options(c, MANAGES | LOGS | TIMES | SYSTEM | READS | 1 << 8 + FILES | 1 << 8 + NET | 1 << 8, 1 << 25, one(t))
-        set4(o, 28, 3)
-        p = begin(f, o)
-    } else {
-        l = shop_line(shop_installed(), c)
-        if kind(l) != 2 { return wrong(s, "there is no command ", c) }
-        if shop_field(l, 3) != "command" { return ask(DESK | LAUNCH << 8, join("+", c), nil, nil) }
-        p = shop_start(l, two(t, here(s)))
-        if kind(p) == 2 { return wrong(s, p, "") }
-    }
+    o = options(c, LOGS | TIMES | SYSTEM | 1 << 8 + NET, 1 << 25, one(t))
+    set4(o, 28, 3)
+    p = begin("netline", o)
     s[S_WHAT] = kept_words(w)
     s[S_PROGRAM] = nil
     s[S_CHILD] = p

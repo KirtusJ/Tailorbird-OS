@@ -42,10 +42,10 @@ fn main(n, seed) {
     log("came to their end: ") log(decimal(seen[0])) log("\n")
     l = list_of("") at = 0 while at < len(l) { log(" ") log(name_in(l, at)) at = after(l, at) } log("\nend of test\n")
 }
-# Who runs, with their numbers, so that one that was started again is seen
+# Who runs, with their numbers, so that one that was started again is seen. A work that an attack has asked for (builder, compiler) can still be under way at the end
 fn names() {
     t = listing()
     o = ""
-    for i in 1 .. 127 { r = row_in(t, i) if get8(r, L_STATE) != 0 { n = r[L_NAME : L_NAME + 32] n = n[0 : find(n, 0, 0)] if n != "attack" and n != "" and n != "calculator" { o = join4(o, " ", n, decimal(get8(r, L_TOKEN))) } } }
+    for i in 1 .. 127 { r = row_in(t, i) if get8(r, L_STATE) != 0 { n = r[L_NAME : L_NAME + 32] n = n[0 : find(n, 0, 0)] if n != "attack" and n != "" and n != "calculator" and n != "builder" and n != "compiler" { o = join4(o, " ", n, decimal(get8(r, L_TOKEN))) } } }
     return o
 }

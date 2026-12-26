@@ -36,9 +36,21 @@ FAULTS = [
  ('stalls can take the last sheets', 'sheets.txt', '    if x >= LEAFSTALLS -> none\n', ''),
  ('a sheet given back still counts', 'sheets.txt', '    x -= 1\n    k[r + HELD] = x', '    k[r + HELD] = x'),
  ('the last of a level is served first', 'event.txt', '    behind(k, p)\n    return\n  link goes_on', '    ahead(k, p)\n    return\n  link goes_on'),
+ ('the kernel believes what a program says about its heap', 'message.txt', '    e = x if x < e else e\n', ''),
+ ('what a program calls its heap can begin anywhere', 'message.txt', '    if a < HEAP -> none\n', ''),
+ ('programs in stalls start although the journal is full', 'begin.txt', '    if y > 832 -> no\n', ''),
+ ('a refusal is written although the journal is full', 'stalls.txt', '    if x > 960 -> full\n    i = s << 6', '    i = s << 6'),
+ ('the grants of whoever had the stall before can be read', 'rooms.txt', '    x = k[b + 1]\n    y = k[r + TERM]\n    if x == y -> yes\n    -> no\n', '    -> yes\n'),
+ ('an old token gets the result of another process', 'power.txt', '    x = k[r + SERIAL]\n    y = a >> 8\n    if x != y -> no\n', ''),
+ ('a driver can see the interrupt controller of the processor', 'boot.txt', '    range(k, x, y)\n    map_read(k)', '    map_read(k)'),
+ ('a driver can see what UEFI still needs', 'boot.txt', '    if x == 6 -> ours\n', ''),
+ ('a folder written with / at its end is not one', 'begin.txt', '    if c == 47 -> done\n    n = x + i', '    n = x + i'),
  ('an interrupt goes to nobody', 'event.txt', '    sign(k, t, g, p, b)\n  link done\n    return\n\n# what: 0', '  link done\n    return\n\n# what: 0'),
 ]
 noticed = missed = refused = 0
+# With no mistake in it, all has to be well. Otherwise what is noticed below may be a mistake of the test
+r = subprocess.run([sys.executable, HERE + '/model.py', CANARY, '20000', '7'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+if r.returncode: print('the kernel as it is does not pass:', r.stdout.strip()[-300:]); sys.exit(1)
 for name, file, old, new in FAULTS:
     if len(sys.argv) > 3 and not any(w in name for w in sys.argv[3:]): continue
     if old == new: continue
@@ -48,7 +60,7 @@ for name, file, old, new in FAULTS:
     if not os.path.exists(d + '/k.canary'): refused += 1; print('refused by the checker:', name, '--', r.stdout.strip().splitlines()[0][:150])
     else:
         # chance decides what is tried, so one beginning is not enough
-        for seed in ('7', '8', '83', '90', '93', '72', '3'):
+        for seed in ('7', '8', '21', '83', '93', '5', '90', '72', '3'):
             r = subprocess.run([sys.executable, HERE + '/model.py', CANARY, N, seed, '--module', d + '/k.canary'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); l = (r.stdout.strip().splitlines() or [f'signal {-r.returncode}'])[-1]
             if r.returncode: break
         if r.returncode: noticed += 1; print('noticed:', name, '--', l[:150])

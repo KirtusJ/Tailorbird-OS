@@ -1,6 +1,6 @@
 # The desk: the picture behind all windows, the bar above them, the list of programs, and messages. It is also server 4, which
 # starts programs for others and keeps settings.
-use os, gui, icon, sprite, desk, browse, files, words, stall, online, mark, zone, version, shop
+use os, gui, icon, sprite, desk, browse, files, words, stall, online, mark, zone, version
 const D_BACK = 0        # windows
 const D_BAR = 1
 const D_MENU = 2        # nil while it is closed
@@ -32,9 +32,9 @@ const D_STATUS = 26     # who tells us how the network stands (programs/status.t
 const D_HEARD = 27
 const D_STARTED = 28
 const D_NET = 29        # what it said: lib/online.txt
-const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone
-const D_LEAVING = 31    # 0, or 1 + how: all windows were asked to close, and then this computer goes off (2) or starts again (0)
-const D_LEFT = 32       # when to stop waiting for them
+const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone, 4: two disks hold this system
+const D_LEAVES = 31     # 0, or: 1 start again, 3 switch off, as soon as no window is left. 4 more: a person was told what is still open
+const D_UNTIL = 32      # when a person is told, and after that: when it is forgotten
 const D_READER = 33     # the program that reads the picture behind the windows, or 0
 const D_PICTURE = 34    # that picture, as large as the screen, or nil
 const D_WHICH = 35      # which one it is
@@ -44,9 +44,9 @@ fn main() {
     s[D_READER] = 0
     s[D_PICTURE] = nil
     s[D_WHICH] = ""
+    s[D_LEAVES] = 0
+    s[D_UNTIL] = 0
     s[D_LASTS] = 1
-    s[D_LEAVING] = 0
-    s[D_LEFT] = 0
     s[D_STATUS] = 0
     s[D_HEARD] = now()
     s[D_STARTED] = 0
@@ -111,7 +111,7 @@ fn turn(s) {
     # the list of windows is old, or there are more events than it took in one go: those who ask something come first
     if s[D_LISTED] < 0 { t = 0 - s[D_LISTED] if now() >= t { list_windows(s) s[D_LISTED] = now() t = 0 } }
     if s[D_MORE] { t = 0 }
-    if s[D_LEAVING] > 0 { t = smaller(t, now() + SECOND / 5) if leaving(s) { return 0 } }
+    if s[D_LEAVES] { leaving(s) t = smaller(t, now() + SECOND / 10) }
     watch_status(s)
     if s[D_HEARD] + 3 * SECOND < t { t = larger(s[D_HEARD] + 3 * SECOND, now() + SECOND / 2) }
     m = wait(t)
@@ -222,7 +222,6 @@ fn rights_of(words) {
     if has(words, "programs") { r = r | 1 << 6 | 1 << 8 + MAKER }
     if has(words, "models") { r = r | 1 << 8 + MODELS }
     if has(words, "manages") { r = r | MANAGES }
-    if has(words, "shop") { r = r | 1 << 8 + SHOP }
     if has(words, "mcp") { r = r | 1 << 8 + 13 }
     if has(words, "stalls") { r = r | SERVES | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + 14 }
     return r
@@ -244,15 +243,6 @@ fn installed(s) {
         for k in 0 .. len(t) { if t[k] == '|' or t[k] < 32 { t[k] = ' ' } }
         o = join(o, "@", n, "|", t[0 : e], "|", t[smaller(e + 1, i) : i], "||0\n")
     }
-    # and what came from the shop, with + in front
-    l = shop_installed()
-    at = 0
-    while at < len(l) {
-        e = find(l, '\n', at)
-        d = l[at : e]
-        at = e + 1
-        if shop_field(d, 3) == "app" { o = join(join(o, "+", shop_field(d, 0), "|"), shop_field(d, 2), "|", shop_field(d, 4), "||0\n") }
-    }
     if len(o) == len(s[D_APPS]) { if o == s[D_APPS] { return 0 } }
     s[D_APPS] = o
     pictures(s)
@@ -261,15 +251,8 @@ fn launch(s, name, a) {
     if len(name) == 0 { return nil }
     i = app_called(s, name)
     # it may have been put in since the menu was opened last
-    if i < 0 and (name[0] == '@' or name[0] == '+') { installed(s) i = app_called(s, name) }
+    if i < 0 and name[0] == '@' { installed(s) i = app_called(s, name) }
     if i < 0 { return nil }
-    if name[0] == '+' {
-        x = none()
-        if kind(a) == 2 { x = one(a) }
-        p = shop_start(shop_line(shop_installed(), name[1 : len(name)]), x)
-        if kind(p) == 2 { notify(s, p) return nil }
-        return p
-    }
     if name[0] == '@' {
         # The checkweighman starts it, in a stall. The desk does not wait for him: he may just be telling the desk something
         o = options("open", SYSTEM | MANAGES | 1 << 8 + WEIGH | 1 << 8 + DESK, 1 << 20, one(name[1 : len(name)]))
@@ -328,6 +311,8 @@ fn answer(s, m, w) {
 }
 fn run_file(s, f, windows) {
     if find(f, '"', 0) < len(f) or len(f) > 255 { return nil }
+    # a line of its own would be an order of its own
+    for i in 0 .. len(f) { if f[i] < 32 or f[i] == 127 { return nil } }
     if len(f) == 0 { return nil }
     if f[0] != '/' { return nil }
     a = ""
@@ -350,25 +335,29 @@ fn kept_by(s, who, w, a) {
     if len(a) > 65536 { return nil }
     return write(n, a)
 }
-# Every window is asked to close, as if its cross was clicked. A program with something that is not saved asks its question, and then nothing is
-# switched off
+# Every window is asked to close first, as if its cross was clicked: a program with something unsaved asks a person.
+# Whoever says it a second time means it
 fn leave(s, how) {
-    if s[D_LEAVING] > 0 { return 0 }
     list_windows(s)
-    s[D_LEAVING] = how + 1
-    s[D_LEFT] = now() + 4 * SECOND
-    for i in 0 .. s[D_WINDOWS][2047] { ask(SCREEN | PLACE << 8, s[D_WINDOWS][i * 64], nil, ASKCLOSE) }
-    leaving(s)
+    n = s[D_WINDOWS][2047]
+    if n == 0 or s[D_LEAVES] & 4 { return host(5, 22, how) }
+    s[D_LEAVES] = how + 1
+    s[D_UNTIL] = now() + 3 * SECOND
+    for i in 0 .. n { ask(SCREEN | PLACE << 8, s[D_WINDOWS][i * 64], nil, ASKCLOSE) }
 }
 fn leaving(s) {
     list_windows(s)
-    if s[D_WINDOWS][2047] == 0 { host(5, 22, s[D_LEAVING] - 1) }
-    if now() < s[D_LEFT] { return 0 }
-    w = "shut down"
-    if s[D_LEAVING] == 1 { w = "restarted" }
-    s[D_LEAVING] = 0
     l = s[D_WINDOWS]
-    notify(s, join(join("The computer was not ", w, ", because \""), l[8 : find(l, 0, 8)], "\" is still open. Save or close it, then try again."))
+    how = s[D_LEAVES] & 3
+    if l[2047] == 0 { return host(5, 22, how - 1) }
+    if now() < s[D_UNTIL] { return 0 }
+    if s[D_LEAVES] & 4 { s[D_LEAVES] = 0 return 0 }
+    s[D_LEAVES] = how | 4
+    s[D_UNTIL] = now() + 20 * SECOND
+    b = "Shut down"
+    if how == 1 { b = "Restart" }
+    notify(s, join(l[8 : find(l, 0, 8)], " is still open. Choose ", join(b, " once more to do it without saving.", "")))
+    s[D_NOTEEND] = s[D_UNTIL]
 }
 # The clock changes with the place. Whoever asks for "zone" gets the minutes that count now
 fn summer_time(s) {
@@ -427,7 +416,8 @@ fn opens(s, f) {
     if ends(f, ".ora") or ends(f, ".macaw") or ends(f, ".shapes") { return launch(s, "macaw", f) }
     if k == 2 or k == 5 { return launch(s, "text", f) }
     if k == 3 { return launch(s, "pictures", f) }
-    if k == 4 { return launch(s, "terminal", join3("run ", f, "")) }
+    # its name stands between quotation marks there, so that nothing in it can be an option
+    if k == 4 { return run_file(s, f, 0) }
     return nil
 }
 # ---- Choosing a file. Only the desk sees all of them. Who asked gets one name, and may use that file from then on.
@@ -435,6 +425,8 @@ fn choose_file(s, m) {
     if kind(s[D_PICK]) == 3 { return reply(m, nil) }
     s[D_FOR] = get8(m, 0)
     s[D_SAVE] = int(m, 0)
+    # What is opened in a window of its own is opened by the system. Nobody in a stall can have that done
+    if stall_of(m) != 0 and s[D_SAVE] != 0 and s[D_SAVE] != 1 { return reply(m, nil) }
     s[D_SURE] = ""
     n = arg(m, 1)
     t = "Open a file"
@@ -446,7 +438,7 @@ fn choose_file(s, m) {
     s[D_LOOK][B_ZONE] = number(get_(s, "zone"))
     if not browse(s[D_LOOK], f) { browse(s[D_LOOK], "/") }
     line_set(s[D_NAME], n)
-    if stall_of(m) != 0 { t = "A program in the test area asks for a file. It can use only the one you choose." }
+    if stall_of(m) != 0 { t = "A program in the test area asks for a file. It can read and change only the one you choose." }
     s[D_PICK] = ui(t, 720, 500, 0)
     s[D_PICK][G_AGAIN] = 0
     if s[D_SAVE] == 1 { s[D_PICK][G_FIELD] = s[D_NAME] }
@@ -544,12 +536,7 @@ fn paint_icon(c, n) {
         pill(c, box(4, 4, 44, 44), 0x1d4058, 11)
         return put_sprite(c, sprite(host(5, 12, "taylor/mark44.sprite", 0)), 4, 4)
     }
-    if n[0] == '+' {
-        l = shop_line(shop_installed(), n[1 : len(n)])
-        d = nil
-        if kind(l) == 2 { if len(shop_field(l, 8)) > 0 { d = read(join(shop_folder(shop_field(l, 0), shop_field(l, 1)), "/", shop_field(l, 8))) } }
-        if kind(d) != 2 { d = host(5, 12, "program.icon", 0) }
-    } else { d = host(5, 12, join3(n, ".icon", ""), 0) }
+    d = host(5, 12, join3(n, ".icon", ""), 0)
     if kind(d) == 2 { icon(c, d, box(0, 0, 52, 52)) }
 }
 # Behind all windows lies a picture of the place where tailorbirds live, by day or by night: brand/tailorbird/habitat.md. Reading it takes a moment, and
@@ -652,6 +639,7 @@ fn paint_lost(s, g, right) {
     why = "No disk with room for your files was found. Everything you save is gone when the computer is shut down."
     if s[D_LASTS] == 2 { t = "Files cannot be saved" why = "The disk refused to save. You can still open your files. Copy the important ones to another disk." }
     if s[D_LASTS] == 3 { t = "The disk was removed" why = "The disk with your files was taken out. Put it back in to go on. Until then, files cannot be opened or saved." }
+    if s[D_LASTS] == 4 { why = "Two disks hold Tailorbird, and it cannot tell which one it was started from. Shut down, take one out, and start again." }
     w = width(c, t) + 34
     b = box(right - w, 3, w, 26)
     if hot(g, b) { pill(c, b, mix(tint(g, T_NIGHT), tint(g, T_SNOW), 50), 7) }
@@ -765,8 +753,11 @@ fn below_tiles(s, g, n, about) {
     fill(c, box(20, 526, 592, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
     if n == 0 { centred(c, box(20, 80, 592, 60), join("No program fits to \"", line_text(s[D_FIND]), "\"."), tint(g, T_FAINT)) } else { flowing(g, box(24, 536, 360, 40), about, tint(g, T_FAINT) | 18 << 32) }
-    if link(g, box(404, 540, 96, 34), "Restart") { how = 0 }
-    if link(g, box(508, 540, 104, 34), "Shut down") { how = 2 }
+    face(g, SANS | 11 << 8)
+    centred(c, box(404, 572, 208, 16), join("Tailorbird OS ", OS_VERSION, ", experimental"), tint(g, T_FAINT))
+    face(g, SANS | 13 << 8)
+    if link(g, box(404, 538, 96, 34), "Restart") { how = 0 }
+    if link(g, box(508, 538, 104, 34), "Shut down") { how = 2 }
     return how
 }
 # Which programs fit to what was typed, the best first: its name begins with it, a word of its name does, a word that says what it is, anything else

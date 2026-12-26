@@ -1,4 +1,15 @@
-# The review of Tailorbird OS
+# The reviews of Tailorbird OS
+
+**The one that counts for what you can download is [the review of 1.0.0](1.0.0/README.md).** Everything else is older, or is about later work that is not in this version. It is kept as it was written, so that nobody can say afterwards that a claim was changed to fit the result.
+
+| Review | About | State |
+|---|---|---|
+| [1.0.0](1.0.0/README.md) | the current version | closed as incomplete: real computers and outside testers are missing |
+| [0.9.4](0.9.4/README.md) | repairs after an outside review of 0.9.3. 0.9.4 itself was never published, its repairs are in 1.0.0 | closed, with [open findings](0.9.4/findings.md) |
+| [The second round](round-2/README.md) | what comes after 1.0.0: a shop, a new window for files, a larger web browser. On the branch `round-2` | open |
+| [The first](#subject) | the system from nothing to 0.9.0: this page and the stages below | [closed as incomplete](06_Closing_0.9.0.md) |
+
+# The first review
 
 A constructive Adversarial Claim Review: the system is built and examined at the same time. This page is the one record it needs. It was written before the first line of code, so that what counts as success could not be fitted to what came out.
 
@@ -52,3 +63,8 @@ There is no real computer in this workshop, only an emulator, and no person exce
 4. [Taylor's voice](04_Voice.md): a small review of its own
 5. [Compared with what professionals use](05_Quality.md): what is there, and what is missing
 6. [Where the review stands with 0.9.0](06_Closing_0.9.0.md): each claim with its finding, and what is left
+7. [Claude 2's part](claude-2/02_Findings.md): connections, certificates, and the rights of the processor
+8. [The second review](round-2/README.md), opened on 25 December 2026, with [its own findings](round-2/findings.md)
+9. [What an outside review found in 0.9.3](0.9.4/README.md), and what 0.9.4 does about it. **C4 and C7 did not hold for 0.9.3, and its worst finding would have opened C3 and C5 as well**
+
+**The letters:** V findings of the review of 1.0.0. In the first review and the second: C claims, R what 1.0.0 needs (in stage 2) or a reviewer (in stage 3), Q comparison with others, F findings of the first review, P claims and S findings of the second. L are the claims about the model on this computer, in stage 6.

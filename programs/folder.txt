@@ -287,7 +287,7 @@ fn opens_it(g, s, i) {
     if s[S_AT] == "/trash" { s[S_SAYS] = "This is in the trash. Click \"Put back\" to use it again." return 0 }
     p = path_at(s, i)
     if is_folder_at(s, i) { return go_to(s, p) }
-    if kind(ask(DESK | OPENS << 8, p, nil, nil)) == 0 { s[S_SAYS] = "There is no program for this kind of file yet. The Shop may have one." }
+    if kind(ask(DESK | OPENS << 8, p, nil, nil)) == 0 { s[S_SAYS] = "There is no program for this kind of file yet." }
 }
 
 # ---- The window

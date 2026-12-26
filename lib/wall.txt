@@ -1,5 +1,5 @@
 # The firewall: rules in lines, and the first one that fits decides.
-#   allow out web *.example.org 443
+#   allow out fetch *.example.org 443
 #   deny out * 10.* *
 #   allow in terminal 192.168.1.* 8080
 #   allow in * * ping
@@ -48,6 +48,8 @@ fn a_rule(l) {
     for i in 0 .. len(p) { if p[i] < '0' or p[i] > '9' { return 0 } }
     return len(p) < 6
 }
+# Line n of the rules, from 1 on
+fn rule_line(rules, n) { at = 0 while n > 1 and at < len(rules) { at = find(rules, '\n', at) + 1 n -= 1 } return rules[smaller_(at, len(rules)) : find(rules, '\n', smaller_(at, len(rules)))] }
 # w: way ("in" or "out"), program, other side, port as text. The number of the rule that decides, from 1 on, below 0 if it says no, or 0: none fits
 fn ruling(rules, w) {
     at = 0

@@ -6,4 +6,15 @@ const BUFFER = 3        # the sheet for data
 const READ = 4          # a: disk | sectors << 16, b: the first of them, c: where in the buffer. 1 if it worked
 const WRITE = 5
 const FLUSH = 6         # disk a: what was written is safe after this
-const PLUGGED = 7       # disk a: 1 if it hangs on USB and can be taken out, 0 if it is built in
+const PLUG = 7          # disk a: how it is connected. 1 virtio, 2 AHCI, 3 NVMe, 4 USB
+
+# Can disk d be the one that the system came from, as far as the plug goes? UEFI says how that one is connected. 1 also if it did not say
+fn same_plug(d) {
+    k = host(5, 20, 9)
+    p = ask(DISK | PLUG << 8, d, nil, nil)
+    if kind(p) != 1 { return 0 }
+    if k == 5 or k == 15 or k == 16 { return p == 4 }
+    if k == 18 { return p == 2 }
+    if k == 23 { return p == 3 }
+    return 1
+}

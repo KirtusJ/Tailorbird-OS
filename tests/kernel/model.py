@@ -113,7 +113,8 @@ class Model:
     def room(self, p, n):
         """Place for n bytes in the heap of p, or None"""
         q = self.p[p]
-        if n > 0x40000000 or q.top + n + 8 > q.end: return None
+        # what a program says about its heap counts inside of its heap only
+        if n > 0x40000000 or q.top < HEAP or q.top + n + 8 > min(q.end, HEAP + (q.limit << 12)): return None
         a = q.top; q.top = up8(a + n); return a
     def give(self, p, b):
         a = self.room(p, len(b))
@@ -400,8 +401,8 @@ class Test:
             ranges = [(k[640 + 2 * i], k[641 + 2 * i]) for i in range(k[367])]
             mine = set(); [mine.update(range(a, b)) for a, b in ranges]; ours = set()
             for kind, f, n in real.map:
-                if kind in (1, 2, 3, 4, 7): ours.update(range(f, f + n))
-            check(mine == ours, 'what belongs to the system')
+                if kind in (1, 2, 3, 4, 5, 6, 7): ours.update(range(f, f + n))
+            ours.add(0xfee00); check(mine == ours, 'what belongs to the system')
         h = (k[374] - k[25]) >> 12; tables[h] += 1; l = (real.t[h * 512] - k[25]) >> 12; tables[l] += 1; check(k[374] & 7 == 7 and all(real.t[h * 512 + i] == 0 for i in range(1, 512)), 'the way to what all share')
         for i in range(512):
             want = (k[29] + real.hall[0] + i * 4096 | 0x205) if i * 4096 < real.hall[1] else 0; check(real.t[l * 512 + i] == want, 'page', i, 'of what all share', hex(real.t[l * 512 + i]), 'and not', hex(want))

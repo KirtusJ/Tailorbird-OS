@@ -6,7 +6,7 @@
 #
 # Spoken is the Model Context Protocol, revision 2026-07-28, over HTTP, and 2025-11-25 with servers that know no newer one. Not spoken: the
 # transport of 2024, tasks, resources and prompts, and questions that a server wants to have answered in the middle of a call.
-use os, words, url, json, http, stream, files
+use os, words, url, json, http, stream, files, version
 data VERSION = "2026-07-28"
 data OLDER = "2025-11-25"
 const P_URL = 0
@@ -117,7 +117,7 @@ fn head_for(s, method, b, name) {
     u = s[P_URL]
     at = u[1]
     if u[2] != 80 and u[2] != 443 { at = join4(at, ":", decimal(u[2]), "") }
-    h = join4(join4("POST ", u[3], " HTTP/1.1\r\nHost: ", at), "\r\nUser-Agent: TailorbirdOS/0.9.3\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: ", decimal(len(b)), "\r\n")
+    h = join4(join4("POST ", u[3], " HTTP/1.1\r\nHost: ", at), join("\r\nUser-Agent: TailorbirdOS/", OS_VERSION, "\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: "), decimal(len(b)), "\r\n")
     if len(s[P_KEY]) > 0 { h = join4(h, "Authorization: Bearer ", s[P_KEY], "\r\n") }
     if s[P_OLD] {
         if method != "initialize" { h = join4(h, "MCP-Protocol-Version: ", OLDER, "\r\n") }

@@ -1,6 +1,6 @@
 # Design of Tailorbird OS
 
-State of 24 December 2026, evening. What is written here with *will* is decided but not built. What was tried, and how, is in [the notes](NOTES.md). What others found that decided it is in [the grounding](acr/01_Grounding.md), what the method asks in [the rulebook](acr/rulebook.md).
+State of 25 December 2026, with 1.0.0. What is written here with *will* is decided but not built. What was tried, and how, is in [the notes](NOTES.md). What others found that decided it is in [the grounding](acr/01_Grounding.md), what the method asks in [the rulebook](acr/rulebook.md).
 
 ## Layers
 
@@ -11,7 +11,7 @@ State of 24 December 2026, evening. What is written here with *will* is decided 
 | Hall | Canary, behind a border in machine code | ring 3, the same pages in every program | what Tailorbird does next, how an answer is read, checksums |
 | Programs | Humboldt | ring 3, each in memory of its own | everything else: disks, files, network, screen, desk, Tailorbird |
 
-The old [Humboldt OS](https://github.com/KirtusJ/Humboldt-OS) had its kernel as a Humboldt program and 11 KB of assembler. Here the kernel is Canary. Tables, page tables, copying and starting are its business, so the gate gets smaller. The programs of Humboldt OS (drivers, file system, TLS 1.3, desk, web) will be carried over and adapted.
+The old [Humboldt OS](https://github.com/KirtusJ/Humboldt-OS) had its kernel as a Humboldt program and 11 KB of assembler. Here the kernel is Canary. Tables, page tables, copying and starting are its business, so the gate gets smaller. The programs of Humboldt OS (drivers, file system, TLS 1.3, desk, web) were carried over and adapted.
 
 ## The kernel
 
@@ -31,7 +31,7 @@ Functions that get two pieces of memory: `k`, 4 MiB with the whole state, and `t
 - After it: release the lock, send signs to the cores in `POKE`, set the timer for `DEADLINE`, load CR3 if it changed or `FLUSH` is 1, load the vectors if somebody else runs than before, and go. Without a process: load the common page table and wait.
 - `shoot(core)`: the other core forgets its translations before this returns. A core that waits for the lock has to answer too, or both wait for ever. For its own core: load the common table.
 - Protection to switch on: write protection, no execution of data, SMEP, SMAP, UMIP. IBPB between processes of different stalls.
-- Every privileged instruction *will* stand in `gate/rights.txt`, compared with what an independent decoder finds.
+- Every privileged instruction stands in `gate/rights.txt`. `tests/outside/rights.py` compares it with what an independent decoder finds.
 
 ### Stalls, terms and grants
 
@@ -48,7 +48,7 @@ Words of a model, of pages, files, tools and other machines are data. Only the k
 
 ## What programs see
 
-As in Humboldt OS, `host(5, what, a, b, c)`, numbers 1 to 26 with the same meaning. Changed: the head of a message has 96 bytes instead of 64 (what was sent is found by the places in the head, as before). A new process takes its stall from word 29 of the options. New numbers from 27 on: open a stall, give a grant, commit, halt, read the journal, write a note, take a grant back, close or open again. With a name instead of a number, `host(5, NAME, …)`, a Canary function will be called, as in the `humboldt` command since 0.6.
+As in Humboldt OS, `host(5, what, a, b, c)`, numbers 1 to 26 with the same meaning. Changed: the head of a message has 96 bytes instead of 64 (what was sent is found by the places in the head, as before). A new process takes its stall from word 29 of the options. New numbers from 27 on: open a stall, give a grant, commit, halt, read the journal, write a note, take a grant back, close or open again. With a name instead of a number, `host(5, NAME, …)`, a Canary function is called, as in the `humboldt` command since 0.6.
 
 ## What is built on it
 

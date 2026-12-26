@@ -12,9 +12,10 @@ Some other places:
   Terminal    type help
 
 The programs in /programs are examples in Humboldt, the language of everything
-above the kernel. The sources of the whole system are in /system. You can read
-them, copy them, and change the copies.
+above the kernel. The sources of the system's own programs are in /system. You
+can read them, copy them, and change the copies.
 
 If the bar says that files are not kept, they are gone when you switch off.
 
-This is a release for trying out. Do not keep the only copy of anything here.
+This is version 1.0.0. It is EXPERIMENTAL and waits for testing: so far it ran only
+in emulated computers. Do not keep the only copy of anything here.

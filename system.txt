@@ -15,11 +15,7 @@ program web programs/web.txt
 program weigh programs/weigh.txt
 program models programs/models.txt
 program lamp programs/lamp.txt
-program shop programs/shop.txt
-program shopper programs/shopper.txt
-program shopline programs/shopline.txt
 program netline programs/netline.txt
-program store programs/store.txt
 program getter programs/getter.txt
 program gallery programs/gallery.txt
 program partners programs/partners.txt
@@ -32,6 +28,7 @@ program tailorbird programs/tailorbird.txt
 program taylor programs/taylor.txt
 program desk programs/desk.txt
 program status programs/status.txt
+program patience programs/patience.txt
 program backdrop programs/backdrop.txt
 program carry programs/carry.txt
 program terminal programs/terminal.txt
@@ -54,8 +51,6 @@ file pages/2.txt guide/2.txt
 file pages/3.txt guide/3.txt
 file apps.txt assets/apps.txt
 file zones.txt assets/zones.txt
-file store/index.json store/index.json
-file store.icon assets/icons/shop.icon
 file usb.icon assets/icons/usb.icon
 file disk.icon assets/icons/disk.icon
 file trash.icon assets/icons/trash.icon
@@ -226,8 +221,22 @@ file programs/mcp.txt programs/mcp.txt
 file programs/tailorbird.txt programs/tailorbird.txt
 file programs/web.txt programs/web.txt
 file gate/gate.s gate/gate.s
-file lib/bring.txt lib/bring.txt
-file lib/sha.txt lib/sha.txt
-file lib/shop.txt lib/shop.txt
 file lib/version.txt lib/version.txt
 file lib/zone.txt lib/zone.txt
+# what `build` needs besides, so that the system can be made from within
+file programs/lamp.txt programs/lamp.txt
+file programs/getter.txt programs/getter.txt
+file programs/gallery.txt programs/gallery.txt
+file programs/partners.txt programs/partners.txt
+file programs/kitmaker.txt programs/kitmaker.txt
+file programs/console.txt programs/console.txt
+file programs/status.txt programs/status.txt
+file macaw/macaw.txt macaw/macaw.txt
+file kernel.canary kernel.canary
+file tools/as.hb tools/as.hb
+file gate/gate.ld gate/gate.ld
+file programs/backdrop.txt programs/backdrop.txt
+file programs/carry.txt programs/carry.txt
+file programs/netline.txt programs/netline.txt
+file programs/patience.txt programs/patience.txt
+file lib/sha.txt lib/sha.txt

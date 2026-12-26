@@ -59,11 +59,15 @@ fn uncounted(k: write u64[K], p, n) needs p < P
   link done
     return
 
-# A page with zeros for place a of p, if there is none yet. 0 if it gets no more
+# A page with zeros for place a of p, if there is none yet, for the kernel to write to. 0 if it gets no more, or if there is one that p itself
+# cannot write to, that was lent to it, or that is of a device: the kernel sees all memory, so the bits in the table of p stop only p
 fn page(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a) -> u64 needs p < P gives result <= 1
     r = p << 7
     root = k[r + ROOT]
     if root == 0 -> none
+    # what all share has one table for all: nobody gets a page there
+    x = a >> 30
+    if x == 6 -> none
     x = walk(k, t, root, a, 1)
     if x == 0 -> none
     keep e = x
@@ -82,7 +86,11 @@ fn page(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, a) -> 
     x = w << 12
     x |= 0x8000000000000007
     t[e] = x
+    return 1
   link there
+    x = t[e]
+    x &= 0x603
+    if x != 3 -> none
     return 1
   link back
     uncounted(k, p, 1)

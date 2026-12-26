@@ -5,7 +5,8 @@ const REMOVE = 4        # file a, or folder a if it is empty. b: 1 with everythi
 const RENAME = 5        # a is called b
 const FOLDER = 6        # a new folder a
 const FACTS = 7         # of a: 1 kind, 8 size, 8 time
-const SPACE = 8         # 8 bytes in all, 8 bytes free, 1: 1 it lasts. 0 everything is only in memory. 2 the disk refused something, so files can only be read. 3 the disk is gone
+const SPACE = 8         # 8 bytes in all, 8 bytes free, 1: 1 it lasts. 0 everything is only in memory. 2 the disk refused something, so files can only be read. 3 the disk is gone.
+                        # 4 only in memory, because two disks look like the one that the system came from
 const SOME = 9          # of file a the c bytes from b on
 # A file that is larger than memory comes in pieces. Until COMPLETE is answered there is no such file, and the old one stays; whoever began it and
 # ends, or begins another one, leaves nothing behind. One at a time in the whole system

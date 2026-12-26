@@ -89,7 +89,7 @@ fn done_(s, x) {
     }
     # the rest are questions to the model
     if x == DO_ASK { first_talk(s) }
-    if x == DO_REPAIR { tell(B_FAULT, s[S_WHY]) s[S_TALK] = join(s[S_TALK], "That does not work yet: ", s[S_WHY], "\nRepair it and give the whole answer again, in the same form.\x1e") }
+    if x == DO_REPAIR { tell(B_FAULT, s[S_WHY]) s[S_TALK] = join(s[S_TALK], "That does not work yet: ", put_in(copied(s[S_WHY]), "\x1e", " "), "\nRepair it and give the whole answer again, in the same form.\x1e") }
     if x == DO_IMPROVE { keep_it(s) s[S_TALK] = join(s[S_TALK], "It works. Now look at it as the person who asked for it. Find the one thing that is most worth improving, do it, and give all of it back in the same form, with ABOUT saying what you improved. If nothing is worth it, answer only: DONE\x1e") }
     return asked(s)
 }
@@ -453,8 +453,10 @@ fn heard(s, h, all, ms) {
 # Somebody who did not see how it came about reads it, and says what is wrong with it. The same model, without the talk
 fn criticised(s) {
     step_(s, "Somebody else reads it")
-    q = join("Somebody asked for this:\n\n", s[S_WISH], "\n\nThis is what was made (", s[S_KIND], ", \"", s[S_TITLE], "\"):\n\n```\n", s[S_TEXT], "\n```\n\x1e")
-    t = said_by(s, page_of("critic.txt"), put_in(q, "\x1e\x1e", "\x1e"), nil)
+    # the sign that ends a turn is none in what others wrote, or it could pretend to be more than one
+    q = join("Somebody asked for this:\n\n", s[S_WISH], "\n\nThis is what was made (", s[S_KIND], ", \"", s[S_TITLE], "\"):\n\n```\n", s[S_TEXT], "\n```\n")
+    q = join(put_in(q, "\x1e", " "), "\x1e")
+    t = said_by(s, page_of("critic.txt"), q, nil)
     if kind(t) != 2 { tell(B_SAY, "bad_critic") return course(s, E_BROKE, 0, two(s[S_USED], 0)) }
     l = trim(t[0 : find(t, '\n', 0)])
     bad = where_is(l, "SERIOUS", 0, 1) >= 0

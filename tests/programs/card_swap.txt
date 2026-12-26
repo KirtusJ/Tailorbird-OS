@@ -1,0 +1,19 @@
+# Test: a card is taken out of its reader and another one comes, and the first thing that is asked after that is to make all safe (tests/card_swap.py)
+use os, disk, words
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    sleep(6 * SECOND)
+    b = ask(DISK | BUFFER << 8, nil, nil, nil)
+    ask(DISK | DISKS << 8, nil, nil, nil)
+    set8(b, 0, 777)
+    log(join("CARD: written to the first ", decimal(kind(ask(DISK | WRITE << 8, 1 | 1 << 16, 400, 0))), "\n"))
+    log("CARD: change please\n") sleep(5 * SECOND)
+    log(join("CARD: made safe ", decimal(kind(ask(DISK | FLUSH << 8, 1, nil, nil))), "\n"))
+    set8(b, 0, 888)
+    log(join("CARD: written after that ", decimal(kind(ask(DISK | WRITE << 8, 1 | 1 << 16, 400, 0))), "\n"))
+    n = ask(DISK | DISKS << 8, nil, nil, nil)
+    r = ask(DISK | READ << 8, n - 1 | 1 << 16, 401, 0)
+    log(join("CARD: the new one has a number of its own ", decimal(n), "\n"))
+    if kind(r) == 1 { log(join("CARD: and there is ", decimal(get8(b, 0)), "\n")) }
+    log("CARD: end\n")
+}

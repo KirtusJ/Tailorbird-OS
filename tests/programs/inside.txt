@@ -1,0 +1,52 @@
+# Test: stands in the place of programs/builder.txt, so it works in a stall that the checkweighman knows, with all the rights that work has. It asks
+# every server it can reach for everything, with values of every kind, also empty ones. Whoever stops because of that has believed a stall.
+use os, stall, desk, files
+# The maker is not among them: it compiles for each question, and tests/run.py attack asks it
+data TO = "\x0a\x01\x02\x03\x04\x0b\x0c"
+const WHATS = 20
+const PAIRS = 64
+fn value_(i) {
+    if i == 0 { return nil }
+    if i == 1 { return 2 }
+    if i == 2 { return "/notes" }
+    if i == 3 { return "" }
+    if i == 4 { return 0 - 1 }
+    if i == 5 { return 1 << 62 }
+    if i == 6 { return "a\nb" }
+    return "/x/../y"
+}
+fn main(a, b, w, f) {
+    if a == "again" { return on_from(number(b), f) }
+    all = len(TO) * WHATS * PAIRS
+    n = 0
+    late = 0
+    while n < all {
+        x = list(4)
+        x[0] = "again" x[1] = decimal(n) x[2] = "" x[3] = f
+        o = options("builder", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + MAKER | 1 << 8 + WEIGH | 1 << 8 + MODELS | 1 << 8 + TAILOR | 1 << 8 + NET, 1 << 26, x)
+        paste(o, 64, f) paste(o, 128, f)
+        set4(o, 28, 3)
+        p = begin("builder", o)
+        if p < 0 { log("INSIDE: could not start\n") sleep(SECOND) n += 1 continue }
+        loop {
+            m = wait(now() + SECOND)
+            if kind(m) == 0 { host(5, 8, p) late += 1 n += 1 break }
+            if what(m) == -2 { if ended_in(m, p) { n += 1 break } }
+            if what(m) == 0xffff { if kind(arg(m, 0)) == 2 { n = number(arg(m, 0)) } }
+            if what(m) >= 0 { reply(m, nil) }
+        }
+        host(5, 9, p)
+    }
+    log(join("INSIDE DONE: ", decimal(all), " questions, ", decimal(late), " without an answer within a second\n"))
+}
+fn on_from(n, f) {
+    while n < len(TO) * WHATS * PAIRS {
+        log(decimal(n))
+        k = n % PAIRS
+        # the questions for the person come first, and nobody halts this stall itself
+        w = (n / PAIRS + W_LOOK) % WHATS
+        if TO[n / PAIRS / WHATS] == WEIGH and w == W_STOP { n += 1 continue }
+        ask(TO[n / PAIRS / WHATS] | w << 8, value_(k % 8), value_(k / 8), value_((k + n / 7) % 8))
+        n += 1
+    }
+}

@@ -202,7 +202,8 @@ fn reply(k: write u64[K], t: write u64[T], g: gate, p, how) needs p < P
     answer(k, p, 0, 1)
     return
 
-# 9: how process a ended, which p started: reason, value, kind and time, and behind them its output. Its number is free then
+# 9: how process a ended, which p started: reason, value, kind and time, and behind them its output. Its number is free then.
+# a is its token, so that an old one never gets what a later process with the same number has to say
 fn outcome(k: write u64[K], t: write u64[T], g: gate, p, a) needs p < P
     q = a & 255
     if q == 0 -> no
@@ -212,6 +213,9 @@ fn outcome(k: write u64[K], t: write u64[T], g: gate, p, a) needs p < P
     if x != ENDED -> no
     x = k[r + PARENT]
     if x != p -> no
+    x = k[r + SERIAL]
+    y = a >> 8
+    if x != y -> no
     # how much output is there? Its first values say where it ends
     k[OUTLONG] = 0
     x = k[r + REASON]

@@ -459,7 +459,7 @@ fn without(d, w) {
 # ---- About this computer
 fn about(g, s) {
     title(g, s, "About this computer")
-    fact(g, s, "System", join("Tailorbird OS ", OS_VERSION))
+    fact(g, s, "System", join("Tailorbird OS ", OS_VERSION, ", experimental"))
     n = host(5, 20, 11)
     t = " cores"
     if n == 1 { t = " core" }
@@ -478,7 +478,12 @@ fn storage(g, s, x) {
     fact(g, s, "Storage", join(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0)), " for your files"))
     k = x[16]
     if k == 0 { said(g, s, "Your files are not being kept. No disk with room for them was found, so they are gone when the computer is shut down.", tint(g, T_CORAL)) }
+    if k == 4 { said(g, s, "Your files are not being kept. Two disks hold Tailorbird, and it cannot tell which one it was started from. Shut down, take one out, and start again.", tint(g, T_CORAL)) }
     if k == 2 { said(g, s, "Your files can only be read. The disk refused what was written to it. Copy what matters to another disk.", tint(g, T_CORAL)) }
     if k == 3 { said(g, s, "The disk with your files was taken out. Put it back in to go on.", tint(g, T_CORAL)) }
-    if k == 1 and get8(x, 0) < 4 << 30 { say(g, s, "This is all the room on the disk or USB stick that this system was started from. AI models need 1 to 7 GB. For more room, put the system on a larger stick: it uses all of it from the next start on.") }
+    if k == 1 and get8(x, 0) < 4 << 30 { say(g, s, "This is all the room on the disk or USB stick that this system was started from. AI models need 1 to 7 GB.")
+        say(g, s, "More room on a stick: put the system on a larger one. It uses all of it.")
+        say(g, s, "More room in QEMU: shut down, make the image file larger, and start again. Your files stay. The command, with the name of your file:")
+        say(g, s, "qemu-img resize -f raw tailorbird.iso 12G")
+    }
 }

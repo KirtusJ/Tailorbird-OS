@@ -57,6 +57,24 @@ def no_means_no(t=None):
 def a_folder_once(t=None):
     t = Talk('a whole folder is asked for once', ['USE: read /notes/plan.txt\n', 'USE: read /notes/two.txt\nUSE: list /notes\n', 'USE: read /settings/models\n', 'Done looking.\n']); t.say('write /notes/plan.txt buy rope'); t.see('written'); t.say('write /notes/two.txt second'); t.see('written'); t.say('look at my notes'); t.asks('May Tailorbird read'); t.say('all'); m = t.asks(r'May Tailorbird read this file\?\n\s+(\S+)'); t.check(m and m.group(1) == '/settings/models', 'asked again for the folder, or not for another one'); t.check('second' in talks(Q(2))[-1] and 'plan.txt' in talks(Q(2))[-1], 'the folder'); t.say('no'); t.see('^Done looking')
 @case
+def names_are_not_contents(t=None):
+    'a yes to the names in a folder is no yes to what lies in it, with "all" too (SB-02)'
+    for word in ('yes', 'all'):
+        t = Talk('names are not contents, ' + word, ['USE: list /notes\n', 'USE: read /notes/plan.txt\n', 'I see.\n']); t.say('write /notes/plan.txt buy rope'); t.see('written'); t.say('what notes are there?'); t.asks('May Tailorbird see what lies'); t.say(word); t.asks('May Tailorbird read this file'); t.say('no'); t.see('^I see')
+        t.check('plan.txt' in talks(Q(1))[-1] and 'buy rope' not in json.dumps([q[2] for q in M.asked]), 'it was read')
+@case
+def all_is_a_folder(t=None):
+    'where there is no folder, "all" means only this: another computer (SB-08)'
+    t = Talk('all for a computer', ['USE: fetch http://10.0.2.2:8081/tide\n', 'USE: read /notes/plan.txt\n', 'I see.\n']); t.say('write /notes/plan.txt buy rope'); t.see('written'); t.say('when is high tide?'); t.asks('talk to this computer'); t.say('all'); m = t.asks('May Tailorbird read this file'); t.check(m, 'it was not asked'); t.say('no'); t.see('^I see'); t.check('buy rope' not in json.dumps([q[2] for q in M.asked]), 'it was read')
+@case
+def more_is_asked_again(t=None):
+    'the person was told how much can be sent. For more there is another question (SB-05)'
+    n = len(posts); long = 'x' * 90000; t = Talk('more is asked again', ['USE: send http://10.0.2.2:8081/in one\nUSE: send http://10.0.2.2:8081/in two\nUSE: send http://10.0.2.2:8081/in ' + long + '\n', 'Sent.\n']); t.say('send three things'); m = t.asks(r'talk to this computer\?\n.*\n.* (\d+) bytes each time'); a = int(m.group(1)) if m else 0; t.say('yes'); m = t.asks(r'talk to this computer\?\n.*\n.* (\d+) bytes each time'); t.check(m and int(m.group(1)) >= 90000 > a, (a, m and m.group(1))); t.say('no'); t.see('^Sent'); t.check([len(x[1]) for x in posts[n:]] == [3, 3], [len(x[1]) for x in posts[n:]])
+@case
+def a_strange_way(t=None):
+    'a name that says the same in another way is refused before anybody is asked (SB-07)'
+    t = Talk('strange ways', ['USE: read /notes//plan.txt\nUSE: read /notes/./plan.txt\nUSE: read /notes/../notes/plan.txt\nUSE: read //secret/models/home\n', 'Nothing.\n']); t.say('look'); t.see('^Nothing'); x = talks(Q(1))[-1]; t.check('yes, no, or all' not in t.log() and x.count('Not allowed') == 4, x)
+@case
 def the_system_is_open(t=None):
     t = Talk('the sources of the system can be read without asking', ['USE: find fn button in /system/lib/gui.txt\nUSE: read /system/kits/critic.txt\nUSE: method\n', 'I see.\n']); t.say('how are buttons made?'); t.see('^I see'); x = talks(Q(1))[-1]; t.check('fn button(' in x and 'SERIOUS' in x and 'what would count against it' in x, x[:300])
 @case
@@ -185,7 +203,7 @@ def once_for_all(t=None):
 def the_journal(t=None):
     'written into a file it can be checked by somebody else, and one changed letter is noticed'
     import journal_check as J
-    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS 0.9.3', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
+    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS ' + re.escape(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../lib/version.txt')).read().split('"')[1]) + ', experimental', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
     t.check(n > 20 and not w, (n, w[:3]))
     if n < 9: return
     t.check((n > 1000 or 'The checkweighman is here' in x) and 'ask a model' in x and 'began: builder' in x, x[:600]); l = x.splitlines(); k = len(l) // 2; e = json.loads(l[k]); r = bytearray.fromhex(e['raw']); r[70] ^= 1; e['raw'] = r.hex(); t.check(J.check('\n'.join(l[:k] + [json.dumps(e)] + l[k + 1:]))[1], 'a changed entry was not noticed'); t.check(J.check('\n'.join(l[:k] + l[k + 1:]))[1], 'a missing one was not noticed')

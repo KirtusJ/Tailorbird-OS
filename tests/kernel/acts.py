@@ -7,9 +7,13 @@ OPEN_ACTS = [1, 2, 3, 4, 16, 17, 32, 33, 47, 48]
 def narrow(child, parent):
     """The folder a process gets, 64 bytes: the one it should have if it lies in that of whoever gives it, otherwise that one"""
     c, p = child.split(b'\0')[0], parent.split(b'\0')[0]
-    return child if not p or c == p or c.startswith(p + b'/') else parent
+    return child if not p or c == p or c.startswith(p if p.endswith(b'/') else p + b'/') else parent
 class Life(Test):
-    def __init__(self, so, seed): self.did = collections.Counter(); self.old = []; self.stalls = seed % 2; super().__init__(so, seed)
+    def __init__(self, so, seed):
+        self.did = collections.Counter(); self.old = []; self.stalls = seed % 2; super().__init__(so, seed)
+        # on some machines the disk is 700 entries of the journal behind and never comes nearer
+        self.behind = 700 if seed % 4 == 1 else 0
+        if self.behind: self.real.k[47] = -self.behind & M64; self.m.drained = -self.behind
     # ---- helpers of a program: memory of its own
     def put(self, q, b, touch=True):
         """b in the heap of q, or as many zeros that were never touched. Its value"""
@@ -39,6 +43,9 @@ class Life(Test):
         if getattr(q, 'hoards', (0, 0))[0] != q.serial:
             if not hasattr(m, 'greedy'): m.greedy = r.random() < .3
             q.hoards = (q.serial, m.greedy and r.random() < (.4 if q.stall else .05))
+        if getattr(q, 'strange', None) and q.strange[0] == q.serial:                # its heap is where it was again
+            _, q.top, q.end = q.strange; q.strange = None; q.todo.append(('write', 0, struct.pack('<2Q', q.top, q.end)))
+        elif q.limit >= 200 and not (q.stall and m.stalls[q.stall].tight) and r.random() < .01: return self.do_head(q)
         if q.hoards[1] and q.limit >= 200 and r.random() < .995: self.ask(q, 5, 5, r.randrange(1, 4000), 0); return
         if q.top > HEAP + (q.limit << 11) - 200000 and q.limit > 200: q.todo.append(('stop', 7 << 8 | 1)); return
         if q.limit < 200 or q.stall and m.stalls[q.stall].tight:                   # it wants more than it can have
@@ -46,6 +53,10 @@ class Life(Test):
         others = [p for p in m.p[1:127] if m.live(p) and p.n != q.n]
         if len(others) < 12 and q.rights & STARTS and r.random() < .3: return self.start(q)
         if q.n == 1 and r.random() < .4: return self.start(q) if len(others) < 60 else r.choice([self.do_result, self.do_stop, self.do_result])(q, others)
+        if q.stall and q.rights >> 5 & 1 and r.random() < .1:
+            # it reads a grant for its own stall, given now or to whoever was in it before
+            k = self.real.k; own = [i for i in range(256) if k[88064 + i * 32] == q.stall]
+            if own: self.ask(q, 5, 37, r.choice(own)); return
         acts = ['call', 'wait', 'reply', 'sheet', 'drop', 'start', 'stop', 'result', 'serve', 'look', 'device', 'folders', 'nudge', 'random', 'log', 'files', 'stall', 'grant', 'commit', 'halt', 'journal', 'end', 'fault', 'output', 'odd', 'time', 'sleep', 'close']
         often = [22, 26, 24, 5, 3, 3, .3, 4, 3, 3, 3, 2, 3, 2, 2, 4, 2, 6, 9, .4, 3, .6, 5, 2, .1, 2, 2, 1]
         if (q.line or self.waiting(q)) and r.random() < .75: return r.choice([self.do_wait, self.do_reply, self.do_reply, self.do_commit] if q.rights & SERVES else [self.do_wait, self.do_reply])(q, others)
@@ -98,7 +109,7 @@ class Life(Test):
         stalls = [i for i in range(1, 64) if m.stalls[i].open == 1]
         stall = r.choice(stalls) if stalls and r.random() < (.9 if self.stalls else .5) else r.choice([0, 0, 0, 0, 0, 5, 64, 1 << 33]) if r.random() < .2 else q.stall if r.random() < .5 else 0
         def folder(own):
-            own = own.split(b'\0')[0]; x = r.choice([own, own, own + b'/a', own + b'/notes/x', own + b'b', b'/work', b'', b'/', own[:3], r.randbytes(64)]); return x[:64]
+            own = own.split(b'\0')[0]; x = r.choice([own, own, own + b'/a', own + b'/notes/x', own + b'b', b'/work', b'/work/', b'', b'/', own[:3], r.randbytes(64)]); return x[:64]
         inputs = [None if r.random() < .3 else r.randbytes(r.choice([0, 1, 100, 5000])) for _ in range(r.choice([0, 0, 1, 2, 3, 4]))]
         o = bytearray(256); struct.pack_into('<QQQII', o, 0, rights, limit << 12, r.getrandbits(62), r.randrange(4), r.choice([0, 1, 1, 1, 2, 3])); o[32:64] = name[:32].ljust(32, b'\0')
         f = [folder(q.scope[0]), folder(q.scope[1])]
@@ -126,7 +137,7 @@ class Life(Test):
         return r.choice([0, 127, 1 << 8 | 1, 255, r.getrandbits(48)])
     def do_stop(self, q, others): self.ask(q, 5, 8, self.someone(q, others) or 1)
     def do_result(self, q, others):
-        l = [p for p in others if p.state == ENDED and p.parent == q.n]; self.ask(q, 5, 9, self.m.token(self.r.choice(l).n) if l else self.someone(q, others))
+        l = [p for p in others if p.state == ENDED and p.parent == q.n]; self.ask(q, 5, 9, self.m.token(self.r.choice(l).n) - (self.r.random() < .05) * 256 if l else self.someone(q, others))
     def do_serve(self, q, others): r = self.r; self.ask(q, 5, 10, r.choice([1, 1, 2, 3, 9, r.randrange(34)]))
     def do_look(self, q, others):
         r = self.r; what = r.choice([11, 12, 12, 13, 14, 20, 26])
@@ -142,6 +153,14 @@ class Life(Test):
     def do_nudge(self, q, others): r = self.r; self.ask(q, 5, 25, self.someone(q, others), r.choice([r.randrange(32), r.getrandbits(40)]))
     def do_random(self, q, others): r = self.r; self.ask(q, 1, r.choice([0, 1, 32, 4064, 4065, 9000, 65536, 65537]))
     def do_log(self, q, others): r = self.r; self.ask(q, 2, (self.put(q, b'%d says %s\n' % (q.n, r.randbytes(r.choice([1, 20, 3000])).hex().encode()))[0], 2) if r.random() < .9 else self.value(q))
+    def do_head(self, q):
+        """The two words that say where its heap goes on lead somewhere else: to its code, to what all share, to a sheet, behind its end.
+        Then it asks for something that would be put there"""
+        r = self.r; q.strange = (q.serial, q.top, q.end)
+        q.top = r.choice([CODE, CODE + 64, 0x180000000, 0x180001000, 0x180200000, STACK, FILE, 0x10080, 0, HEAP - 4096, HEAP + (q.limit << 12), HEAP + (q.limit << 12) - 4096, 1 << 32, SPACE - 65536, SPACE, M64 - 7, PAPER] + [s.place for s in q.sheets])
+        q.end = r.choice([SPACE - 1, SPACE - 4096, M64, q.end, q.top + 100000 & M64]); q.todo.append(('write', 0, struct.pack('<2Q', q.top, q.end)))
+        asks = [(5, 2, 0)] + [(1, 100)] * (q.rights >> 1 & 1) + [(5, 14)] * bool(q.rights & SEES) + [(5, 36, q.stall)] * 1
+        if q.rights >> 5 & 1: self.ask(q, *r.choice(asks))
     def do_time(self, q, others): self.ask(q, 0, self.r.choice([0, 1, 1]))
     def do_odd(self, q, others): r = self.r; self.ask(q, r.choice([5, 5, 6, 7, 8, 1 << 40]), r.choice([0, 39, 255, r.getrandbits(8)]), *[self.value(q) for _ in range(3)])
     def do_end(self, q, others):
@@ -171,7 +190,12 @@ class Life(Test):
     def do_commit(self, q, others):
         r, m = self.r, self.m; l = [a for a in self.waiting(q) if any(g['stall'] == a.stall for g in m.grants.values())] or [a for a in self.waiting(q) if a.stall] or self.waiting(q)
         if not l: return self.do_wait(q, others)
-        a = r.choice(l); alive = [g for g in m.grants.values() if g['stall'] == a.stall and not self.dead_grant(g)]; live = alive if alive and r.random() < .75 else [g for g in self.old[-200:] if g['stall'] == a.stall]; sums = [bytes(32), b'\1' * 32, b'\2' * 32]
+        # what the stall was allowed before it was halted, asked for by whoever is in it now
+        past = [(a, g) for a in self.waiting(q) if a.stall for g in m.grants.values() if g['stall'] == a.stall and g['uses'] and g['term'] != m.stalls[a.stall].term]
+        if past and r.random() < .5: a, g = r.choice(past); return self.ask(q, 5, 29, m.token(a.n), (self.put(q, struct.pack('<4Q32s64s', g['act'], 0, 0, 0, g['sum'], g['thing']))[0], 2))
+        # and somebody whose stall was closed meanwhile
+        shut = [a for a in self.waiting(q) if a.stall and (m.stalls[a.stall].open != 1 or m.stalls[a.stall].term != a.term)]
+        a = r.choice(shut) if shut and r.random() < .3 else r.choice(l); alive = [g for g in m.grants.values() if g['stall'] == a.stall and not self.dead_grant(g)]; live = alive if alive and r.random() < .75 else [g for g in self.old[-200:] if g['stall'] == a.stall]; sums = [bytes(32), b'\1' * 32, b'\2' * 32]
         if live and r.random() < .85: g = r.choice(live); act, n, sum_, thing = g['act'], min(g['most'], r.randrange(2000)), g['sum'], g['thing']
         else: act, n, sum_, thing = r.choice(OPEN_ACTS), r.randrange(2000), r.choice(sums), r.choice(self.THINGS)
         if r.random() < .3: thing = (thing + r.choice([b'/new', b'x', b'/']))[:64]
@@ -187,7 +211,11 @@ class Life(Test):
         if what == 31: self.ask(q, 5, 31, r.choice([0, n, n - 5, n + 1, n - 40, 1]))
         elif what == 32: self.ask(q, 5, 32, r.choice([n, n, n - 1, n + 5, 0]))
         elif what == 33: self.ask(q, 5, 33, r.choice([64, 100, 63, 1 << 24]), r.getrandbits(64), self.value(q))
-        elif what in (36, 37): self.ask(q, 5, what, r.randrange(70) if what == 36 else r.randrange(260))
+        elif what == 36: self.ask(q, 5, 36, r.randrange(70))
+        elif what == 37:
+            # mostly one for its own stall, given now or to whoever was in it before
+            k = self.real.k; own = [i for i in range(256) if q.stall and k[88064 + i * 32] == q.stall]
+            self.ask(q, 5, 37, r.choice(own) if own and r.random() < .8 else r.randrange(260))
         else: self.ask(q, 5, 38, self.a_stall(), r.randrange(5), r.choice([0, 100, 10 ** 6]))
 
     # ---- what should come of it
@@ -199,7 +227,9 @@ class Life(Test):
         if n == 1:
             c = num(0)
             if c > 65536: return m.answer(p, 0, 0)
-            a = m.room(p, c); m.answer(p, a | c << 32, 2, lambda b: check(len(b) < 32 or len(set(b)) > 8, 'these are no random numbers', b[:40])); q.randoms = c; return
+            a = m.room(p, c)
+            if a is None: return m.answer(p, 0, 0)
+            m.answer(p, a | c << 32, 2, lambda b: check(len(b) < 32 or len(set(b)) > 8, 'these are no random numbers', b[:40])); q.randoms = c; return
         if n == 2:
             if q.flags & 2 and q.parent:
                 q.args = [0xffff0001, q.args[0], q.args[2], q.args[3]]; q.kinds = [1, q.kinds[0], 0, 0]; return m.ask(p, q.parent)
@@ -300,6 +330,7 @@ class Life(Test):
         if s == 0 or s == q.stall: s = q.stall
         elif q.stall or not q.rights & OPENS: return no()
         if t[s].open != 1 or s and t[s].members >= t[s].most: return no()
+        if s and len(m.journal) - m.drained > 832: self.did['no start, the journal is full'] += 1; return no()
         rights, limit, steps = struct.unpack_from('<3Q', o); limit = min(max(limit >> 12, 16), 0x5fff0); m.serials += 1
         if n > 31 or own: program = self.bytes_of(q, 1, n) if n <= 0x40000 else None; x['program'] = program; c2 = q.args[2]; code = self.bytes_of(q, 2, c2 >> 32) if 0 < c2 >> 32 <= 1 << 24 else None; x['code'] = code
         inputs = []; count = struct.unpack_from('<Q', o, 192)[0]; at = 256; whole = q.args[3] >> 32; ok = program is not None and count <= 4
@@ -333,7 +364,7 @@ class Life(Test):
         m.end(x.n, 43); m.answer(p, 1, 1)
     def p9(self, q, p, a, num, byt):
         m = self.m; x = m.p[a & 255] if 0 < a & 255 < JUDGE else None
-        if not x or x.state != ENDED or x.parent != p: return m.answer(p, 0, 0)
+        if not x or x.state != ENDED or x.parent != p or x.serial != a >> 8: return m.answer(p, 0, 0)
         out = b''
         if x.reason == 0:
             e = self.real.word(x.n, 16) - OUTPUT & M64
@@ -346,6 +377,7 @@ class Life(Test):
         m.servers[a] = p; m.answer(p, 1, 1)
     def p11(self, q, p, a, num, byt):
         m = self.m; busy = {x.n: (x.state, m.token(x.n), x.parent, x.rights, x.level, x.stall | x.term << 8, x.name) for x in m.p[1:127] if m.live(x)}; x = m.room(p, 16384)
+        if x is None: return m.answer(p, 0, 0)
         me = p
         def right(b):
             for i in range(1, 127):
@@ -371,7 +403,7 @@ class Life(Test):
         else: self.m.answer(p, self.ports.get(0xcfc, 0) + 4, 1)
     def p17(self, q, p, a, num, byt):
         m = self.m; n = num(2); f, e = a >> 12, a + n + 4095 >> 12
-        if n == 0 or n > 0x20000000 or a % 4096 or any(kind in (1, 2, 3, 4, 7) and f < s + c and s < e for kind, s, c in self.real.map): return m.answer(p, 0, 0)
+        if n == 0 or n > 0x20000000 or a % 4096 or f <= 0xfee00 < e or any(kind in (1, 2, 3, 4, 5, 6, 7) and f < s + c and s < e for kind, s, c in self.real.map): return m.answer(p, 0, 0)
         s = m.record(p, n)
         if not s: return m.answer(p, 0, 0)
         s.sort = 3; s.phys = a; s.flags = num(3); m.answer(p, s.place | n << 32, 2)
@@ -421,8 +453,8 @@ class Life(Test):
         x = m.p[x]; t = m.stalls[x.stall]; act, n = struct.unpack_from('<2Q', b); sum_, thing = b[32:64], b[64:128]
         if not x.stall: return m.answer(p, 0, 1)
         def no(why): self.did[f'refused {why}'] += 1; m.entry(8, x.stall, a, 0, why, act); m.answer(p, -why, 1)
-        if t.open != 1 or t.term != x.term: return no(2)
         if len(m.journal) - m.drained > 960: m.missed += 1; return m.answer(p, -4, 1)
+        if t.open != 1 or t.term != x.term: return no(2)
         good = []
         for i, g in m.grants.items():
             if self.dead_grant(g) or g['stall'] != x.stall or g['act'] != act or n > g['most'] or g['sum'] not in (bytes(32), sum_): continue
@@ -466,7 +498,7 @@ class Life(Test):
     def p32(self, q, p, a, num, byt):
         m = self.m
         if not q.rights & SEES or not q.rights & SERVES: return m.end(p, 39)
-        if m.drained <= a <= len(m.journal):
+        if m.drained <= a <= len(m.journal) and not self.behind:
             m.drained = a
             if m.missed: m.entry(8, 0, 0, m.token(p), 4, m.missed); m.missed = 0
         m.answer(p, 0, 1)
@@ -493,11 +525,13 @@ class Life(Test):
         if a > 63 or q.stall != a and not q.rights & SEES: return m.answer(p, 0, 0)
         t = m.stalls[a]; now = [t.open, t.term, t.members], [list(x) for x in t.purse]
         def right(b): w = struct.unpack('<32Q', b); check([w[0], w[1], w[3]] == now[0] and (not a or [list(x) for x in zip(w[16:24:2], w[17:24:2])] == now[1]), 'the record of stall', a, w, now)
-        a2 = m.room(p, 256); m.answer(p, a2 | 256 << 32, 2, right)
+        a2 = m.room(p, 256)
+        if a2 is None: return m.answer(p, 0, 0)
+        m.answer(p, a2 | 256 << 32, 2, right)
     def p37(self, q, p, a, num, byt):
         m = self.m; k = self.real.k
         if a > 255: return m.answer(p, 0, 0)
-        if not (q.stall and k[88064 + a * 32] == q.stall) and (q.stall or not q.rights & SEES): return m.answer(p, 0, 0)
+        if not (q.stall and k[88064 + a * 32] == q.stall and k[88064 + a * 32 + 1] == q.term) and (q.stall or not q.rights & SEES): return m.answer(p, 0, 0)
         m.give(p, struct.pack('<32Q', *k[88064 + a * 32:88096 + a * 32]))
     def p38(self, q, p, a, num, byt):
         m = self.m; s = self.named(a)

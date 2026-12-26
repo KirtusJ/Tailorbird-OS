@@ -1,6 +1,6 @@
 # The network: ARP, IPv4, ICMP, UDP, DHCP, DNS and TCP. Server 3. Addresses and numbers are integers, high byte first
 # in packets.
-use os, net, words, stall, wall, files, online
+use os, net, words, stall, wall, files, online, url
 const N_MAC = 0
 const N_IP = 1
 const N_MASK = 2
@@ -359,8 +359,8 @@ fn dhcp_out(s, how) {
 }
 fn dhcp_in(s, d) {
     if len(d) < 244 { return 0 }
-    if d[0] != 2 or get4b(d, 4) != s[N_DHCPID] or d[28 : 34] != s[N_MAC] { return 0 }
-    o = bytes(40)
+    if d[0] != 2 or get4b(d, 4) != s[N_DHCPID] or d[28 : 34] != s[N_MAC] or get4b(d, 236) != 0x63825363 { return 0 }
+    o = bytes(48)
     sign = ""
     at = 240
     while at + 1 < len(d) {
@@ -374,12 +374,15 @@ fn dhcp_in(s, d) {
             v = get4b(d, at + 2)
             # 114: the network wants somebody to sign in (RFC 8910)
             if k == 114 { sign = d[at + 2 : at + 2 + n] }
-            if k == 1 { set8(o, 8, v) } if k == 3 { set8(o, 16, v) } if k == 6 { set8(o, 24, v) } if k == 54 { s[N_SERVER] = v } if k == 51 { set8(o, 32, v) }
+            if k == 1 { set8(o, 8, v) } if k == 3 { set8(o, 16, v) } if k == 6 { set8(o, 24, v) } if k == 54 { set8(o, 40, v) } if k == 51 { set8(o, 32, v) }
         }
         at += 2 + n
     }
     k = get8(o, 0)
-    if k == 2 and s[N_DHCP] == 0 { s[N_LEASE] = get4b(d, 16) s[N_DHCP] = 1 s[N_DHCPTIME] = now() + 2 * SECOND return dhcp_out(s, 3) }
+    # Nothing is heard but the answer to what was asked, and from the one it was asked of. An address has to be one that a single machine can have
+    if k == 5 or k == 6 { if s[N_DHCP] == 0 or get8(o, 40) != s[N_SERVER] { return 0 } }
+    if k == 2 or k == 5 { if d[16] == 0 or d[16] == 127 or d[16] > 223 { return 0 } }
+    if k == 2 and s[N_DHCP] == 0 { s[N_SERVER] = get8(o, 40) s[N_LEASE] = get4b(d, 16) s[N_DHCP] = 1 s[N_DHCPTIME] = now() + 2 * SECOND return dhcp_out(s, 3) }
     if k == 5 and s[N_DHCP] == 1 or k == 5 and s[N_DHCP] == 2 {
         new = s[N_IP] != get4b(d, 16)
         s[N_IP] = get4b(d, 16)
@@ -429,20 +432,23 @@ fn names_in(s, d, port) {
     t = s[N_ASKS]
     i = 0
     while i < 16 { if get8(t, i * 512) != 0 and get8(t, i * 512 + 24) == get2b(d, 0) and get8(t, i * 512 + 32) == port { break } i += 1 }
-    if i == 16 or d[2] & 0x80 == 0 { return 0 }
-    at = 12
-    for k in 0 .. get2b(d, 4) { at = past_name(d, at) + 4 }
+    # an answer, to a question of this kind, and to exactly this one: its number alone can be guessed
+    if i == 16 or d[2] & 0xf8 != 0x80 or get2b(d, 4) != 1 { return 0 }
+    r = i * 512
+    if not same_question(d, t[r + 64 : r + 64 + get8(t, r + 56)]) { return 0 }
+    at = past_name(d, 12) + 4
     ip = 0
+    # "There is no such name", and other answers that are none, carry nothing that counts
+    if d[3] & 15 != 0 { return resolved(s, i, 0) }
     ttl = 60
     for k in 0 .. get2b(d, 6) {
         at = past_name(d, at)
         if at + 10 > len(d) { break }
         n = get2b(d, at + 8)
         if at + 10 + n > len(d) { break }
-        if get2b(d, at) == 1 and n == 4 and ip == 0 { ip = get4b(d, at + 10) ttl = get4b(d, at + 4) }
+        if get2b(d, at) == 1 and get2b(d, at + 2) == 1 and n == 4 and ip == 0 { ip = get4b(d, at + 10) ttl = get4b(d, at + 4) }
         at += 10 + n
     }
-    r = i * 512
     if ip != 0 {
         # remembered
         o = s[N_KNOWN]
@@ -452,6 +458,20 @@ fn names_in(s, d, port) {
         if len(n) < 140 { paste(o, old * 160, bytes(160)) set8(o, old * 160, ip) set8(o, old * 160 + 8, now() + smaller_(larger_(ttl, 30), 3600) * SECOND) paste(o, old * 160 + 16, n) }
     }
     resolved(s, i, ip)
+}
+# Is it about an address (1, 1) of the name n?
+fn same_question(d, n) {
+    at = 12
+    a = 0
+    while a < len(n) {
+        e = find(n, '.', a)
+        if at + 1 + e - a > len(d) { return 0 }
+        if d[at] != e - a or not same_word(d[at + 1 : at + 1 + e - a], n[a : e]) { return 0 }
+        at += 1 + e - a
+        a = e + 1
+    }
+    if at + 5 > len(d) { return 0 }
+    return d[at : at + 5] == "\0\0\x01\0\x01"
 }
 fn past_name(d, at) {
     while at < len(d) {
@@ -476,7 +496,20 @@ fn resolved(s, i, ip) {
         if get8(t, r + 496) == 0 { who = part_called(s, get8(t, r + 488)) }
         p = port
         if p == 1 << 20 { p = 0 }
-        if not passes(s, "out", who, three(address_text(ip), p, 1)) { return host(5, 3, token, nil) }
+        n = t[r + 64 : r + 64 + get8(t, r + 56)]
+        # ... with one exception: the rule that closes everything (*) stands behind one that opens this name. Then the one for the name counts
+        l = list(4)
+        l[0] = "out" l[1] = who l[2] = n l[3] = decimal(p)
+        if p == 0 { l[3] = "ping" }
+        meant = 0
+        if ruling(rules_of(s), l) > 0 { l[2] = address_text(ip) k = ruling(rules_of(s), l) if k < 0 { meant = word_at(rule_line(rules_of(s), 0 - k), 3) == "*" } }
+        if not meant { if not passes(s, "out", who, three(address_text(ip), p, 1)) { return host(5, 3, token, nil) } }
+        # What somebody outside says about a name (504: nobody in this house said it) cannot make a door into this house of it, if work in a stall
+        # was allowed that name. And a name for this house does not lead out of it: some are used without encryption
+        if get8(t, r + 504) {
+            home = inside(ip) or ip & s[N_MASK] == s[N_IP] & s[N_MASK]
+            if nearby(n) and not home or not nearby(n) and home and who == "stall" { return host(5, 3, token, nil) }
+        }
     }
     if port == 1 << 20 { return ping_start(s, token, ip, get8(t, r + 8)) }
     s[N_GOAL] = ""
@@ -533,6 +566,7 @@ fn look_up(s, m, n, w) {
     token = get8(m, 0)
     ip = plain_address(n)
     if ip < 0 { ip = own_names(n) }
+    said_ = ip < 0
     if ip < 0 {
         o = s[N_KNOWN]
         for k in 0 .. 32 { if get8(o, k * 160 + 8) > now() { if o[k * 160 + 16 : find(o, 0, k * 160 + 16)] == n { ip = get8(o, k * 160) } } }
@@ -550,6 +584,7 @@ fn look_up(s, m, n, w) {
     set8(t, r + 40, w[0])
     set8(t, r + 488, get8(m, 88))
     set8(t, r + 496, stall_of(m))
+    set8(t, r + 504, said_)
     set8(t, r + 56, len(n))
     paste(t, r + 64, n)
     if ip >= 0 { return resolved(s, i, ip) }
@@ -629,6 +664,9 @@ fn answer(s, m, w) {
     if w == WALL { if get8(m, 56) & MANAGES == 0 or stall_of(m) != 0 { return reply(m, nil) } if a == 1 { s[N_RULES] = nil shut_doors(s) } return reply(m, refused_last(s)) }
     if w == CONNECT or w == RESOLVE or w == PING {
         if kind(a) != 2 { return reply(m, nil) }
+        # "example.org." is the same name to who knows names, and another one to the rules
+        if len(a) == 0 { return reply(m, nil) }
+        if a[len(a) - 1] == '.' { return reply(m, nil) }
         port = 0
         if w == CONNECT { port = int(m, 1) }
         if port < 0 or port > 65535 or port == 0 and w == CONNECT { return reply(m, nil) }
@@ -646,7 +684,7 @@ fn answer(s, m, w) {
     r = a * REC
     if get8(t, r) == FREE or get8(t, r + C_OWNER) != get8(m, 0) { return reply(m, nil) }
     if w == ACCEPT { return accept(s, m, a) }
-    if get8(t, r) == LISTENS { if w == CLOSE_ { set8(t, r, FREE) } return reply(m, nil) }
+    if get8(t, r) == LISTENS { if w == CLOSE_ { close_door(s, a) } return reply(m, nil) }
     if w == SEND {
         if stall_of(m) != 0 {
             b = arg(m, 1)
@@ -679,7 +717,7 @@ fn leave_(s, c) {
 fn gone(s, m) {
     t = s[N_T]
     for c in 0 .. 64 { if get8(t, c * REC) != FREE { if get8(t, c * REC + C_OWNER) != 0 and is_gone(m, get8(t, c * REC + C_OWNER)) {
-        if get8(t, c * REC) == LISTENS { set8(t, c * REC, FREE) } else { leave_(s, c) }
+        if get8(t, c * REC) == LISTENS { close_door(s, c) } else { leave_(s, c) }
     } } }
     o = s[N_ASKS]
     for i in 0 .. 16 { if get8(o, i * 512) != 0 { if is_gone(m, get8(o, i * 512)) { set8(o, i * 512, 0) } } }
@@ -707,8 +745,21 @@ fn shut_doors(s) {
         if opens_port(s, part_called(s, get8(t, r + C_PART)), get8(t, r + C_PORT)) { continue }
         for k in 0 .. 64 { if get8(t, k * REC) != FREE and get8(t, k * REC) != LISTENS and get8(t, k * REC + C_PORT) == get8(t, r + C_PORT) { leave_(s, k) } }
         if get8(t, r + C_READER) != 0 { host(5, 3, get8(t, r + C_READER), nil) set8(t, r + C_READER, 0) }
-        set8(t, r, FREE)
+        close_door(s, c)
     }
+}
+# Nobody listens at place c any more. Who came to it and was taken by nobody yet goes: the next one who gets this place never hears of them
+fn close_door(s, c) {
+    t = s[N_T]
+    for k in 0 .. 64 {
+        r = k * REC
+        if get8(t, r) == FREE or get8(t, r) == LISTENS or get8(t, r + C_LISTENER) != c + 1 { continue }
+        segment(s, k, F_RST | F_ACK, 0)
+        set8(t, r + C_LISTENER, 0)
+        set8(t, r + C_OWNER, 0)
+        over(s, k)
+    }
+    set8(t, c * REC, FREE)
 }
 # Is there any rule that lets somebody in to this program at this port?
 fn opens_port(s, who, port) {

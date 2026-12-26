@@ -13,7 +13,7 @@
 # ask(MODELS | M_HOW << 8, number)              how it ended: "" as it should, or why; and the words of the question and of the answer
 # ask(MODELS | M_LIST << 8)                     the lines of the list, for the system also whether there is a key
 # ask(MODELS | M_KEY << 8, name, key)           only for programs of the system with the right to change settings
-use os, stall, files, words, json, http, crypto, stream
+use os, stall, files, words, json, http, crypto, stream, version
 const J_WHO = 0         # who asked
 const J_WORKER = 1      # the process that does it, or 0
 const J_TEXT = 2        # what came
@@ -26,6 +26,7 @@ const J_WHY = 8
 const J_IN = 9          # words of the question, as the other side counts them, and of the answer
 const J_OUT = 10
 const J_PURSE = 11      # the entry in the journal
+const J_GIVEN = 13      # how many words this answer may have
 const J_STALL = 12      # the stall of who asked, with its term, until its words were counted
 const G_NAME = 0        # what is coming from the gallery: its line, who brings it, bytes, what went wrong
 const G_WHO = 1
@@ -60,7 +61,7 @@ fn stopped_(s, m) {
     for i in 0 .. JOBS { if kind(s[i]) == 3 {
         j = s[i]
         if j[J_WORKER] != 0 { if is_gone(m, j[J_WORKER]) { j[J_WORKER] = 0 if not j[J_OVER] { j[J_OVER] = 1 j[J_WHY] = "the part that talks to it stopped" words_used(s, j) } hand_over(j) } }
-        if is_gone(m, j[J_WHO]) { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } s[i] = nil }
+        if is_gone(m, j[J_WHO]) { if j[J_WORKER] != 0 { host(5, 8, j[J_WORKER]) } words_used(s, j) s[i] = nil }
     } }
     g = s[JOBS + 1]
     if kind(g) == 3 { if g[G_WHO] > 0 { if is_gone(m, g[G_WHO]) { g[G_WHO] = 0 if len(g[G_BAD]) == 0 { g[G_BAD] = "the part that brings it stopped" } } } }
@@ -202,6 +203,8 @@ fn begun(s, m, name, talk) {
     if words <= 0 or words > most { words = most }
     if stall_of(m) != 0 {
         left_ = words_left(s, get8(m, 64))
+        # what is being answered to others in the same stall may still use all it was given
+        for k in 0 .. JOBS { if kind(s[k]) == 3 { if s[k][J_STALL] == get8(m, 64) { left_ -= s[k][J_GIVEN] } } }
         if left_ < 100 { return "the words this work was given are used up" }
         if words > left_ { words = left_ }
     }
@@ -222,7 +225,8 @@ fn begun(s, m, name, talk) {
     paste(o, 128, "/-")
     p = begin("models", o)
     if p < 0 { return "it could not be asked: no room for another program" }
-    j = list(13)
+    j = list(14)
+    j[J_GIVEN] = words
     j[J_STALL] = get8(m, 64)
     j[J_WHO] = get8(m, 0)
     j[J_WORKER] = p
@@ -310,7 +314,7 @@ fn work(line, talk, words, key) {
     else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return over("there is no answer from its address", 0, 0) } }
     at = u[1]
     if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
-    q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9.3\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
+    q = join("POST ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/", OS_VERSION, "\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n", h, "Content-Length: ", decimal(len(q)), "\r\n\r\n", q)
     if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
     if not ok { return over("the connection broke", 0, 0) }
     return hear_all(c, how == "anthropic")

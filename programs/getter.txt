@@ -1,7 +1,7 @@
 # Brings a model from the gallery (assets/gallery.txt) into /models. Started by models.txt, because a person said so. It knows one address and one
 # checksum. What comes is written as it comes, and only if the checksum of all of it is the one in the gallery there is a file at the end.
 # If the connection breaks it goes on where it was.
-use os, words, files, stall, url, http, crypto
+use os, words, files, stall, url, http, crypto, version
 const D_HASH = 0        # SHA-256 so far, and bytes that did not fill 64 yet
 const D_REST = 1
 const D_GOT = 2
@@ -24,7 +24,7 @@ fn main(line) {
     d[D_FULL] = 0
     d[D_TOLD] = 0
     f = join("/models/", field_(line, 0), ".gguf")
-    if kind(ask(FILES | COMING << 8, f, d[D_SIZE], nil)) != 1 { return over("there is not enough room on this disk") }
+    if kind(ask(FILES | COMING << 8, f, d[D_SIZE], nil)) != 1 { return over(no_room(d[D_SIZE])) }
     tries = 0
     loop {
         before = d[D_GOT]
@@ -41,6 +41,16 @@ fn main(line) {
     if kind(ask(FILES | COMPLETE << 8, nil, nil, nil)) != 1 { return over("the disk does not take it") }
     over("")
 }
+# Why there is no place for n bytes. The window has one line for it, and Settings says how to get more
+fn no_room(n) {
+    x = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(x) != 2 { return "the part of the system for files does not answer" }
+    if x[16] == 2 or x[16] == 3 { return "the disk with your files cannot be written now" }
+    if x[16] != 1 { return "files are not kept on a disk now, so there is no room for a model" }
+    # some of it has to stay free
+    if get8(x, 8) > n + (8 << 20) { return "the free room is in too many small pieces. Remove files that you do not need" }
+    return join("it needs ", size_text(n), ", and only ", size_text(get8(x, 8)), " are free. Settings, About this computer, says how to get more")
+}
 fn field_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } return copied(l[at : find(l, '|', at)]) }
 fn over(why) { ask(MODELS | M_GOT << 8, why, nil, nil) return 0 }
 # From where it is up to the end, or until something breaks. Why it ended. ! : trying again is no use
@@ -55,7 +65,7 @@ fn one_go(d) {
         else { c[1] = connect(u[1], u[2], until) if kind(c[1]) != 1 { return "there is no answer from its address" } }
         at = u[1]
         if u[2] != 80 and u[2] != 443 { at = join(at, ":", decimal(u[2])) }
-        q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/0.9.3\r\nAccept: */*\r\nConnection: close\r\nRange: bytes=", decimal(d[D_GOT]), "-\r\n\r\n")
+        q = join("GET ", u[3], " HTTP/1.1\r\nHost: ", at, "\r\nUser-Agent: TailorbirdOS/", OS_VERSION, "\r\nAccept: */*\r\nConnection: close\r\nRange: bytes=", decimal(d[D_GOT]), "-\r\n\r\n")
         if u[0] { ok = tell_(c[1], q) } else { ok = send_all(c[1], q) }
         if not ok { return "the connection broke" }
         r = taken(d, c)
@@ -90,12 +100,18 @@ fn taken(d, c) {
     if code != 206 and not (code == 200 and d[D_GOT] == 0) { return join("the other side says ", decimal(code)) }
     if not comes(d, b[head + 4 : n]) { return "!the disk does not take it" }
     while d[D_GOT] < d[D_SIZE] {
-        p = some_from(c, now() + 60 * SECOND)
-        if kind(p) != 2 { return "nothing came for a minute" }
-        if len(p) == 0 { return "it broke off" }
-        if not comes(d, p) { return "!the disk does not take it" }
+        r = more_(d, c)
+        if kind(r) == 2 { return r }
     }
     return ""
+}
+# One piece. A function of its own, because what came is given back only when a function returns: a model is larger than the memory of this program
+fn more_(d, c) {
+    p = some_from(c, now() + 60 * SECOND)
+    if kind(p) != 2 { return "nothing came for a minute" }
+    if len(p) == 0 { return "it broke off" }
+    if not comes(d, p) { return "!the disk does not take it" }
+    return nil
 }
 # More than was announced is not taken
 fn comes(d, p) {

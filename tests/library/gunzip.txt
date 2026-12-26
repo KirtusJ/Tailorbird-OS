@@ -1,0 +1,2 @@
+use http
+fn main(d) { r = gunzip(d) if kind(r) == 0 { put("damaged") return 1 } put(r) return 0 }

@@ -1,39 +1,45 @@
-v0.9.3
-**A release for trying out, not for the only copy of anything.** Everything below ran in emulated computers. It was never started on a real one, and nobody outside has reviewed it.
+v1.0.0
+**Experimental, and waiting for testing.** 1.0.0 is the first complete baseline: both images come from one commit. That does not mean it is finished, secure or ready for daily work. Everything below ran in emulated computers only, never on a real one that we know of, and nobody outside the project has reviewed 1.0.0. Do not keep the only copy of anything on it.
 
 | | |
 |---|---|
-| `tailorbird.iso` | the system, 90 MB. **The default.** No model is in it: bring one with the window *Models*, or use one over the network |
-| `tailorbird-qwen9b.iso.0`, `.1`, `.2` | the same system with Qwen3.5 9B inside, about 5.8 GB in three pieces, because a file here may have 2 GB at most |
+| `tailorbird.iso` | the system, 90 MB. **The default.** No model is in it: use one over the network. Or bring one with the window *Models*, if there is a network |
+| `tailorbird-qwen9b.iso.0`, `.1`, `.2` | the same system with Qwen3.5 9B inside, about 5.8 GB in three pieces, because a file here may have 2 GB at most. The model is by the Qwen team, its smaller form Q4_K_M by Unsloth, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | `SHA256SUMS` | the checksums of all of them |
 
 ## The pieces become one file
 
-- Windows: `copy /b tailorbird-qwen9b.iso.0+tailorbird-qwen9b.iso.1+tailorbird-qwen9b.iso.2 tailorbird-qwen9b.iso`
+- Windows: put the pieces into one folder, click into its address bar, type `cmd`, press Enter, and paste `copy /b tailorbird-qwen9b.iso.0+tailorbird-qwen9b.iso.1+tailorbird-qwen9b.iso.2 tailorbird-qwen9b.iso`
 - Linux, macOS: `cat tailorbird-qwen9b.iso.? > tailorbird-qwen9b.iso`
 
-Then compare: `certutil -hashfile FILE SHA256` on Windows, `sha256sum FILE` elsewhere.
+Then compute the checksum: `certutil -hashfile FILE SHA256` in Windows, `sha256sum FILE` in Linux, `shasum -a 256 FILE` in macOS. It has to be the one beside the same name in `SHA256SUMS`. If it is not, download again.
 
 ## Onto a stick, with Rufus
 
-1. A stick that may be erased: 1 GB, or 16 GB for the one with the model.
+1. A stick that may be **erased**: 1 GB, or 16 GB for the one with the model.
 2. Choose the file, press Start, and take **DD image** when Rufus asks. Your files are then kept on the stick.
 3. In the computer: UEFI, and Secure Boot switched off. Start from the stick.
 
-Nothing is written to the disks of the computer unless you do it yourself.
+It is meant to write nothing to the disks of the computer unless you save something there, and in emulators it did not. Do not rely on that yet: use a computer whose disks hold nothing you need.
 
 ## What to know before
 
 - **There is no Wi-Fi.** A network cable works with common cards. So does a network over USB: adapters that speak CDC-ECM, and Android phones with USB tethering (RNDIS), which bring their Wi-Fi along. An iPhone does not. It was tried with the device of the emulator, not with real ones. The bar says plainly whether you are connected, and if not, why.
 - A trackpad works only if the computer offers it as a PS/2 or USB mouse. Many new laptops do not. Take a USB mouse with you.
-- No sound, no sleep, no state of the battery, no encryption of files, no password.
+- No sound, no sleep, no state of the battery, **no encryption of files and no password**: whoever has the stick can read everything on it, with your keys for models.
 - The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
 
-**New since 0.9.0**, earlier the same day: the network over USB (0.9.1), and a welcome text that is about this system (0.9.2).
+**Use no older one.** 0.9.0 can write to a swapped stick and to the loader of another system. 0.9.0 to 0.9.3 change a disk that holds another Tailorbird, and in 0.9.3 a program in a stall could write outside of its own memory.
 
-**0.9.3 repairs what can cost files. Whoever uses an older one with USB sticks or a computer with disks of its own should take this one:**
+**What is new since 0.9.3:** about 60 repairs and no new function. Most of the faults were reported by somebody outside the project who read the code of 0.9.3. [What changed](https://github.com/KirtusJ/Tailorbird-OS/blob/main/CHANGES.md), and [what was tried, claim by claim](https://github.com/KirtusJ/Tailorbird-OS/blob/main/acr/1.0.0/README.md).
 
-- A stick that is swapped for another one no longer gets what was meant for the first, and `boot` only writes to the disk the system was started from.
-- The part for files grows with the disk, also when it is already in use. An image that was made larger after its first start stayed at 50 MB.
-- When the disk with the files is taken out, the bar says so, and it goes on when the same one comes back. No program loses an unsaved text because it could not be saved.
-- Fourteen faults that another session found in a review of the whole system: files on sticks, keys that reached the wrong window, JSON, the journal, lengths of messages.
+**Known gaps:**
+
+- A disk with sectors of 4,096 bytes, or a USB disk above 2 TiB, is not used.
+- If two sticks with Tailorbird are connected, it cannot tell which one it came from. Then it saves nothing on either, and the bar says so.
+- Started from a CD, or from a stick that was made with "ISO image", it keeps no files.
+- After two power cuts in a row, a change can appear that was begun and never reported as saved. No file that was reported as saved was lost in the tests.
+- A yes to send bytes to an address holds for each message, up to 64 MiB for the whole work.
+- Whoever sits in your own network can still pretend to be your router.
+- Certificates that were taken back are not noticed.
+- In one of nine rounds of random clicks and keys an earlier build stopped to react. The cause is not known.

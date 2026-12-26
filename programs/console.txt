@@ -2,7 +2,7 @@
 # checkweighman. It is there if /settings/start says "console", and is started then instead of the desk (programs/start.txt).
 #
 # Whoever has this line has the computer. There is no password, as there is none in front of the desk either.
-use os, devices, words, files, stall, talk, journal, net, online
+use os, devices, words, files, stall, talk, journal, net, online, version
 const PORT = 0x3f8
 const C_LINE = 0        # what was typed so far
 const C_LONG = 1
@@ -42,11 +42,23 @@ fn say_line(t, x) {
 fn typed(c, t, b) {
     l = c[C_LINE]
     n = c[C_LONG]
-    if b == 13 or b == 10 { if n == 0 { return 0 } w = copied(l[0 : n]) c[C_LONG] = 0 say_line(t, join("> ", w)) return order(t, trim(w)) }
+    if b == 13 or b == 10 { if n == 0 { return 0 } w = copied(l[0 : n]) c[C_LONG] = 0 say_line(t, join("> ", without_key(w))) return order(t, trim(w)) }
     if b == 8 or b == 127 { if n > 0 { c[C_LONG] = n - 1 } return 0 }
     if b < 32 or n == len(l) { return 0 }
     l[n] = b
     c[C_LONG] = n + 1
+}
+# What is said here stands in the log of the kernel, which others can read. A key does not belong there
+fn without_key(w) {
+    w = trim(w)
+    n = 0
+    if starts(w, "key ") { n = 2 }
+    if starts(w, "server ") { n = 3 }
+    if n == 0 { return w }
+    at = 0
+    while n > 0 and at < len(w) { at = find(w, ' ', at) + 1 while at < len(w) { if w[at] != ' ' { break } at += 1 } n -= 1 }
+    if at >= len(w) { return w }
+    return join(w[0 : at], "...")
 }
 fn order(t, w) {
     e = find(w, ' ', 0)
@@ -76,7 +88,7 @@ fn order(t, w) {
     if c == "gallery" { return say_line(t, gallery_says()) }
     if c == "get" { r = ask(MODELS | M_GET << 8, copied(x), nil, nil) if kind(r) == 1 { say_line(t, "It comes. Type gallery to see how far it is.") } else if kind(r) == 2 { say_line(t, join("! ", r)) } else { say_line(t, "! That is not for programs in here.") } return 0 }
     if w == "lamp" { return say_line(t, lamp_says()) }
-    if w == "version" { return say_line(t, "Tailorbird OS 0.9.3, without a desk") }
+    if w == "version" { return say_line(t, join("Tailorbird OS ", OS_VERSION, ", experimental, without a desk")) }
     if w == "off" or w == "restart" { sleep(SECOND / 5) return host(5, 22, (w == "off") * 2) }
     talk_hears(t, w)
 }

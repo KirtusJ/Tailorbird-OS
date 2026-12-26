@@ -105,7 +105,7 @@ fn lines_only(x) { x = copied(x) for i in 0 .. len(x) { if x[i] < 32 and x[i] !=
 fn talk_looks(t) {
     if t[T_STALL] == 0 { if len(t[T_NEXT]) > 0 { w = t[T_NEXT] t[T_NEXT] = "" return talk_works(t, w) } return 0 }
     q = ask(WEIGH | W_ANSWER << 8, nil, nil, nil)
-    if kind(q) == 2 { if q != t[T_SEEN] { t[T_SEEN] = copied(q) say_line(t, join("? ", q, "  yes, no, or all (everything in the same folder)")) } return 1 }
+    if kind(q) == 2 { if q != t[T_SEEN] { t[T_SEEN] = copied(q) say_line(t, join("? ", q, "  yes, no, or all (everything in that folder)")) } return 1 }
     t[T_SEEN] = ""
     r = host(5, 36, t[T_STALL] & 255)
     if kind(r) == 2 { if get8(r, 0) == 1 and get8(r, 8) == t[T_STALL] >> 8 and get8(r, 24) > 0 { return 0 } }

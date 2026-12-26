@@ -20,6 +20,12 @@ fn fetch(url, way, form, jar) {
         r = one_fetch(o, u, way, form)
         if kind(r) != 2 { return o }
         url = whole_url(url, r)
+        # Out of a place where nobody else can read along, no way leads into the open. And what was sent with a question is for the one it was sent to
+        x = parts_of(url)
+        if kind(x) == 3 {
+            if u[0] and not x[0] { o[H_STATUS] = 0 o[H_TYPE] = "it leads from an address with encryption to one without" return o }
+            if o[H_STATUS] > 306 and way != "GET" and (x[1] != u[1] or x[2] != u[2]) { o[H_STATUS] = 0 o[H_TYPE] = "it wants what was sent to go to somebody else" return o }
+        }
         # what is moved is asked for in the plain way, unless it says otherwise
         if o[H_STATUS] < 307 { way = "GET" form = "" }
     }
@@ -183,12 +189,14 @@ fn gunzip(d) {
     f = d[3]
     at = 10
     if f & 4 { at += 2 + get2(d, at) }
+    if at >= len(d) - 8 { return nil }
     if f & 8 { at = find(d, 0, at) + 1 }
+    if at >= len(d) - 8 { return nil }
     if f & 16 { at = find(d, 0, at) + 1 }
     if f & 2 { at += 2 }
     if at >= len(d) - 8 { return nil }
     n = get4(d, len(d) - 4)
-    if n > MOST { return nil }
+    if n > MOST or n > len(d) * 1032 { return nil }
     return inflate(d[at : len(d) - 8], n)
 }
 

@@ -1,0 +1,47 @@
+# Test: orders whose data begins in the middle of a page, and orders that make no sense (tests/odd_places.py). Disk 1 has the number of each sector in it
+use os, disk, words
+fn read_at(b, at, w) {
+    # w: sectors | place in the buffer << 32
+    k = w & 0xffffffff
+    p = w >> 32
+    for i in 0 .. len(b) / 4096 { set8(b, i * 4096, -1) }
+    r = ask(DISK | READ << 8, 1 | k << 16, at, p)
+    if kind(r) != 1 { return -1 }
+    n = 0
+    for i in 0 .. k { if get8(b, p + i * 512) != at + i or get8(b, p + i * 512 + 504) != at + i { n += 1 } }
+    # and nothing around it
+    if p >= 4096 { if get8(b, (p - 1) / 4096 * 4096) != -1 and p & 4095 != 0 and (p - 1) / 4096 * 4096 + 8 <= p { n += 1000 } }
+    return n
+}
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    sleep(6 * SECOND)
+    b = ask(DISK | BUFFER << 8, nil, nil, nil)
+    ask(DISK | DISKS << 8, nil, nil, nil)
+    n = 0
+    for p in 0 .. 9 { for i in 0 .. 9 {
+        k = "\x01\x07\x08\x09\x0f\x10\x11\x20\xff"[i]
+        r = read_at(b, 1000 + p * 64 + i * 700, k | p * 512 << 32)
+        n += 1
+        if r != 0 { log(join("ODD: read of ", decimal(k), " sectors")) log(join(" to place ", decimal(p * 512), ": wrong ")) log(decimal(r)) log("\n") }
+    } }
+    r = read_at(b, 3000, 1023 | 512 << 32)
+    log(join("ODD: the longest one: wrong ", decimal(r), "\n"))
+    # writes, from place 1536: 20 sectors to 40000
+    for i in 0 .. 20 { for j in 0 .. 64 { set8(b, 1536 + i * 512 + j * 8, 777000 + i) } }
+    r = ask(DISK | WRITE << 8, 1 | 20 << 16, 40000, 1536)
+    log(join("ODD: written ", decimal(kind(r)), "\n"))
+    ask(DISK | FLUSH << 8, 1, nil, nil)
+    # what cannot be: no answer but no
+    k = 0
+    x = 9223372036854775807
+    if kind(ask(DISK | READ << 8, 1 | 8 << 16, x, 0)) == 0 { k += 1 }
+    if kind(ask(DISK | READ << 8, 1 | 8 << 16, x - 3, 0)) == 0 { k += 1 }
+    if kind(ask(DISK | READ << 8, 1 | (x >> 16) << 16, 0, 0)) == 0 { k += 1 }
+    if kind(ask(DISK | READ << 8, 1 | 8 << 16, 0, x - 511)) == 0 { k += 1 }
+    if kind(ask(DISK | READ << 8, 1 | 8 << 16, -8, 0)) == 0 { k += 1 }
+    if kind(ask(DISK | READ << 8, 1 | 8 << 16, 0, -512)) == 0 { k += 1 }
+    log(join("ODD: refused ", decimal(k), " of 6\n"))
+    log(join("ODD: after that wrong ", decimal(read_at(b, 5000, 8)), "\n"))
+    log(join("ODD: end after ", decimal(n), "\n"))
+}

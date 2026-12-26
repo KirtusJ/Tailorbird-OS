@@ -246,6 +246,11 @@ fn narrowed(k: write u64[K], q, p, j) needs q < P, p < P, j <= 8
     return
   link end
     if i == 0 -> done
+    # a folder can be written with / at its end
+    n = y + i
+    n -= 1
+    c = b[n]
+    if c == 47 -> done
     n = x + i
     d = a[n]
     if d == 0 -> done
@@ -289,6 +294,12 @@ fn stall_for(k: read u64[K], p, s) -> u64 needs p < P gives result <= 64
     y = k[i + MEMBERS]
     z = k[i + MEMBERMAX]
     if y >= z -> no
+    # Each start and each end is an entry of the journal. When too many are not on the disk yet, nothing more starts in stalls: otherwise a
+    # program there could push out what the journal says about it. The ends of all that runs by now still find a place
+    y = k[JOURNALED]
+    z = k[DRAINED]
+    y -= z
+    if y > 832 -> no
     return x
   link no
     return 64
@@ -462,15 +473,22 @@ fn judging(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, kee
 fn sealed(keep k: write u64[K], keep t: write u64[T], keep q) -> u64 needs q < P gives result <= 1
     keep b = 0
   link more
+    # its place is made first: if there is no table left for that, the page stays with the receiver, and is not lost
+    r = q << 7
+    root = k[r + ROOT]
+    a = CODE
+    a += b
+    e = walk(k, t, root, a, 1)
+    if e == 0 -> no
     a = b + INPUT
     r = JUDGE << 7
     root = k[r + ROOT]
     e = walk(k, t, root, a, 0)
     if e == 0 -> no
     x = t[e]
-    t[e] = 0
     y = x & PRESENT
     if y == 0 -> no
+    t[e] = 0
     k[PASSED] = x
     uncounted(k, JUDGE, 1)
     # It counts for q, and is never refused: it was there already
@@ -479,7 +497,7 @@ fn sealed(keep k: write u64[K], keep t: write u64[T], keep q) -> u64 needs q < P
     root = k[r + ROOT]
     a = CODE
     a += b
-    e = walk(k, t, root, a, 1)
+    e = walk(k, t, root, a, 0)
     if e == 0 -> no
     x = k[PASSED]
     x &= 0xffffffffff000

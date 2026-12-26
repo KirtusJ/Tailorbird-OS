@@ -4,7 +4,7 @@
 #
 # Whoever comes in here can look at the page about the language, try whether a program compiles, use one shared folder, and propose an
 # application. A proposal is worked on in a stall, and the person decides. There is no tool that decides instead of the person.
-use os, net, files, words, json, stall, make, crypto, http
+use os, net, files, words, json, stall, make, crypto, http, version
 const MCP = 13
 const PORT = 7332
 const S_DOOR = 0        # the number of the listener, or nil
@@ -274,7 +274,7 @@ fn status() {
     t = ""
     a = ask(FILES | SPACE << 8, nil, nil, nil)
     if kind(a) == 2 { t = join(t, "\nfree on the disk: ", decimal(get8(a, 8)), " bytes") }
-    return join("Tailorbird OS 0.9.3\nup for ", decimal(now() / SECOND), " seconds\ncores: ", decimal(host(5, 20, 11)), "\nmemory: ", decimal(host(5, 20, 6) << 12), " bytes", t)
+    return join(join("Tailorbird OS ", OS_VERSION, ", experimental\nup for "), decimal(now() / SECOND), " seconds\ncores: ", decimal(host(5, 20, 11)), "\nmemory: ", decimal(host(5, 20, 6) << 12), " bytes", t)
 }
 fn checked(t) {
     miss = list(1)

@@ -401,9 +401,9 @@ fn upto(n, size) { return (n + size - 1) / size * size }
 # file for UEFI lies there once, and both the partition and the CD point to it. Partitions: 1 for UEFI, 2 a model if there is one, 3 for files
 const SECTOR = 512
 const FIRST = 2048              # where the partition for UEFI starts
-const SMALL = 81920             # its size: 40 MiB, a little more than the least a FAT32 can have
-const MINE = 83968              # where the next one starts
-const LARGE = 98304             # its size: 48 MiB. At the first start it takes the rest of the disk
+const SMALL = 114688            # its size: 56 MiB. `boot` needs room for three systems there for a moment: the one that runs, the one before, the new one
+const MINE = 116736             # where the next one starts
+const LARGE = 65536             # its size: 32 MiB. At the first start it takes the rest of the disk
 const TAIL = 40                 # sectors behind the last one, for the second list of partitions
 
 # o: sectors of the model, its bytes, and what is wanted: 0 all, 1 what is in front of the model, 2 what is behind it
@@ -497,7 +497,7 @@ fn fat(d, at, e) {
     set2(b, 26, 255)
     set4(b, 28, FIRST)
     set4(b, 32, SMALL)
-    size = 632                      # sectors of one table: enough for 80896 clusters, and a number that 4 divides
+    size = 892                      # sectors of one table: enough for 114176 clusters, and a number that 4 divides
     set4(b, 36, size)
     set4(b, 44, 2)
     set2(b, 48, 1)
@@ -548,7 +548,7 @@ fn item(d, at, name, w) {
 
 # ---- The CD (ECMA-119, El Torito 1.0). Its sectors have 2048 bytes, and it leaves the first 16 to the list of partitions
 const CD = 2048
-const EFIAT = 837               # where the file for UEFI lies: cluster 6 of the partition, sector 3348
+const EFIAT = 967               # where the file for UEFI lies: cluster 6 of the partition, sector 3868
 data READTHIS = "Tailorbird OS\r\n\r\nThis stick starts a computer. Switch Secure Boot off in its settings, choose this stick\r\nin its start menu, and wait for the desk.\r\n\r\nWritten to the stick as it is (in Rufus: DD image), the system keeps your files on it.\r\nUnpacked onto it (in Rufus: ISO image), it starts too, but keeps nothing: files are gone\r\nwhen the computer is switched off.\r\n\r\nIt changes no other disk by itself. More: https://github.com/KirtusJ/Tailorbird-OS\r\n"
 fn cd(d, n, last, o) {
     p = 16 * CD

@@ -39,6 +39,7 @@ const PARTMAX = 400             # their names have to fit into 8 KiB: see part_n
 const PARTS = 96256             # 400 records of 8 words: the parts this system came with. Name (4), program, length, machine code, length
 const RANGES = 640              # 64 pairs: memory that programs can get, from frame to frame
 const RANGEEND = RANGES - 1
+const RANGEFROM = RANGES - 2
 const RANGEN = 367              # how many pairs
 const GIVEN = 368                # how many grants were given
 const POOLED = 369              # what is left of the times at which devices spoke up, and how many of them there were

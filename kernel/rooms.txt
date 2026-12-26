@@ -519,7 +519,11 @@ fn record_of(keep k: write u64[K], keep t: write u64[T], keep g: gate, keep p, k
     b += GRANTS
     x = k[b]
     if s == 0 -> right
-    if x == s -> yes
+    if x != s -> no
+    # and of its term: another program may have had this stall before
+    x = k[b + 1]
+    y = k[r + TERM]
+    if x == y -> yes
     -> no
   link right
     x = k[r + RIGHTS]

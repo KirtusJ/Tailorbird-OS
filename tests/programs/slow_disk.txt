@@ -3,7 +3,7 @@ use os, disk, words
 fn try_(b, how, at, k) {
     if how == READ { paste(b, 0, bytes(4096)) }
     t = now()
-    r = ask(DISK | how << 8, 1 | k << 8, at, 0)
+    r = ask(DISK | how << 8, 1 | k << 16, at, 0)
     w = "read "
     if how == WRITE { w = "write " }
     a = "refused"
