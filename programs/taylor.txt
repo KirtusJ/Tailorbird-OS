@@ -60,14 +60,15 @@ fn main() {
     serve(TAYLOR)
     settings(s)
     loop {
-        m = wait(until(s))
-        if kind(m) == 2 { if what(m) >= 0 { answer(s, m) } }
+        hears(s)
         events(s)
         # one line of the script after the other. Each takes its time, and she hears what is said to her in between
         if s[S_AT] < len(s[S_SCRIPT]) { a_line(s) } else { idle(s) }
         if s[S_QUIET] > 0 and now() > s[S_QUIET] { hush(s) }
     }
 }
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn hears(s) { m = wait(until(s)) if kind(m) == 2 { if what(m) >= 0 { answer(s, m) } } }
 fn as_large(s) {
     z = screen_size()
     s[S_WIDTH] = z & 0xffff

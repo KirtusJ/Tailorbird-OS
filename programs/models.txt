@@ -42,13 +42,15 @@ fn main(line, talk, words, key) {
     # for each stall that was given some: its number with its term, and how many words are left
     s[JOBS] = bytes(64 * 16)
     serve(MODELS)
-    loop {
-        m = wait(next_end(s))
-        if kind(m) == 0 { tired(s) continue }
-        w = what(m)
-        if w == -2 { stopped_(s, m) }
-        if w >= 0 { answer(s, m, w) }
-    }
+    loop { turn(s) }
+}
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn turn(s) {
+    m = wait(next_end(s))
+    if kind(m) == 0 { return tired(s) }
+    w = what(m)
+    if w == -2 { stopped_(s, m) }
+    if w >= 0 { answer(s, m, w) }
 }
 fn next_end(s) {
     t = -1

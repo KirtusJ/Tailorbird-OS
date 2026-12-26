@@ -1,0 +1,100 @@
+# Draws the words that the gate shows when the whole system has to stop, and puts them into gate/gate.s. The gate cannot read a font, so it has them as
+# a picture. Run it after every change of these words, of the font, or of lib/font.txt:
+#   python3 tests/last_message.py HUMBOLDT make      which only lays lib/font.txt and lib/words.txt beside it and starts it
+# With `check` instead of `make` it changes nothing, and says whether gate/gate.s has what it would write.
+use font, words
+# (what is read is named from here, what is written from the folder that --write names)
+const WIDE = 640        # as `stopped` in gate/gate.s expects them
+const HIGH = 222
+const DIGIT = 12
+const DIGITS_HIGH = 22
+data HEAD = "Tailorbird has stopped"
+# A line with nothing in it is half a line of room
+data WORDS = "The innermost part of the system made a fault and cannot go on safely.\nWhat you had not saved is lost.\n\nHold the power button until the computer is off. Then start it again.\n\nTo report this, take a photo of the screen. These numbers say what happened:\n"
+data FROM = "# What `stopped` shows"
+data UNTIL = "PANICKED: "
+fn main(how) {
+    g = read("gate/gate.s")
+    if kind(g) != 2 { return "gate/gate.s is not there\n" }
+    a = line_with(g, FROM)
+    b = line_with(g, UNTIL)
+    if a < 0 or b < a { return "gate/gate.s has no place for the words\n" }
+    p = bytes(WIDE * HIGH)
+    ok = line(p, WIDE, face_("SemiBold", 28), three(0, 30, HEAD))
+    f = face_("Regular", 18)
+    y = 68
+    at = 0
+    while at < len(WORDS) {
+        e = find(WORDS, '\n', at)
+        if e == at { y += 12 } else { ok = ok and line(p, WIDE, f, three(0, y, WORDS[at : e])) y += 27 }
+        at = e + 1
+    }
+    q = bytes(DIGIT * 16 * DIGITS_HIGH)
+    f = font(read("assets/fonts/IBMPlexMono-Regular.ttf"), 17, bytes(1200000))
+    for i in 0 .. 16 { ok = ok and line(q, DIGIT * 16, f, three(i * DIGIT + 1, 17, "0123456789abcdef"[i : i + 1])) }
+    if not ok { return "a line is too long, or goes over the edge\n" }
+    o = join(FROM, ": 2 bits for each point, the lowest first. 640 x 222 points of text, then the 16 digits, 12 x 22 points each, side by side.\n# Made by tools/last_message.txt from the fonts of the system\n.balign 8\nLASTWORDS:\n")
+    o = join(o, packed(p), join("DIGITS:\n", packed(q)))
+    if how == "make" {
+        if kind(write("gate.s", join(g[0 : a], o, g[b : len(g)]))) == 0 { return "gate/gate.s could not be written\n" }
+        return "gate/gate.s has the words\n"
+    }
+    if g[a : b] == o { return "the same\n" }
+    return "gate/gate.s has other words than this would write\n"
+}
+fn three(x, y, t) { l = list(3) l[0] = x l[1] = y l[2] = t return l }
+fn face_(n, size) { return font(read(join("assets/fonts/IBMPlexSans-", n, ".ttf")), size, bytes(1200000)) }
+fn line_with(g, t) { i = 0 while i + len(t) <= len(g) { if g[i : i + len(t)] == t { return i } i = find(g, '\n', i) + 1 } return -1 }
+# Writes w[2] into p, which has `wide` points in a line, from x w[0] on. y w[1]: where most letters stand. 0 if something goes over the edge
+fn line(p, wide, f, w) {
+    x = w[0] * 64
+    t = w[2]
+    for i in 0 .. len(t) {
+        at = letter(f, t[i], x >> 4 & 3)
+        if at == 0 { return 0 }
+        if t[i] > 32 { if not one(p, wide, f[F_SHEET][at : len(f[F_SHEET])], x >> 6 | w[1] << 32) { return 0 } }
+        x += get2(f[F_SHEET], at)
+    }
+    return x <= wide * 64
+}
+fn one(p, wide, s, xy) {
+    w = get2(s, 6)
+    h = get2(s, 8)
+    x = (xy & 0xffffffff) + get2(s, 2) - 256
+    y = (xy >> 32) - (get2(s, 4) - 256)
+    if x < 0 or y < 0 or x + w > wide or (y + h) * wide > len(p) { return 0 }
+    for j in 0 .. h { for i in 0 .. w {
+        k = (y + j) * wide + x + i
+        v = p[k] + s[10 + j * w + i]
+        if v > 255 { v = 255 }
+        p[k] = v
+    } }
+    return 1
+}
+# 4 points in a byte, 40 bytes in a line of the text
+fn packed(p) {
+    o = ""
+    for r in 0 .. len(p) / 160 {
+        l = "    .byte "
+        for i in 0 .. 40 {
+            v = 0
+            for k in 0 .. 4 { v = v | (p[r * 160 + i * 4 + k] * 3 + 127) / 255 << k * 2 }
+            if i > 0 { l = join(l, ", ") }
+            l = join(l, decimal(v))
+        }
+        o = join(o, l, "\n")
+    }
+    # what is left of the digits
+    n = len(p) / 160 * 160
+    if n < len(p) {
+        l = "    .byte "
+        for i in 0 .. (len(p) - n) / 4 {
+            v = 0
+            for k in 0 .. 4 { v = v | (p[n + i * 4 + k] * 3 + 127) / 255 << k * 2 }
+            if i > 0 { l = join(l, ", ") }
+            l = join(l, decimal(v))
+        }
+        o = join(o, l, "\n")
+    }
+    return o
+}

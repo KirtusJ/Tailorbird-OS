@@ -1,8 +1,10 @@
-# 1.1-draft2: 1.0.0 and `round-2` in one image
+# 1.1-draft3: 1.0.0 and `round-2` in one image
 
 A draft for trying out, made on 25 December 2026. It is not released, and nobody but the session that made it has read it. Everything ran in emulated computers (QEMU 8.2.2, without hardware support), never on a real one.
 
 Kirtus Justus tried 1.1-draft1 in QEMU on Windows the same evening. The room for files "worked as expected". He found three faults, and looking for more of their kind brought two others. All five are repaired in 1.1-draft2: S12 to S16 in [the findings](../round-2/findings.md). S17 there is a question of the checkweighman that names the address now. He has not tried 1.1-draft2 yet.
+
+1.1-draft3 was made on 26 December 2026 by another session. It adds what a person reads when something stops: S18 to S23. No line of the kernel was changed for it.
 
 **Why:** 1.0.0 had the repairs and none of the new things. `round-2` had the new things and none of the repairs. Kirtus Justus had asked for both. He also saw that 1.0.0 still had no room for models after its image was made larger.
 

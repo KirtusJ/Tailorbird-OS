@@ -8,6 +8,7 @@ const LEVEL_ = 3
 const NUMBER_ = 4       # of the process
 const TIMES_ = 5        # so many times it was started in a row
 const SINCE_ = 6        # when
+const WHY_ = 7          # what it is told when it starts, or nil
 fn main() {
     clock_set()
     # Without chance in the processor it is gathered from the moments at which the timer comes. Nobody else begins before there is enough
@@ -45,11 +46,21 @@ fn main() {
     d = read("/settings/start")
     if kind(d) == 2 { if starts(d, "console") { l[11] = service("console", ALLRIGHTS, 1 << 27, 1) l[13] = service("none", 0, 1 << 20, 1) } }
     for i in 11 .. 14 { if l[i][NAME_] != "none" { launch(l[i]) } }
-    loop {
-        m = wait(now() + 5 * SECOND)
-        if kind(m) == 0 { hung(l) continue }
-        if what(m) == -2 { for i in 0 .. 16 { if l[i][NUMBER_] > 0 { if ended_in(m, l[i][NUMBER_]) { once_more(l[i]) } } } }
-    }
+    loop { turn(l) }
+}
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn turn(l) {
+    m = wait(now() + 5 * SECOND)
+    if kind(m) == 0 { return hung(l) }
+    if what(m) == -2 { for i in 0 .. 16 { if l[i][NUMBER_] > 0 { if ended_in(m, l[i][NUMBER_]) { if i == 0 { blind(l) } once_more(l[i]) } } } }
+}
+# The part for the screen has stopped, and every window with it. The desk would find out only when it draws the next time, and nobody could do
+# anything until then. So it begins again at once, and says what happened. So does Taylor
+fn blind(l) {
+    if l[11][NAME_] != "desk" { return 0 }
+    l[11][WHY_] = "screen"
+    if l[11][NUMBER_] > 0 { host(5, 8, l[11][NUMBER_]) }
+    if l[13][NUMBER_] > 0 { host(5, 8, l[13][NUMBER_]) }
 }
 # A service that computes for half a minute and hears nobody meanwhile is stopped, and with that started again.
 fn hung(l) {
@@ -58,7 +69,7 @@ fn hung(l) {
     for i in 0 .. 11 { p = l[i][NUMBER_] if p > 0 { if get8(row_in(t, p), L_BUSY) > 30 * SECOND { log(l[i][NAME_]) log(" does not answer\n") host(5, 8, p) } } }
 }
 fn service(name, rights, memory, level) {
-    s = list(7)
+    s = list(8)
     s[NAME_] = name
     s[RIGHTS_] = rights
     s[MEMORY_] = memory
@@ -68,7 +79,9 @@ fn service(name, rights, memory, level) {
     return s
 }
 fn launch(s) {
-    o = options(s[NAME_], s[RIGHTS_], s[MEMORY_], none())
+    x = none()
+    if kind(s[WHY_]) == 2 { x = one(s[WHY_]) s[WHY_] = nil }
+    o = options(s[NAME_], s[RIGHTS_], s[MEMORY_], x)
     if s[NAME_] == "mcp" { paste(o, 64, "/shared") paste(o, 128, "/shared") }
     set4(o, 24, s[LEVEL_])
     set4(o, 28, 1)
