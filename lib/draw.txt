@@ -297,6 +297,23 @@ fn stretched_copy(c, d, b, xy) {
     dy = (bh(r) << 16) / bh(q)
     stretch(c, plain(d), t, list_of4(bx(r) << 16, by(r) << 16, dx, dy))
 }
+# All of c is covered with picture p: cut from its middle, as large as it has to be so that nothing of c stays empty
+fn covering(c, p) {
+    w = bw(c[C_SIZE])
+    h = bh(c[C_SIZE])
+    pw = bw(p[C_SIZE])
+    ph = bh(p[C_SIZE])
+    k = smaller((pw << 16) / w, (ph << 16) / h)
+    x = (pw << 16) - w * k >> 1
+    y = (ph << 16) - h * k >> 1
+    while k >= 131072 {
+        p = halved(p)
+        k = k >> 1
+        x = x >> 1
+        y = y >> 1
+    }
+    stretch(c, p, c[C_SIZE], list_of4(x, y, k, k))
+}
 fn list_of4(a, b, d, e) { l = list(4) l[0] = a l[1] = b l[2] = d l[3] = e return l }
 # Picture p in box b of c. v: which place of it comes to the corner of b, and how far it goes on with each point of the screen, x and y, all in
 # 1/65536 points of p. It goes over smoothly, or stays in squares if a point of p has more than 3 of the screen

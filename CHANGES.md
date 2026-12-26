@@ -4,6 +4,7 @@ Newest first. "Tried" means in emulated computers, by ourselves. Nothing here ra
 
 | Version | Commit | `tailorbird.iso`, SHA-256 | Where it can be had |
 |---|---|---|---|
+| 1.1-draft2 | not released | see [its page](acr/joined/README.md) | the draft below, with repairs for what was found in it on the first evening |
 | 1.1-draft1 | not released | see [its page](acr/joined/README.md) | a draft to try: 1.0.0, `round-2` and the repaired Macaw in one |
 | **1.0.0, experimental** | tag `v1.0.0` | `dfa096728f6acfa95bd00d0d1b0fb945e3faf787e04d38e3271dd8a859a20461` | on `main`, and as a [release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v1.0.0), also with Qwen 9B |
 | 0.9.4 | `eec5991` | `0dbb2642c07d6a380ace1daed218ed84c89cf10a6803f76a948ac730ff58e357` | never published. Its repairs are in 1.0.0 |

@@ -32,6 +32,9 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `image_with.sh HUMBOLDT KERNEL tests/programs/odd_places.txt OUT`, then `odd_places.py OUT [KIND]` | orders for a disk that nobody should give: places near the largest number, and memory that begins inside a page |
 | the same with `card_swap.txt`, then `card_swap.py OUT` | a card is changed just before everything is made safe. **The emulator gives the reason twice, so this passes without the repair too** |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/doors.txt OUT`, then `net_doors.py OUT` | closed doors, names with a point at the end, names that lead home, and answers nobody asked for. This file plays the network |
+| `saving.py FILE.iso [web or others]` | saving as a person does it, in Surfbird, Mockingbird, Drawing, Macaw and the Terminal. Everything is copied to a stick, and mtools reads it: is it what the server gave? Also without room, over a name that is taken, and with Cancel |
+| `backdrop.py FILE.iso [WIDExHIGH ...]` | the picture behind the windows, looked at all the time: at the start, after each change between light and dark, and when somebody does it seven times in a second |
+| `image_with.sh HUMBOLDT KERNEL tests/programs/windows_seen.txt OUT`, then `openings.py OUT [WORDS]` | how many windows are there after somebody clicked the same thing again and again? Also with one that is put away, was stopped, or is about to close, and with a file that is open already |
 | `slow_end.py FILE.iso [RATE]` | an image that was made larger on a computer that fills it with zeros first, as Windows does. Also stopped in the middle of it |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
 | `shop.py HUMBOLDT KERNEL` | a shop that this file plays: 16 packages, most of them wrong in some way. Installing, updating, going back, uninstalling, stopping, downloads that break, lists that are old or none, and a program that tries to get out of its folder. 57 answers are compared |
@@ -43,7 +46,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `with_model.sh HUMBOLDT KERNEL MODEL OUT [console]`, then `lamp_talk.py OUT [MEMORY] [CORES] [SECONDS]` | a release with a model inside, and a conversation with it. Needs KVM, or much patience |
 | `lamp_rows.py`, `lamp_parts.py`, `lamp_model.py CANARY MODEL.gguf` | what calculates the model on this computer, beside llama.cpp and beside a calculation without rounding. `lamp_parts` has nine planted faults |
 | `network_wall.py IMAGE` | a knock at a closed port gets no answer |
-| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 44 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
+| `console.sh HUMBOLDT KERNEL OUT`, then `talk.py OUT [WORDS]` | 45 conversations with Tailorbird in lines, with a stand-in for a model that uses tools, makes mistakes, breaks off, asks back, or wants what it must not have. Tools of others over MCP, the journal, trials that fail. Both interfaces, both voices. `DISK=nvme`, `ahci` or `usb`: the disk it starts from |
 | `greedy.sh HUMBOLDT KERNEL` | sixteen kinds of greedy programs, four of each at once, and the longest time others have to wait |
 | `hall.sh HUMBOLDT KERNEL` | the functions in Canary that all programs share: results, speed, and 22 wrong calls |
 | `twice.sh HUMBOLDT KERNEL` | a server that answers the same message twice: three who ask and two who have nothing to do with it all come to their end |
@@ -62,6 +65,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | | |
 |---|---|
 | `links.py` | does every link in the documents lead somewhere? |
+| `rights.py [show]` | what each program can come to ask for, read from its text, against the rights it is started with. The kernel ends a program that asks for more |
 | `allowed.py HUMBOLDT` | which question a yes answers: more than 11,000, against a second reading, and planted faults |
 | `shelf_alone.py HUMBOLDT` | four things that the file system has to refuse or clean up, on a small disk in memory |
 | `kernel/heap.py CANARY` | does an answer of the kernel ever land outside of the memory of whoever asked? |

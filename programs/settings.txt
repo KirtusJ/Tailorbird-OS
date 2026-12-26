@@ -37,8 +37,13 @@ fn main(view) {
     s[S_RULES] = read(RULES)
     if kind(s[S_RULES]) != 2 { s[S_RULES] = "" }
     s[S_SAYS] = ""
-    while step(g, now() + SECOND * (5 - 4 * (s[S_VIEW] == V_NET))) { picture(g, s) }
+    while step(g, now() + SECOND * (5 - 4 * (s[S_VIEW] == V_NET))) {
+        # it is open already, and somebody wants another page
+        if g[G_EVENT] == E_TOLD { w = ask(DESK | WORD << 8, nil, nil, nil) if kind(w) == 2 { turn_to(g, s, page_called(w)) } }
+        picture(g, s)
+    }
 }
+fn turn_to(g, s, i) { if i != s[S_VIEW] { s[S_VIEW] = i s[S_ROLL] = 0 s[S_LONG] = 0 s[S_SAYS] = "" g[G_FIELD] = 0 } }
 fn page_called(w) {
     at = 0
     for i in 0 .. V_ABOUT + 1 { e = find(WORDS_, 0, at) if WORDS_[at : e] == w { return i } at = e + 1 }
@@ -76,7 +81,7 @@ fn pages(g, s) {
         r = box(8, 12 + i * 38, w - 16, 34)
         if i == s[S_VIEW] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
         left(c, box(20, by(r), 10, 34), VIEWS[at : e], tint(g, T_INK))
-        if clicked(g, r) { s[S_VIEW] = i s[S_ROLL] = 0 s[S_LONG] = 0 s[S_SAYS] = "" g[G_FIELD] = 0 again(g) }
+        if clicked(g, r) { turn_to(g, s, i) again(g) }
         at = e + 1
     }
 }

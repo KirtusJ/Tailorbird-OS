@@ -17,5 +17,5 @@ can read them, copy them, and change the copies.
 
 If the bar says that files will not be kept, they are gone when you shut down.
 
-This is 1.1-draft1, a draft: 1.0.0 with the new look and programs. It is
+This is 1.1-draft2, a draft: 1.0.0 with the new look and programs. It is
 EXPERIMENTAL, and so far it ran only in emulated computers. Do not keep the only copy of anything here.

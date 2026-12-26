@@ -2,7 +2,7 @@
 
 Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, late in the evening UTC, with 1.0.0. Delete what is no longer true. What changed from version to version stands in [CHANGES.md](CHANGES.md).
 
-**1.0.0 is a baseline, experimental and waiting for testing** (Kirtus Justus, 25 December 2026). It has the repairs of 0.9.4, which was never published, and those that a second reading asked for: [the review](acr/1.0.0/README.md). They are joined with `round-2` in the draft 1.1-draft1: [what it has and what not](acr/joined/README.md). **[Gaps, decisions and the next steps, in order](acr/1.0.0/Gap.md).**
+**1.0.0 is a baseline, experimental and waiting for testing** (Kirtus Justus, 25 December 2026). It has the repairs of 0.9.4, which was never published, and those that a second reading asked for: [the review](acr/1.0.0/README.md). They are joined with `round-2` in the draft 1.1-draft2: [what it has and what not](acr/joined/README.md). **[Gaps, decisions and the next steps, in order](acr/1.0.0/Gap.md).**
 
 **In work, not on `main`:** what comes after 1.0.0, on the branch `round-2`, with [its own review](acr/round-2/README.md). Branches `round-2-…` belong to helpers of that round.
 

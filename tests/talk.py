@@ -189,7 +189,12 @@ def bad_servers(t=None):
 @case
 def the_official_sdk(t=None):
     'a server made with the package mcp, in which nothing was written here'
-    import subprocess; q = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/partner_sdk.py', '8083'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(4)
+    import subprocess; q = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/partner_sdk.py', '8083'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # it is slow to begin when the computer has other work
+    import socket
+    for _ in range(300):
+        try: socket.create_connection(('127.0.0.1', 8083), 1).close(); break
+        except OSError: time.sleep(.1)
     try:
         for use, want in (('tools sdk', 'add: Adds two numbers'), ('call sdk add {"a": 19, "b": 23}', '42'), ('call sdk greet {"name": "Søren"}', 'Moin, Søren!'), ('call sdk broken {}', 'did not work'), ('call sdk add {"a": "x"}', 'did not work')):
             t = Talk('sdk: ' + use, [f'USE: {use}\n', 'Good.\n']); t.say('server sdk http://10.0.2.2:8083/mcp'); t.see('^kept'); t.say('go'); t.asks('May Tailorbird'); t.say('yes'); t.see('^Good'); r = talks(Q(1))[-1]; t.check(want in r, r)
@@ -232,6 +237,11 @@ def a_trial_that_fails(t=None):
 def a_short_script(t=None):
     'a program of 31 bytes or less is a program, and not the name of one'
     t = Talk('a short script', [piece('script', 'Hello', 'fn main() { put("hello") }')]); t.say('a script that says hello'); t.see('wrote: hello'); t.asks('Put '); t.check(len(M.asked) == 1, 'it was asked again'); t.say('no'); t.see('^! ')
+@case
+def without_a_model(t=None):
+    'what comes from the kits. A letter and a calendar have a date in them, and their program had no right to ask for the time: it was stopped'
+    for w, r in (('write a letter to the bank', 'bank'), ('make a calendar for this month', '20[2-9][0-9]'), ('a timer for tea', 'fn main')):
+        t = Talk('without a model: ' + w, model=''); t.say(w); t.asks('Put '); t.say('yes'); m = t.see(r'^\+ (/\S+)'); f = m and m.group(1); x = t.file(f + '/source.txt' * f.startswith('/apps/')) if f else ''; t.check(re.search(r, x), f'{f}: {x[:200]}'); t.check(not re.search(r'stopped: 39', v.log()), 'a program was stopped')
 @case
 def a_mark_that_is_none(t=None):
     'what a model says its tool should get is no JSON. The model hears that, and the checkweighman goes on'

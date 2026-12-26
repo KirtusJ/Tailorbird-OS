@@ -1,19 +1,19 @@
 # The programs a person can start: name | title | what it is, and what one does with it | what it may do beside having windows | memory in MiB
 # The words up to the first full stop stand below its picture in the list of programs, so they have to be short; all of it is shown for the chosen one.
-# files: all files. own: only the file it is given. net: the network. sees: all processes. space: how full the disk is. start: other programs with no
-# more rights than its own. models: it can ask a model. stalls: opens and stops them. mcp: its token. programs: power 6 of the language. manages: settings, and programs in windows with the rights of this list.
-tailorbird|Tailorbird|AI assistant. Say what you need, watch it being made, and decide whether to keep it|files manages sees stalls|256
-gallery|AI models|Add or remove. Download an AI model to this computer, or connect to one on the internet|net manages models|64
+# files: all files. own: only the file it is given. saves: it writes to the file that a person chose for it, and reads none. net: the network. sees: all processes. space: how full the disk is. start: other programs with no
+# more rights than its own. single: it has one window, and starting it again brings that to the front. models: it can ask a model. stalls: opens and stops them. mcp: its token. programs: power 6 of the language. manages: settings, and programs in windows with the rights of this list.
+tailorbird|Tailorbird|AI assistant. Say what you need, watch it being made, and decide whether to keep it|files manages sees stalls single|256
+gallery|AI models|Add or remove. Download an AI model to this computer, or connect to one on the internet|net manages models single|64
 files_|Files|Your documents. Open, copy, rename and delete files, also on USB sticks|files manages start|128
-web|Surfbird|Web browser. Open websites and search the internet|net start|512
+web|Surfbird|Web browser. Open websites and search the internet|net start saves|512
 text|Mockingbird|Text editor. Write notes, letters and programs|own runs|256
 macaw|Macaw|Image editor. Paint, and change photos with layers, filters and letters|own models|1024
 pictures|Pictures|Photo viewer. Look at photos and other images|own|512
 drawing|Drawing|Sketch pad. Draw freely with the mouse or the trackpad|own|256
-calculator|Calculator|Do sums. Calculate with whole numbers and fractions||32
-clock|Clock|Time and dates. A clock, a calendar and a stopwatch||32
-ice|Thin Ice|Puzzle game. Cross the ice before it breaks||64
+calculator|Calculator|Do sums. Calculate with whole numbers and fractions|single|32
+clock|Clock|Time and dates. A clock, a calendar and a stopwatch|single|32
+ice|Thin Ice|Puzzle game. Cross the ice before it breaks|single|64
 terminal|Terminal|Type commands. For people who know commands: files, programs, network and more|files net sees start manages programs stalls|512
-monitor|Task Manager|What is running. See how much memory and processor time each program uses, and end one that hangs|sees|64
-settings|Settings|Change how it works. Screen, keyboard, time, network and security|files net manages mcp|64
-guide|Guide|Help. How to use this system, step by step|system|128
+monitor|Task Manager|What is running. See how much memory and processor time each program uses, and end one that hangs|sees single|64
+settings|Settings|Change how it works. Screen, keyboard, time, network and security|files net manages mcp single|64
+guide|Guide|Help. How to use this system, step by step|system single|128

@@ -25,6 +25,7 @@ fn look(g, s, name) {
     d = read(name)
     s[S_SAYS] = "This cannot be read"
     if kind(d) != 2 { return 0 }
+    ask(DESK | HOLDS << 8, name, nil, nil)
     ask(SCREEN | TITLE << 8, g[G_WINDOW], name, nil)
     if kind(s[S_P]) == 3 { stale(s[S_P], 1) }
     s[S_P] = nil

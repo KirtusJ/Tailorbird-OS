@@ -7433,7 +7433,7 @@ fn ma_open(s, name) {
     ma_fit(s)
     return 1
 }
-fn ma_name_is(s, name) { s[mc_W_NAME] = join(name) }
+fn ma_name_is(s, name) { s[mc_W_NAME] = join(name) ask(DESK | HOLDS << 8, name, nil, nil) }
 fn ma_place_in(s, name) {
     if mc_width(s[mc_W_M]) == 0 { return ma_open(s, name) }
     ma_untry(s)

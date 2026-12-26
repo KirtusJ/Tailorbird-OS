@@ -9,19 +9,7 @@ fn main(name, wide, high) {
     p = picture_of(d, 0)
     if kind(p) != 3 { return nil }
     c = canvas(bytes(w * h * 4), w, w, h)
-    # as large as it has to be so that nothing of the screen stays empty
-    pw = bw(p[C_SIZE])
-    ph = bh(p[C_SIZE])
-    k = smaller((pw << 16) / w, (ph << 16) / h)
-    x = (pw << 16) - w * k >> 1
-    y = (ph << 16) - h * k >> 1
-    while k >= 131072 {
-        p = halved(p)
-        k = k >> 1
-        x = x >> 1
-        y = y >> 1
-    }
-    stretch(c, p, c[C_SIZE], list_of4(x, y, k, k))
+    covering(c, p)
     put(c[C_BUF])
     return 0
 }

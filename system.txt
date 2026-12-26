@@ -57,7 +57,11 @@ file trash.icon assets/icons/trash.icon
 file wallpaper/day.jpg assets/wallpaper/day.jpg
 file wallpaper/night.jpg assets/wallpaper/night.jpg
 file wallpaper/day-1920.jpg assets/wallpaper/day-1920.jpg
+file wallpaper/day-1280.jpg assets/wallpaper/day-1280.jpg
+file wallpaper/day.soft assets/wallpaper/day.soft
 file wallpaper/night-1920.jpg assets/wallpaper/night-1920.jpg
+file wallpaper/night-1280.jpg assets/wallpaper/night-1280.jpg
+file wallpaper/night.soft assets/wallpaper/night.soft
 file mockingbird/mark24.sprite brand/mockingbird/system/mark24.sprite
 file mockingbird/mark44.sprite brand/mockingbird/system/mark44.sprite
 file mockingbird/mark96.sprite brand/mockingbird/system/mark96.sprite

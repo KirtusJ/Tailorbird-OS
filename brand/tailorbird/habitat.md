@@ -29,13 +29,15 @@ Bird and coal share this land: in the valley of the Damodar lie the coalfields o
 
 ## How it is made
 
-[`make/habitat.py`](../make/habitat.py) draws it from numbers: 3840 × 2400 points, and the same bytes each time.
+[`make/habitat.py`](../make/habitat.py) draws it from numbers: 3840 × 2400 points, and the same bytes each time. [`make/smaller.py`](../make/smaller.py) makes the last two kinds from the masters.
 
 | File | For |
 |---|---|
 | [`habitat-day.png`](habitat-day.png), [`habitat-night.png`](habitat-night.png) | the masters |
 | [`day.jpg`](../../assets/wallpaper/day.jpg), [`night.jpg`](../../assets/wallpaper/night.jpg) | the system, on large screens |
 | [`day-1920.jpg`](../../assets/wallpaper/day-1920.jpg), [`night-1920.jpg`](../../assets/wallpaper/night-1920.jpg) | the system, on screens up to 1920 points wide (`--width 1920`). They are read in a quarter of the time |
+| [`day-1280.jpg`](../../assets/wallpaper/day-1280.jpg), [`night-1280.jpg`](../../assets/wallpaper/night-1280.jpg) | the system, on screens up to 1280 × 800, such as the one of QEMU |
+| `day.soft`, `night.soft` beside them | 120 × 75 points without any packing. The desk shows them, stretched, until the picture is read |
 
 Cut it from the middle. The bird and the nest stay whole on screens from 4:3 to 21:9. The top and the middle are calm, because windows lie there. `python3 tests/habitat.py HALL.humboldt` looks whether all of this is so.
 

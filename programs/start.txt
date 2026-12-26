@@ -40,7 +40,7 @@ fn main() {
         sleep(10000000)
         n += 1
         if n > 500 and not is_there(row_in(listing(), l[3][NUMBER_])) { break }
-        if n == 200 and host(5, 26, SCREEN) { shown = begin("patience", options("patience", SYSTEM | TIMES | SEES | 1 << 8 + SCREEN | 1 << 8 + FILES, 1 << 27, none())) }
+        if n == 200 and host(5, 26, SCREEN) { shown = begin("patience", options("patience", SYSTEM | TIMES | SEES | 1 << 8 + SCREEN | 1 << 8 + DESK | 1 << 8 + FILES, 1 << 27, none())) }
     }
     d = read("/settings/start")
     if kind(d) == 2 { if starts(d, "console") { l[11] = service("console", ALLRIGHTS, 1 << 27, 1) l[13] = service("none", 0, 1 << 20, 1) } }

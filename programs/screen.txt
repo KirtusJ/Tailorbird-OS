@@ -472,6 +472,7 @@ fn place_window(s, i, b, w) {
     }
     if how == LARGE { return enlarge(s, i) }
     if how == ASKCLOSE { return post(s, i, E_CLOSE) }
+    if how == TELL { if boss { post(s, i, E_TOLD) } return 0 }
     if kind(b) != 1 { return 0 }
     resize(s, i, b)
 }
