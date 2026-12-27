@@ -190,7 +190,7 @@ fn her_place(s) {
     l = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
     if kind(l) != 2 { return 0 }
     at = 0
-    while at < len(l) { if l[at] == s[S_G][G_WINDOW] { b = get8(l, at + 56) return xy(bx(b) + 175, by(b) + 230) } at += 64 }
+    while at < len(l) { if l[at] == s[S_G][G_WINDOW] { b = coarser_box(get8(l, at + 56), s[S_G][G_C][C_SCALE]) return xy(bx(b) + 175, by(b) + 230) } at += 64 }
     return 0
 }
 fn begin_work(s, w) {

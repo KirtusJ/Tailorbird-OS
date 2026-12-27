@@ -14,6 +14,9 @@ const COMING = 10       # file a will have b bytes. 1, or nil: there is no room,
 const PIECE_OF = 11     # the next bytes, a. Each piece but the last has a multiple of 4096 bytes. How many there are now
 const COMPLETE = 12     # that was the last one
 const STARTED_FROM = 13 # the disk with the system that runs, as a folder in /disks, or nil if that is not certain
+const VOLUMES = 14      # the other disks and sticks: a line for each, name|kind|what the disk calls itself|bytes in all|bytes free|format|1 if it can be taken out. kind: 0 its files can be
+                        # used, in /disks/NAME, 1 a part that starts another system, 2 the part this system came from, 3 its format is unknown here
+const EJECT = 15        # stick a, by its name: everything is written, and it is not used any more until it is plugged in again. 1 if it may be taken out
 const A_FILE = 1
 const A_FOLDER = 2
 fn list_of(name) { l = ask(FILES | LIST << 8, name, nil, nil) if kind(l) != 2 { return "" } return l }

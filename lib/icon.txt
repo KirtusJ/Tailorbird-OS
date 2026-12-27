@@ -4,6 +4,7 @@
 use draw, font
 
 fn icon(c, d, b) {
+    if c[C_SCALE] != 4 { b = real(c, b) c = plain(c) }
     f = list(15)
     f[F_ROW] = bw(b) + 2
     f[F_COVER] = bytes((bw(b) + 2) * bh(b) * 4)

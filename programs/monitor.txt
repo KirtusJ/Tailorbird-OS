@@ -9,7 +9,7 @@ const S_CHOSEN = 5      # number and serial, or 0
 const S_AT = 6
 const S_ALL = 7
 fn main() {
-    g = ui("System", 640, 480, 0)
+    g = ui("Task Manager", 640, 480, 0)
     s = list(8)
     s[S_VIEW] = 0
     s[S_LAST] = bytes(1024)

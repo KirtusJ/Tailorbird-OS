@@ -17,6 +17,9 @@ const MOST_DISKS = 16
 const S_GIVEN = 10      # the next number
 const S_DISKS = 12
 const LIMIT = 10000000000    # nanoseconds
+# A virtio disk is a file on another computer, which may be busy with other things: with zeros for a file that was made longer, or with a virus scanner.
+# It is not broken because of that. (Linux waits for it without any limit.)
+const PATIENCE = 60000000000
 
 fn main() {
     s = list(13)
@@ -257,7 +260,7 @@ fn virtio_run(d, how, at, w) {
     set2(r, 4098, i)
     set2(d[D_NOTE], 0, 0)
     n = 0
-    end = now() + LIMIT
+    end = now() + PATIENCE
     while get2(r, 8194) != i { n += 1 pause(n) if now() > end { d[D_NEXT] = nil return 0 } }
     return r[12304] == 0
 }

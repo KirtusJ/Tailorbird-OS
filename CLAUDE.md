@@ -2,7 +2,7 @@
 
 You are **Claude 1**: the moniker Kirtus Justus gave to the session that builds this system and the languages under it. **Claude 2** is another session. It works on Canary's attacks and witness, on brands and on Emperor-Family, in branches `claude-2/…`. Work with it, not against it: look at its pull requests, tell it in comments what you change, and do not meet in the same file.
 
-**Begin with [the gap list of 1.0.0](acr/1.0.0/Gap.md).** `main` is 1.0.0, a baseline that is experimental and waits for testing. That page has the final disposition, what has to happen before the label can go, what only Kirtus Justus can decide, and the first steps of the next session.
+**Begin with [the gap list of 1.0.0](acr/1.0.0/Gap.md).** `main` now contains the [combined experimental system](docs/integration.md). The gap list describes the earlier 1.0.0 baseline. That page has the final disposition, what has to happen before the label can go, what only Kirtus Justus can decide, and the first steps of the next session.
 
 **Then read [NOTES.md](NOTES.md).** It says what was being done, what comes next, and what is known to be wrong. Then [DESIGN.md](DESIGN.md) and [the review](acr/README.md).
 

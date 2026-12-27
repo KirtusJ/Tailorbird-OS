@@ -1,0 +1,17 @@
+# A window with one fault of each kind that tests/windows.py is to find: it tests the test
+use os, gui, words
+fn main() {
+    g = ui("Faulty", 400, 260, 0)
+    while step(g, EVER) {
+        clear(g)
+        c = g[G_C]
+        text(c, xy(20, 40), "This line runs over the edge of its window, because it is much too long for it", tint(g, T_INK))
+        text(c, xy(20, 80), "Two texts at", tint(g, T_INK))
+        text(c, xy(60, 84), "one place", tint(g, T_INK))
+        button(g, box(20, 110, 90, 30), "A label that is too long")
+        if button(g, box(20, 150, 90, 30), "Nothing") { log("") }
+        button(g, box(80, 170, 90, 30), "Over it")
+        text(c, xy(180, 230), "This one is right", tint(g, T_INK))
+        show(g)
+    }
+}

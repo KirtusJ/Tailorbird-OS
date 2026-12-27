@@ -1,0 +1,29 @@
+# Test: writes down each change in the list of windows, and in two files. tests/openings.py uses the system meanwhile and reads that.
+use os, words, files, screen
+fn told(w, d) { d = copied(d) for i in 0 .. len(d) { if d[i] < 32 { d[i] = '~' } } log(join(w, d, "\n")) }
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    was = ""
+    a = ""
+    b = ""
+    loop {
+        sleep(SECOND / 20)
+        if not host(5, 26, SCREEN) or not host(5, 26, FILES) { continue }
+        l = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
+        if kind(l) == 2 { if l != was {
+            was = copied(l)
+            o = "WINDOWS "
+            for i in 0 .. len(l) / 64 {
+                r = l[i * 64 : i * 64 + 64]
+                t = r[8 : find(r, 0, 8)]
+                x = get8(r, 56)
+                o = join(o, t, "|", join(decimal(r[2]), "|", decimal(get4(r, 4)), "|"), join(decimal(x & 0xffff), "|", decimal(x >> 16 & 0xffff), ";"))
+            }
+            log(join(o, "\n"))
+        } }
+        d = read("/notes/a.txt")
+        if kind(d) == 2 { if d != a { a = copied(d) told("FILE_A ", d) } }
+        d = read("/notes/b.txt")
+        if kind(d) == 2 { if d != b { b = copied(d) told("FILE_B ", d) } }
+    }
+}

@@ -9,7 +9,7 @@ def say(ok, t):
 def start(n):
     v = VM(disk(sys.argv[1]), ' -nic none', name='leaving' + n); v.until('network|desk|ready', 90); time.sleep(6); return v
 def choose(v, off=True):
-    v.key('meta_l'); time.sleep(1); v.click(MX + (476 if off else 372) + 40, MY + 512 + 16); time.sleep(.3)
+    v.key('meta_l'); time.sleep(1); v.click(MX + (508 if off else 404) + 48, MY + 538 + 17); time.sleep(.3)
 def gone(v, t):
     end = time.time() + t
     while time.time() < end and v.on(): time.sleep(.1)
@@ -22,7 +22,7 @@ if want('empty'):
     v = start('1'); choose(v); say(gone(v, 6), 'with no window it switches off at once'); v.end()
 if want('saved'):
     v = start('2'); v.open('clock'); v.open('drawing'); v.open('text'); time.sleep(1); choose(v); say(gone(v, 8), 'three windows with nothing unsaved: they close, and it switches off'); v.end()
-for how, off in (('Switch off', True), ('Start again', False)):
+for how, off in (('Shut down', True), ('Restart', False)):
     if not want(how.split()[0].lower()): continue
     v = start('3' + how[0]); drawn(v); choose(v, off); on = not gone(v, 5); say(on, f'{how}: a drawing that no file has keeps it on')
     if on:

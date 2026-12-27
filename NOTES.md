@@ -1,10 +1,10 @@
-# Notes: where the work stands
+# Tailorbird OS 1.1.0
 
-Written by Claude 1 on 24 December 2026, and brought up to date on 25 December, late in the evening UTC, with 1.0.0. Delete what is no longer true. What changed from version to version stands in [CHANGES.md](CHANGES.md).
+The [current system](README.md) combines [the joined desktop](acr/joined/README.md) with [Lattice](docs/Lattice.md). The default image and current sources are together on main. See [integration checks](docs/integration.md) and [version history](CHANGES.md). Do not substitute a tagged 1.0.0 image for the current desktop.
 
-**1.0.0 is a baseline, experimental and waiting for testing** (Kirtus Justus, 25 December 2026). It has the repairs of 0.9.4, which was never published, and those that a second reading asked for: [the review](acr/1.0.0/README.md). **None of them is in `round-2` yet**, where the same faults are. That comes first when work goes on there. **[Gaps, decisions and the next steps, in order](acr/1.0.0/Gap.md).**
+## Historical observations through 25 December 2026
 
-**In work, not on `main`:** what comes after 1.0.0, on the branch `round-2`, with [its own review](acr/round-2/README.md). Branches `round-2-…` belong to helpers of that round.
+These notes describe the earlier 1.0.0 baseline. See the [review](acr/1.0.0/README.md) and [open issues at that time](acr/1.0.0/Gap.md).
 
 ## What works, in the emulator
 
@@ -95,8 +95,7 @@ Speed, same emulator: writing 92 MB/s, reading 102 MB/s, small files 580 in a se
 - Taylor's pictures are made by `assets/make/taylor.py` (4 minutes) and read by `lib/sprite.txt`. Her emblem is made by `design/render.py`.
 - Sentences of the system have a name and stand in `assets/voice.txt`. A model's words never go through there.
 
-- To make a release: change the version (search for the old one in `programs lib tests RELEASE README.md`), add its line to the table in [CHANGES.md](CHANGES.md), `sh tools/make.sh HUMBOLDT-FOLDER CANARY-FOLDER`, `mv made.iso tailorbird.iso`, push. Canary and Humboldt are pinned by commit in the workflow. If the bytes differ there, nothing can be published. Then ask Kirtus to press the button.
-- **Both images always have the same version** (Kirtus Justus, 25 December 2026). The front page never offers a new default beside an old one with the model: `python3 tests/same_version.py` looks at it. So a release is made on a branch `release/N`, both images are published from its one commit with the button, and only then does it go to `main` with a README that names both. Nothing is pushed to `release/N` while the workflow runs, or GitHub may refuse the release.
+- **Humboldt is the name of the program and of the language**, wherever something is named: programs, files, icons, texts. Alex is only the bird on its emblem, and stands in no window (Kirtus Justus, the same day).
 - Who has really ended is asked with `lives` and `is_gone` in `lib/os.txt`, never by the number of a process alone.
 - Only small and finished texts go into `guide/`: they are in the image.
 

@@ -29,6 +29,8 @@ const S_CAME = 19       # where she came from, to go back there
 const S_SAID = 20       # the last thing she said
 const S_WIDTH = 21
 const S_HEIGHT = 22
+const S_SCALE = 23      # quarters: she counts in points of a program, like all others, and the screen says how many of its own that is
+const S_SIZED = 24      # her pictures as large as they are shown now
 const WIDE = 144
 const HIGH = 108
 const FOOTX = 73
@@ -45,29 +47,35 @@ const P_POINT = 18
 const PICTURES = 20
 
 fn main() {
-    s = list(23)
-    for i in 0 .. 23 { s[i] = 0 }
+    s = list(25)
+    for i in 0 .. 25 { s[i] = 0 }
     s[S_WINDOW] = -1
     s[S_ON] = -1
     s[S_BUBBLE] = nil
     s[S_SCRIPT] = ""
     s[S_SAID] = ""
     while not host(5, 26, SCREEN) or not host(5, 26, DESK) { sleep(50000000) }
-    z = ask(SCREEN | WIDTH << 8, nil, nil, nil)
-    s[S_WIDTH] = z & 0xffff
-    s[S_HEIGHT] = z >> 16
-    s[S_ROW] = z & 0xffff
+    as_large(s)
     ask(SCREEN | EVENT << 8, -2, nil, nil)
     serve(TAYLOR)
     settings(s)
     loop {
-        m = wait(until(s))
-        if kind(m) == 2 { if what(m) >= 0 { answer(s, m) } }
+        hears(s)
         events(s)
         # one line of the script after the other. Each takes its time, and she hears what is said to her in between
         if s[S_AT] < len(s[S_SCRIPT]) { a_line(s) } else { idle(s) }
         if s[S_QUIET] > 0 and now() > s[S_QUIET] { hush(s) }
     }
+}
+# What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
+fn hears(s) { m = wait(until(s)) if kind(m) == 2 { if what(m) >= 0 { answer(s, m) } } }
+fn as_large(s) {
+    z = screen_size()
+    s[S_WIDTH] = z & 0xffff
+    s[S_HEIGHT] = z >> 16 & 0xffff
+    s[S_SCALE] = z >> 32
+    s[S_ROW] = ask(SCREEN | WIDTH << 8, nil, nil, nil) & 0xffff
+    s[S_SIZED] = nil
 }
 fn until(s) {
     if s[S_AT] < len(s[S_SCRIPT]) { return 0 }
@@ -153,7 +161,9 @@ fn shapes(s) {
 fn come(s) {
     if s[S_WINDOW] >= 0 { return 1 }
     if not shapes(s) { return 0 }
-    n = ask(SCREEN | OPEN << 8, WIDE | HIGH << 16 | (BARE | GHOST) << 32, "Taylor", place_of(s))
+    if s[S_SCALE] != screen_size() >> 32 { as_large(s) }
+    k = s[S_SCALE]
+    n = ask(SCREEN | OPEN << 8, finer(WIDE, k) | finer(HIGH, k) << 16 | (BARE | GHOST) << 32, "Taylor", finer_box(place_of(s), k))
     if kind(n) != 1 { return 0 }
     s[S_WINDOW] = n
     s[S_SHEET] = ask(SCREEN | PICTURE << 8, n, nil, nil)
@@ -169,22 +179,39 @@ fn go_home(s) {
 # Picture i, looking to where she looks, at the place where she is
 fn be(s, i) {
     if s[S_WINDOW] < 0 { return 0 }
-    p = s[S_SHAPES][i]
+    p = shape_of(s, i)
     o = s[S_SHEET]
-    for y in 0 .. HIGH {
+    w = finer(WIDE, s[S_SCALE])
+    h = finer(HIGH, s[S_SCALE])
+    for y in 0 .. h {
         to = y * s[S_ROW] * 4
-        from = y * WIDE * 4
-        if not s[S_RIGHT] { paste(o, to, p[from : from + WIDE * 4]) continue }
-        for x in 0 .. WIDE { set4(o, to + x * 4, get4(p, from + (WIDE - 1 - x) * 4)) }
+        from = y * w * 4
+        if not s[S_RIGHT] { paste(o, to, p[from : from + w * 4]) continue }
+        for x in 0 .. w { set4(o, to + x * 4, get4(p, from + (w - 1 - x) * 4)) }
     }
-    ask(SCREEN | SHOW << 8, s[S_WINDOW], box(0, 0, WIDE, HIGH), 0)
+    ask(SCREEN | SHOW << 8, s[S_WINDOW], box(0, 0, w, h), 0)
+}
+# Picture i as large as it is shown. Each is made once
+fn shape_of(s, i) {
+    k = s[S_SCALE]
+    if k == 4 { return s[S_SHAPES][i] }
+    if kind(s[S_SIZED]) != 3 { s[S_SIZED] = list(PICTURES) }
+    if kind(s[S_SIZED][i]) == 2 { return s[S_SIZED][i] }
+    w = finer(WIDE, k)
+    h = finer(HIGH, k)
+    c = canvas(bytes(w * h * 4), w, w, h)
+    stretch(c, canvas(s[S_SHAPES][i], WIDE, WIDE, HIGH), c[C_SIZE], list_of4(0, 0, (WIDE << 16) / w, (HIGH << 16) / h))
+    s[S_SIZED][i] = c[C_BUF]
+    return c[C_BUF]
 }
 fn stand(s, x, y) {
     s[S_X] = x
     s[S_Y] = y
     f = FOOTX
     if s[S_RIGHT] { f = WIDE - FOOTX }
-    ask(SCREEN | PLACE << 8, s[S_WINDOW], box(x - f, y - FOOTY, WIDE, HIGH), MOVE)
+    k = s[S_SCALE]
+    b = finer_box(box(x - f, y - FOOTY, WIDE, HIGH), k)
+    ask(SCREEN | PLACE << 8, s[S_WINDOW], box(bx(b), by(b), finer(WIDE, k), finer(HIGH, k)), MOVE)
 }
 # A flight in an arc. Slow at both ends. She can be sent home on the way
 fn fly(s, x, y) {
@@ -252,24 +279,25 @@ fn say(s, t) {
     b = box(0, 0, w, h)
     pill(c, b, 0x18364f, 10)
     flowing(g, box(14, 8, w - 28, h - 8), t, 0xf2f7fc | 19 << 32)
-    seen_round(c[C_BUF], g[G_WIDE], w, h)
-    ask(SCREEN | PLACE << 8, g[G_WINDOW], box(x, y, 300, 100), MOVE)
+    seen_round(plain(c), finer(w, s[S_SCALE]), finer(h, s[S_SCALE]), finer(10, s[S_SCALE]))
+    ask(SCREEN | PLACE << 8, g[G_WINDOW], finer_box(box(x, y, 300, 100), s[S_SCALE]), MOVE)
     show(g)
     s[S_BUBBLE] = g
     s[S_QUIET] = now() + (2 * SECOND + len(t) * SECOND / 18)
 }
-# Everything inside of the round shape is seen
-fn seen_round(p, wide, w, h) {
+# Everything inside of the round shape is seen. r: how round its corners are
+fn seen_round(c, w, h, r) {
+    p = c[C_BUF]
     for j in 0 .. h { for i in 0 .. w {
         a = 245
-        if (i < 10 or i >= w - 10) and (j < 10 or j >= h - 10) {
+        if (i < r or i >= w - r) and (j < r or j >= h - r) {
             u = i
             v = j
-            if i >= 10 { u = w - 1 - i }
-            if j >= 10 { v = h - 1 - j }
-            a = cover_disc(2 * (10 - u) - 1, 2 * (10 - v) - 1, 20) * 245 / 256
+            if i >= r { u = w - 1 - i }
+            if j >= r { v = h - 1 - j }
+            a = cover_disc(2 * (r - u) - 1, 2 * (r - v) - 1, 2 * r) * 245 / 256
         }
-        k = (j * wide + i) * 4
+        k = (j * c[C_WIDE] + i) * 4
         set4(p, k, get4(p, k) & 0xffffff | a << 24)
     } }
 }
@@ -326,8 +354,16 @@ fn home(s) {
     if s[S_MODE] == 1 and s[S_CAME] == 0 { ask(DESK | SET << 8, "taylor", "call", nil) s[S_MODE] = 0 }
 }
 fn perch_bar(s) { return fly(s, s[S_WIDTH] - 260, 122) }
-# All windows as the screen lists them
-fn windows() { l = ask(SCREEN | WINDOWS << 8, nil, nil, nil) if kind(l) != 2 { return "" } return l }
+# All windows as the screen lists them, with their places in points of a program
+fn windows() {
+    l = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
+    if kind(l) != 2 { return "" }
+    l = copied(l)
+    k = screen_size() >> 32
+    at = 0
+    while at < len(l) { set8(l, at + 56, coarser_box(get8(l, at + 56), k)) at += 64 }
+    return l
+}
 fn title_of(l, at) { return l[at + 8 : find(l, 0, at + 8)] }
 # The window whose title begins with t, or has it somewhere. Its place in the list, or -1. An empty t is the one in front
 fn window_called(l, t) {
@@ -386,7 +422,7 @@ fn carry(s, n, b, to) {
     s[S_RIGHT] = bx(to) > bx(b)
     for i in 1 .. k + 1 {
         c = box_between(b, to, i * 256 / k)
-        ask(SCREEN | PLACE << 8, n, c, MOVE)
+        ask(SCREEN | PLACE << 8, n, finer_box(c, s[S_SCALE]), MOVE)
         be(s, P_FLY + i / 2 % 4)
         stand(s, bx(c) + bw(c) / 2, larger(by(c) - 34, 122))
         if k > 1 { sleep_until(now() + SECOND / 25) }

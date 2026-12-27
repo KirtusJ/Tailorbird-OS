@@ -9,4 +9,4 @@ claude-sonnet|anthropic|Claude Sonnet 5.6|https://api.anthropic.com/v1/messages|
 claude-haiku|anthropic|Claude Haiku 5.5|https://api.anthropic.com/v1/messages|claude-haiku-5-5|16000|Quick answers and short texts
 gpt-astra|openai|GPT-6.3 Astra|https://api.openai.com/v1/chat/completions|gpt-6.3-astra|16000|For demanding work
 gpt-sol|openai|GPT-6.2 Sol|https://api.openai.com/v1/chat/completions|gpt-6.2-sol|16000|For everyday work
-home|openai|A server at home|http://192.168.1.10:11434/v1/chat/completions|qwen3.5:9b|8000|Ollama, llama.cpp, vLLM or LM Studio on another computer of yours. Change the address under Models
+home|openai|A server at home|http://192.168.1.10:11434/v1/chat/completions|qwen3.5:9b|8000|Ollama, llama.cpp or LM Studio on another computer of yours. The address stands under Models

@@ -13,10 +13,12 @@ const J_HIGH = 10
 const J_PLANES = 11     # brightness and colour of all points, one byte each
 const J_EVERY = 12      # blocks until a mark comes
 const J_BAD = 13
+const J_HAS = 14        # which columns of the block have waves, bit 8: below the first row, too
 data ZIGZAG = 00 01 08 10 09 02 03 0a 11 18 20 19 12 0b 04 05 0c 13 1a 21 28 30 29 22 1b 14 0d 06 07 0e 15 1c 23 2a 31 38 39 32 2b 24 1d 16 0f 17 1e 25 2c 33 3a 3b 34 2d 26 1f 27 2e 35 3c 3d 36 2f 37 3e 3f
 
 fn jpeg(d) {
-    j = list(14)
+    j = list(15)
+    j[J_HAS] = 0
     j[J_IN] = d
     j[J_WEIGHTS] = bytes(512)
     j[J_CODES] = bytes(8 * 131072)
@@ -150,7 +152,7 @@ fn jpeg_unit(j, x, y) {
 # The block becomes points in row y and column x of blocks.
 fn jpeg_put(j, i, y, x) {
     w = (j[J_WIDE] + 15) / 16 * 16
-    jpeg_wave(j[J_WAVES], j[J_PLANES][i], (y * w + x) * 8, w)
+    jpeg_wave(j[J_WAVES], j[J_PLANES][i], (y * w + x) * 8, w | j[J_HAS] << 32)
 }
 fn jpeg_fill(j) {
     d = j[J_IN]
@@ -200,6 +202,7 @@ fn jpeg_block(j, i) {
     m = get8(q, i * 32 + 8) + jpeg_number(j, n)
     set8(q, i * 32 + 8, m)
     set4(o, 0, m * get2(w, t) & 0xffffffff)
+    has = 1
     k = 1
     while k < 64 {
         e = jpeg_one(j, 4 + (q[i * 32 + 4] >> 4))
@@ -209,14 +212,27 @@ fn jpeg_block(j, i) {
         k += e >> 4
         if k > 63 { j[J_BAD] = 1 return 0 }
         z = ZIGZAG[k]
+        has = has | 1 << (z & 7) | (z > 7) << 8
         set4(o, z * 4, jpeg_number(j, n) * get2(w, t + z * 2) & 0xffffffff)
         k += 1
     }
+    j[J_HAS] = has
 }
-# Waves become points: first along the columns, then along the rows.
+# Waves become points: first along the columns, then along the rows. w: how long a row is, and << 32 what J_HAS says. A column of nothing stays nothing,
+# and a block that only has its mean is the same everywhere: skipping them gives the same points, in much of a sky with a fraction of the work.
 fn jpeg_wave(o, p, at, w) {
+    has = w >> 32
+    w = w & 0xffffffff
     if at + 7 * w + 8 > len(p) { return 0 }
-    for i in 0 .. 8 { eight(o, i * 4, 32, 0) }
+    if has == 1 {
+        v = sar(sar(wave(o, 0) * 1448 + 16, 5) * 1448 + 16, 5)
+        v = sar(v + (128 << 14) + 8192, 14)
+        if v < 0 { v = 0 } if v > 255 { v = 255 }
+        v = v * 0x1010101
+        for y in 0 .. 8 { set4(p, at + y * w, v) set4(p, at + y * w + 4, v) }
+        return 0
+    }
+    for i in 0 .. 8 { if has >> i & 1 { eight(o, i * 4, 32, 0) } }
     for y in 0 .. 8 {
         eight(o, y * 32, 4, 1)
         for x in 0 .. 8 {

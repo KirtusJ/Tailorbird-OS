@@ -2,7 +2,7 @@
 use os, gui, words, files, stall, desk, online, net
 const ROWS = 62
 fn main() {
-    g = ui("Models", 760, 600, 0)
+    g = ui("AI models", 760, 600, 0)
     s = list(4)
     s[0] = host(5, 12, "gallery.txt", 0)
     s[1] = ""                   # what was said last
@@ -22,7 +22,7 @@ fn picture(g, s) {
     c = g[G_C]
     w = g[G_WIDE]
     face(g, SERIF | 24 << 8)
-    text(c, xy(20, 40), "Models", tint(g, T_SEA))
+    text(c, xy(20, 40), "AI models", tint(g, T_SEA))
     face(g, SANS | 14 << 8)
     memory_ = host(5, 20, 6) << 12
     text(c, xy(124, 39), join3("This computer has ", decimal(memory_ + 500000000 >> 30), " GB of memory."), tint(g, T_FAINT))

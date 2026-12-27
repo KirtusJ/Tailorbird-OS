@@ -24,7 +24,8 @@ for n in range(HOW):
     open('damaged.list', 'w').write(l); q = subprocess.run([H, 'run', 'build.txt', 'damaged.list', '--read', '.', '--allow', 'programs', '--allow', 'log', '--memory', '1800000000', '--steps', '1000000000000', '--output', d + '/i.img'], capture_output=True, text=True)
     if q.returncode: print(q.stdout[-300:], q.stderr[-300:]); bad += 1; break
     v = VM(disk(d + '/i.img'), name='damaged'); up = v.until('ready after', 60); time.sleep(2); v.open('settings'); time.sleep(1); v.open('tailorbird'); time.sleep(2); [(v.click(116 + x, 112), time.sleep(.7)) for x in (707, 787, 862, 944, 624)]; v.click(416, 699); v.type('take it back\n'); time.sleep(1); v.type('a timer\n'); time.sleep(2); p = v.picture().convert('RGB'); v.end()
-    s = [x for x in v.log().splitlines() if 'stopped' in x]; shown = len(set(p.resize((64, 40)).get_flattened_data())) > 40
+    s = [x for x in v.log().splitlines() if 'stopped' in x and 'backdrop stopped: 43' not in x]      # the desk ends that one itself when the colours change
+    shown = len(set(p.resize((64, 40)).get_flattened_data())) > 40
     if not up or s or not shown: bad += 1; print(f'seed {seed}, {n}: started {bool(up)}, {s[:3]}, shown {shown}'); [print('  ', f, len(b), b[:90]) for f, b in files.items()]
 for f in os.listdir('tests/console'):
     if f.startswith('tmp'): os.remove('tests/console/' + f)

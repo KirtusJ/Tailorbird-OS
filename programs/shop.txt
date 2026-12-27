@@ -1,0 +1,96 @@
+# The part of the system that installs programs: server 0. It keeps the list of what there is and of what is installed, and lets one worker at a time
+# (shopper.txt) do what a person asked for. The window is store.txt; the terminal has `shop`. See lib/shop.txt for the folders.
+# Nothing in a stall can ask it, and nobody who has no right to manage the system.
+use os, words, files, json, shop, desk, stall
+const S_CHILD = 0
+const S_WHAT = 1        # "add git"
+const S_STEP = 2        # what the worker does just now, for people
+const S_GOT = 3
+const S_ALL = 4
+const S_LAST = 5        # what became of the last one: a sentence, with + in front if it went well
+const S_STOPPED = 6
+const S_INDEX = 7
+data ADDRESS = "https://raw.githubusercontent.com/KirtusJ/Tailorbird-OS/main/store/"
+fn main() {
+    s = list(8)
+    for i in 0 .. 8 { s[i] = 0 }
+    s[S_WHAT] = ""
+    s[S_STEP] = ""
+    s[S_LAST] = ""
+    serve(SHOP)
+    loop {
+        m = wait(EVER)
+        w = what(m)
+        if w == -2 { if s[S_CHILD] > 0 { if is_gone(m, s[S_CHILD]) { over(s) } } }
+        if w >= 0 { answer(s, m, w) }
+    }
+}
+fn answer(s, m, w) {
+    if stall_of(m) != 0 { return reply(m, nil) }
+    a = arg(m, 0)
+    if w == SHOP_STEP {
+        if get8(m, 0) != s[S_CHILD] { return reply(m, nil) }
+        if kind(a) == 2 { s[S_STEP] = copied(a) }
+        s[S_GOT] = int(m, 1)
+        s[S_ALL] = int(m, 2)
+        return reply(m, 1)
+    }
+    if w == SHOP_INDEX { return reply(m, index_now(s)) }
+    if w == SHOP_HOW { return reply(m, how(s)) }
+    if get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
+    if w == SHOP_STOP { if s[S_CHILD] > 0 { s[S_STOPPED] = 1 host(5, 8, s[S_CHILD]) } return reply(m, 1) }
+    if w == SHOP_DO { if kind(a) != 2 { return reply(m, nil) } return reply(m, begins(s, copied(a))) }
+    reply(m, nil)
+}
+fn how(s) {
+    t = join(s[S_WHAT], "|", s[S_STEP], "|", s[S_LAST])
+    o = bytes(16 + len(t))
+    set8(o, 0, s[S_GOT])
+    set8(o, 8, s[S_ALL])
+    paste(o, 16, t)
+    return o
+}
+# The one with the higher number counts. An older one that somebody sends again is no news
+fn index_now(s) {
+    a = read("/packages/index")
+    b = read("/system/store/index.json")
+    if kind(b) != 2 { b = "{}" }
+    if kind(a) != 2 { return b }
+    if json_number(json_at(a, "serial"), 0) >= json_number(json_at(b, "serial"), 0) { return a }
+    return b
+}
+fn begins(s, w) {
+    if s[S_CHILD] > 0 { return "The shop is busy with something else. Wait until it is done, or stop it." }
+    d = read("/settings/shop")
+    if kind(d) != 2 { d = ADDRESS }
+    x = list(3)
+    x[0] = w
+    x[1] = trim(d)
+    x[2] = index_now(s)
+    o = options("shopper", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + SHOP | 1 << 8 + FILES | 1 << 8 + NET, 1 << 30, x)
+    # whatever a package says about itself, its files cannot get anywhere else
+    paste(o, 64, "/packages")
+    paste(o, 128, "/packages")
+    set4(o, 28, 1)
+    p = begin("shopper", o)
+    if p < 0 { return "There is not enough free memory. Close a program and try again." }
+    s[S_CHILD] = p
+    s[S_WHAT] = w
+    s[S_STEP] = "Starting"
+    s[S_LAST] = ""
+    s[S_GOT] = 0
+    s[S_ALL] = 0
+    s[S_STOPPED] = 0
+    return 1
+}
+fn over(s) {
+    r = host(5, 9, s[S_CHILD])
+    s[S_CHILD] = 0
+    t = "The shop stopped working on this because of a fault in it. Nothing was changed."
+    if kind(r) == 2 { if get8(r, 0) == 0 { t = copied(r[32 : len(r)]) } }
+    if s[S_STOPPED] { t = "Stopped. Nothing was installed or changed." }
+    s[S_WHAT] = ""
+    # + in front: it went well
+    s[S_LAST] = t
+    if starts(t, "+") and len(t) > 1 { ask(DESK | NOTIFY << 8, copied(t[1 : len(t)]), nil, nil) }
+}

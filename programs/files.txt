@@ -240,6 +240,7 @@ fn grown(s, d) {
     if get8(t, mine + 40) != last or new < last + 16384 { if not older { return 0 } new = get8(t, mine + 40) }
     set8(t, mine + 40, new)
     set4(t, 458, smaller_(end - 1, 0xffffffff))
+    if not walked_to(s, d, last, end - 1) { log("The disk is larger than the part for files, but it did not take what was written at its end. The part stays as it is.\n") return 0 }
     c = crc(s, t[1024 : 1024 + 16384])
     paste(b, 0, t[1024 : 1024 + 16384])
     paste(b, 16384, list_head(s, t, two_(end - 1, 1), two_(end - 33, c)))
@@ -252,6 +253,32 @@ fn grown(s, d) {
     ask(DISK | FLUSH << 8, d, nil, nil)
     log(join("The part for files has ", decimal(new - get8(t, mine + 32) + 1 >> 11), " MiB now.\n"))
     return 1
+}
+# The disk of an emulator can be a file that somebody made longer a moment ago. Windows fills such a file with zeros up to the first place that is
+# written, and until then that order gets no answer: for 8 GB longer than any driver waits (S10 in acr/round-2/findings.md). So its end is not the first
+# place that is written. It is reached in steps, and each is made safe before the next. Every step writes what it has just read, so nothing changes.
+# From sector `at`, the last one of our part, to the last one of the disk
+fn walked_to(s, d, at, end) {
+    step = 64 << 11
+    all = end - at
+    told = now()
+    while at < end {
+        at = smaller_(at + step, end)
+        t = now()
+        # an order that was given up is still carried out by the emulator, and after that the same one is quick
+        for k in 0 .. 6 { if written_again(s, d, at) { break } if k == 5 { return 0 } sleep(1000000000) }
+        t = now() - t
+        # on a real disk each step is quick, and they soon become large
+        if t < 100000000 and step < 1024 << 11 { step = step * 2 }
+        if t > 1000000000 and step > 64 << 11 { step = step / 2 }
+        if now() - told > 500000000 { told = now() log(join("Making room for files: ", decimal(all - (end - at) >> 11), " of ", decimal(all >> 11), " MiB\n")) }
+    }
+    return 1
+}
+fn written_again(s, d, at) {
+    if kind(ask(DISK | READ << 8, d | 1 << 16, at, 0)) != 1 { return 0 }
+    if kind(ask(DISK | WRITE << 8, d | 1 << 16, at, 0)) != 1 { return 0 }
+    return kind(ask(DISK | FLUSH << 8, d, nil, nil)) == 1
 }
 fn marked(b, at) { return b[at : at + 8] == MARK or b[at : at + 8] == MARK_BEFORE }
 # Nothing is known of any shelf
@@ -1123,6 +1150,7 @@ fn one_order(s, m) {
     }
     # an order for a disk that is gone finds out, and perhaps it is back
     if s[S_BAD] and s[S_DISK] >= 0 and now() - s[S_LOOKED] > SECOND / 4 { s[S_LOOKED] = now() if away(s) { back(s) } }
+    if w == VOLUMES or w == EJECT { if stall_of(m) != 0 { return reply(m, nil) } return reply(m, ask(STICKS | w << 8, arg(m, 0), nil, nil)) }
     if w == STARTED_FROM { if stall_of(m) != 0 { return reply(m, nil) } b = ask(STICKS | STARTED_FROM << 8, nil, nil, nil) if kind(b) == 2 { b = join("/disks/", b) } return reply(m, b) }
     if w == PIECE_OF or w == COMPLETE { if stall_of(m) != 0 { return reply(m, nil) } if w == PIECE_OF { return reply(m, piece_came(s, m, a)) } r = nil if completed(s, m) { r = 1 } return reply(m, r) }
     n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER or w == COMING)

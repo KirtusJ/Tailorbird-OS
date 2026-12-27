@@ -1,0 +1,122 @@
+# Makes store/index.json, the list of the shop, from the packages in store/. Run it after every change of a package:
+#   humboldt run tools/shop.txt store/packages --read . --write store
+# store/packages names them, one in a line. In each folder package.json says what it is; the size and checksum of each file in it are written there by this.
+# The list gets a higher number only if something in it changed.
+use json, words
+fn main(names) {
+    old = read("store/index.json")
+    if kind(old) != 2 { old = "{}" }
+    o = "["
+    at = 0
+    n = 0
+    while at < len(names) {
+        e = find(names, '\n', at)
+        w = trim(names[at : e])
+        at = e + 1
+        if len(w) == 0 { continue }
+        if w[0] == '#' { continue }
+        if n > 0 { o = join(o, ",") }
+        o = join(o, "\n", package_(w))
+        n += 1
+    }
+    o = join(o, "\n]")
+    s = json_number(json_at(old, "serial"), 0)
+    was = json_at(old, "packages")
+    same = 0
+    if kind(was) == 2 { same = was == o }
+    if not same { s += 1 }
+    if kind(write("store/index.json", join("{\"index\":1,\"serial\":", decimal(s), ",\"packages\":", o, "}\n"))) == 0 { return "store/index.json could not be written\n" }
+    return join(decimal(n), " packages, list number ", decimal(s), "\n")
+}
+fn stop_(w, t) { put(join(w, ": ", t, "\n")) return 1 / 0 }
+fn needed(d, w, n) { p = json_at(d, n) if kind(p) != 2 { stop_(w, join(n, " is missing")) } return p }
+fn package_(w) {
+    f = join("store/", w, "/")
+    d = read(join(f, "package.json"))
+    if kind(d) != 2 { stop_(w, "there is no package.json") }
+    if json_text(needed(d, w, "name")) != w { stop_(w, "its name is not that of its folder") }
+    o = ""
+    all = 0
+    i = 0
+    while kind(json_at(d, join("files.", decimal(i)))) == 2 {
+        e = json_at(d, join("files.", decimal(i)))
+        p = json_text(needed(e, w, "path"))
+        from = json_at(e, "from")
+        if kind(from) == 2 { if len(json_text(from)) == 0 { from = nil } }
+        if i > 0 { o = join(o, ",") }
+        o = join(o, "\n  {\"path\":", json_quote(p))
+        if kind(from) == 2 {
+            size = json_number(needed(e, w, "size"), -1)
+            sum = json_text(needed(e, w, "sha256"))
+            o = join(o, ",\"from\":", from)
+            if kind(json_at(e, "inside")) == 2 { o = join(o, ",\"inside\":", json_at(e, "inside")) }
+        } else {
+            b = read(join(f, p))
+            if kind(b) != 2 { stop_(w, join("there is no file ", p)) }
+            size = len(b)
+            sum = sum_of(b)
+        }
+        o = join(o, ",\"size\":", decimal(size), ",\"sha256\":\"", join(sum, "\"}"))
+        all += size
+        i += 1
+    }
+    if i == 0 { stop_(w, "it has no files") }
+    d = join("{\"index\":1", shared(d, w), ",\"files\":[", o, "\n]}\n")
+    if kind(write(join(f, "package.json"), d)) == 0 { stop_(w, "package.json could not be written") }
+    icon = ""
+    p = json_at(d, "icon")
+    if kind(p) == 2 { b = read(join(f, json_text(p))) if kind(b) == 2 { icon = join(",\"picture\":", json_quote(b)) } }
+    return join(join("{", shared(d, w)[1 : len(shared(d, w))]), join(",\"size\":", decimal(all)), join(",\"package\":{\"size\":", decimal(len(d)), ",\"sha256\":\"", join(sum_of(d), "\"}")), join(icon, "}"))
+}
+# What stands in both: the list has to say the same as the package
+fn shared(d, w) {
+    o = ""
+    names = "name title version kind about more rights memory program icon opens by licence home "
+    at = 0
+    while at < len(names) {
+        e = find(names, ' ', at)
+        n = names[at : e]
+        at = e + 1
+        p = json_at(d, n)
+        if kind(p) != 2 { if n == "more" or n == "opens" or n == "home" or n == "icon" { continue } stop_(w, join(n, " is missing")) }
+        o = join(o, ",\"", n, "\":", p)
+    }
+    return o
+}
+# SHA-256 in plain Humboldt: here is no hall
+data K_ = 98 2f 8a 42 91 44 37 71 cf fb c0 b5 a5 db b5 e9 5b c2 56 39 f1 11 f1 59 a4 82 3f 92 d5 5e 1c ab 98 aa 07 d8 01 5b 83 12 be 85 31 24 c3 7d 0c 55 74 5d be 72 fe b1 de 80 a7 06 dc 9b 74 f1 9b c1 c1 69 9b e4 86 47 be ef c6 9d c1 0f cc a1 0c 24 6f 2c e9 2d aa 84 74 4a dc a9 b0 5c da 88 f9 76 52 51 3e 98 6d c6 31 a8 c8 27 03 b0 c7 7f 59 bf f3 0b e0 c6 47 91 a7 d5 51 63 ca 06 67 29 29 14 85 0a b7 27 38 21 1b 2e fc 6d 2c 4d 13 0d 38 53 54 73 0a 65 bb 0a 6a 76 2e c9 c2 81 85 2c 72 92 a1 e8 bf a2 4b 66 1a a8 70 8b 4b c2 a3 51 6c c7 19 e8 92 d1 24 06 99 d6 85 35 0e f4 70 a0 6a 10 16 c1 a4 19 08 6c 37 1e 4c 77 48 27 b5 bc b0 34 b3 0c 1c 39 4a aa d8 4e 4f ca 9c 5b f3 6f 2e 68 ee 82 8f 74 6f 63 a5 78 14 78 c8 84 08 02 c7 8c fa ff be 90 eb 6c 50 a4 f7 a3 f9 be f2 78 71 c6
+fn rr(x, n) { return (x >> n | x << 32 - n) & 0xffffffff }
+fn sum_of(b) {
+    h = bytes(32)
+    paste(h, 0, "\x67\xe6\x09\x6a\x85\xae\x67\xbb\x72\xf3\x6e\x3c\x3a\xf5\x4f\xa5\x7f\x52\x0e\x51\x8c\x68\x05\x9b\xab\xd9\x83\x1f\x19\xcd\xe0\x5b")
+    n = len(b)
+    t = bytes((n + 72) / 64 * 64)
+    paste(t, 0, b)
+    t[n] = 0x80
+    for i in 0 .. 8 { t[len(t) - 1 - i] = n * 8 >> i * 8 & 255 }
+    w = bytes(256)
+    at = 0
+    while at < len(t) { sum_block(h, t[at : at + 64], w) at += 64 }
+    o = bytes(64)
+    for i in 0 .. 8 { paste(o, i * 8, hex_text(get4(h, i * 4), 8)) }
+    return o
+}
+fn sum_block(h, m, w) {
+    for i in 0 .. 16 { set4(w, i * 4, m[i * 4] << 24 | m[i * 4 + 1] << 16 | m[i * 4 + 2] << 8 | m[i * 4 + 3]) }
+    for i in 16 .. 64 {
+        x = get4(w, i * 4 - 60)
+        y = get4(w, i * 4 - 8)
+        set4(w, i * 4, get4(w, i * 4 - 64) + (rr(x, 7) ^ rr(x, 18) ^ x >> 3) + get4(w, i * 4 - 28) + (rr(y, 17) ^ rr(y, 19) ^ y >> 10) & 0xffffffff)
+    }
+    v = copied(h)
+    for i in 0 .. 64 {
+        e = get4(v, 16)
+        a = get4(v, 0)
+        x = get4(v, 28) + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + (e & get4(v, 20) ^ (e ^ 0xffffffff) & get4(v, 24)) + get4(K_, i * 4) + get4(w, i * 4)
+        y = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + (a & get4(v, 4) ^ a & get4(v, 8) ^ get4(v, 4) & get4(v, 8))
+        paste(v, 4, copied(v[0 : 28]))
+        set4(v, 16, get4(v, 16) + x & 0xffffffff)
+        set4(v, 0, x + y & 0xffffffff)
+    }
+    for i in 0 .. 8 { set4(h, i * 4, get4(h, i * 4) + get4(v, i * 4) & 0xffffffff) }
+}

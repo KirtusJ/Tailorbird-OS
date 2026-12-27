@@ -35,4 +35,4 @@ python3 tests/same_version.py
 python3 tests/links.py
 ```
 
-The [cases](../tests/programs/lattice.txt) cover exact traversal, a changed selection, judgments, forks, rollback, canon changes and saved selections. The [driver](../tests/lattice.py) also tests sixteen invalid inputs. The [delivery review](https://github.com/KirtusJ/Lattice/tree/main/audit/delivery) contains the two example files read back from the test disk.
+The [cases](../tests/programs/lattice.txt) cover exact traversal, a changed selection, judgments, forks, rollback, canon changes and saved selections. The [driver](../tests/lattice.py) also tests sixteen invalid inputs. The [delivery review](https://github.com/KirtusJ/Lattice/tree/main/audit/delivery) preserves the earlier test files. The [integration review](integration.md) covers the current image.

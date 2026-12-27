@@ -1,0 +1,19 @@
+# `net` and `ping NAME` in the terminal, in lines. w: the words, each with a 0 behind it
+use os, words, net, online, files
+fn main(w) {
+    e = find(w, 0, 0)
+    if w[0 : e] == "net" { return net_state() }
+    if e + 1 >= len(w) { return "ping needs a name, for example: ping example.com\n" }
+    n = w[e + 1 : find(w, 0, e + 1)]
+    t = ask(NET | PING << 8, n, now() + 3 * SECOND, nil)
+    if kind(t) == 0 { return join("No answer from ", n, " within three seconds. It may be off, or not answer to ping.\n") }
+    return join(n, " answered after ", tenth(t / 100000, " milliseconds"), ".\n")
+}
+fn net_state() {
+    x = ask(NET | STATE << 8, nil, nil, nil)
+    o = join(standing_word(x), ". ", standing_why(x), "\n")
+    if kind(x) != 2 { return o }
+    o = join(o, "address      ", dotted(x, 6), join("\nrouter       ", dotted(x, 10), "\nname server  ", dotted(x, 14)))
+    return join(o, "\nreceived     ", size_text(get8(x, 18)), join("\nsent         ", size_text(get8(x, 26)), "\nadapter      ", hex_text(get4(x, 0), 8), "\n"))
+}
+fn dotted(b, at) { return join(decimal(b[at]), ".", decimal(b[at + 1]), join(".", decimal(b[at + 2]), ".", decimal(b[at + 3]))) }

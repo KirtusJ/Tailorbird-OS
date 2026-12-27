@@ -1,11 +1,9 @@
-v1.0.0
-**Experimental, and waiting for testing.** 1.0.0 is the first complete baseline: both images come from one commit. That does not mean it is finished, secure or ready for daily work. Everything below ran in emulated computers only, never on a real one that we know of, and nobody outside the project has reviewed 1.0.0. Do not keep the only copy of anything on it.
+v1.1.0
+**Tailorbird OS 1.1.0 · experimental**
 
-| | |
-|---|---|
-| `tailorbird.iso` | the system, 90 MB. **The default.** No model is in it: use one over the network. Or bring one with the window *Models*, if there is a network |
-| `tailorbird-qwen9b.iso.0`, `.1`, `.2` | the same system with Qwen3.5 9B inside, about 5.8 GB in three pieces, because a file here may have 2 GB at most. The model is by the Qwen team, its smaller form Q4_K_M by Unsloth, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
-| `SHA256SUMS` | the checksums of all of them |
+Use `tailorbird.iso` for a fresh boot. Its launcher includes Surfbird, Mockingbird, Macaw and Lattice. Files has a trash folder, Settings controls display scale and the desk explains unexpected application exits. A writable image can grow to use space added before boot. Keep a backup before resizing.
+
+The same system can also be built with model data. The default image has no bundled model. Use AI models to add one later. For a manually published bundle, the optional Qwen3.5 9B Q4_K_M data is by the Qwen team and Unsloth, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). That bundle needs AVX2 and about 12 GB of memory.
 
 ## The pieces become one file
 
@@ -31,7 +29,7 @@ It is meant to write nothing to the disks of the computer unless you save someth
 
 **Use no older one.** 0.9.0 can write to a swapped stick and to the loader of another system. 0.9.0 to 0.9.3 change a disk that holds another Tailorbird, and in 0.9.3 a program in a stall could write outside of its own memory.
 
-**What is new since 0.9.3:** about 60 repairs and no new function. Most of the faults were reported by somebody outside the project who read the code of 0.9.3. [What changed](https://github.com/KirtusJ/Tailorbird-OS/blob/main/CHANGES.md), and [what was tried, claim by claim](https://github.com/KirtusJ/Tailorbird-OS/blob/main/acr/1.0.0/README.md).
+[Integration review](https://github.com/KirtusJ/Tailorbird-OS/blob/main/docs/integration.md) · [History](https://github.com/KirtusJ/Tailorbird-OS/blob/main/CHANGES.md)
 
 **Known gaps:**
 

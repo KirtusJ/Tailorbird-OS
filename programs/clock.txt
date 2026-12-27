@@ -58,20 +58,22 @@ fn hand(c, i, ab, colour) {
     q = 165 * 16 + sar(x * b * 16, 20) | 205 * 16 + sar(y * b * 16, 20) << 32
     stroke(c, p, q, colour | (ab >> 32) << 32)
 }
-fn face_of(g, s) {
+fn dial_of(g, s) {
     c = g[G_C]
     # it takes a while, and it is always the same
-    n = 330 * 280 * 4
-    if s[S_INK] == tint(g, T_INK) { paste(c[C_BUF], 330 * 4 * 65, s[S_DIAL][0 : n]) return 0 }
+    d = s[S_DIAL]
+    if s[S_INK] == tint(g, T_INK) and kind(d) == 3 { if d[C_SCALE] == c[C_SCALE] { return copy(c, d, d[C_SIZE], xy(0, 65)) } }
     disc(c, 330, 410, tint(g, T_LINE) | 266 << 32)
     disc(c, 330, 410, tint(g, T_FIELD) | 262 << 32)
     for i in 0 .. 60 { if i % 5 == 0 { hand(c, i * 4, 108 | 122 << 16 | 48 << 32, tint(g, T_INK)) } else { hand(c, i * 4, 117 | 122 << 16 | 20 << 32, tint(g, T_FAINT)) } }
-    paste(s[S_DIAL], 0, c[C_BUF][330 * 4 * 65 : 330 * 4 * 65 + n])
+    d = like(c, 330, 280)
+    copy(d, c, box(0, 65, 330, 280), 0)
+    s[S_DIAL] = d
     s[S_INK] = tint(g, T_INK)
 }
 fn dial(g, t, s) {
     c = g[G_C]
-    face_of(g, s)
+    dial_of(g, s)
     d = date(t)
     h = d >> 8 & 255
     m = d & 255

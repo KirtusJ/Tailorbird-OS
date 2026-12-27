@@ -1,0 +1,161 @@
+# Pictures larger and smaller, row by row. For lib/scale.txt, which decides which rows. Points are 0xAARRGGBB, all four parts are treated alike.
+
+# One row, larger or smaller. k: the place in s of the first point, in 1/65536 points, and how far it is to the next one << 32. Between two points
+# of s the colour goes over from one to the other. What lies behind the end is the last point
+fn scale_line(t: write u32[n], n, s: read u32[w], w, k) -> u64
+    x = k & 0xffffffff
+    d = k >> 32
+    i = 0
+    if w == 0 -> done
+  link more
+    if i >= n -> done
+    j = x >> 16
+    if j >= w -> end
+    a: u32 = s[j]
+    v = x >> 8
+    f: u32 = v
+    f &= 255
+    j += 1
+    if j >= w -> same
+    b: u32 = s[j]
+    # a + (b - a) * f / 256, for two parts of the colour at once. What runs over the edge of 32 bits comes back when a is added
+    y: u32 = a & 0xff00ff
+    z: u32 = b & 0xff00ff
+    z -= y
+    z = z * f
+    z = z >> 8
+    z += y
+    z &= 0xff00ff
+    a = a >> 8
+    a &= 0xff00ff
+    b = b >> 8
+    b &= 0xff00ff
+    b -= a
+    b = b * f
+    b = b >> 8
+    a += b
+    a &= 0xff00ff
+    a = a << 8
+    a |= z
+  link same
+    t[i] = a
+    i += 1
+    x += d
+    -> more
+  link end
+    j = w - 1
+    c: u32 = s[j]
+  link rest
+    if i >= n -> done
+    t[i] = c
+    i += 1
+    -> rest
+  link done
+    return i
+
+# The same without going over: each point stays a square. For looking at single points
+fn scale_near(t: write u32[n], n, s: read u32[w], w, k) -> u64
+    x = k & 0xffffffff
+    d = k >> 32
+    i = 0
+    if w == 0 -> done
+    e = w - 1
+  link more
+    if i >= n -> done
+    j = x >> 16
+    j = j if j < w else e
+    if j >= w -> done
+    a: u32 = s[j]
+    t[i] = a
+    i += 1
+    x += d
+    -> more
+  link done
+    return i
+
+# Between two rows of n points that lie one behind the other in s. f: 0 the first, 256 the second
+fn scale_between(t: write u32[n], n, s: read u32[m], m, f: u32) -> u64
+    i = 0
+    if f > 256 -> done
+    g: u32 = 256 - f
+  link more
+    if i >= n -> done
+    if i >= m -> done
+    a: u32 = s[i]
+    j = i + n
+    if j >= m -> done
+    b: u32 = s[j]
+    y: u32 = a & 0xff00ff
+    y = y * g
+    z: u32 = b & 0xff00ff
+    z = z * f
+    y += z
+    y = y >> 8
+    y &= 0xff00ff
+    a = a >> 8
+    a &= 0xff00ff
+    a = a * g
+    b = b >> 8
+    b &= 0xff00ff
+    b = b * f
+    a += b
+    a &= 0xff00ff00
+    a |= y
+    t[i] = a
+    i += 1
+    -> more
+  link done
+    return i
+
+# Half as wide and half as high: each point is the middle of four. s: two rows of w points, one behind the other
+fn scale_half(t: write u32[n], n, s: read u32[m], m, w) -> u64
+    i = 0
+    j = 0
+  link more
+    if i >= n -> done
+    r = 0
+    q = 0
+    e = j + 1
+    if e >= m -> done
+    a: u32 = s[j]
+    b: u32 = s[e]
+    x = a & 0xff00ff
+    r += x
+    x = b & 0xff00ff
+    r += x
+    a = a >> 8
+    x = a & 0xff00ff
+    q += x
+    b = b >> 8
+    x = b & 0xff00ff
+    q += x
+    if w > 65536 -> done
+    e = j + w
+    if e >= m -> done
+    a = s[e]
+    e += 1
+    if e >= m -> done
+    b = s[e]
+    x = a & 0xff00ff
+    r += x
+    x = b & 0xff00ff
+    r += x
+    a = a >> 8
+    x = a & 0xff00ff
+    q += x
+    b = b >> 8
+    x = b & 0xff00ff
+    q += x
+    r += 0x20002
+    r = r >> 2
+    r &= 0xff00ff
+    q += 0x20002
+    q = q << 6
+    q &= 0xff00ff00
+    r |= q
+    t[i] = r
+    i += 1
+    j += 2
+    -> more
+  link done
+    return i

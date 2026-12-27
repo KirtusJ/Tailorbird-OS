@@ -4,44 +4,33 @@
   <img alt="Tailorbird" src="design/light.png" width="720">
 </picture>
 
-# An operating system where a model works, and you decide
+# Tailorbird OS 1.1.0
 
-For x86-64 computers with UEFI.
+**[Download Tailorbird OS](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso)** · [Checksum](CHANGES.md) · [Start in QEMU](#build-and-start-it) · [Use a USB stick](#on-a-stick)
 
-> **Experimental. The default image now includes [Lattice](docs/Lattice.md).** The tagged 1.0.0 releases preserve the earlier baseline. The image on main also contains the new workspace editor. It is not finished, and nobody says that it is secure or ready for daily work. Its makers tested it in emulators only. It was not yet tested on a real computer, or by anybody outside the project.
->
-> **Nothing on the stick is encrypted, and there is no password.** Whoever has the stick can read your files and your keys for models. Do not keep the only copy of anything on it, and do not try it on a computer whose disks hold something you need.
+One image for x86-64 computers with UEFI. Press **Super** to open the launcher. Use **Surfbird** for the web, **Mockingbird** for writing, **Macaw** for pictures and **[Lattice](docs/Lattice.md)** for projects. The new desktop has display scaling, a trash folder and messages when applications stop. Read [the integration review](docs/integration.md) for what was tested.
 
-[What works, what does not, and how each was tried](acr/1.0.0/README.md) is one page, and [what is missing before it stops being experimental](acr/1.0.0/Gap.md) is another. **Known to lose work:** Macaw, the editor for pictures, can close without asking although the last strokes are not saved. If you try the system, [tell us what happened](https://github.com/KirtusJ/Tailorbird-OS/issues/new): which computer, what you did, what you saw.
+![The Tailorbird launcher with Surfbird, Mockingbird, Lattice and Macaw](docs/launcher.png)
 
-| | Get it | |
-|---|---|---|
-| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 93 MB, version 1.0.0 plus the Lattice preload on main | no model inside. Use one over the network, [bring one](#with-a-model-on-this-computer) with the window *Models*, or use none at all |
-| **With Qwen3.5 9B** | [release 1.0.0](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v1.0.0), three pieces that [become one file](#the-three-pieces-become-one-file), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory (the model takes 8 of them) and a processor with AVX2. This earlier tagged image predates the Lattice preload |
+> **Experimental.** Tested in emulators only. Keep separate backups. The disk is unencrypted and has no password. Anyone with access to it can read your files and model keys. Use a disposable virtual disk and keep other drives disconnected.
 
-[How to put it on a stick and start it](#on-a-stick).
+The download has no bundled model. Open **AI models** to [add one locally](#with-a-model-on-this-computer) or [connect to a remote service](#with-a-model-elsewhere). You can use the desktop and Lattice offline.
 
-In an emulator it starts to a desk in about three seconds, with windows, files, a terminal, a small web browser, settings and a firewall. In the middle of it is Tailorbird, the program that builds things for you, and Taylor, the bird that speaks for it: you type what you need, watch the program being written, try it, and decide whether it goes into your system.
+The computer starts at a desk with windows, files, a terminal, a small web browser, settings and a firewall. In the middle of it is Tailorbird, the program that builds things for you, and Taylor, the bird that speaks for it: you type what you need, watch the program being written, try it, and decide whether it goes into your system.
 
-![Tailorbird, with things that can be asked for](docs/start.png)
+The *checkweighman*, a part of the system without any model in it, asks you before installing a program.
 
-The *checkweighman*, a part of the system without any model in it, asks you before a finished program goes in:
-
-![The checkweighman asks whether a finished program may go into the system](docs/asks.png)
-
-If something is changed, every line that would be different is shown first, and what was there before can be had back:
-
-![A changed text, line by line](docs/change-night.png)
+If something is changed, every line that would be different is shown first, and you can restore the previous text.
 
 ## Lattice on the desk
 
 Press **Super**, type **Lattice** and press **Enter**. The native workbench opens First Light, a library preparing for an exhibition. Follow the revised booking back to the invitation, change the proof and see who still cites the old copy. The program works offline without a model. [Open a project or start your own](docs/Lattice.md).
 
-![Lattice with an invitation, its source and two records that cite it](docs/lattice-mesh.png)
+![Lattice with an invitation, its source and three records that cite it](docs/lattice-mesh.png)
 
 ## What happens when you ask for something
 
-This is how it is meant to work. [The review](acr/1.0.0/README.md) says what was tried of it.
+The [original review](acr/1.0.0/README.md) covers the 1.0.0 baseline. See the [combined desktop review](acr/joined/README.md) for the changes that followed.
 
 1. The work begins in a **stall**: a room without network, without your files, and with limits. The mark on its windows is yellow, and no program can remove it.
 2. A builder writes it, from a kit (a program that is nearly finished and gets your words and numbers) or with a model that you chose: a program, a text, a picture, a table, a page, a review, or just an answer. Taylor shows each step and each line.
@@ -83,27 +72,25 @@ sh hall/make.sh "$C" "$H" "$PWD/hall.humboldt"
 qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -cpu max -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive format=raw,file=tailorbird.iso,if=virtio -nic user,model=virtio-net-pci
 ```
 
+**The image has little room for files.** A model needs 1 to 7 GB more. Shut the system down, make the file larger, and start it again. Your files stay:
+
+```
+qemu-img resize -f raw tailorbird.iso 12G
+```
+
+In PowerShell on Windows, in the folder of the image: `& "C:\Program Files\qemu\qemu-img.exe" resize -f raw tailorbird.iso 12G`. The next start takes longer, once, because Windows fills the new part of the file with zeros. The screen shows how far it is. `space` in the Terminal then says how much there is.
+
 ## On a stick
 
-1. Take a stick that may be **erased**: 1 GB, or 16 GB for the one with the model.
+1. Take a stick that may be **erased**: at least 1 GB, or 16 GB if you plan to add a local model.
 2. In Windows, with [Rufus](https://rufus.ie): choose the file, press Start, and take **DD image** when it asks. If Windows offers to format the stick afterwards, say no.
    In Linux: `sudo cp tailorbird.iso /dev/sdX && sync`, where `sdX` is the stick and nothing else. The wrong letter erases a disk.
 3. Switch **Secure Boot** off in the settings of the computer's firmware (UEFI).
 4. Start the computer and choose the stick in its boot menu. The key for that menu is often F12, F9 or Esc.
 
-The system then keeps your files on the stick and uses all of it. With **ISO image** instead of DD image it starts too, but keeps nothing, and says so in the bar. For the one with the model take DD image in any case.
+The system then keeps your files on the stick and uses all of it. With **ISO image** instead of DD image it starts too, but keeps nothing, and says so in the bar.
 
 **It was not tried on a real computer.** `python3 tests/release.py tailorbird.iso` tries all of this in an emulator, with programs of others as judges.
-
-### The three pieces become one file
-
-The version with the model comes in three pieces, because a file on GitHub may have 2 GB at most. You need about 12 GB of room. Put the three into one folder.
-
-- Windows: click into the address bar of that folder, type `cmd`, press Enter, and paste this line:
-  `copy /b tailorbird-qwen9b.iso.0+tailorbird-qwen9b.iso.1+tailorbird-qwen9b.iso.2 tailorbird-qwen9b.iso`
-- Linux and macOS: `cat tailorbird-qwen9b.iso.? > tailorbird-qwen9b.iso`
-
-Then compute the checksum: `certutil -hashfile tailorbird-qwen9b.iso SHA256` in Windows, `sha256sum` in Linux, `shasum -a 256` in macOS. It has to be the one that stands beside the same name in `SHA256SUMS`. If it is not, download the pieces again.
 
 It is meant to leave the disks of the computer as they are, unless you save something there. In emulators it did: `python3 tests/other_disks.py tailorbird.iso` starts it from a stick beside four other disks and compares their bytes. `python3 tests/two_birds.py NEW.iso OLD.iso` does the same with another Tailorbird. [What is known to be wrong](acr/1.0.0/README.md).
 
@@ -117,7 +104,7 @@ Tailorbird can be used in lines of text as well: `tailorbird a shopping list wit
 
 ## With a model on this computer
 
-The window **Models** has four that run on this computer, and some that are asked over the network. The four were compared with llama.cpp for sixteen words each when they came in with 0.9.0 (three gave the same each time, the 9B fourteen times): [Qwen3.5](https://huggingface.co/Qwen) with 9, 4, 2 and 0.8 billion parameters, the numbers a model consists of. They are brought from Hugging Face in pieces, go on where they stopped, and are kept only if their checksum is the one in [the list](assets/gallery.txt). What calculates them is [in Canary and Humboldt](lamp) as everything else here, on all cores, and needs AVX2. What you write to such a model is not sent anywhere.
+The window **AI models** has four that run on this computer, and some that are asked over the network. The four were compared with llama.cpp for sixteen words each when they came in with 0.9.0 (three gave the same each time, the 9B fourteen times): [Qwen3.5](https://huggingface.co/Qwen) with 9, 4, 2 and 0.8 billion parameters, the numbers a model consists of. They are brought from Hugging Face in pieces, go on where they stopped, and are kept only if their checksum is the one in [the list](assets/gallery.txt). What calculates them is [in Canary and Humboldt](lamp) as everything else here, on all cores, and needs AVX2. What you write to such a model is not sent anywhere.
 
 They answer, summarize and write. For building programs a larger model over the network is needed. **A small model is often wrong, and says it well.** On a machine with four rented cores the 9B read a question in about 80 seconds and wrote about two words a second.
 

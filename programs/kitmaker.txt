@@ -36,7 +36,6 @@ fn with_kit(s) {
         return 0
     }
     t = host(5, 12, join("kits/", k, ".txt"), 0)
-    if kind(t) != 2 { t = read(join("/system/kits/", k, ".txt")) }
     if kind(t) != 2 { s[S_WHY] = "the kit is not in this system" return 0 }
     s[S_TITLE] = title_for(s[S_WISH], k)
     s[S_ABOUT] = join("Made from the kit \"", k, "\" for the wish: ", s[S_WISH])

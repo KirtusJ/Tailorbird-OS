@@ -61,7 +61,7 @@ if 'boot' in which:
     inside = D + 'inside'; open(inside, 'wb').truncate(200 << 20); sh('sgdisk', '-Z', '-o', '-n', '1:2048:+100M', '-t', '1:ef00', inside); sh('mkfs.vfat', '-F', '32', '-n', 'INSIDE', '--offset', '2048', inside, str(100 << 10)); at = inside + '@@1M'
     open(D + 'loader', 'wb').write(b'MZ' + b'the loader of the computer' * 1000); [sh('mmd', '-i', at, x) for x in ('::EFI', '::EFI/BOOT')]; sh('mcopy', '-i', at, D + 'loader', '::EFI/BOOT/BOOTX64.EFI'); s = total(inside)
     say(sh('mdir', '-i', at, '::EFI/BOOT').returncode == 0, 'the computer has a loader of its own'); extra = f'-drive if=none,id=in,file={inside},format=raw -device nvme,serial=in,drive=in'
-    e = D + 'part'; subprocess.run(['dd', 'if=' + iso, 'of=' + e, 'bs=1M', 'skip=1', 'count=40'], capture_output=True); sh('mcopy', '-o', '-i', e, '::EFI/BOOT/BOOTX64.EFI', D + 'mine.efi'); mine = open(D + 'mine.efi', 'rb').read()
+    e = D + 'part'; subprocess.run(['dd', 'if=' + iso, 'of=' + e, 'bs=1M', 'skip=1', 'count=56'], capture_output=True); sh('mcopy', '-o', '-i', e, '::EFI/BOOT/BOOTX64.EFI', D + 'mine.efi'); mine = open(D + 'mine.efi', 'rb').read()
     new = D + 'new'; fat(new, 'NEW', mib=200); open(D + 'n.efi', 'wb').write(mine[:-1] + b'!'); sh('mcopy', '-i', new, D + 'n.efi', '::n.efi')
     f = D + 'sys2'; sh('cp', iso, f); v = start(f, 'usb', extra); stick(v, 1, new); cmd(v, 'boot /disks/NEW/n.efi', 12); v.picture().save(D + 'boot.png'); off(v)
     say(total(inside) == s, 'from a stick: the disk inside is as it was'); p = f + '@@1M'; x = subprocess.run(['mtype', '-i', p, '::EFI/BOOT/BOOTX64.EFI'], capture_output=True).stdout; y = subprocess.run(['mtype', '-i', p, '::EFI/BOOT/BEFORE.EFI'], capture_output=True).stdout

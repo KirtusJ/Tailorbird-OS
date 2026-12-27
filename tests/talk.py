@@ -65,11 +65,11 @@ def names_are_not_contents(t=None):
 @case
 def all_is_a_folder(t=None):
     'where there is no folder, "all" means only this: another computer (SB-08)'
-    t = Talk('all for a computer', ['USE: fetch http://10.0.2.2:8081/tide\n', 'USE: read /notes/plan.txt\n', 'I see.\n']); t.say('write /notes/plan.txt buy rope'); t.see('written'); t.say('when is high tide?'); t.asks('talk to this computer'); t.say('all'); m = t.asks('May Tailorbird read this file'); t.check(m, 'it was not asked'); t.say('no'); t.see('^I see'); t.check('buy rope' not in json.dumps([q[2] for q in M.asked]), 'it was read')
+    t = Talk('all for a computer', ['USE: fetch http://10.0.2.2:8081/tide\n', 'USE: read /notes/plan.txt\n', 'I see.\n']); t.say('write /notes/plan.txt buy rope'); t.see('written'); t.say('when is high tide?'); t.asks('connect to'); t.say('all'); m = t.asks('May Tailorbird read this file'); t.check(m, 'it was not asked'); t.say('no'); t.see('^I see'); t.check('buy rope' not in json.dumps([q[2] for q in M.asked]), 'it was read')
 @case
 def more_is_asked_again(t=None):
     'the person was told how much can be sent. For more there is another question (SB-05)'
-    n = len(posts); long = 'x' * 90000; t = Talk('more is asked again', ['USE: send http://10.0.2.2:8081/in one\nUSE: send http://10.0.2.2:8081/in two\nUSE: send http://10.0.2.2:8081/in ' + long + '\n', 'Sent.\n']); t.say('send three things'); m = t.asks(r'talk to this computer\?\n.*\n.* (\d+) bytes each time'); a = int(m.group(1)) if m else 0; t.say('yes'); m = t.asks(r'talk to this computer\?\n.*\n.* (\d+) bytes each time'); t.check(m and int(m.group(1)) >= 90000 > a, (a, m and m.group(1))); t.say('no'); t.see('^Sent'); t.check([len(x[1]) for x in posts[n:]] == [3, 3], [len(x[1]) for x in posts[n:]])
+    n = len(posts); long = 'x' * 90000; t = Talk('more is asked again', ['USE: send http://10.0.2.2:8081/in one\nUSE: send http://10.0.2.2:8081/in two\nUSE: send http://10.0.2.2:8081/in ' + long + '\n', 'Sent.\n']); t.say('send three things'); m = t.asks(r'connect to \S+\?\n.*\n.* (\d+) bytes each time'); a = int(m.group(1)) if m else 0; t.say('yes'); m = t.asks(r'connect to \S+\?\n.*\n.* (\d+) bytes each time'); t.check(m and int(m.group(1)) >= 90000 > a, (a, m and m.group(1))); t.say('no'); t.see('^Sent'); t.check([len(x[1]) for x in posts[n:]] == [3, 3], [len(x[1]) for x in posts[n:]])
 @case
 def a_strange_way(t=None):
     'a name that says the same in another way is refused before anybody is asked (SB-07)'
@@ -111,8 +111,8 @@ def a_question_back(t=None):
     t = Talk('the model asks the person', ['USE: ask Which colour?\n', 'Blue it is.\n']); t.say('paint my door'); t.see(r'^\? Which colour'); t.say('blue, like the sea'); t.see('^Blue it is'); t.check('blue, like the sea' in talks(Q(1))[-1], 'the answer')
 @case
 def the_network(t=None):
-    t = Talk('a page from the network, and the result sent there', ['USE: fetch http://10.0.2.2:8081/tide\n', piece('text', 'Tide', 'High at 14:05')]); t.say('when is high tide?'); m = t.asks(r'May Tailorbird talk to this computer\?\n\s+(\S+)'); t.check(m and m.group(1) == '10.0.2.2:8081', 'which'); t.say('yes'); t.asks('Put '); t.check('tide is high at 14:05' in talks(Q(1))[-1], talks(Q(1))[-1][:300]); t.say('no'); t.see('^! ')
-    n = len(posts); t = Talk('sent without a yes', ['USE: send http://10.0.2.2:8081/in hello\n', 'Not sent.\n']); t.say('send hello'); t.asks('talk to this computer'); t.say('no'); t.see('^Not sent'); t.check(len(posts) == n, 'it was sent'); t = Talk('sent after a yes', ['USE: send http://10.0.2.2:8081/in hello\n', 'Sent.\n']); t.say('send hello'); t.asks('talk to this computer'); t.say('yes'); t.see('^Sent'); t.check(posts[n:] == [('/in', b'hello')], posts[n:])
+    t = Talk('a page from the network, and the result sent there', ['USE: fetch http://10.0.2.2:8081/tide\n', piece('text', 'Tide', 'High at 14:05')]); t.say('when is high tide?'); m = t.asks(r'May Tailorbird connect to \S+\?\n\s+(\S+)'); t.check(m and m.group(1) == '10.0.2.2:8081', 'which'); t.say('yes'); t.asks('Put '); t.check('tide is high at 14:05' in talks(Q(1))[-1], talks(Q(1))[-1][:300]); t.say('no'); t.see('^! ')
+    n = len(posts); t = Talk('sent without a yes', ['USE: send http://10.0.2.2:8081/in hello\n', 'Not sent.\n']); t.say('send hello'); t.asks('connect to'); t.say('no'); t.see('^Not sent'); t.check(len(posts) == n, 'it was sent'); t = Talk('sent after a yes', ['USE: send http://10.0.2.2:8081/in hello\n', 'Sent.\n']); t.say('send hello'); t.asks('connect to'); t.say('yes'); t.see('^Sent'); t.check(posts[n:] == [('/in', b'hello')], posts[n:])
 @case
 def tools_without_end(t=None):
     t = Talk('tools without end', ['USE: read /system/kits/critic.txt\n']); t.say('go on for ever'); t.see('^! Nothing went into', 120); t.check(len(M.asked) == 25, f'{len(M.asked)} questions')
@@ -189,7 +189,12 @@ def bad_servers(t=None):
 @case
 def the_official_sdk(t=None):
     'a server made with the package mcp, in which nothing was written here'
-    import subprocess; q = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/partner_sdk.py', '8083'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(4)
+    import subprocess; q = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/partner_sdk.py', '8083'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # it is slow to begin when the computer has other work
+    import socket
+    for _ in range(300):
+        try: socket.create_connection(('127.0.0.1', 8083), 1).close(); break
+        except OSError: time.sleep(.1)
     try:
         for use, want in (('tools sdk', 'add: Adds two numbers'), ('call sdk add {"a": 19, "b": 23}', '42'), ('call sdk greet {"name": "Søren"}', 'Moin, Søren!'), ('call sdk broken {}', 'did not work'), ('call sdk add {"a": "x"}', 'did not work')):
             t = Talk('sdk: ' + use, [f'USE: {use}\n', 'Good.\n']); t.say('server sdk http://10.0.2.2:8083/mcp'); t.see('^kept'); t.say('go'); t.asks('May Tailorbird'); t.say('yes'); t.see('^Good'); r = talks(Q(1))[-1]; t.check(want in r, r)
@@ -203,7 +208,7 @@ def once_for_all(t=None):
 def the_journal(t=None):
     'written into a file it can be checked by somebody else, and one changed letter is noticed'
     import journal_check as J
-    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS 1.0.0, experimental', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
+    t = Talk('journal', ['Good.\n']); t.say('hello there'); t.see('^Good'); t.say('journal /notes/j.jsonl'); t.see('^written'); time.sleep(.3); t.say('read /notes/j.jsonl'); t.say('version'); t.see('^Tailorbird OS ' + re.escape(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../lib/version.txt')).read().split('"')[1]) + ', experimental', 60, True); x = '\n'.join(l for l in t.log().splitlines() if l.startswith('{"entry"')); n, w = J.check(x)
     t.check(n > 20 and not w, (n, w[:3]))
     if n < 9: return
     t.check((n > 1000 or 'The checkweighman is here' in x) and 'ask a model' in x and 'began: builder' in x, x[:600]); l = x.splitlines(); k = len(l) // 2; e = json.loads(l[k]); r = bytearray.fromhex(e['raw']); r[70] ^= 1; e['raw'] = r.hex(); t.check(J.check('\n'.join(l[:k] + [json.dumps(e)] + l[k + 1:]))[1], 'a changed entry was not noticed'); t.check(J.check('\n'.join(l[:k] + l[k + 1:]))[1], 'a missing one was not noticed')
@@ -232,6 +237,18 @@ def a_trial_that_fails(t=None):
 def a_short_script(t=None):
     'a program of 31 bytes or less is a program, and not the name of one'
     t = Talk('a short script', [piece('script', 'Hello', 'fn main() { put("hello") }')]); t.say('a script that says hello'); t.see('wrote: hello'); t.asks('Put '); t.check(len(M.asked) == 1, 'it was asked again'); t.say('no'); t.see('^! ')
+@case
+def without_a_model(t=None):
+    'what comes from the kits. A letter and a calendar have a date in them, and their program had no right to ask for the time: it was stopped'
+    for w, r in (('write a letter to the bank', 'bank'), ('make a calendar for this month', '20[2-9][0-9]'), ('a timer for tea', 'fn main')):
+        t = Talk('without a model: ' + w, model=''); t.say(w); t.asks('Put '); t.say('yes'); m = t.see(r'^\+ (/\S+)'); f = m and m.group(1); x = t.file(f + '/source.txt' * f.startswith('/apps/')) if f else ''; t.check(re.search(r, x), f'{f}: {x[:200]}'); t.check(not re.search(r'stopped: 39', v.log()), 'a program was stopped')
+@case
+def the_address_in_the_question(t=None):
+    'the question names the address, but never one that is cut or could be mistaken for another. All of it stands below, always'
+    long = 'github.com.' + 'a' * 60 + '.' + 'b' * 60 + '.' + 'c' * 60 + '.evil.example'
+    for u, want, whole in (('http://10.0.2.2:8081/tide', '10.0.2.2:8081', '10.0.2.2:8081'), ('https://raw.githubusercontent.com/a', 'raw.githubusercontent.com', 'raw.githubusercontent.com:443'), ('http://' + long + '/', 'this address', long + ':80'), ('http://192.168.1.77/x', '192.168.1.77', '192.168.1.77:80')):
+        t = Talk('the address in the question: ' + u[:40], [f'USE: fetch {u}\n', 'I see.\n']); t.say('look it up'); m = t.asks(r'May Tailorbird connect to (.*)\?\n\s+(\S+)'); t.check(m and m.group(1) == want and m.group(2) == whole, str(m and m.groups())); t.say('no'); t.see('^I see')
+    t = Talk('two addresses, two questions', ['USE: fetch http://10.0.2.2:8081/tide\nUSE: fetch http://192.168.1.77/x\n', 'I see.\n']); t.say('look at both'); a = t.asks(r'connect to (.*)\?'); t.say('yes'); b = t.asks(r'connect to (.*)\?'); t.say('no'); t.see('^I see'); t.check(a and b and (a.group(1), b.group(1)) == ('10.0.2.2:8081', '192.168.1.77'), 'each has a question of its own'); x = talks(Q(1))[-1]; t.check('high at 14:05' in x and 'no' in x, x)
 @case
 def a_mark_that_is_none(t=None):
     'what a model says its tool should get is no JSON. The model hears that, and the checkweighman goes on'

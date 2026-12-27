@@ -300,7 +300,7 @@ fn trial_script(s, x, lines, more) {
 fn with_kit(s) {
     step_(s, "Reading your wish")
     if kind(s[S_BEFORE]) == 2 { s[S_WHY] = "Without a model I can make new things from my kits, but I cannot change what is there. Choose a model for that." return 0 }
-    o = options("kitmaker", SYSTEM, 1 << 27, one(s[S_WISH]))
+    o = options("kitmaker", SYSTEM | TIMES, 1 << 27, one(s[S_WISH]))
     set4(o, 28, 1)
     r = done(begin("kitmaker", o), 20)
     if kind(r) != 2 { s[S_WHY] = "the program with the kits did not finish" return 0 }

@@ -1,0 +1,6 @@
+# What stands on what: use | colour by day | its ground | colour by night | its ground. tests/brand_colours.py measures it
+letters of the name | #102437 | #f2f5f4 | #f8f6ef | #142f45
+a word or a line that stands out | #b01a30 | #faf7f0 | #ff9384 | #151d20
+quiet words | #1f58a8 | #faf7f0 | #86b9f5 | #151d20
+letters on a button | #ffffff | #b01a30 | #2a0a0c | #ff9384
+text that is selected | #1d2b2f | #fbe3a6 | #fff2d2 | #6b4a08
