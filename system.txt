@@ -107,6 +107,7 @@ file mono assets/fonts/IBMPlexMono-Regular.ttf
 file serif assets/fonts/IBMPlexSerif-Medium.ttf
 file build.txt build.txt
 file NOTICES.md NOTICES.md
+file assets/LICENSE-Lattice assets/LICENSE-Lattice
 file system.txt system.txt
 # sources
 file programs/lattice.txt programs/lattice.txt
