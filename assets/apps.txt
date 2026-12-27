@@ -10,6 +10,7 @@ web|Web|Read pages from the network|net start|512
 pictures|Pictures|Look at pictures|own|512
 drawing|Drawing|Paint with a pen|own|256
 macaw|Macaw|Paint and edit pictures|own models|1024
+lattice|Lattice|Plan work, trace evidence and save baselines|files|384
 calculator|Calculator|Numbers with 64 bits||32
 clock|Clock|Time, dates and a stopwatch||32
 ice|Thin Ice|A game: cross the ice before it breaks||64

@@ -1,0 +1,28 @@
+use lattice
+fn main(t, action) {
+    d = read_book(t, -1)
+    if kind(d) == 0 { put("rejected") return 1 }
+    stamp = "2026-12-27T06:00:00Z"
+    if action == "sample" {
+        i = find_pin(d, "send@1")
+        j = find_pin(d, "room@1")
+        if i < 0 or j < 0 { return 2 }
+        if distances(d, i, 0)[j] != 2 or distances(d, j, 1)[i] != 2 { return 3 }
+        if d[D_DRIFT][find_pin(d, "proof@1")] != 1 { return 4 }
+        f = read_book(t, 0)
+        if f[D_DRIFT][find_pin(f, "proof@1")] != 0 { return 5 }
+        fields_ = list(3)
+        fields_[0] = "Revisit"
+        fields_[1] = "Ask after the new proof"
+        fields_[2] = "Ari"
+        put(judgment(d, i, fields_, stamp))
+        return 0
+    }
+    if action == "new" { put(commit_revision(d, new_record("first", "A test", "Work item"), stamp)) return 0 }
+    if action == "lock" { put(freeze_book(d, "Decision", stamp)) return 0 }
+    if action == "toggle" { put(toggle_canon(d, d[D_ID][0])) return 0 }
+    if action == "revise" { put(commit_revision(d, string_of(d[D_ROWS][0], "title", "A later title"), stamp)) return 0 }
+    if action == "select" { put(choose_revision(d, d[D_ID][0], 1)) return 0 }
+    put(d[D_RAW])
+    return 0
+}

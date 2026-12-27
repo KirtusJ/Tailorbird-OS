@@ -2,11 +2,27 @@
 
 A small operating system in which a model can work, and in which you decide what stays. The kernel is written in Canary, whose checker looks at every function before it is taken. The programs are written in Humboldt. Each one lives in memory of its own and gets only what the list of programs names for it.
 
-This is version 1.0.0. It is experimental and waits for testing: its makers tried it in emulated computers, and nobody has tried it on a real one yet. Nothing on the disk is encrypted, and there is no password. Do not keep the only copy of anything here.
+This main build is based on version 1.0.0 with Lattice. It is experimental and waits for testing: its makers tried it in emulated computers, and nobody has tried it on a real one yet. Nothing on the disk is encrypted, and there is no password. Do not keep the only copy of anything here.
 
 ## The desk
 
 The bird in the upper left corner opens the list of programs. Type a few letters and press Enter to start one. Windows are moved by their title and made larger or smaller at their edges. At the top edge of the screen a window fills it, and at the left or right edge it takes one half.
+
+## Lattice
+
+Press Super, type lattice and press Enter. Start with Check the invitation.
+The proof cites the old gallery time. Open Revise, correct the body to
+7 pm, choose Inputs, then Current beside the booking. Save revision.
+Check Send invitations next. History still has the original proof.
+
+Changes save to /notes/Lattice.json. Use New file for a blank workspace,
+Open for a desktop JSON export, or Save copy to transfer a full workspace.
+Use one writer and keep a separate backup. The first example stays in
+the system image. A desk without persistent storage loses files at reboot.
+
+Explore opens the work board, exact neighbours, sections, world ticks and
+metric records. Baselines keeps named selections. Review records a judgment
+on the exact revision you selected. To rename a workspace use Baselines.
 
 ## Keys
 

@@ -8,7 +8,7 @@
 
 For x86-64 computers with UEFI.
 
-> **1.0.0 is experimental and waits for testing.** It is the first complete baseline: both images are built from the same commit, with a record of what was tried. It is not finished, and nobody says that it is secure or ready for daily work. Its makers tested it in emulators only. It was not yet tested on a real computer, or by anybody outside the project.
+> **Experimental. The default image now includes [Lattice](docs/Lattice.md).** The tagged 1.0.0 releases preserve the earlier baseline. The image on main also contains the new workspace editor. It is not finished, and nobody says that it is secure or ready for daily work. Its makers tested it in emulators only. It was not yet tested on a real computer, or by anybody outside the project.
 >
 > **Nothing on the stick is encrypted, and there is no password.** Whoever has the stick can read your files and your keys for models. Do not keep the only copy of anything on it, and do not try it on a computer whose disks hold something you need.
 
@@ -16,8 +16,8 @@ For x86-64 computers with UEFI.
 
 | | Get it | |
 |---|---|---|
-| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 90 MB, version 1.0.0, at the front of this repository | no model inside. Use one over the network, [bring one](#with-a-model-on-this-computer) with the window *Models*, or use none at all |
-| **With Qwen3.5 9B** | [release 1.0.0](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v1.0.0), three pieces that [become one file](#the-three-pieces-become-one-file), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory (the model takes 8 of them) and a processor with AVX2. It is the same system, made from the same commit |
+| **The default** | [`tailorbird.iso`](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso), 93 MB, version 1.0.0 plus the Lattice preload on main | no model inside. Use one over the network, [bring one](#with-a-model-on-this-computer) with the window *Models*, or use none at all |
+| **With Qwen3.5 9B** | [release 1.0.0](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v1.0.0), three pieces that [become one file](#the-three-pieces-become-one-file), 5.8 GB | talks, summarizes and writes without any network. Needs a computer with 12 GB of memory (the model takes 8 of them) and a processor with AVX2. This earlier tagged image predates the Lattice preload |
 
 [How to put it on a stick and start it](#on-a-stick).
 
@@ -32,6 +32,12 @@ The *checkweighman*, a part of the system without any model in it, asks you befo
 If something is changed, every line that would be different is shown first, and what was there before can be had back:
 
 ![A changed text, line by line](docs/change-night.png)
+
+## Lattice on the desk
+
+Press **Super**, type **Lattice** and press **Enter**. The native workbench opens First Light, a library preparing for an exhibition. Follow the revised booking back to the invitation, change the proof and see who still cites the old copy. The program works offline without a model. [Open a project or start your own](docs/Lattice.md).
+
+![Lattice with an invitation, its source and two records that cite it](docs/lattice-mesh.png)
 
 ## What happens when you ask for something
 
@@ -58,10 +64,10 @@ The drivers, the file system, TLS and the desk began in an [earlier system](http
 
 ## Build and start it
 
-This needs an x86-64 Linux, a shell, and two more repositories at the commits this release was built with. No other compiler. It takes about two minutes:
+This needs an x86-64 Linux, a shell, and two more repositories at the commits used for the default image. No other compiler. It takes about two minutes:
 
 ```
-git clone --branch v1.0.0 https://github.com/KirtusJ/Tailorbird-OS && cd Tailorbird-OS
+git clone --branch main https://github.com/KirtusJ/Tailorbird-OS && cd Tailorbird-OS
 git clone https://github.com/KirtusJ/Humboldt ../humboldt && git -C ../humboldt checkout 32e42db
 git clone https://github.com/KirtusJ/Canary ../canary && git -C ../canary checkout 40454ed
 sh tools/make.sh ../humboldt ../canary      # made.iso, the same bytes as tailorbird.iso

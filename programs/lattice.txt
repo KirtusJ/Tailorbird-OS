@@ -1,0 +1,779 @@
+# Lattice. A native workbench for one local operator.
+use os, gui, desk, json, words, files, lattice, icon
+const BOOK = 0
+const PATH_ = 1
+const ORIGINAL = 2
+const ROW = 3
+const TAB = 4
+const TOP = 5
+const INFO = 6
+const SEARCH = 7
+const MODAL = 8
+const FORM = 9
+const DRAFT = 10
+const DIST = 11
+const SOURCE = 12
+const MARK = 13
+const PAGE_ = 14
+const MODE_ = 15
+const CACHE_ = 16
+const COUNT_ = 17
+const FOCUS_ = 18
+const OFFSET_ = 19
+const MAP_ = 20
+const MAP_ROWS = 21
+const MAP_N = 22
+const MAP_QUERY = 23
+const AXES = 24
+data TABS = "Records\0Board\0Review\0History\0Trace\0Impact\0Changes\0"
+data STEPS = "To do\0In progress\0In review\0Done\0"
+data VOTES = "Reviewed\0Revisit\0Disagree\0"
+data ROLES_ = "Seed\0Active\0Catalyst\0"
+data SAVE_PATH = "/notes/Lattice.json"
+
+fn at_name(t, i) {
+    a = 0
+    for j in 0 .. i { a = find(t, 0, a) + 1 }
+    return t[a : find(t, 0, a)]
+}
+fn position_(t, name) {
+    for i in 0 .. count(t, 0) { if at_name(t, i) == name { return i } }
+    return -1
+}
+fn stamp_() {
+    m = host(0)
+    a = date(m)
+    y = join4(decimal(a >> 32), "-", two_digits(a >> 24 & 255), "-")
+    b = join4(two_digits(a >> 16 & 255), "T", two_digits(a >> 8 & 255), ":")
+    return join4(y, b, two_digits(a & 255), join3(":", two_digits(m / 1000 % 60), "Z"))
+}
+fn main() {
+    g = ui("Lattice", 948, 622, FIXED)
+    s = list(25)
+    s[MARK] = host(5, 12, "lattice.icon", 0)
+    s[SEARCH] = line_of("", 160)
+    s[INFO] = "Choose a record or start a new workspace."
+    s[MODAL] = 0
+    s[AXES] = 0
+    s[MAP_QUERY] = line_of("", 128)
+    path = SAVE_PATH
+    t = read(path)
+    d = read_book(t, -1)
+    if kind(d) == 0 {
+        if kind(t) == 2 { path = "" s[INFO] = "Cannot open Lattice.json. Original untouched. Use Save copy." }
+        d = read_book(host(5, 12, "first-light.json", 0), -1)
+    }
+    load_(s, d, path, t)
+    loop {
+        if not step(g, EVER) {
+            if s[MODAL] == 0 { return 0 }
+            s[INFO] = "Save or cancel the draft before closing."
+        }
+        clear(g)
+        if s[MODAL] == 0 { desk_view(g, s) } else { dialog(g, s) }
+        footer(g, s)
+        show(g)
+    }
+}
+fn load_(s, d, path, t) {
+    s[BOOK] = d
+    s[ORIGINAL] = t
+    s[PATH_] = path
+    s[ROW] = -1
+    for i in 0 .. len(d[D_ROWS]) { if d[D_LIVE][i] { s[ROW] = i break } }
+    turn(s, 0)
+}
+fn turn(s, tab) {
+    s[TAB] = tab
+    s[TOP] = 0
+    s[OFFSET_] = 0
+    line_set(s[SEARCH], "")
+    if tab == 4 or tab == 5 {
+        if s[ROW] < 0 { s[TAB] = 0 } else {
+            s[SOURCE] = s[ROW]
+            s[DIST] = distances(s[BOOK], s[ROW], tab == 5)
+        }
+    }
+    filter_rows(s)
+}
+fn shown(s, i) {
+    d = s[BOOK]
+    mode = s[TAB]
+    if mode == 4 or mode == 5 { return s[DIST][i] >= 0 }
+    if mode == 3 {
+        if d[D_BASE] >= 0 { return d[D_LIVE][i] }
+        return 1
+    }
+    if not d[D_LIVE][i] { return 0 }
+    if mode == 1 { return d[D_KIND][i] == "Work item" }
+    if mode == 2 { return d[D_KIND][i] == "Assessment" or d[D_DRIFT][i] > 0 or open_pin(d, d[D_ID][i]) }
+    if mode == 6 {
+        if d[D_BASE] >= 0 { return d[D_VERSION][i] != integer(part(d[D_RAW], "heads"), d[D_ID][i]) }
+        return d[D_VERSION][i] > 1 or d[D_DRIFT][i] > 0
+    }
+    return 1
+}
+fn filter_rows(s) {
+    d = s[BOOK]
+    q = line_text(s[SEARCH])
+    a = list(len(d[D_ROWS]))
+    n = 0
+    for j in 0 .. len(a) {
+        i = j
+        if s[TAB] == 3 { i = len(a) - 1 - j }
+        if not shown(s, i) { continue }
+        if len(q) > 0 { if where_is(d[D_ROWS][i], q, 0, 1) < 0 { continue } }
+        a[n] = i
+        n += 1
+    }
+    s[CACHE_] = a
+    s[COUNT_] = n
+    s[TOP] = 0
+    if n > 0 {
+        for j in 0 .. n { if a[j] == s[ROW] { s[TOP] = larger(0, j - 6) return 0 } }
+        s[ROW] = a[0]
+        s[OFFSET_] = 0
+    }
+}
+fn say(g, b, t, colour) {
+    if len(t) > 400 { t = t[0 : 400] }
+    left(g[G_C], b, fitting(g[G_C], t, bw(b)), tint(g, colour))
+}
+fn footer(g, s) {
+    face(g, SANS | 14 << 8)
+    fill(g[G_C], box(0, 585, 948, 37), tint(g, T_SHADE))
+    say(g, box(20, 586, 602, 34), s[INFO], T_INK)
+    say(g, box(645, 586, 284, 34), s[PATH_], T_FAINT)
+}
+fn notice(g, s, msg) { s[INFO] = msg again(g) return 0 }
+fn close_form(g, s) { s[OFFSET_] = 0 s[MODAL] = 0 g[G_FIELD] = 0 again(g) }
+fn save_change(g, s, out) {
+    if s[BOOK][D_BASE] >= 0 { return notice(g, s, "A baseline is read only. Return to Live first.") }
+    path = s[PATH_]
+    if len(path) == 0 { return notice(g, s, "Save a copy first to protect the unreadable file.") }
+    d = read_book(out, -1)
+    if kind(d) == 0 { return notice(g, s, "Invalid change. Check fields, pins and duplicate names.") }
+    t = read(path)
+    if kind(t) != kind(s[ORIGINAL]) { return notice(g, s, "File changed on disk. Reopen before writing.") }
+    if kind(t) == 2 { if t != s[ORIGINAL] { return notice(g, s, "File changed on disk. Reopen before writing.") } }
+    if not is_saved(path, out) { return notice(g, s, "Save failed. Verify available disk space.") }
+    s[ORIGINAL] = out
+    s[BOOK] = d
+    if len(d[D_ROWS]) > s[FOCUS_] { s[ROW] = len(d[D_ROWS]) - 1 }
+    close_form(g, s)
+    turn(s, 0)
+    for j in 0 .. s[COUNT_] { if s[CACHE_][j] == s[ROW] { s[TOP] = larger(0, j - 6) break } }
+    return notice(g, s, "Saved. Previous revisions are in History.")
+}
+fn desk_view(g, s) {
+    d = s[BOOK]
+    s[FOCUS_] = len(d[D_ROWS])
+    icon(g[G_C], s[MARK], box(18, 13, 38, 38))
+    face(g, BOLD | 21 << 8)
+    say(g, box(67, 10, 270, 42), word(d[D_RAW], "name"), T_INK)
+    face(g, SANS | 15 << 8)
+    if button(g, box(348, 15, 74, 34), "Open") { return open_file(g, s) }
+    if button(g, box(430, 15, 99, 34), "Save copy") { return save_copy(g, s) }
+    if button(g, box(537, 15, 80, 34), "New file") { return begin_form(g, s, 3) }
+    if button(g, box(625, 15, 91, 34), "Baselines") { return begin_form(g, s, 4) }
+    if button(g, box(724, 15, 84, 34), "Explore") { return begin_form(g, s, 8) }
+    if main_button(g, box(816, 15, 113, 34), "+ Record") { return begin_form(g, s, 1) }
+    tab = choice(g, box(19, 63, 910, 37), TABS, s[TAB])
+    if tab >= 0 { turn(s, tab) again(g) return 0 }
+    list_panel(g, s)
+    if s[ROW] >= 0 { detail(g, s) } else {
+        face(g, BOLD | 22 << 8)
+        say(g, box(390, 170, 510, 38), "Start with one decision", T_INK)
+        face(g, SANS | 16 << 8)
+        say(g, box(390, 214, 510, 34), "Add a record, then cite it from your next piece of work.", T_FAINT)
+    }
+}
+fn open_file(g, s) {
+    n = ask(DESK | CHOOSE << 8, 0, s[PATH_], nil)
+    if kind(n) != 2 { return 0 }
+    t = read(n)
+    d = read_book(t, -1)
+    if kind(d) == 0 { return notice(g, s, "Choose a complete Lattice v1 JSON export.") }
+    load_(s, d, n, t)
+    return notice(g, s, "Opened. Changes save to this file.")
+}
+fn fresh_file(g, s, out) {
+    path = ask(DESK | CHOOSE << 8, 1, "/notes/Project.json", nil)
+    if kind(path) != 2 { return 0 }
+    if kind(ask(FILES | FACTS << 8, path, nil, nil)) == 2 { return notice(g, s, "Choose a new file name. Existing file untouched.") }
+    if not is_saved(path, out) { return notice(g, s, "Could not save. Check disk space.") }
+    load_(s, read_book(out, -1), path, out)
+    close_form(g, s)
+    return notice(g, s, "Saved and opened the new file.")
+}
+fn save_copy(g, s) { return fresh_file(g, s, s[BOOK][D_RAW]) }
+fn list_panel(g, s) {
+    d = s[BOOK]
+    c = g[G_C]
+    fill(c, box(18, 112, 316, 460), tint(g, T_SHADE))
+    face(g, SANS | 15 << 8)
+    q = copied(line_text(s[SEARCH]))
+    if chord(g, 'f') { g[G_FIELD] = s[SEARCH] }
+    field(g, box(29, 122, 294, 34), s[SEARCH], "Find in this view")
+    if q != line_text(s[SEARCH]) { filter_rows(s) again(g) }
+    n = s[COUNT_]
+    move = wheel(g, box(20, 158, 313, 370))
+    if button(g, box(235, 533, 40, 30), "<") { move = -7 }
+    if button(g, box(282, 533, 40, 30), ">") { move = 7 }
+    if move != 0 { s[TOP] = larger(0, smaller(n - 7, s[TOP] + move)) again(g) }
+    say(g, box(32, 531, 193, 32), join4(decimal(smaller(n, s[TOP] + 1)), " - ", decimal(smaller(n, s[TOP] + 7)), join(" of ", decimal(n))), T_FAINT)
+    if n == 0 { say(g, box(39, 180, 263, 34), "No records in this view.", T_FAINT) }
+    for j in 0 .. smaller(7, n - s[TOP]) { row_label(g, s, s[CACHE_][s[TOP] + j], 163 + j * 52) }
+}
+fn row_label(g, s, i, y) {
+    d = s[BOOK]
+    b = box(26, y, 300, 50)
+    if hot(g, b) { pill(g[G_C], b, tint(g, T_FIELD), 6) }
+    if i == s[ROW] { pill(g[G_C], b, tint(g, T_CHOSEN), 6) }
+    if clicked(g, b) { s[ROW] = i s[OFFSET_] = 0 g[G_FIELD] = 0 again(g) }
+    face(g, BOLD | 15 << 8)
+    say(g, box(38, y + 2, 276, 23), d[D_TITLE][i], T_INK)
+    face(g, SANS | 13 << 8)
+    info = d[D_KIND][i]
+    if info == "Work item" { info = word(part(d[D_ROWS][i], "facts"), "status") }
+    if s[TAB] == 4 or s[TAB] == 5 { info = join("Depth ", decimal(s[DIST][i])) }
+    colour = T_FAINT
+    if d[D_DRIFT][i] > 0 { info = "Check inputs" colour = T_OCHRE }
+    if open_pin(d, d[D_ID][i]) { info = "Unsettled" colour = T_CORAL }
+    say(g, box(38, y + 24, 276, 20), join3(d[D_TAGS][i], "    /    ", info), colour)
+}
+fn detail(g, s) {
+    d = s[BOOK]
+    i = s[ROW]
+    r = d[D_ROWS][i]
+    face(g, BOLD | 14 << 8)
+    tag = "LIVE"
+    if not d[D_LIVE][i] { tag = "HISTORY" }
+    if d[D_BASE] >= 0 { tag = join("BASE   ", word(d[D_LOCKS][d[D_BASE]], "name")) }
+    if s[TAB] == 4 or s[TAB] == 5 { tag = join("From ", d[D_TAGS][s[SOURCE]]) }
+    say(g, box(360, 114, 562, 25), join4(tag, "     /     ", d[D_TAGS][i], join("     /     ", d[D_KIND][i])), T_SEA)
+    face(g, BOLD | 23 << 8)
+    say(g, box(360, 143, 562, 34), d[D_TITLE][i], T_INK)
+    face(g, SANS | 15 << 8)
+    author = word(r, "author")
+    if d[D_KIND][i] == "Work item" { author = join3(word(part(r, "facts"), "owner"), "     /     ", word(part(r, "facts"), "status")) }
+    say(g, box(360, 179, 560, 23), join3(author, "     /     ", word(r, "created")), T_FAINT)
+    face(g, SANS | 17 << 8)
+    flowing(g, box(360, 213, 558, 92), word(r, "body"), tint(g, T_INK) | 22 << 32)
+    face(g, SANS | 15 << 8)
+    pins_panel(g, s)
+    if d[D_BASE] >= 0 {
+        if main_button(g, box(361, 523, 134, 36), "Return to live") { switch_base(g, s, -1) }
+        live = integer(part(d[D_RAW], "heads"), d[D_ID][i])
+        say(g, box(511, 523, 291, 36), join("Live selection    ", pin_name(d[D_ID][i], live)), T_FAINT)
+        if button(g, box(807, 523, 110, 36), "Inspect") { begin_form(g, s, 7) }
+        return 0
+    }
+    if main_button(g, box(360, 521, 91, 36), "Revise") { begin_form(g, s, 2) }
+    if button(g, box(459, 521, 92, 36), "Review") { begin_form(g, s, 6) }
+    if button(g, box(559, 521, 92, 36), "Inspect") { begin_form(g, s, 7) }
+    if not d[D_LIVE][i] {
+        if button(g, box(659, 521, 126, 36), "Select version") { save_change(g, s, choose_revision(d, d[D_ID][i], d[D_VERSION][i])) }
+    } else {
+        title = "Unset canon"
+        if open_pin(d, d[D_ID][i]) { title = "Set canon" }
+        if button(g, box(659, 521, 126, 36), title) { save_change(g, s, toggle_canon(d, d[D_ID][i])) }
+    }
+    if button(g, box(793, 521, 130, 36), "Pin inputs") { begin_form(g, s, 9) }
+}
+fn pins_panel(g, s) {
+    d = s[BOOK]
+    i = s[ROW]
+    edges = d[D_EDGES][i]
+    n = len(edges)
+    fill(g[G_C], box(360, 312, 560, 1), tint(g, T_LINE))
+    say(g, box(360, 319, 384, 30), join4("Exact inputs    ", decimal(n), "       Check    ", decimal(d[D_DRIFT][i])), T_FAINT)
+    if n > 4 {
+        if button(g, box(823, 318, 42, 29), "<") { s[OFFSET_] = larger(0, s[OFFSET_] - 4) again(g) }
+        if button(g, box(874, 318, 42, 29), ">") { s[OFFSET_] = smaller(n - 4, s[OFFSET_] + 4) again(g) }
+    }
+    if n == 0 { say(g, box(360, 360, 545, 32), "No inputs. Use Impact to follow work that cites this revision.", T_FAINT) }
+    for j in s[OFFSET_] .. smaller(n, s[OFFSET_] + 4) {
+        p = edges[j]
+        b = box(360, 353 + (j - s[OFFSET_]) * 37, 555, 34)
+        if hot(g, b) { fill(g[G_C], b, tint(g, T_SHADE)) }
+        say(g, b, fitting(g[G_C], join3(d[D_TAGS][p], "    ", d[D_TITLE][p]), 385), T_SEA)
+        note = "Aligned"
+        colour = T_FAINT
+        if not d[D_LIVE][p] { note = join("Now @", decimal(integer(d[D_HEADS], d[D_ID][p]))) colour = T_OCHRE }
+        if open_pin(d, d[D_ID][p]) { note = "Unsettled" colour = T_CORAL }
+        say(g, box(780, by(b), 132, 34), note, colour)
+        if clicked(g, b) { s[ROW] = p s[OFFSET_] = 0 again(g) return 0 }
+    }
+}
+
+fn begin_form(g, s, mode) {
+    d = s[BOOK]
+    if d[D_BASE] >= 0 and mode != 4 and mode != 3 and mode != 7 and mode != 8 { return notice(g, s, "Return to Live before editing.") }
+    s[PAGE_] = 0
+    s[MODAL] = mode
+    s[FORM] = list(12)
+    a = s[FORM]
+    for j in 0 .. 12 { a[j] = line_of("", 160) }
+    s[INFO] = "Esc cancels. Nothing changes until you save."
+    s[MODE_] = 0
+    if mode == 8 {
+        s[MAP_] = 0
+        line_set(s[MAP_QUERY], "")
+        refresh_map(s)
+        g[G_FIELD] = 0
+        again(g)
+        return 0
+    }
+    if mode == 1 or mode == 2 or mode == 9 {
+        s[OFFSET_] = 0
+        r = new_record("", "", "Work item")
+        if mode != 1 { r = d[D_ROWS][s[ROW]] }
+        s[DRAFT] = r
+        setup_fields(s, r)
+        if mode == 9 { s[PAGE_] = 1 s[MODAL] = 2 }
+    }
+    if mode == 5 { a[0] = line_of(word(d[D_RAW], "name"), 640) }
+    if mode == 6 { a[0] = line_of("", 8192) line_set(a[1], "Lattice") }
+    g[G_FIELD] = a[0]
+    if mode == 2 { g[G_FIELD] = a[1] }
+    if mode == 9 { g[G_FIELD] = a[6] }
+    again(g)
+}
+fn setup_fields(s, r) {
+    a = s[FORM]
+    line_set(a[0], word(r, "id"))
+    a[1] = line_of(word(r, "title"), 640)
+    a[2] = line_of(word(r, "kind"), 640)
+    a[3] = line_of(word(r, "body"), larger(65536, len(part(r, "body"))))
+    a[4] = line_of(word(r, "author"), 640)
+    facts = part(r, "facts")
+    a[5] = line_of(word(facts, "owner"), larger(640, len(part(facts, "owner"))))
+    a[6] = line_of("", 1024)
+    a[7] = line_of("uses", 160)
+    s[MODE_] = position_(STEPS, word(facts, "status"))
+    if s[MODAL] == 1 { s[MODE_] = 0 }
+    for j in 0 .. 4 {
+        v = part(r, at_name("facts\0components\0payload\0rules\0", j))
+        a[j + 8] = line_of(v, larger(8192, len(v)))
+    }
+}
+fn titled(g, y, label, f) {
+    say(g, box(45, y, 142, 37), label, T_FAINT)
+    return field(g, box(192, y, 703, 37), f, "")
+}
+fn dialog(g, s) {
+    m = s[MODAL]
+    if key(g, K_ESC) { close_form(g, s) return notice(g, s, "Back in the workspace.") }
+    face(g, BOLD | 23 << 8)
+    say(g, box(42, 22, 650, 42), at_name("New record\0New revision\0New workspace\0Baselines\0Rename workspace\0Record a judgment\0Inspect revision\0Explore\0", m - 1), T_INK)
+    face(g, SANS | 16 << 8)
+    if button(g, box(807, 24, 88, 36), "Back") { close_form(g, s) return notice(g, s, "Back in the workspace.") }
+    if m == 8 { return explore(g, s) }
+    if m <= 2 { return editor(g, s) }
+    if m == 7 { return inspect(g, s) }
+    if m == 4 { return baselines(g, s) }
+    a = s[FORM]
+    title = "Name"
+    if m == 6 {
+        title = "Reason"
+        say(g, box(45, 87, 820, 31), join("Judgment stays with ", s[BOOK][D_TAGS][s[ROW]]), T_SEA)
+        j = choice(g, box(192, 206, 475, 39), VOTES, s[MODE_])
+        if j >= 0 { s[MODE_] = j again(g) }
+        titled(g, 270, "Reviewer", a[1])
+    }
+    go = titled(g, 140, title, a[0])
+    if main_button(g, box(708, 510, 187, 40), "Save") or go {
+        name = trim(line_text(a[0]))
+        if m == 6 {
+            if len(name) == 0 or not label_ok(line_text(a[1])) { return notice(g, s, "Enter a reason and a reviewer.") }
+            v = list(3)
+            v[0] = at_name(VOTES, s[MODE_])
+            v[1] = name
+            v[2] = line_text(a[1])
+            return save_change(g, s, judgment(s[BOOK], s[ROW], v, stamp_()))
+        }
+        if not label_ok(name) { return notice(g, s, "Choose a name up to 160 bytes.") }
+        if m == 3 { return fresh_file(g, s, blank_book(name)) }
+        return save_change(g, s, advance(string_of(s[BOOK][D_RAW], "name", name)))
+    }
+}
+fn editor(g, s) {
+    page = choice(g, box(44, 78, 530, 38), "Record\0Inputs\0Data\0", s[PAGE_])
+    if page >= 0 { s[PAGE_] = page g[G_FIELD] = 0 again(g) return 0 }
+    if s[PAGE_] == 0 { basic(g, s) }
+    if s[PAGE_] == 1 { links_view(g, s) }
+    if s[PAGE_] == 2 {
+        for j in 0 .. 4 { titled(g, 147 + j * 58, at_name("Facts\0Components\0Payload\0Protocol rules\0", j), s[FORM][8 + j]) }
+        say(g, box(45, 389, 850, 34), "JSON values. For work items, the owner and status on Record take priority.", T_FAINT)
+    }
+    if main_button(g, box(700, 520, 195, 40), "Save revision") or chord(g, 's') { save_editor(g, s) }
+}
+fn basic(g, s) {
+    a = s[FORM]
+    if s[MODAL] == 1 { titled(g, 130, "ID", a[0]) } else {
+        say(g, box(45, 130, 800, 37), join("Based on    ", s[BOOK][D_TAGS][s[ROW]]), T_SEA)
+    }
+    titled(g, 176, "Title", a[1])
+    titled(g, 222, "Kind", a[2])
+    titled(g, 268, "Body", a[3])
+    titled(g, 314, "Author", a[4])
+    r = s[DRAFT]
+    say(g, box(45, 360, 132, 36), "Role", T_FAINT)
+    j = choice(g, box(192, 360, 385, 36), ROLES_, position_(ROLES_, word(r, "role")))
+    if j >= 0 { s[DRAFT] = string_of(r, "role", at_name(ROLES_, j)) again(g) }
+    if line_text(a[2]) == "Work item" {
+        titled(g, 406, "Owner", a[5])
+        say(g, box(45, 452, 132, 36), "Status", T_FAINT)
+        j = choice(g, box(192, 452, 580, 36), STEPS, s[MODE_])
+        if j >= 0 { s[MODE_] = j again(g) }
+    }
+}
+fn valid_data(k, t) {
+    if len(t) < 1 { return 0 }
+    if json_skip(t, 0) != len(t) { return 0 }
+    if k == 0 { return t[0] == '{' }
+    if k == 1 {
+        if t[0] != '[' { return 0 }
+        a = elements(t)
+        for j in 0 .. len(a) { if not starts(a[j], "{") { return 0 } }
+    }
+    if k == 3 {
+        if not starts(part(t, "use"), "[") or not starts(part(t, "avoid"), "[") { return 0 }
+        for j in 0 .. 2 {
+            rules = elements(part(t, at_name("use\0avoid\0", j)))
+            for p in 0 .. len(rules) { if len(trim(unquote(rules[p]))) == 0 { return 0 } }
+        }
+    }
+    return 1
+}
+fn save_editor(g, s) {
+    a = s[FORM]
+    id = trim(line_text(a[0]))
+    if not valid_id(id) { return notice(g, s, "ID must start with a letter or digit. Use up to 64 letters, digits, dots, _ or -.") }
+    if s[MODAL] == 1 { if current_of(s[BOOK], id) >= 0 { return notice(g, s, "Choose a new ID.") } }
+    r = s[DRAFT]
+    for j in 0 .. 5 {
+        x = line_text(a[j])
+        if j != 3 { x = trim(x) if not label_ok(x) { return notice(g, s, "Provide a title, kind and author.") } }
+        r = string_of(r, at_name("id\0title\0kind\0body\0author\0", j), x)
+    }
+    for j in 0 .. 4 {
+        v = trim(line_text(a[8 + j]))
+        if not valid_data(j, v) { return notice(g, s, "Invalid JSON or wrong field type on Data.") }
+        r = setting_of(r, at_name("facts\0components\0payload\0rules\0", j), v)
+    }
+    rules = part(r, "rules")
+    if word(r, "kind") != "Protocol" {
+        if len(elements(part(rules, "use"))) + len(elements(part(rules, "avoid"))) > 0 { return notice(g, s, "Only a Protocol may give guidance.") }
+    }
+    if word(r, "kind") == "Work item" {
+        facts = string_of(part(r, "facts"), "owner", line_text(a[5]))
+        if s[MODE_] >= 0 { facts = string_of(facts, "status", at_name(STEPS, s[MODE_])) }
+        r = setting_of(r, "facts", facts)
+    }
+    return save_change(g, s, commit_revision(s[BOOK], r, stamp_()))
+}
+fn links_view(g, s) {
+    a = s[FORM]
+    say(g, box(45, 130, 840, 32), "Enter ID or ID@version. A bare ID pins the current selection. Use the same relation to replace a pin.", T_FAINT)
+    say(g, box(45, 173, 65, 38), "Input", T_INK)
+    field(g, box(114, 173, 290, 38), a[6], "room@2")
+    field(g, box(417, 173, 168, 38), a[7], "Relation")
+    if button(g, box(598, 173, 127, 38), "Pin") { return edit_link(g, s, -1, 0) }
+    if button(g, box(737, 173, 158, 38), "Pin all current") { return edit_link(g, s, -2, 0) }
+    edges = elements(part(s[DRAFT], "links"))
+    n = len(edges)
+    offset = s[OFFSET_]
+    if offset > n { offset = 0 s[OFFSET_] = 0 }
+    for j in offset .. smaller(n, offset + 5) {
+        y = 231 + (j - offset) * 43
+        e = edges[j]
+        tag = pin_name(word(e, "to"), integer(e, "version"))
+        say(g, box(47, y, 437, 35), join3(tag, "     ", word(e, "type")), T_SEA)
+        name = "Local"
+        if part(e, "propagate") == "true" { name = "Forward" }
+        if button(g, box(540, y, 110, 34), name) { return edit_link(g, s, j, 1) }
+        if button(g, box(665, y, 103, 34), "Current") { return edit_link(g, s, j, 2) }
+        if button(g, box(784, y, 109, 34), "Remove") { return edit_link(g, s, j, 0) }
+    }
+    if n > 5 {
+        if button(g, box(47, 464, 100, 34), "Previous") { s[OFFSET_] = larger(0, offset - 5) again(g) }
+        if button(g, box(158, 464, 100, 34), "Next") { s[OFFSET_] = smaller(n - 5, offset + 5) again(g) }
+    }
+    say(g, box(44, 520, 620, 40), "Recheck the reasoning before updating a citation.", T_OCHRE)
+}
+fn edit_link(g, s, which, op) {
+    d = s[BOOK]
+    a = elements(part(s[DRAFT], "links"))
+    x = "[]"
+    rel = trim(line_text(s[FORM][7]))
+    id = ""
+    p = -1
+    if which == -1 {
+        k = trim(line_text(s[FORM][6]))
+        if find(k, '@', 0) < len(k) { p = find_pin(d, k) } else { p = current_of(d, k) }
+        if p < 0 or not label_ok(rel) { return notice(g, s, "Choose an existing input and name a relation.") }
+        id = d[D_ID][p]
+    }
+    for j in 0 .. len(a) {
+        e = a[j]
+        if which == -1 and word(e, "to") == id and word(e, "type") == rel { continue }
+        if which == -2 or j == which and op == 2 { e = setting_of(e, "version", part(d[D_HEADS], word(e, "to"))) }
+        if j == which {
+            if op == 0 { continue }
+            if op == 1 {
+                v = "true"
+                if part(e, "propagate") == "true" { v = "false" }
+                e = setting_of(e, "propagate", v)
+            }
+        }
+        x = add_item(x, e)
+    }
+    if which == -1 { x = add_item(x, cite(id, d[D_VERSION][p], rel)) }
+    s[DRAFT] = setting_of(s[DRAFT], "links", x)
+    s[OFFSET_] = 0
+    return notice(g, s, "Draft inputs changed. Save the revision to keep them.")
+}
+fn switch_base(g, s, n) {
+    d = read_book(s[BOOK][D_RAW], n)
+    if kind(d) == 0 { return notice(g, s, "Cannot load that baseline.") }
+    load_(s, d, s[PATH_], s[ORIGINAL])
+    close_form(g, s)
+    return notice(g, s, "Selection changed. Changes compares baseline pins with live.")
+}
+fn baselines(g, s) {
+    d = s[BOOK]
+    if d[D_BASE] < 0 { if button(g, box(628, 89, 268, 37), "Rename workspace") { return begin_form(g, s, 5) } }
+    if button(g, box(45, 89, 171, 37), "Live workspace") { return switch_base(g, s, -1) }
+    a = d[D_LOCKS]
+    p = s[PAGE_]
+    for j in p .. smaller(len(a), p + 6) {
+        y = 141 + (j - p) * 45
+        say(g, box(48, y, 410, 38), word(a[j], "name"), T_INK)
+        say(g, box(463, y, 289, 38), word(a[j], "created"), T_FAINT)
+        if button(g, box(774, y, 122, 36), "Inspect") { return switch_base(g, s, j) }
+    }
+    if len(a) > 6 {
+        if button(g, box(48, 422, 110, 35), "Previous") { s[PAGE_] = larger(0, p - 6) again(g) }
+        if button(g, box(171, 422, 110, 35), "Next") { s[PAGE_] = smaller(len(a) - 6, p + 6) again(g) }
+    }
+    if d[D_BASE] < 0 {
+        field(g, box(45, 503, 607, 41), s[FORM][0], "Name this selection")
+        if main_button(g, box(671, 503, 224, 41), "Save baseline") { return save_change(g, s, freeze_book(d, trim(line_text(s[FORM][0])), stamp_())) }
+    }
+}
+fn inspect(g, s) {
+    r = s[BOOK][D_ROWS][s[ROW]]
+    section = choice(g, box(44, 80, 846, 39), "Body\0Facts\0Rules\0Components\0Payload\0Raw JSON\0", s[MODE_])
+    if section >= 0 { s[MODE_] = section s[PAGE_] = 0 again(g) }
+    t = r
+    if s[MODE_] == 0 { t = word(r, "body") }
+    if s[MODE_] > 0 and s[MODE_] < 5 { t = part(r, at_name("body\0facts\0rules\0components\0payload\0", s[MODE_])) }
+    p = s[PAGE_]
+    face(g, MONO | 14 << 8)
+    flowing(g, box(48, 144, 835, 352), t[p : smaller(len(t), p + 880)], tint(g, T_INK) | 21 << 32)
+    face(g, SANS | 16 << 8)
+    if button(g, box(45, 520, 123, 37), "Copy field") { ask(SCREEN | COPY << 8, t, nil, nil) notice(g, s, "Copied the full field.") }
+    if button(g, box(618, 520, 121, 37), "Previous") { s[PAGE_] = larger(0, p - 440) again(g) }
+    if button(g, box(753, 520, 126, 37), "Next") and p + 440 < len(t) { s[PAGE_] = p + 440 again(g) }
+}
+
+# Each display starts from the same selection. History owns the older revisions.
+fn component_(r, tag) {
+    a = elements(part(r, "components"))
+    for j in 0 .. len(a) { if word(a[j], "type") == tag { return a[j] } }
+    return ""
+}
+fn section_(r) {
+    x = component_(r, "lattice/section/v1")
+    if len(x) == 0 { return "No section" }
+    a = elements(part(x, "path"))
+    t = ""
+    for j in 0 .. len(a) {
+        label = unquote(a[j])
+        if len(label) == 0 { label = "Unnamed" }
+        t = join3(t, " / ", label)
+    }
+    if len(t) == 0 { return "Root" }
+    return t
+}
+fn active_at(r, q) {
+    if len(q) == 0 { return 1 }
+    tick = json_number(q, 1000000001)
+    if tick < -1000000000 or tick > 1000000000 { return 0 }
+    x = component_(r, "lattice/time/v1")
+    if len(x) == 0 { return 1 }
+    return integer(x, "start") <= tick and tick <= integer(x, "end")
+}
+fn refresh_map(s) {
+    d = s[BOOK]
+    m = s[MAP_]
+    q = line_text(s[MAP_QUERY])
+    n = 0
+    a = list(len(d[D_ROWS]))
+    for i in 0 .. len(a) {
+        if not d[D_LIVE][i] { continue }
+        r = d[D_ROWS][i]
+        if m == 1 and d[D_KIND][i] != "Work item" { continue }
+        if m == 2 {
+            if not active_at(r, q) { continue }
+        } else {
+            if m == 4 { if len(component_(r, "lattice/metric/v1")) == 0 { continue } }
+            if len(q) > 0 {
+                hay = r
+                if m == 3 { hay = section_(r) }
+                if where_is(hay, q, 0, 1) < 0 { continue }
+            }
+        }
+        a[n] = i
+        n += 1
+    }
+    s[MAP_ROWS] = a
+    s[MAP_N] = n
+    s[PAGE_] = 0
+}
+fn explore(g, s) {
+    m = choice(g, box(42, 77, 857, 39), "Mesh\0Work board\0World time\0Sections\0Atlas\0", s[MAP_])
+    if m >= 0 {
+        s[MAP_] = m
+        line_set(s[MAP_QUERY], "")
+        refresh_map(s)
+        again(g)
+    }
+    m = s[MAP_]
+    q = s[MAP_QUERY]
+    t = copied(line_text(q))
+    field(g, box(43, 129, 366, 36), q, at_name("Filter the map\0Find owner or work\0Tick, including untimed records\0Filter by section path\0Filter frame or record\0", m))
+    if t != line_text(q) { refresh_map(s) again(g) }
+    size = 8
+    if m == 1 { size = 12 }
+    if m == 0 { size = 1 }
+    if m != 0 {
+        if button(g, box(742, 129, 69, 36), "<") { s[PAGE_] = larger(0, s[PAGE_] - size) again(g) }
+        if button(g, box(822, 129, 69, 36), ">") {
+            if s[PAGE_] + size < s[MAP_N] { s[PAGE_] += size again(g) }
+        }
+        say(g, box(424, 129, 308, 36), join4(decimal(smaller(s[MAP_N], s[PAGE_] + 1)), " - ", decimal(smaller(s[MAP_N], s[PAGE_] + size)), join(" of ", decimal(s[MAP_N]))), T_FAINT)
+    }
+    if s[MAP_N] == 0 {
+        say(g, box(54, 226, 813, 38), "No matching records. Try another selection or clear the filter.", T_FAINT)
+        return 0
+    }
+    if m == 0 { return mesh_(g, s) }
+    if m == 1 { return columns(g, s) }
+    for j in s[PAGE_] .. smaller(s[MAP_N], s[PAGE_] + 8) {
+        i = s[MAP_ROWS][j]
+        b = box(43, 185 + (j - s[PAGE_]) * 47, 845, 43)
+        if hot(g, b) { pill(g[G_C], b, tint(g, T_CHOSEN), 6) }
+        if clicked(g, b) { return pick_map(g, s, i) }
+        map_label(g, s, b, i)
+    }
+}
+fn map_label(g, s, b, i) {
+    d = s[BOOK]
+    r = d[D_ROWS][i]
+    y = by(b)
+    face(g, BOLD | 15 << 8)
+    say(g, box(52, y, 300, 42), d[D_TITLE][i], T_INK)
+    face(g, SANS | 14 << 8)
+    x = ""
+    if s[MAP_] == 2 {
+        span = component_(r, "lattice/time/v1")
+        x = "Untimed"
+        if len(span) > 0 { x = join3(part(span, "start"), "  to  ", part(span, "end")) }
+        x = join3(x, "     /     ", word(r, "created"))
+    }
+    if s[MAP_] == 3 { x = section_(r) }
+    if s[MAP_] == 4 {
+        p = component_(r, "lattice/metric/v1")
+        x = join4(word(p, "frame"), "    ", part(p, "xyz"), join(" ", word(p, "unit")))
+    }
+    say(g, box(366, y, 516, 42), x, T_SEA)
+}
+fn pick_map(g, s, i) {
+    s[ROW] = i
+    close_form(g, s)
+    turn(s, 0)
+    return notice(g, s, "Inspect the selected revision, its pins or the work it affects.")
+}
+fn columns(g, s) {
+    d = s[BOOK]
+    a = list(4)
+    for j in 0 .. 4 {
+        a[j] = 0
+        face(g, BOLD | 15 << 8)
+        say(g, box(46 + 217 * j, 185, 196, 32), at_name(STEPS, j), T_SEA)
+    }
+    for k in s[PAGE_] .. smaller(s[MAP_N], s[PAGE_] + 12) {
+        i = s[MAP_ROWS][k]
+        facts = part(d[D_ROWS][i], "facts")
+        j = position_(STEPS, word(facts, "status"))
+        if j < 0 { continue }
+        b = box(43 + 217 * j, 221 + 28 * a[j], 205, 26)
+        a[j] += 1
+        c = T_SHADE
+        if hot(g, b) { c = T_CHOSEN }
+        pill(g[G_C], b, tint(g, c), 5)
+        face(g, SANS | 14 << 8)
+        ink_ = T_INK
+        if d[D_DRIFT][i] > 0 { ink_ = T_OCHRE }
+        say(g, box(bx(b) + 7, by(b), 190, 26), d[D_TITLE][i], ink_)
+        if clicked(g, b) { return pick_map(g, s, i) }
+    }
+    s[INFO] = "Select a card to edit. Items without a standard status stay in Board."
+}
+# Two columns of exact neighbours. A click centres a revision, even an old one.
+fn mesh_(g, s) {
+    d = s[BOOK]
+    i = s[ROW]
+    if i < 0 { return 0 }
+    if main_button(g, box(714, 128, 178, 36), "Inspect centre") { return pick_map(g, s, i) }
+    face(g, BOLD | 15 << 8)
+    say(g, box(47, 185, 260, 30), "Cited inputs", T_FAINT)
+    say(g, box(643, 185, 260, 30), "Cited by", T_FAINT)
+    mesh_side(g, s, i, 0)
+    mesh_side(g, s, i, 1)
+    b = box(337, 319, 264, 111)
+    pill(g[G_C], b, tint(g, T_SEA), 12)
+    face(g, BOLD | 16 << 8)
+    say(g, box(351, 337, 235, 34), d[D_TITLE][i], T_ONSEA)
+    face(g, MONO | 14 << 8)
+    say(g, box(351, 378, 235, 29), d[D_TAGS][i], T_ONSEA)
+    s[INFO] = "Up to five neighbours per side. Select one to recenter. Trace and Impact follow every path."
+}
+fn mesh_side(g, s, i, side) {
+    d = s[BOOK]
+    n = 0
+    for p in 0 .. len(d[D_ROWS]) {
+        a = d[D_EDGES][i]
+        target = p
+        if side { a = d[D_EDGES][p] target = i }
+        hit = 0
+        for j in 0 .. len(a) { if a[j] == target { hit = 1 break } }
+        if not hit { continue }
+        q = line_text(s[MAP_QUERY])
+        if len(q) > 0 { if where_is(d[D_ROWS][p], q, 0, 1) < 0 { continue } }
+        if tile_(g, d, p, side * 10 + n) { s[ROW] = p s[OFFSET_] = 0 again(g) }
+        n += 1
+        if n == 5 { break }
+    }
+}
+fn tile_(g, d, p, slot) {
+    side = slot / 10
+    x = 43 + 601 * side
+    y = 226 + 67 * (slot % 10)
+    c = g[G_C]
+    stroke(c, at16((298 + side * 346) * 16, (y + 28) * 16), at16((337 + side * 264) * 16, 374 * 16), tint(g, T_SEA) | 28 << 32)
+    b = box(x, y, 255, 57)
+    col = T_SHADE
+    if hot(g, b) { col = T_CHOSEN }
+    pill(c, b, tint(g, col), 7)
+    face(g, BOLD | 15 << 8)
+    say(g, box(x + 10, y + 3, 235, 26), d[D_TITLE][p], T_INK)
+    face(g, MONO | 13 << 8)
+    k = T_SEA
+    if not d[D_LIVE][p] { k = T_OCHRE }
+    say(g, box(x + 10, y + 29, 235, 24), d[D_TAGS][p], k)
+    return clicked(g, b)
+}

@@ -1,0 +1,420 @@
+# Lattice v1 workspaces. Values remain JSON slices so extensions survive a revision.
+use json, words
+const D_RAW = 0
+const D_ROWS = 1
+const D_HEADS = 2
+const D_OPEN = 3
+const D_LOCKS = 4
+const D_INDEX = 5
+const D_TAGS = 6
+const D_EDGES = 7
+const D_LIVE = 8
+const D_BASE = 9
+const D_DRIFT = 10
+const D_TITLE = 11
+const D_KIND = 12
+const D_ID = 13
+const D_VERSION = 14
+const D_SELECTED = 15
+const D_UNSET = 16
+
+fn part(t, k) {
+    if kind(t) != 2 { return "" }
+    v = json_in(t, k)
+    if kind(v) != 2 { return "" }
+    return v
+}
+fn unquote(t) {
+    v = json_text(t)
+    if kind(v) != 2 { return "" }
+    return v
+}
+fn word(t, k) { return unquote(part(t, k)) }
+fn integer(t, k) { return json_number(part(t, k), -1) }
+fn add_item(t, x) {
+    n = len(t) - 1
+    if json_space(t, 1) == n { return join3(t[0 : n], x, t[n : n + 1]) }
+    return join4(t[0 : n], ",", x, t[n : n + 1])
+}
+# For a validated object. Change just the named member or add it.
+fn setting_of(t, name, x) {
+    i = json_space(t, 1)
+    while i < len(t) - 1 {
+        e = json_string(t, i)
+        key_ = unquote(t[i : e])
+        i = json_space(t, json_space(t, e) + 1)
+        e = json_skip(t, i)
+        if key_ == name { return join3(t[0 : i], x, t[e : len(t)]) }
+        i = json_space(t, e)
+        if t[i] == '}' { break }
+        i = json_space(t, i + 1)
+    }
+    return add_item(t, join3(json_quote(name), ":", x))
+}
+fn string_of(t, k, b) { return setting_of(t, k, json_quote(b)) }
+fn elements(t) {
+    if len(t) < 2 { return list(0) }
+    if t[0] != '[' { return list(0) }
+    n = 0
+    for pass in 0 .. 2 {
+        a = list(n)
+        n = 0
+        i = json_space(t, 1)
+        while i < len(t) - 1 {
+            e = json_skip(t, i)
+            if pass { a[n] = t[i : e] }
+            n += 1
+            i = json_space(t, e)
+            if t[i] == ']' { break }
+            i = json_space(t, i + 1)
+        }
+        if pass { return a }
+    }
+}
+fn valid_id(k) {
+    if len(k) < 1 or len(k) > 64 { return 0 }
+    for i in 0 .. len(k) {
+        c = k[i]
+        if c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c >= '0' and c <= '9' { continue }
+        if i == 0 or c != '-' and c != '.' and c != '_' { return 0 }
+    }
+    return 1
+}
+fn label_ok(s) {
+    if len(s) > 640 or len(trim(s)) == 0 or trim(s) != s { return 0 }
+    n = 0
+    for i in 0 .. len(s) {
+        if s[i] < 32 or s[i] == 127 { return 0 }
+        if s[i] & 192 != 128 { n += 1 }
+    }
+    return n <= 160
+}
+fn pin_name(k, v) { return join3(k, "@", decimal(v)) }
+fn home_slot(d, tag) {
+    h = 0
+    for i in 0 .. len(tag) { h = (h * 131 + tag[i]) & 0x7fffffff }
+    a = d[D_INDEX]
+    p = h % len(a)
+    while a[p] >= 0 {
+        if d[D_TAGS][a[p]] == tag { break }
+        p = (p + 1) % len(a)
+    }
+    return p
+}
+fn find_pin(d, tag) { return d[D_INDEX][home_slot(d, tag)] }
+fn by_version(d, id, v) { return find_pin(d, pin_name(id, v)) }
+# Index by the very first revision, which always exists for a valid ID.
+fn current_of(d, id) {
+    i = by_version(d, id, 1)
+    if i < 0 { return -1 }
+    return d[D_SELECTED][i]
+}
+fn open_pin(d, id) {
+    i = by_version(d, id, 1)
+    if i < 0 { return 0 }
+    return d[D_UNSET][i]
+}
+fn build_selection(d) {
+    n = len(d[D_ROWS])
+    d[D_SELECTED] = list(n)
+    d[D_UNSET] = list(n)
+    for i in 0 .. n { d[D_SELECTED][i] = -1 d[D_UNSET][i] = 0 }
+    t = d[D_HEADS]
+    i = json_space(t, 1)
+    while i < len(t) - 1 {
+        e = json_string(t, i)
+        k = unquote(t[i : e])
+        i = json_space(t, json_space(t, e) + 1)
+        e = json_skip(t, i)
+        p = by_version(d, k, 1)
+        v = by_version(d, k, json_number(t[i : e], -1))
+        if p < 0 or v < 0 { return 0 }
+        if d[D_SELECTED][p] >= 0 { return 0 }
+        d[D_SELECTED][p] = v
+        i = json_space(t, e)
+        if t[i] == '}' { break }
+        i = json_space(t, i + 1)
+    }
+    for j in 0 .. len(d[D_OPEN]) {
+        p = by_version(d, unquote(d[D_OPEN][j]), 1)
+        if p < 0 { return 0 }
+        if d[D_SELECTED][p] < 0 or d[D_UNSET][p] { return 0 }
+        d[D_UNSET][p] = 1
+    }
+    return 1
+}
+fn read_book(t, base_) {
+    if kind(t) != 2 { return nil }
+    if len(t) < 2 or len(t) > 16777216 { return nil }
+    if utf8_only(t) != t { return nil }
+    end = json_skip(t, 0)
+    if end < 1 { return nil }
+    if json_space(t, end) != len(t) { return nil }
+    t = trim(t)
+    if word(t, "format") != "lattice/v1" or integer(t, "generation") < 0 or len(word(t, "name")) == 0 { return nil }
+    if integer(t, "generation") > 9007199254740991 or not known_keys(t, "format name generation revisions heads unsettled locks") { return nil }
+    if not starts(part(t, "revisions"), "[") or not starts(part(t, "locks"), "[") { return nil }
+    d = list(17)
+    d[D_RAW] = t
+    d[D_LOCKS] = elements(part(t, "locks"))
+    if base_ >= len(d[D_LOCKS]) or len(d[D_LOCKS]) > 1000 or not label_ok(word(t, "name")) { return nil }
+    selection = t
+    if base_ >= 0 { selection = d[D_LOCKS][base_] }
+    d[D_BASE] = base_
+    d[D_HEADS] = part(selection, "heads")
+    if not starts(d[D_HEADS], "{") or not starts(part(selection, "unsettled"), "[") { return nil }
+    d[D_OPEN] = elements(part(selection, "unsettled"))
+    rows = elements(part(t, "revisions"))
+    d[D_ROWS] = rows
+    n = len(rows)
+    if n > 25000 { return nil }
+    for j in D_TAGS .. 15 { if j != D_BASE { d[j] = list(n) } }
+    index = list(n * 2 + 1)
+    d[D_INDEX] = index
+    for j in 0 .. len(index) { index[j] = -1 }
+    for i in 0 .. n {
+        r = rows[i]
+        k = word(r, "id")
+        v = integer(r, "version")
+        if not valid_id(k) or v < 1 or v > n { return nil }
+        if v > 1 { if by_version(d, k, v - 1) < 0 { return nil } }
+        tag = pin_name(k, v)
+        slot = home_slot(d, tag)
+        if index[slot] >= 0 { return nil }
+        index[slot] = i
+        d[D_TAGS][i] = tag
+        d[D_ID][i] = k
+        d[D_VERSION][i] = v
+        d[D_TITLE][i] = word(r, "title")
+        d[D_KIND][i] = word(r, "kind")
+        if len(d[D_TITLE][i]) == 0 or len(d[D_KIND][i]) == 0 { return nil }
+        if not starts(part(r, "links"), "[") or not starts(part(r, "facts"), "{") { return nil }
+        if not starts(part(r, "components"), "[") or not starts(part(r, "rules"), "{") { return nil }
+        if not starts(part(r, "body"), "\"") or not valid_row(r, v) { return nil }
+    }
+    if base_ < 0 {
+        for h in 0 .. len(d[D_LOCKS]) { if not valid_baseline(d, h) { return nil } }
+    }
+    if not build_selection(d) { return nil }
+    return check_edges(d)
+}
+fn check_edges(d) {
+    rows = d[D_ROWS]
+    n = len(rows)
+    base_ = d[D_BASE]
+    total = 0
+    for i in 0 .. n {
+        head = current_of(d, d[D_ID][i])
+        if head < 0 and base_ < 0 { return nil }
+        d[D_LIVE][i] = i == head
+        d[D_DRIFT][i] = 0
+        edges = edges_of(d, i)
+        if kind(edges) == 0 { return nil }
+        total += len(edges)
+        if total > 200000 { return nil }
+        d[D_EDGES][i] = edges
+    }
+    return d
+}
+fn edges_of(d, i) {
+        links = elements(part(d[D_ROWS][i], "links"))
+        edges = list(len(links))
+        for j in 0 .. len(links) {
+            if not valid_link(links, j) { return nil }
+            k = word(links[j], "to")
+            p = by_version(d, k, integer(links[j], "version"))
+            if p < 0 { return nil }
+            edges[j] = p
+            if p != current_of(d, k) or open_pin(d, k) { d[D_DRIFT][i] += 1 }
+        }
+        return edges
+}
+fn blank_book(name) {
+    return join3("{\"format\":\"lattice/v1\",\"name\":", json_quote(name), ",\"generation\":0,\"revisions\":[],\"heads\":{},\"unsettled\":[],\"locks\":[]}")
+}
+fn advance(t) { return setting_of(t, "generation", decimal(integer(t, "generation") + 1)) }
+fn choose_revision(d, k, v) {
+    return advance(setting_of(d[D_RAW], "heads", setting_of(d[D_HEADS], k, decimal(v))))
+}
+fn toggle_canon(d, k) {
+    a = d[D_OPEN]
+    t = "[]"
+    for i in 0 .. len(a) { if unquote(a[i]) != k { t = add_item(t, a[i]) } }
+    if not open_pin(d, k) { t = add_item(t, json_quote(k)) }
+    return advance(setting_of(d[D_RAW], "unsettled", t))
+}
+fn freeze_book(d, name, stamp) {
+    if not label_ok(name) or len(d[D_LOCKS]) >= 1000 { return "" }
+    for i in 0 .. len(d[D_LOCKS]) { if word(d[D_LOCKS][i], "name") == name { return "" } }
+    t = d[D_RAW]
+    lock = string_of(string_of("{}", "name", name), "created", stamp)
+    lock = setting_of(setting_of(lock, "heads", d[D_HEADS]), "unsettled", part(t, "unsettled"))
+    return advance(setting_of(t, "locks", add_item(part(t, "locks"), lock)))
+}
+fn new_record(k, title, category) {
+    r = "{\"parent\":null,\"role\":\"Active\",\"facts\":{},\"components\":[],\"payload\":null,\"rules\":{\"use\":[],\"avoid\":[]},\"body\":\"\",\"author\":\"Lattice\",\"links\":[]}"
+    return string_of(string_of(string_of(r, "id", k), "title", title), "kind", category)
+}
+fn commit_revision(d, r, stamp) {
+    k = word(r, "id")
+    parent = integer(r, "version")
+    n = 1
+    for i in 0 .. len(d[D_ROWS]) { if d[D_ID][i] == k { n += 1 } }
+    if n > 1 {
+        if parent < 1 or parent >= n { return "" }
+        r = setting_of(r, "parent", decimal(parent))
+    }
+    r = setting_of(string_of(r, "created", stamp), "version", decimal(n))
+    t = choose_revision(d, k, n)
+    return setting_of(t, "revisions", add_item(part(t, "revisions"), r))
+}
+fn cite(k, v, rel) {
+    e = string_of(string_of("{\"propagate\":false}", "type", rel), "to", k)
+    return setting_of(e, "version", decimal(v))
+}
+fn judgment(d, i, fields_, stamp) {
+    outcome = fields_[0]
+    reason = fields_[1]
+    author = fields_[2]
+    k = d[D_ID][i]
+    v = d[D_VERSION][i]
+    id = join("review-", decimal(len(d[D_ROWS]) + 1))
+    while current_of(d, id) >= 0 { id = join(id, "x") if len(id) > 64 { return "" } }
+    r = new_record(id, join3(outcome, " - ", d[D_TAGS][i]), "Assessment")
+    r = string_of(string_of(r, "author", author), "body", reason)
+    r = setting_of(r, "links", add_item("[]", cite(k, v, "reviews")))
+    tag = string_of(string_of("{\"type\":\"lattice/review/v1\"}", "outcome", outcome), "subject", k)
+    tag = setting_of(tag, "version", decimal(v))
+    return commit_revision(d, setting_of(r, "components", add_item("[]", tag)), stamp)
+}
+# Breadth first, exact revisions. Reverse traversal includes historical paths.
+fn distances(d, start, reverse) {
+    n = len(d[D_ROWS])
+    incoming = list(n)
+    a = d[D_EDGES]
+    if reverse {
+        for i in 0 .. n { incoming[i] = 0 }
+        for i in 0 .. n { for j in 0 .. len(a[i]) { incoming[a[i][j]] += 1 } }
+        slots = list(n)
+        for i in 0 .. n { slots[i] = list(incoming[i]) }
+        for i in 0 .. n { for j in 0 .. len(a[i]) {
+            p = a[i][j]
+            incoming[p] -= 1
+            slots[p][incoming[p]] = i
+        } }
+        a = slots
+    }
+    distance = list(n)
+    for i in 0 .. n { distance[i] = -1 }
+    q = list(n)
+    q[0] = start
+    distance[start] = 0
+    first = 0
+    last = 1
+    while first < last {
+        i = q[first]
+        first += 1
+        for j in 0 .. len(a[i]) {
+            p = a[i][j]
+            if distance[p] < 0 { distance[p] = distance[i] + 1 q[last] = p last += 1 }
+        }
+    }
+    return distance
+}
+
+fn known_keys(t, names) {
+    if not starts(t, "{") { return 0 }
+    keys = join3(" ", names, " ")
+    seen = 0
+    i = json_space(t, 1)
+    while i < len(t) - 1 {
+        e = json_string(t, i)
+        k = unquote(t[i : e])
+        if len(k) == 0 or find(k, ' ', 0) < len(k) { return 0 }
+        p = where_is(keys, join3(" ", k, " "), 0, 0)
+        if p < 0 { return 0 }
+        bit = 1 << count(keys[0 : p], ' ')
+        if seen & bit { return 0 }
+        seen = seen | bit
+        i = json_space(t, json_space(t, e) + 1)
+        i = json_space(t, json_skip(t, i))
+        if t[i] == '}' { break }
+        i = json_space(t, i + 1)
+    }
+    return seen == (1 << (count(names, ' ') + 1)) - 1
+}
+fn valid_link(a, j) {
+    e = a[j]
+    if not known_keys(e, "to version type propagate") { return 0 }
+    rel = word(e, "type")
+    if not label_ok(rel) { return 0 }
+    v = part(e, "propagate")
+    if v != "true" and v != "false" { return 0 }
+    k = word(e, "to")
+    for i in 0 .. j { if word(a[i], "to") == k and word(a[i], "type") == rel { return 0 } }
+    return 1
+}
+fn valid_row(r, v) {
+    if not known_keys(r, "id version parent created title kind role body author facts components payload links rules") { return 0 }
+    if v == 1 { if part(r, "parent") != "null" { return 0 } }
+    else { if integer(r, "parent") < 1 or integer(r, "parent") >= v { return 0 } }
+    role = word(r, "role")
+    if role != "Seed" and role != "Active" and role != "Catalyst" { return 0 }
+    if not label_ok(word(r, "author")) or not label_ok(word(r, "title")) or not label_ok(word(r, "kind")) { return 0 }
+    if not valid_stamp(word(r, "created")) { return 0 }
+    rules = part(r, "rules")
+    if not known_keys(rules, "use avoid") { return 0 }
+    for i in 0 .. 2 {
+        key_ = "use"
+        if i { key_ = "avoid" }
+        v_ = part(rules, key_)
+        if not starts(v_, "[") { return 0 }
+        a = elements(v_)
+        if len(a) > 0 and word(r, "kind") != "Protocol" { return 0 }
+        for j in 0 .. len(a) { if len(trim(unquote(a[j]))) == 0 { return 0 } }
+    }
+    components = elements(part(r, "components"))
+    for j in 0 .. len(components) { if not starts(components[j], "{") { return 0 } }
+    return 1
+}
+
+fn valid_baseline(d, i) {
+    b = d[D_LOCKS][i]
+    if not known_keys(b, "name created heads unsettled") { return 0 }
+    name = word(b, "name")
+    if not label_ok(name) or not valid_stamp(word(b, "created")) { return 0 }
+    for j in 0 .. i { if name == word(d[D_LOCKS][j], "name") { return 0 } }
+    h = d[D_HEADS]
+    u = d[D_OPEN]
+    d[D_HEADS] = part(b, "heads")
+    d[D_OPEN] = elements(part(b, "unsettled"))
+    if not starts(d[D_HEADS], "{") or not starts(part(b, "unsettled"), "[") { return 0 }
+    if not build_selection(d) { return 0 }
+    for j in 0 .. len(d[D_SELECTED]) {
+        p = d[D_SELECTED][j]
+        if p < 0 { continue }
+        links = elements(part(d[D_ROWS][p], "links"))
+        for k in 0 .. len(links) { if current_of(d, word(links[k], "to")) < 0 { return 0 } }
+    }
+    d[D_HEADS] = h
+    d[D_OPEN] = u
+    return 1
+}
+fn valid_stamp(t) {
+    n = len(t)
+    if n != 20 and (n < 22 or n > 27) { return 0 }
+    if t[n - 1] != 'Z' { return 0 }
+    mask = "0000-00-00T00:00:00."
+    for i in 0 .. n - 1 {
+        if i < 20 { if mask[i] != '0' { if t[i] != mask[i] { return 0 } continue } }
+        if t[i] < '0' or t[i] > '9' { return 0 }
+    }
+    y = number(t[0 : 4])
+    m = number(t[5 : 7])
+    day = number(t[8 : 10])
+    if y < 1 or m < 1 or m > 12 or day < 1 { return 0 }
+    days = 31
+    if m == 2 { days = 28 + (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)) }
+    if m == 4 or m == 6 or m == 9 or m == 11 { days = 30 }
+    return day <= days and number(t[11 : 13]) < 24 and number(t[14 : 16]) < 60 and number(t[17 : 19]) < 60
+}

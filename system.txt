@@ -36,6 +36,9 @@ program settings programs/settings.txt
 program monitor programs/monitor.txt
 program clock programs/clock.txt
 program calculator programs/calculator.txt
+program lattice programs/lattice.txt
+file first-light.json assets/first-light.json
+file lattice.icon assets/icons/lattice.icon
 program drawing programs/drawing.txt
 program pictures programs/pictures.txt
 program macaw macaw/macaw.txt
@@ -106,6 +109,8 @@ file build.txt build.txt
 file NOTICES.md NOTICES.md
 file system.txt system.txt
 # sources
+file programs/lattice.txt programs/lattice.txt
+file lib/lattice.txt lib/lattice.txt
 file lib/aes.txt lib/aes.txt
 file lib/browse.txt lib/browse.txt
 file lib/crypto.txt lib/crypto.txt

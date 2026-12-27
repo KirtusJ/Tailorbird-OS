@@ -1,5 +1,7 @@
 # Notices
 
+**Lattice.** The workbench uses the [Lattice](https://github.com/KirtusJ/Lattice) workspace format, First Light example and mark by Kirtus Justus. See the [MIT notice](assets/LICENSE-Lattice). The Tailorbird application and its document engine are written in Humboldt.
+
 The drivers, the file system, the network, TLS and most programs began in an earlier system, Humboldt OS, which is under the [MIT license](LICENSE-Humboldt-OS). These parts come from others.
 
 **Letters.** IBM Plex Sans, Serif and Mono, unchanged. Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". [SIL Open Font License 1.1](assets/fonts/OFL.txt).
