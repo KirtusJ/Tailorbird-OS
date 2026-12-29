@@ -52,11 +52,15 @@ const D_CARD = 45       # the window that says so, for the first of them, or nil
 const D_LAST = 46       # when each one of the list did that last
 const D_OPEN = 47       # 1: the details are shown too
 const D_WITH = 48       # by number: what it was opened with, as long as it runs
+const D_CHECK = 49      # when to ask the screen how long there has been no input, or 0
+const D_PENDING = 50    # who waits while a new personal picture is being decoded
 const CARDWIDE = 440
 
 # why: "screen" if everything that was open went with the part that draws the screen (programs/start.txt)
 fn main(why) {
-    s = list(49)
+    s = list(51)
+    s[D_PENDING] = 0
+    s[D_CHECK] = now() + 600 * SECOND
     s[D_WHEN] = bytes(1024)
     s[D_HAD] = bytes(128)
     s[D_FILE] = list(128)
@@ -127,8 +131,7 @@ fn remember(s) {
         n = find(d, 0, e + 1)
         if n >= len(d) { break }
         k = d[at : e]
-        set_(s, k, d[e + 1 : n])
-        changed(s, k)
+        if set_(s, k, d[e + 1 : n]) { changed(s, k) }
         at = n + 1
     }
     summer_time(s)
@@ -144,6 +147,10 @@ fn turn(s) {
     if s[D_LEAVES] { leaving(s) t = smaller(t, now() + SECOND / 10) }
     watch_status(s)
     if s[D_HEARD] + 3 * SECOND < t { t = larger(s[D_HEARD] + 3 * SECOND, now() + SECOND / 2) }
+    if s[D_CHECK] > 0 {
+        if now() >= s[D_CHECK] { check_idle(s) }
+        if s[D_CHECK] > 0 { t = smaller(t, s[D_CHECK]) }
+    }
     m = wait(t)
     if kind(m) == 0 {
         if s[D_NOTEEND] > 0 and now() >= s[D_NOTEEND] { note_off(s) }
@@ -214,7 +221,12 @@ fn shortcut(s, k) {
     if k == 20 { return launch(s, "terminal", nil) }
     if k == 18 { return launch(s, "files_", nil) }
     if k == 17 { return launch(s, "web", nil) }
-    if k == 38 { set_(s, "theme", "dark") if s[D_NIGHT] { set_(s, "theme", "light") } changed(s, "theme") write(KEPT, s[D_SETS][0 : s[D_LONG]]) }
+    if k == 48 { return launch(s, "settings", "desktop") }
+    if k == 38 {
+        v = "dark"
+        if s[D_NIGHT] { v = "light" }
+        if kind(save_setting(s, "theme", v)) == 1 { changed(s, "theme") } else { notify(s, "Could not save the theme.") }
+    }
 }
 
 # ---- The programs in the list
@@ -380,6 +392,11 @@ fn answer(s, m, w) {
     if w == GET {
         if kind(a) != 2 { return reply(m, nil) }
         if stall_of(m) != 0 and a != "theme" and a != "zone" and a != "clock" { return reply(m, nil) }
+        if a == "idle-lock" {
+            r = ask(SCREEN | 20 << 8, 0, nil, nil)
+            if kind(r) == 1 and r == 1 { return reply(m, "yes") }
+            return reply(m, "no")
+        }
         return reply(m, get_(s, a))
     }
     here = stall_of(m)
@@ -403,7 +420,14 @@ fn answer(s, m, w) {
     }
     if w == KEEP or w == KEPT_ { return reply(m, kept_by(s, get8(m, 0), w, a)) }
     if w == SET {
-        if kind(a) == 2 and kind(b) == 2 { set_(s, a, b) changed(s, a) write(KEPT, s[D_SETS][0 : s[D_LONG]]) }
+        if kind(a) != 2 or kind(b) != 2 { return reply(m, nil) }
+        if a == "preview" { return reply(m, ask(SCREEN | SAVER << 8, 0, nil, nil)) }
+        if a == "background" {
+            if s[D_PENDING] { return reply(m, nil) }
+            if starts(b, "/") { return try_picture(s, m, b) }
+        }
+        if kind(save_setting(s, a, b)) != 1 { return reply(m, nil) }
+        changed(s, a)
         return reply(m, 1)
     }
     if w == LAUNCH { if kind(a) != 2 { return reply(m, nil) } return reply(m, launch(s, a, b)) }
@@ -486,13 +510,40 @@ fn get_(s, name) {
     }
     return nil
 }
+# Keep the in-memory choice if the shelf refuses a write. A live shelf may still be temporary.
+fn save_setting(s, name, v) {
+    old = s[D_SETS]
+    n = s[D_LONG]
+    s[D_SETS] = copied(old)
+    if set_(s, name, v) {
+        if is_saved(KEPT, s[D_SETS][0 : s[D_LONG]]) { return 1 }
+    }
+    s[D_SETS] = old
+    s[D_LONG] = n
+    return nil
+}
+fn valid_setting(name, v) {
+    if len(name) == 0 or find(name, 0, 0) != len(name) or find(v, 0, 0) != len(v) { return 0 }
+    if name == "saver" { return v == "0" or v == "1" or v == "5" or v == "10" or v == "15" or v == "30" }
+    if name == "background" {
+        if starts(v, "/") { return len(v) > 1 and len(v) <= 62 }
+        return v == "" or v == "day" or v == "night" or v == "plain" or v == "sea"
+    }
+    return 1
+}
 fn set_(s, name, v) {
+    if not valid_setting(name, v) { return 0 }
     d = s[D_SETS]
     at = 0
     while at < s[D_LONG] {
         e = find(d, 0, at)
         n = find(d, 0, e + 1)
-        if d[at : e] == name { paste(d, at, d[n + 1 : s[D_LONG]]) s[D_LONG] = s[D_LONG] - (n + 1 - at) break }
+        if d[at : e] == name {
+            if s[D_LONG] - (n + 1 - at) + len(name) + len(v) + 2 > len(d) { return 0 }
+            paste(d, at, d[n + 1 : s[D_LONG]])
+            s[D_LONG] = s[D_LONG] - (n + 1 - at)
+            break
+        }
         at = n + 1
     }
     at = s[D_LONG]
@@ -503,6 +554,25 @@ fn set_(s, name, v) {
     paste(d, at, v)
     d[at + len(v)] = 0
     s[D_LONG] = at + len(v) + 1
+    return 1
+}
+# Wait for the deadline even when other programs keep drawing. The screen measures actual device activity.
+fn idle_delay(s) {
+    v = get_(s, "saver")
+    if kind(v) != 2 { return 600 * SECOND }
+    return number(v) * 60 * SECOND
+}
+fn check_idle(s) {
+    delay = idle_delay(s)
+    if delay == 0 { s[D_CHECK] = 0 return 0 }
+    t = ask(SCREEN | 21 << 8, nil, nil, nil)
+    if kind(t) != 1 { s[D_CHECK] = now() + SECOND return 0 }
+    if t < delay { s[D_CHECK] = now() + delay - t return 0 }
+    # Protected profiles lock first. The blank live screen has no authentication.
+    s[D_CHECK] = now() + SECOND
+    locked = ask(SCREEN | 20 << 8, delay, nil, nil)
+    if kind(locked) == 1 and locked == 1 { return 0 }
+    ask(SCREEN | SAVER << 8, delay, nil, nil)
 }
 # A setting that changes something at once
 fn changed(s, name) {
@@ -510,6 +580,7 @@ fn changed(s, name) {
     if name == "theme" { ask(SCREEN | THEME << 8, v == "dark", nil, nil) }
     if name == "keyboard" { ask(SCREEN | LAYOUT << 8, number(v), nil, nil) }
     if name == "background" { paint_back(s) }
+    if name == "saver" { s[D_CHECK] = 0 if idle_delay(s) > 0 { s[D_CHECK] = now() + idle_delay(s) } }
     # "0": as it suits the screen
     if name == "size" { ask(SCREEN | SCALE << 8, number(v), nil, nil) }
     if name == "place" { summer_time(s) }
@@ -667,6 +738,7 @@ data NIGHT_ = "0a1a290e213112283a183044203b4f1d3a502140542645582342531e3a4a19334
 # Up to so many points the picture of the other colours is kept as well, so that changing between light and dark takes no time: at most 16 MB
 const KEEPS = 4096000
 fn paint_back(s) {
+    if s[D_PENDING] { return 0 }
     g = s[D_BACK]
     c = plain(g[G_C])
     b = c[C_SIZE]
@@ -674,6 +746,7 @@ fn paint_back(s) {
     f = get_(s, "background")
     if kind(f) != 2 { f = "" }
     if len(f) == 0 { f = place_picture(b, s[D_NIGHT]) }
+    if f == "day" or f == "night" { f = place_picture(b, f == "night") }
     if f != s[D_WANTS] { s[D_WANTS] = copied(f) }
     # the one that was kept
     if f != s[D_WHICH] and f == s[D_OTHERS] and kind(s[D_OTHER]) == 2 {
@@ -683,9 +756,14 @@ fn paint_back(s) {
         s[D_OTHERS] = s[D_WHICH]
         s[D_WHICH] = s[D_WANTS]
     }
-    if kind(s[D_PICTURE]) == 2 and f != "plain" { copy(c, canvas(s[D_PICTURE], bw(b), bw(b), bh(b)), b, 0) } else { stand_in(s, c, f) }
+    if f == "plain" or f == "sea" {
+        no_reader(s)
+        forget_picture(s)
+        if f == "sea" { fill(c, b, 0x184558) } else { stand_in(s, c, f) }
+        return show(g)
+    }
+    if kind(s[D_PICTURE]) == 2 { copy(c, canvas(s[D_PICTURE], bw(b), bw(b), bh(b)), b, 0) } else { stand_in(s, c, f) }
     show(g)
-    if f == "plain" { no_reader(s) forget_picture(s) return 0 }
     if f == s[D_WHICH] and kind(s[D_PICTURE]) == 2 { return 0 }
     if s[D_READER] > 0 and s[D_READS] == f { return 0 }
     no_reader(s)
@@ -700,7 +778,7 @@ fn place_picture(b, night) {
 fn stand_in(s, c, f) {
     b = c[C_SIZE]
     d = nil
-    if starts(f, "/system/wallpaper/") { if s[D_NIGHT] { d = host(5, 12, "wallpaper/night.soft", 0) } else { d = host(5, 12, "wallpaper/day.soft", 0) } }
+    if starts(f, "/system/wallpaper/") { if starts(f, "/system/wallpaper/night") { d = host(5, 12, "wallpaper/night.soft", 0) } else { d = host(5, 12, "wallpaper/day.soft", 0) } }
     if kind(d) == 2 { if len(d) == 27000 {
         o = bytes(36000)
         for i in 0 .. 9000 { set4(o, i * 4, d[i * 3] << 16 | d[i * 3 + 1] << 8 | d[i * 3 + 2]) }
@@ -725,6 +803,15 @@ fn stand_in(s, c, f) {
 }
 fn no_reader(s) { if s[D_READER] > 0 { host(5, 8, s[D_READER]) s[D_READER] = 0 } }
 fn forget_picture(s) { if kind(s[D_PICTURE]) == 2 { drop(s[D_PICTURE]) } s[D_PICTURE] = nil s[D_WHICH] = "" }
+# Decode the whole file in the existing reader before replacing either the setting or the picture.
+# Reopening the same name deliberately reads its current bytes, even if an older copy was cached.
+fn try_picture(s, m, f) {
+    if not valid_setting("background", f) { return reply(m, nil) }
+    no_reader(s)
+    read_back(s, f)
+    if s[D_READER] <= 0 { paint_back(s) return reply(m, nil) }
+    s[D_PENDING] = get8(m, 0)
+}
 fn read_back(s, f) {
     b = plain(s[D_BACK][G_C])[C_SIZE]
     x = list(3)
@@ -747,6 +834,21 @@ fn picture_came(s) {
     n = bw(b) * bh(b) * 4
     p = nil
     if kind(r) == 2 { if get8(r, 0) == 0 and len(r) == 32 + n { p = sheet(n) if kind(p) == 2 { paste(p, 0, r[32 : len(r)]) } } }
+    if s[D_PENDING] {
+        who = s[D_PENDING]
+        s[D_PENDING] = 0
+        if kind(p) != 2 {
+            host(5, 3, who, nil)
+            return paint_back(s)
+        }
+        if kind(save_setting(s, "background", f)) != 1 {
+            drop(p)
+            host(5, 3, who, nil)
+            return paint_back(s)
+        }
+        s[D_WANTS] = copied(f)
+        host(5, 3, who, 1)
+    }
     if f != s[D_WANTS] {
         # it was only to be kept
         if kind(p) == 2 { keep_other(s, p, f) }
@@ -758,6 +860,7 @@ fn picture_came(s) {
         c = plain(s[D_BACK][G_C])
         c[C_CLIP] = c[C_SIZE]
         stand_in(s, c, "")
+        notify(s, "The background could not be opened. Choose another in Settings.")
         return show(s[D_BACK])
     }
     if kind(s[D_PICTURE]) == 2 { keep_other(s, s[D_PICTURE], s[D_WHICH]) }
@@ -766,10 +869,11 @@ fn picture_came(s) {
     paint_back(s)
     # and the one for the other colours, before anybody asks for it
     if n / 4 > KEEPS or not starts(f, "/system/wallpaper/") { return 0 }
-    f = place_picture(b, not s[D_NIGHT])
+    f = place_picture(b, not starts(f, "/system/wallpaper/night"))
     if f != s[D_OTHERS] or kind(s[D_OTHER]) != 2 { read_back(s, f) }
 }
 fn keep_other(s, p, f) {
+    if not starts(f, "/system/wallpaper/") { drop(p) return 0 }
     if kind(s[D_OTHER]) == 2 { drop(s[D_OTHER]) }
     s[D_OTHER] = nil
     if len(p) / 4 > KEEPS { drop(p) return 0 }

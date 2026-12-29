@@ -21,6 +21,8 @@ const WIDTH = 18        # width | height << 16 of the screen | how many of its p
 
 const SCALE = 19        # everything is a quarters of its size at 100 % from now on, 0: as it suits this screen. What it is now. Only for the system
 
+const SAVER = 24        # blank after at least a idle nanoseconds, 0 for preview. Only for the system
+
 # Flags of a window
 const BARE = 1          # no frame
 const BELOW = 2         # behind all others
