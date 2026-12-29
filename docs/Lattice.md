@@ -22,14 +22,18 @@ The built-in example is immutable. On first change the app writes `/notes/Lattic
 
 ## Scope and evidence
 
-This image adds the [window](../programs/lattice.txt), [document engine](../lib/lattice.txt), [launcher entry](../assets/apps.txt), [example](../assets/first-light.json) and [boot entries](../system.txt). The app has the file permission. Use trusted inputs. It checks structure, pins, parents, selections and baselines. The desktop remains the reference validator for arbitrary nested JSON, Unicode and numeric limits. Use desktop Lattice for SQLite, MCP, browser automation, 3D views and measured spatial comparisons. The native desk shows metric records as a list. Large workspaces can exhaust the program's memory or take time to redraw. The fixed window was tested at 1280 × 800.
+The system includes the [window](../programs/lattice.txt), [document engine](../lib/lattice.txt), [launcher entry](../assets/apps.txt), [example](../assets/first-light.json) and [boot entries](../system.txt). The app has the file permission. Use trusted inputs. It checks structure, pins, parents, selections and baselines. The desktop remains the reference validator for arbitrary nested JSON, Unicode and numeric limits. Use desktop Lattice for SQLite, MCP, browser automation, 3D views and measured spatial comparisons. The native desk shows metric records as a list. Large workspaces can exhaust the program's memory or take time to redraw. The fixed window was tested at 1280 × 800.
 
-The default image is a main build based on 1.0.0. The [tagged release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v1.0.0) and its optional model image are unchanged. [Build the image](../README.md#build-and-start-it) from this checkout. The emulator trial used QEMU 11.2.0 with Q35, x86-64 UEFI, 1,536 MiB, two CPUs, a disposable writable virtio copy and no network. The trial created a new project, edited the proof and its citation, added an assessment, saved a baseline, rebooted and reopened both projects. An independent desktop import verified 12 revisions, ten records and two baselines in the edited sample. The results describe emulation. No physical machine trial was made.
+[Build the current image](../README.md#build-and-start-it) from main. For a worked example, open a copy of the [storage review workspace](../acr/2.0/A/A.workspace.json). Select **handoff** by ID and follow its inputs back to the baseline. The JSON workspace contains the full history. The accompanying review packet describes a single result and its dependencies.
 
-Run the document tests from the repository root with the pinned Humboldt terminal tool.
+### Earlier emulator trial
+
+The original Lattice integration test used QEMU 11.2.0 with Q35, x86-64 UEFI, 1,536 MiB, two CPUs, a disposable writable virtio copy and no network. The trial created a new project, edited the proof and its citation, added an assessment, saved a baseline, rebooted and reopened both projects. An independent desktop import verified 12 revisions, ten records and two baselines in the edited sample. The results describe emulation. No physical machine trial was made.
+
+Run the document tests from the repository root with the pinned Humboldt terminal tool. Optional workspace paths after the compiler check that the native document reader accepts each file and returns its contents unchanged. Give it full workspaces, leaving the smaller packets for desktop Lattice.
 
 ```sh
-python3 tests/lattice.py ../humboldt/humboldt
+python3 tests/lattice.py ../humboldt/humboldt acr/2.0/*/*workspace.json
 python3 tests/sources.py --check
 python3 tests/same_version.py
 python3 tests/links.py

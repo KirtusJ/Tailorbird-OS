@@ -2,7 +2,8 @@
 """D06, through Files on the 1280x800 desktop. Use a disposable desktop test image.
 
 python3 tests/device_panel_vm.py IMAGE [--ocr]
-Needs the VM test dependencies, dosfstools and mtools. The system disk uses
+Needs the VM test dependencies, dosfstools and mtools. Set MEM to override
+the default 768 MiB of guest RAM on a busy host. The system disk uses
 a snapshot. The USB disks and test files live only in a temporary directory.
 Read back both files from the second drive outside the guest. Keep the PNGs
 under OUT for review of the read-only, busy and removal messages. The
@@ -37,11 +38,12 @@ def fixture(folder, name, content):
 def check_messages(out):
     required = {
         'list': ['startup partition', 'read only', 'free of', 'outside account encryption'],
-        'busy': ['still working', 'eject again'],
+        'busy': ['still working', 'eject again', 'copying alpha.txt'],
         'ejected': ['disk 2 was ejected'],
         'source-ejected': ['disk 1 was ejected'],
-        'reverse': ['photos 2', 'read only'],
+        'reverse': ['usb 3', 'usb 4', 'photos 2', 'read only'],
         'readback': ['renamed.txt'],
+        'question': ['delete bravo.txt permanently'],
         'withdrawn': ['no longer available'],
     }
     for name, phrases in required.items():
@@ -65,7 +67,8 @@ def live(iso, folder):
     a = fixture(folder, 'ALPHA.TXT', data)
     b = fixture(folder, 'BRAVO.TXT', b'destination')
     initial = hashlib.sha256(a.read_bytes()).digest()
-    v = VM(disk(iso), more='-device qemu-xhci,id=x', name='usb-panel', memory=768)
+    v = VM(disk(iso), more='-device qemu-xhci,id=x', name='usb-panel',
+           memory=int(os.environ.get('MEM', 768)))
 
     def picture(name, delay=1.2):
         time.sleep(delay)
@@ -124,7 +127,10 @@ def live(iso, folder):
         # Removal must cancel the pending deletion, including its confirmation button.
         v.do('device_del u3')
         picture('withdrawn', 4)
-        assert 'files_ stopped:' not in v.log(), v.log()[-500:]
+        # A slow USB paste must not cost the desktop either status reader.
+        log = v.log()
+        for name in ('files_', 'status', 'storestatus'):
+            assert name + ' stopped:' not in log, log[-800:]
     finally:
         v.end()
     assert hashlib.sha256(a.read_bytes()).digest() == initial
