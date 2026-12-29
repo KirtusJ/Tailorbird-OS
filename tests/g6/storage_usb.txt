@@ -51,7 +51,8 @@ fn main() {
     for j in 0 .. 10 {
         u = list(32)
         v = list(24)
-        h = list(3)
+        h = list(4)
+        h[H_LIFE] = TEST_LIFE << 16
         h[H_STORES] = bytes(8 * MOST_STORES)
         h[H_NEXT] = 1
         u[U_ME] = 0
@@ -69,12 +70,17 @@ fn main() {
         v[V_TAG] = 0
         v[V_SLOT] = 1
         set8(h[H_STORES], 0, 1 | 1 << 24)
+        # Verify the lookup works before considering a removed card gone.
+        if store_of(h, h[H_LIFE]) != 256 or store_of(h, h[H_LIFE] + 65536) != -1 {
+            put("unexpected initial attachment\n")
+            return 0
+        }
         if j < 5 {
             # The residue case uses a write. All other cases use a read.
             put(decimal(moved_(u, v, (j == 3) << 40, 1)), "\n")
         } else {
             r = made_safe(u, v)
-            put(decimal(r), " ", decimal(store_of(h, 0) == -1), " ", decimal(u[SENSES]), "\n")
+            put(decimal(r), " ", decimal(store_of(h, h[H_LIFE]) == -1), " ", decimal(u[SENSES]), "\n")
         }
     }
 }
