@@ -81,7 +81,7 @@ fn fixture() {
     s[S_DAMAGE] = bytes(16 * 8)
     s[S_LAYOUT] = bytes(256)
     layout(s, 0)
-    s[S_ORDER] = bytes(33)
+    s[S_ORDER] = SCREEN_ORDER
     s[S_ORDER][1] = 1 s[S_ORDER][32] = 2
     # A desk and a focused window. Both send us their events. The pointer
     # rests on the close button, where a stray release can close a window.
@@ -372,7 +372,11 @@ def main():
         numbers = re.search(r"s\[S_N\] = (bytes\(\d+\))", screen)
         if numbers is None:
             raise ValueError("Cannot find the screen state allocation")
-        driver = SCREEN.replace("SCREEN_NUMBERS", numbers[1])
+        # The switcher stores traversal state after the original window list.
+        order = re.search(r"s\[S_ORDER\] = (bytes\(\d+\))", screen)
+        if order is None:
+            raise ValueError("Cannot find the window order allocation")
+        driver = SCREEN.replace("SCREEN_NUMBERS", numbers[1]).replace("SCREEN_ORDER", order[1])
         if "s[S_USER] = new_session()" in screen:
             # Use the merged account implementation's own initial state. The
             # lock-mode check covers saver refusal, not password verification.
