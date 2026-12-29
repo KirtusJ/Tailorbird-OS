@@ -23,7 +23,7 @@ def report(state, total=4096, free=1024):
 
 
 def run(root, compiler):
-    status = (root / 'programs/status.txt').read_text()
+    status = (root / 'programs/storestatus.txt').read_text()
     desk = (root / 'programs/desk.txt').read_text()
     slot = next(line for line in desk.splitlines() if line.startswith('const D_LASTS ='))
     program = [slot, function(status, 'storage_state'), function(desk, 'storage_is'),

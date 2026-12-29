@@ -28,6 +28,7 @@ program tailorbird programs/tailorbird.txt
 program taylor programs/taylor.txt
 program desk programs/desk.txt
 program status programs/status.txt
+program storestatus programs/storestatus.txt
 program patience programs/patience.txt
 program backdrop programs/backdrop.txt
 program carry programs/carry.txt
@@ -241,6 +242,7 @@ file programs/partners.txt programs/partners.txt
 file programs/kitmaker.txt programs/kitmaker.txt
 file programs/console.txt programs/console.txt
 file programs/status.txt programs/status.txt
+file programs/storestatus.txt programs/storestatus.txt
 file macaw/macaw.txt macaw/macaw.txt
 file kernel.canary kernel.canary
 file tools/as.hb tools/as.hb

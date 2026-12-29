@@ -1,25 +1,6 @@
-# The desk can still show network changes when storage is busy, and vice versa.
-# Each reader can only report its own status. See watch_status in programs/desk.txt.
-use os, net, desk, files
-# Same storage states and capacity checks as the system storage command.
-fn storage_state(f) {
-    if kind(f) != 2 or len(f) < 17 or f[16] > 4 { return 5 }
-    if f[16] != 1 { return f[16] }
-    total = get8(f, 0)
-    free = get8(f, 8)
-    if total <= 0 or free < 0 or free > total { return 5 }
-    if free == 0 { return 6 }
-    return 1
-}
-fn main(which) {
-    if which == "storage" {
-        loop {
-            f = ask(FILES | SPACE << 8, nil, nil, nil)
-            ok = ask(DESK | STANDS << 8, nil, storage_state(f), nil)
-            if kind(ok) != 1 or ok != 1 { return 0 }
-            sleep(3 * SECOND / 2)
-        }
-    }
+# The network reader exits when its desk is gone. See watch_status in programs/desk.txt.
+use os, net, desk
+fn main() {
     loop {
         a = ask(NET | STATE << 8, nil, nil, nil)
         if kind(a) != 2 { a = "" }

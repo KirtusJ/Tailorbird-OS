@@ -23,7 +23,8 @@ def replace_once(s, key, value):
 
 
 def instrument():
-    reader = Path('programs/status.txt').read_text()
+    name = 'storestatus' if Path('programs/storestatus.txt').exists() else 'status'
+    reader = Path(f'programs/{name}.txt').read_text()
     files = Path('programs/files.txt').read_text()
     desk = Path('programs/desk.txt').read_text()
 
@@ -59,7 +60,7 @@ def instrument():
     else:
         hook = 'network_is(s, copied(a))'
         desk = replace_once(desk, hook, accepted + hook)
-    return [('status', reader), ('files', files), ('desk', desk)]
+    return [(name, reader), ('files', files), ('desk', desk)]
 
 
 def check(guest):
@@ -98,7 +99,7 @@ def restart_fixture():
         if is_there(r_) {
             live_ += 1
             if called(r_) == "status" { net_ += 1 }
-            if called(r_) == "storage status" { stores_ += 1 }
+            if called(r_) == "storestatus" { stores_ += 1 }
         }
     }
     log(join("TEST readers ", decimal(net_), " ", decimal(stores_), " live ", decimal(live_), "\n"))
