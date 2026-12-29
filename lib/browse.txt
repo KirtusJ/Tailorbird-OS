@@ -106,6 +106,8 @@ fn browsing(g, b, r) {
 }
 fn browse_keys(g, b, r) {
     k = g[G_KEY]
+    # There is no row zero here. Keep Back available to return to the parent.
+    if b[B_COUNT] == 0 { if k == K_BACK { up_from(b) again(g) } return 0 }
     i = b[B_CHOSEN]
     if k == K_DOWN { i += 1 } if k == K_UP { i -= 1 }
     if k == K_PAGEDOWN { i += 10 } if k == K_PAGEUP { i -= 10 }

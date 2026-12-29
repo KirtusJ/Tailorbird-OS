@@ -152,6 +152,10 @@ def export(v):
     v.shot("refused")
     v.press("esc")
     v.expect("PDF save cancelled", 2)
+    save_as(v, "newfolder/child.pdf")
+    v.press("ret")
+    v.press("esc")  # still in the picker
+    v.expect("PDF save cancelled", 3)
     v.press("ctrl-a")  # A4
     save_as(v, "a4.pdf")
     v.press("ret")
@@ -178,6 +182,8 @@ def files(image, password):
                 return raw[start:start + shelf.BLOCK]
 
         entries, data, _, _ = shelf._directory(read, blocks)
+        require(b"/notes/newfolder" not in entries and b"/notes/newfolder/child.pdf" not in entries,
+                "Save created an unexpected folder or file")
         return dict(shelf._files(entries, data, blocks, read))
 
 
