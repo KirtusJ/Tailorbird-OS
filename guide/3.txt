@@ -58,6 +58,11 @@ Try a Humboldt program too.
 
     run /system/tools/hello.txt =Tailorbird
 
+To save the Emperor EH02 machine code and ask the receiver to check it without starting the example, type the two commands below.
+
+    emperor code /system/tools/hello.txt -o /notes/hello.eh02
+    emperor check /notes/hello.eh02
+
 Humboldt compiles the program and translates it to machine code. The Emperor EH02 receiver checks the instructions before the program runs. A successful check alone cannot tell whether the answer is correct.
 
 ## The language on one page

@@ -56,6 +56,22 @@ def cases(hall, canary, work):
         expect(bridge('inspect', name + '.txt') == native('show', path), 'inspect differs')
         return path
 
+    shutil.copyfile(ROOT / 'tests/toolchain/eh02.txt', work / 'eh02.txt')
+    shutil.copyfile(ROOT / 'tools/hello.txt', work / 'hello.txt')
+
+    def emperor(action, file, status=0):
+        return run([hall, 'run', 'eh02.txt', '=' + action, file, '--read', '.',
+                    '--allow', 'programs', '--allow', 'functions', '--steps', '34000000000'], work, status)
+
+    run([hall, 'code', 'hello.txt', 'hello.eh02'], work)
+    run([hall, 'make', 'hello.txt', 'hello.hb'], work)
+    translation = (work / 'hello.eh02').read_bytes()
+    expect(translation and emperor('code', 'hello.txt') == emperor('code', 'hello.hb') == translation,
+           'EH02 translation differs')
+    expect(emperor('check', 'hello.eh02') == b'EH02 accepted\n', 'Receiver did not accept EH02')
+    emperor('check', 'hello.txt', status=1)
+    print('Identical EH02 from source and HB03, plain text refused', sha256(translation).hexdigest())
+
     twice = compile_both('twice')
     print('Identical CN02, check, inspect and show', sha256((work / twice).read_bytes()).hexdigest())
     expect(bridge('page', 'args') == native('page'), 'Reference page differs')
