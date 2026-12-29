@@ -13,11 +13,47 @@ const T_SEEN = 7        # the question of the checkweighman that was shown last
 const T_LINES = 8       # how many lines came
 const T_NEXT = 9        # what comes when this is done
 const T_BEGAN = 10
-const T_TALK = 11       # what was said with a model, for the next question
+const T_TALK = 11       # only the last completed model exchange
 const T_PLACE = 12      # whatever the program needs to show a line
 
+const T_PENDING = 13    # question sent for the current answer
+const T_PROFILE = 14    # selected model line without its key-presence marker
+fn talk_busy(t) { return t[T_STALL] != 0 or t[T_ASKED] != 0 or len(t[T_NEXT]) > 0 }
+fn talk_current(t) {
+    if len(t[T_MODEL]) == 0 { return 1 }
+    return len(t[T_PROFILE]) > 0 and t[T_PROFILE] == model_profile(ask(MODELS | M_LIST << 8, nil, nil, nil), t[T_MODEL])
+}
+fn talk_choose(t, name) {
+    if talk_busy(t) { say_as(t, "bad_busy", "") return 1 }
+    # A refused selection must not leave an earlier destination selected.
+    t[T_TALK] = ""
+    t[T_PENDING] = ""
+    t[T_PROFILE] = ""
+    t[T_MODEL] = ""
+    profile = ""
+    if len(name) > 0 {
+        profile = model_profile(ask(MODELS | M_LIST << 8, nil, nil, nil), name)
+        if len(profile) == 0 { say_as(t, "bad_changed", "") return 1 }
+    }
+    t[T_MODEL] = copied(name)
+    t[T_PROFILE] = profile
+    if len(name) == 0 { say_line(t, "No model: only the kits are used.") }
+    else { say_line(t, join("From now on: ", name, ". Follow-ups include the last exchange with this model.")) }
+    return 1
+}
+fn talk_forget(t) {
+    if talk_busy(t) { say_as(t, "bad_busy", "") return 1 }
+    t[T_PENDING] = ""
+    t[T_TALK] = ""
+    removed = ask(FILES | REMOVE << 8, "/notes/What Taylor should remember.txt", nil, nil)
+    if kind(removed) == 1 and removed == 1 { say_as(t, "forgotten", "") }
+    else { say_as(t, "bad_forget", "") }
+    return 1
+}
 fn talk_begins() {
-    t = list(13)
+    t = list(15)
+    t[T_PENDING] = ""
+    t[T_PROFILE] = ""
     t[T_STALL] = 0 t[T_MODEL] = "" t[T_KEEP] = 0 t[T_CARE] = 0 t[T_LAST] = "" t[T_SHOW] = 1 t[T_ASKED] = 0 t[T_SEEN] = "" t[T_LINES] = 0 t[T_NEXT] = "" t[T_BEGAN] = 0 t[T_TALK] = ""
     return t
 }
@@ -36,30 +72,45 @@ fn talk_hears(t, w) {
     }
     local_ = first_day(plain_(w))
     if kind(local_) == 2 { say_line(t, local_) return 1 }
-    if t[T_ASKED] != 0 { host(5, 3, t[T_ASKED], w) t[T_ASKED] = 0 return 1 }
+    p = plain_(w)
+    if p == "forget everything" { return talk_forget(t) }
+    if p == "stop" { return talk_stops(t) }
     e = find(w, ' ', 0)
     c = w[0 : e]
     x = trim(w[smaller_(e + 1, len(w)) : len(w)])
-    if w == "stop" { return talk_stops(t) }
-    if w == "models" { d = ask(MODELS | M_LIST << 8, nil, nil, nil) if kind(d) != 2 or len(d) == 0 { say_line(t, "There are none in /settings/models.") } else { say_line(t, d) } return 1 }
-    if c == "model" { t[T_MODEL] = copied(x) if len(x) == 0 { say_line(t, "No model: only the kits are used.") } else { say_line(t, join("From now on: ", x)) } return 1 }
-    if c == "keep" { t[T_KEEP] = smaller_(larger_(number(x), 0), 20) say_line(t, join("It looks at its work again ", decimal(t[T_KEEP]), " times.")) return 1 }
-    if c == "care" { t[T_CARE] = x != "off" if t[T_CARE] { say_line(t, "Somebody else reads it before it is weighed.") } else { say_line(t, "Nobody else reads it before it is weighed.") } return 1 }
-    if c == "back" { v = ask(WEIGH | W_BACK << 8, x, nil, nil) if kind(v) != 2 { v = "nothing answered" } if starts(v, "+") { say_line(t, join("* It is as it was before: ", v[1 : len(v)])) } else { say_line(t, join("! ", v)) } return 1 }
-    if c == "show" { t[T_SHOW] = x != "off" return 1 }
-    if starts(w, "remember ") {
+    if p == "model" { return talk_choose(t, "") }
+    if starts(p, "model ") { return talk_choose(t, trim(w[where_is(w, "model", 0, 1) + 5 : len(w)])) }
+    if starts(p, "remember ") {
         d = read("/notes/What Taylor should remember.txt")
         if kind(d) != 2 { d = "" }
+        x = trim(w[where_is(w, "remember", 0, 1) + 8 : len(w)])
         if starts(x, "that ") { x = trim(x[5 : len(x)]) }
         if kind(write("/notes/What Taylor should remember.txt", join(d, x, "\n"))) == 0 { say_as(t, "bad_noted", "") } else { say_as(t, "noted", "") }
         return 1
     }
+    if p == "what do you remember" or p == "what do you know about me" {
+        d = read("/notes/What Taylor should remember.txt")
+        if kind(d) == 2 and len(d) > 0 { say_line(t, lines_only(d)) } else { say_as(t, "nothing_known", "") }
+        return 1
+    }
+    if t[T_ASKED] != 0 {
+        if not talk_current(t) { talk_stops(t) say_as(t, "bad_changed", "") return 1 }
+        host(5, 3, t[T_ASKED], w) t[T_ASKED] = 0 return 1
+    }
+    if w == "models" { d = ask(MODELS | M_LIST << 8, nil, nil, nil) if kind(d) != 2 or len(d) == 0 { say_line(t, "There are none in /settings/models.") } else { say_line(t, d) } return 1 }
+    if c == "keep" { t[T_KEEP] = smaller_(larger_(number(x), 0), 20) say_line(t, join("It looks at its work again ", decimal(t[T_KEEP]), " times.")) return 1 }
+    if c == "care" { t[T_CARE] = x != "off" if t[T_CARE] { say_line(t, "Somebody else reads it before it is weighed.") } else { say_line(t, "Nobody else reads it before it is weighed.") } return 1 }
+    if c == "back" { v = ask(WEIGH | W_BACK << 8, x, nil, nil) if kind(v) != 2 { v = "nothing answered" } if starts(v, "+") { say_line(t, join("* It is as it was before: ", v[1 : len(v)])) } else { say_line(t, join("! ", v)) } return 1 }
+    if c == "show" { t[T_SHOW] = x != "off" return 1 }
     # "change /notes/x.txt: shorter"
     if c == "change" { if len(x) > 0 { if x[0] == '/' { i = find(x, ':', 0) return talk_works(t, join("=change ", trim(x[0 : i]), "\n", trim(x[smaller_(i + 1, len(x)) : len(x)]))) } } }
     if t[T_STALL] != 0 { if len(t[T_NEXT]) > 0 { say_as(t, "next_full", "") } else { t[T_NEXT] = copied(w) say_as(t, "next", "") } return 1 }
     return talk_works(t, w)
 }
 fn talk_stops(t) {
+    t[T_NEXT] = ""
+    t[T_TALK] = ""
+    t[T_PENDING] = ""
     if t[T_STALL] == 0 { say_as(t, "idle", "") return 1 }
     n = ask(WEIGH | W_STOP << 8, t[T_STALL], nil, nil)
     t[T_STALL] = 0 t[T_ASKED] = 0 t[T_SEEN] = "" t[T_NEXT] = ""
@@ -67,17 +118,19 @@ fn talk_stops(t) {
     return 1
 }
 fn talk_works(t, w) {
-    p = w
-    if len(t[T_MODEL]) > 0 {
-        m = read("/notes/What Taylor should remember.txt")
-        if kind(m) == 2 { w = join(w, "\n\nWhat I asked you to remember:\n", m) }
-        if len(t[T_TALK]) > 0 { w = join(w, "\n\nWhat was said before this, for you to know what I mean:\n", t[T_TALK]) }
+    if t[T_STALL] != 0 { say_as(t, "bad_busy", "") return 1 }
+    if not talk_current(t) { t[T_TALK] = "" t[T_PENDING] = "" say_as(t, "bad_changed", "") return 1 }
+    prompt = ""
+    if len(t[T_MODEL]) > 0 and not starts(w, "=change ") {
+        prompt = copied(w)
+        w = with_exchange(w, t[T_TALK])
     }
+    t[T_TALK] = ""
+    t[T_PENDING] = ""
     r = ask(WEIGH | W_WORK << 8, w, t[T_MODEL], 48000 + t[T_KEEP] * 16000 + t[T_CARE] * 8000 | t[T_KEEP] << 32 | 24 << 40 | t[T_CARE] << 48)
     if kind(r) != 1 { if kind(r) == 2 { say_as(t, "bad_begin_why", copied(r)) } else { say_as(t, "bad_begin", "") } return 1 }
     t[T_STALL] = r t[T_LINES] = 0 t[T_BEGAN] = now() t[T_SEEN] = ""
-    t[T_TALK] = join(t[T_TALK], "The person: ", p[0 : smaller_(len(p), 1500)], "\n")
-    if len(t[T_TALK]) > 6000 { t[T_TALK] = t[T_TALK][len(t[T_TALK]) - 6000 : len(t[T_TALK])] }
+    t[T_PENDING] = prompt
     return 1
 }
 # Message m, if it comes from the stall where work goes on. 1 if it was for here
@@ -96,9 +149,15 @@ fn talk_told(t, m) {
     if k == B_NOTE { say_line(t, x) }
     if k == B_SAY { i = find(x, 9, 0) say_as(t, x[0 : i], x[smaller_(i + 1, len(x)) : len(x)]) }
     if k == B_FAULT { say_line(t, join("! ", said_as("repair", x, nil))) }
-    if k == B_ANSWER { t[T_STALL] = 0 say_line(t, x) t[T_TALK] = join(t[T_TALK], "You: ", x[0 : smaller_(len(x), 3000)], "\n") }
-    if k == B_DONE { t[T_STALL] = 0 t[T_LAST] = copied(x) if starts(x, "/apps/") { say_as(t, "app_done", "") say_line(t, join("+ ", x)) } else { say_as(t, "file_done", x) say_line(t, join("+ ", x)) } }
-    if k == B_FAILED { t[T_STALL] = 0 t[T_ASKED] = 0 say_line(t, join("! ", said_as("bad_done", x, nil))) }
+    if k == B_ANSWER { t[T_TALK] = last_exchange(t[T_PENDING], x) say_line(t, x) }
+    if k == B_ANSWER or k == B_DONE or k == B_FAILED {
+        t[T_PENDING] = ""
+        t[T_STALL] = 0
+        t[T_ASKED] = 0
+        t[T_SEEN] = ""
+    }
+    if k == B_DONE { t[T_LAST] = copied(x) if starts(x, "/apps/") { say_as(t, "app_done", "") say_line(t, join("+ ", x)) } else { say_as(t, "file_done", x) say_line(t, join("+ ", x)) } }
+    if k == B_FAILED { t[T_NEXT] = "" say_line(t, join("! ", said_as("bad_done", x, nil))) }
     return 1
 }
 # Nothing that comes from a stall can move the mark on a screen of letters, or look like a line of its own
@@ -112,5 +171,8 @@ fn talk_looks(t) {
     r = host(5, 36, t[T_STALL] & 255)
     if kind(r) == 2 { if get8(r, 0) == 1 and get8(r, 8) == t[T_STALL] >> 8 and get8(r, 24) > 0 { return 0 } }
     t[T_STALL] = 0
+    t[T_NEXT] = ""
+    t[T_ASKED] = 0
+    t[T_PENDING] = ""
     say_line(t, join("! ", said_as("bad_ended", "", nil)))
 }

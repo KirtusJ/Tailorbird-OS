@@ -42,6 +42,8 @@ const S_NEXT = 36       # what comes when this is done, or ""
 const S_CARE = 37       # 1: somebody else reads it before it is weighed
 const S_PARTNERS = 39   # servers with tools of others: name|address, a line for each
 const S_NAME = 38       # the title, in the letters of the family
+const S_RECENT = 40     # last completed model exchange, separate from the visible chat
+const S_PENDING = 41    # accepted outgoing question, until an actual model answer arrives
 const TALKS = 200
 const MOST = 6000
 # The colours of the brand: ground, panel, text, quiet, teal, what needs attention, well, not well
@@ -61,7 +63,9 @@ const M_STOP = 4
 
 fn main(wish) {
     if serve(TAILOR) != 1 { ask(DESK | NOTIFY << 8, "Tailorbird is open already", nil, nil) return 0 }
-    s = list(40)
+    s = list(42)
+    s[S_RECENT] = ""
+    s[S_PENDING] = ""
     s[S_PARTNERS] = ""
     for i in 0 .. 38 { s[i] = 0 }
     s[S_LINES] = list(MOST)
@@ -136,6 +140,49 @@ fn speak(s, t) { put_talk(s, "T", t) return 1 }
 # A sentence of her own: see lib/voice.txt. What a model says goes through `speak`, as it came
 fn voice_(s, name, a) { return speak(s, said_as(name, a, nil)) }
 
+# Group synonyms to keep enough literal slots for the linked libraries.
+fn one_phrase(p, phrases) {
+    i = 0
+    while i < len(phrases) {
+        end = find(phrases, '|', i)
+        if phrases[i : end] == p { return 1 }
+        i = end + 1
+    }
+    return 0
+}
+fn choosing_now(s) { return s[S_STALL] != 0 or s[S_QUESTION] != 0 or len(s[S_NEXT]) > 0 }
+fn clear_exchange(s) {
+    s[S_RECENT] = ""
+    s[S_PENDING] = ""
+    s[S_TARGET] = ""
+    s[S_LAST] = ""
+    s[S_TITLE] = ""
+}
+fn choose_model(s, i) {
+    if choosing_now(s) { return voice_(s, "bad_busy", "") }
+    clear_exchange(s)
+    s[S_MODEL] = i
+    if i == 0 { s[S_KEEP] = 0 s[S_CARE] = 0 }
+}
+fn model_current(s) {
+    if s[S_MODEL] == 0 { return 1 }
+    n = model_name(s)
+    before = model_profile(s[S_MODELS], n)
+    return len(before) > 0 and before == model_profile(ask(MODELS | M_LIST << 8, nil, nil, nil), n)
+}
+fn forget_note(s) {
+    if choosing_now(s) { return voice_(s, "bad_busy", "") }
+    clear_exchange(s)
+    s[S_TALK] = list(TALKS)
+    s[S_TIMES] = list(TALKS)
+    s[S_HIGHS] = list(TALKS)
+    s[S_SAID] = 0
+    s[S_LEFT] = 0
+    removed = ask(FILES | REMOVE << 8, MEMORY, nil, nil)
+    if kind(removed) != 1 or removed != 1 { return voice_(s, "bad_forget", "") }
+    return voice_(s, "forgotten", "")
+}
+
 # ---- The work
 # The person has said something: it is about the desk, about her, about what is there already, or something new
 fn hear(s) {
@@ -146,7 +193,7 @@ fn hear(s) {
     p = plain_(w)
     local_ = first_day(p)
     if kind(local_) == 2 { return speak(s, local_) }
-    if p == "stop" or p == "stop it" or p == "stop the work" or p == "enough" { if s[S_STALL] == 0 { return voice_(s, "idle", "") } return stop_work(s, 1) }
+    if one_phrase(p, "stop|stop it|stop the work|enough") { if s[S_STALL] == 0 { return voice_(s, "idle", "") } return stop_work(s, 1) }
     if about_her(s, p, w) { return 1 }
     if hands_on(s, 6, w) { return 1 }
     if starts(p, "every ") { return voice_(s, "every", "") }
@@ -161,24 +208,24 @@ data MEMORY = "/notes/What Taylor should remember.txt"
 fn remembered() { d = read(MEMORY) if kind(d) != 2 { return "" } return d }
 # Questions about her, and what she should remember. She keeps nothing in secret: it is a text among the notes
 fn about_her(s, p, w) {
-    if p == "help" or p == "what can you do" or p == "who are you" {
+    if one_phrase(p, "help|what can you do|who are you") {
         voice_(s, "who", "")
         speak(s, first_day("system help"))
         if s[S_MODEL] == 0 { voice_(s, "kits", "") }
         return 1
     }
-    if starts(p, "remember that ") or starts(p, "remember ") {
+    if starts(p, "remember ") {
         i = where_is(w, "remember", 0, 1) + 8
         t = trim(w[i : len(w)])
         if starts(t, "that ") { t = trim(t[5 : len(t)]) }
         if kind(write(MEMORY, join(remembered(), t, "\n"))) == 0 { return voice_(s, "bad_noted", "") }
         return voice_(s, "noted", "")
     }
-    if p == "what do you remember" or p == "what do you know about me" { t = remembered() if len(t) == 0 { return voice_(s, "nothing_known", "") } return speak(s, t) }
-    if p == "undo" or p == "undo that" or p == "undo it" or p == "take it back" or p == "take that back" or p == "go back" or p == "put it back" { bring_back(s, "") return 1 }
-    if p == "forget everything" { ask(FILES | REMOVE << 8, MEMORY, nil, nil) return voice_(s, "forgotten", "") }
-    if p == "make a round" or p == "look after everything" or p == "is everything all right" { ask(14 | 5 << 8, nil, nil, nil) return voice_(s, "round", "") }
-    if p == "thank you" or p == "thanks" { return voice_(s, "thanks", "") }
+    if one_phrase(p, "what do you remember|what do you know about me") { t = remembered() if len(t) == 0 { return voice_(s, "nothing_known", "") } return speak(s, t) }
+    if one_phrase(p, "undo|undo that|undo it|take it back|take that back|go back|put it back") { bring_back(s, "") return 1 }
+    if p == "forget everything" { return forget_note(s) }
+    if one_phrase(p, "make a round|look after everything|is everything all right") { ask(14 | 5 << 8, nil, nil, nil) return voice_(s, "round", "") }
+    if one_phrase(p, "thank you|thanks") { return voice_(s, "thanks", "") }
     return 0
 }
 # If this is about the desk, Taylor leaves this window and does it herself. See programs/taylor.txt
@@ -205,39 +252,30 @@ fn begin_work(s, w) {
     s[S_KIND] = ""
     s[S_AT] = -1
     s[S_END] = 0
-    if s[S_MODEL] > 0 {
-        b = said_before(s)
-        m = remembered()
-        if len(m) > 0 { w = join(w, "\n\nWhat I asked you to remember:\n", m) }
-        if len(b) > 0 { w = join(w, "\n\nWhat was said before this, for you to know what I mean:\n", b) }
+    if not model_current(s) {
+        clear_exchange(s)
+        return voice_(s, "bad_changed", "")
     }
+    prompt = ""
     if len(s[S_TARGET]) > 0 { w = join("=change ", s[S_TARGET], "\n", w) }
+    else if s[S_MODEL] > 0 { prompt = copied(w) w = with_exchange(w, s[S_RECENT]) }
+    s[S_RECENT] = ""
+    s[S_PENDING] = ""
     s[S_TARGET] = ""
     r = ask(WEIGH | W_WORK << 8, w, model_name(s), 48000 + s[S_KEEP] * 16000 + s[S_CARE] * 8000 | s[S_KEEP] << 32 | 24 << 40 | s[S_CARE] << 48)
-    if kind(r) == 1 { s[S_STALL] = r return mood(s, M_WORK) }
+    if kind(r) == 1 { s[S_PENDING] = prompt s[S_STALL] = r return mood(s, M_WORK) }
     if kind(r) == 2 { voice_(s, "bad_begin_why", r) } else { voice_(s, "bad_begin", "") }
     mood(s, M_WAIT)
 }
-# The last things that were said, without the steps of the work, and without what was said just now
-fn said_before(s) {
-    o = ""
-    i = s[S_SAID] - 2
-    n = 0
-    while i >= 0 and n < 8 and len(o) < 6000 {
-        t = s[S_TALK][i]
-        if t[0] == 'P' { o = join("The person: ", t[1 : len(t)], "\n", o) n += 1 }
-        if t[0] == 'T' and s[S_TIMES][i] > 0 and is_model_talk(s, i) { o = join("You: ", talked(t), "\n", o) n += 1 }
-        i -= 1
-    }
-    return o
-}
-# Sentences of the system between them are no part of the conversation with a model: what a model said is marked with a zero behind it
 fn talked(t) { return t[1 : len(t) - (t[len(t) - 1] == 0)] }
-fn is_model_talk(s, i) { t = s[S_TALK][i] return t[len(t) - 1] == 0 }
 fn stop_work(s, say_) {
     if s[S_STALL] == 0 { return 0 }
     n = ask(WEIGH | W_STOP << 8, s[S_STALL], nil, nil)
     s[S_STALL] = 0
+    s[S_QUESTION] = 0
+    s[S_NEXT] = ""
+    s[S_PENDING] = ""
+    s[S_RECENT] = ""
     s[S_END] = now()
     if not say_ { return 0 }
     mood(s, M_STOP)
@@ -249,9 +287,8 @@ fn watch(s) {
     if s[S_STALL] == 0 { return 0 }
     r = host(5, 36, s[S_STALL] & 255)
     if kind(r) == 2 { if get8(r, 0) == 1 and get8(r, 8) == s[S_STALL] >> 8 and get8(r, 24) > 0 { return 0 } }
-    s[S_STALL] = 0
-    s[S_END] = now()
-    mood(s, M_STOP)
+    s[S_NEXT] = ""
+    ended_work(s, M_STOP)
     voice_(s, "bad_ended", "")
 }
 # 1 if something is to be drawn now
@@ -279,12 +316,12 @@ fn told(s, m) {
     if k == B_SAY { i = find(arg(m, 1), 9, 0) voice_(s, t[0 : smaller(i, len(t))], t[smaller(i + 1, len(t)) : len(t)]) }
     if k == B_FAULT { voice_(s, "repair", t) }
     if k == B_FACT { s[S_FACTS] = join(s[S_FACTS], t, "\n") }
-    if k == B_ANSWER { ended_work(s, M_REST) put_talk(s, "T", join(t, "\0")) }
+    if k == B_ANSWER { s[S_RECENT] = last_exchange(s[S_PENDING], t) ended_work(s, M_REST) put_talk(s, "T", join(t, "\0")) }
     if k == B_DONE { finished(s, t) }
-    if k == B_FAILED { ended_work(s, M_WAIT) voice_(s, "bad_done", sentence(t)) }
+    if k == B_FAILED { s[S_NEXT] = "" ended_work(s, M_WAIT) voice_(s, "bad_done", sentence(t)) }
     return 1
 }
-fn ended_work(s, k) { s[S_STALL] = 0 s[S_QUESTION] = 0 s[S_END] = now() mood(s, k) }
+fn ended_work(s, k) { s[S_PENDING] = "" s[S_STALL] = 0 s[S_QUESTION] = 0 s[S_END] = now() mood(s, k) }
 fn finished(s, t) {
     ended_work(s, M_DONE)
     s[S_LAST] = t
@@ -385,7 +422,7 @@ fn building(s) {
     if len(s[S_TARGET]) > 0 { hint = join("What should be different about ", title_at(s[S_TARGET]), "?") }
     go = entry(s, box(24, h - 62, w - 416, 38), s[S_WISH], hint)
     pen(s, SANS, 14)
-    if press(s, box(w - 384, h - 62, 130, 38), model_label(s), 0x1e3f5e | WHITE << 32) { s[S_MODEL] = (s[S_MODEL] + 1) % (model_count(s) + 1) if s[S_MODEL] == 0 { s[S_KEEP] = 0 s[S_CARE] = 0 } again(g) }
+    if press(s, box(w - 384, h - 62, 130, 38), model_label(s), 0x1e3f5e | WHITE << 32) { choose_model(s, (s[S_MODEL] + 1) % (model_count(s) + 1)) again(g) }
     k = QUIET
     t = "Once"
     if s[S_CARE] { t = "Checked" k = 0xf2c230 }
@@ -406,6 +443,9 @@ fn hear_beside(s) {
     put_talk(s, "P", w)
     local_ = first_day(p)
     if kind(local_) == 2 { return speak(s, local_) }
+    # Even while a model is waiting, note commands belong here.
+    if p == "forget everything" or starts(p, "remember ") or one_phrase(p, "what do you remember|what do you know about me") { return about_her(s, p, w) }
+    if not model_current(s) { stop_work(s, 0) clear_exchange(s) return voice_(s, "bad_changed", "") }
     # the model has asked something, and this is the answer
     if s[S_QUESTION] != 0 { host(5, 3, s[S_QUESTION], w) s[S_QUESTION] = 0 return mood(s, M_WORK) }
     if about_her(s, p, w) { return 1 }
@@ -806,13 +846,16 @@ fn models_read(s) {
     if kind(ask(FILES | FACTS << 8, "/settings/models", nil, nil)) == 0 { write("/settings/models", EXAMPLES) }
     l = ask(MODELS | M_LIST << 8, nil, nil, nil)
     if kind(l) != 2 { l = "" }
+    if s[S_MODEL] > 0 and l != s[S_MODELS] {
+        if choosing_now(s) { return 0 }
+        choose_model(s, 0)
+    }
     s[S_MODELS] = copied(l)
     d = read("/settings/partners")
     o = ""
     at = 0
     if kind(d) == 2 { while at < len(d) { e = find(d, '\n', at) if find(d, '|', at) < e { o = join(o, trim(d[at : e]), "\n") } at = e + 1 } }
     s[S_PARTNERS] = o
-    if s[S_MODEL] > model_count(s) { s[S_MODEL] = 0 }
 }
 fn model_count(s) { return count(s[S_MODELS], '\n') }
 fn model_line(s, i) { l = s[S_MODELS] at = 0 while i > 0 { at = find(l, '\n', at) + 1 i -= 1 } return l[at : find(l, '\n', at)] }
@@ -823,7 +866,7 @@ fn models(s) {
     g = s[S_G]
     c = g[G_C]
     pen(s, SANS, 14)
-    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 66), "A model gets your wish and a page about the language, and what it answers is a proposal. Its key stays with the program that talks to it: neither the work in the stall nor the model ever sees it. Models without encryption are only asked in your own network.", QUIET | 21 << 32) + 12
+    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 66), "A model gets your wish and a language guide. Follow-ups include the previous exchange with the same model. Notes stay local unless shared separately. Check the address before sending.", QUIET | 21 << 32) + 12
     n = model_count(s)
     f = s[S_FIELDS]
     for i in 0 .. n { model_row(s, i, y) y += 54 }
@@ -842,7 +885,9 @@ fn models(s) {
     y += 48
     if press(s, box(16, y, 150, 36), "Keep it", TEAL | 0x06202b << 32) { keep_model(s) }
     if press(s, box(g[G_WIDE] - 186, y, 170, 36), "Gallery of models", 0x1e3f5e | WHITE << 32) { ask(DESK | LAUNCH << 8, "gallery", nil, nil) }
-    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x1e3f5e | NOTWELL << 32) { if starts(kind_, "tools") { change_partners(s, line_text(f[0]), nil, "") } else { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) } s[S_PICK] = 0 models_read(s) again(g) } }
+    if s[S_PICK] > 0 { if press(s, box(174, y, 120, 36), "Remove", 0x1e3f5e | NOTWELL << 32) { if choosing_now(s) { return ask(DESK | NOTIFY << 8, said_as("bad_busy", "", nil), nil, nil) }
+        clear_exchange(s)
+        if starts(kind_, "tools") { change_partners(s, line_text(f[0]), nil, "") } else { ask(MODELS | M_KEY << 8, line_text(f[0]), "", nil) change_list(s, line_text(f[0]), nil) } s[S_PICK] = 0 models_read(s) again(g) } }
 }
 fn model_row(s, i, y) {
     g = s[S_G]
@@ -914,6 +959,8 @@ fn change_partners(s, n, address, key) {
     if kind(address) == 0 or len(key) > 0 { ask(WEIGH | W_PKEY << 8, n, key, nil) }
 }
 fn keep_model(s) {
+    if choosing_now(s) { return ask(DESK | NOTIFY << 8, said_as("bad_busy", "", nil), nil, nil) }
+    clear_exchange(s)
     f = s[S_FIELDS]
     n = trim(line_text(f[0]))
     for i in 0 .. len(n) { if n[i] == '/' or n[i] == '|' or n[i] == ' ' or n[i] == '#' { n = "" break } }

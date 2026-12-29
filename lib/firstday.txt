@@ -1,4 +1,4 @@
-# The exact day_text(0) namespace is local, even during a model question.
+# The exact "system" namespace is local, even during a model question.
 # This reads shelf capacity and state only. Never infer encryption from a writable shelf.
 use os, files, words, plain, version
 # Literal slots are shared by every library linked into a program.
@@ -37,4 +37,38 @@ fn first_day(p) {
     if p == day_text(26) or p == day_text(27) { return day_text(28) }
     if p == day_text(29) { return day_text(30) }
     return day_text(31)
+}
+
+# Both ways of talking to Taylor use the same boundary. A model name must identify
+# exactly one configured destination. M_LIST adds only a final key-presence field.
+fn model_profile(lines, name) {
+    if kind(lines) != 2 or len(name) == 0 { return "" }
+    result = ""
+    at = 0
+    while at < len(lines) {
+        end = find(lines, '\n', at)
+        row = lines[at : end]
+        at = end + 1
+        if trim(row[0 : find(row, '|', 0)]) != name { continue }
+        if len(result) > 0 or count(row, '|') != 5 { return "" }
+        i = len(row)
+        while i > 0 { i -= 1 if row[i] == '|' { break } }
+        result = copied(row[0 : i])
+    }
+    return result
+}
+# Only the previous completed model exchange. Never use visible chat, the notes
+# file, a queued request, or a failed attempt to construct a follow-up.
+fn prior_text(t, limit) {
+    if len(t) <= limit { return t }
+    while limit > 0 and (t[limit] & 192) == 128 { limit -= 1 }
+    return t[0 : limit]
+}
+fn last_exchange(prompt, answer) {
+    if len(prompt) == 0 or len(answer) == 0 { return "" }
+    return join("The person: ", prior_text(prompt, 1500), "\nYou: ", prior_text(answer, 3000), "\n")
+}
+fn with_exchange(w, previous) {
+    if len(previous) == 0 { return w }
+    return join(w, "\n\nWhat was said before this, for you to know what I mean:\n", previous)
 }
