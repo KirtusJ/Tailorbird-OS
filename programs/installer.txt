@@ -1,0 +1,242 @@
+# Install Tailorbird from the running image. Nothing passed by a caller
+# selects a disk or authorizes installation.
+use os, gui, words, installer, version
+
+fn main() {
+    g = ui("Install Tailorbird", 634, 452, FIXED)
+    s = install_state()
+    s[I_TYPED] = line_of("", 48)
+    discover_drives(s)
+    log("Installer ready\n")
+    loop {
+        until = EVER
+        if s[I_PHASE] == CHECK_DISK { until = 0 }
+        if not step(g, until) { break }
+        if not installer_window(g, s) { break }
+    }
+    release_target(s)
+}
+fn restart_choice(g, s) {
+    release_target(s)
+    g[G_FIELD] = 0
+    line_set(s[I_TYPED], "")
+    discover_drives(s)
+    log("Installer cancelled\n")
+    again(g)
+}
+fn installer_window(g, s) {
+    clear(g)
+    stage = s[I_PHASE]
+    open = 1
+    if g[G_WIDE] < 472 or g[G_HIGH] < 372 {
+        face(g, SANS | 15 << 8)
+        flowing(g, box(16, 16, g[G_WIDE] - 32, 132), "Install needs a larger window. Reduce the display scale in Settings and open Install Tailorbird again.", tint(g, T_INK) | 22 << 32)
+        if s[I_HOLD] { restart_choice(g, s) }
+        show(g)
+        return not key(g, K_ESC)
+    }
+    if stage == CHOOSE_DISK { open = choose_target(g, s) }
+    if stage == REVIEW_DISK { review_target(g, s) }
+    if stage == CHECK_DISK or stage == WRITE_DISK { progress(g, s) }
+    if stage == FINISHED or stage == STOPPED_INSTALL { open = result_page(g, s) }
+    show(g)
+    if s[I_PHASE] != stage { again(g) return open }
+    if stage == CHECK_DISK { check_sectors(s) if s[I_PHASE] != stage { again(g) } }
+    if stage == WRITE_DISK { install_now(s) again(g) }
+    return open
+}
+
+fn heading(g, step_, title) {
+    c = g[G_C]
+    w = g[G_WIDE]
+    fill(c, box(0, 0, w, 73), tint(g, T_SHADE))
+    face(g, BOLD | 13 << 8)
+    left(c, box(22, 10, w - 44, 19), join("TAILORBIRD OS  ", OS_VERSION), tint(g, T_SEA))
+    face(g, BOLD | 23 << 8)
+    left(c, box(22, 30, w - 100, 32), fitting(c, title, w - 100), tint(g, T_INK))
+    for k in 0 .. 3 {
+        hue = tint(g, T_LINE)
+        if step_ >= k { hue = tint(g, T_SEA) }
+        pill(c, box(w - 93 + k * 25, 19, 21, 5), hue, 2)
+    }
+    face(g, SANS | 15 << 8)
+}
+fn disk_bus(n) {
+    if n == 1 { return "Virtio" }
+    if n == 2 { return "SATA" }
+    if n == 3 { return "NVMe" }
+    return "USB"
+}
+fn device_text(row) {
+    a = row[DRIVE_INFO]
+    n = copied(a[8 : smaller(88, len(a))])
+    for i in 0 .. len(n) { if n[i] < 32 or n[i] > 126 { n[i] = ' ' } }
+    return join("Disk ", decimal(row[DRIVE_ID]), "   /   ", disk_bus(row[DRIVE_BUS]), "   ", trim(n))
+}
+fn capacity(row) { return join(decimal(disk_count(row) >> 11), " MiB") }
+fn disk_card(g, s, i, b) {
+    c = g[G_C]
+    row = s[I_ROWS][i]
+    x = bx(b)
+    y = by(b)
+    w = bw(b)
+    why = row[DRIVE_REASON]
+    colour = tint(g, T_SHADE)
+    edge = tint(g, T_LINE)
+    ink = tint(g, T_FAINT)
+    if why == "" {
+        ink = tint(g, T_INK)
+        colour = tint(g, T_FIELD)
+        if hot(g, b) { edge = tint(g, T_SEA) }
+        if clicked(g, b) { s[I_INDEX] = i again(g) }
+        if s[I_INDEX] == i { edge = tint(g, T_SEA) colour = tint(g, T_CHOSEN) why = "Selected" }
+        else { why = "Check on install" }
+    }
+    plate(c, b, edge | colour << 32, 8)
+    face(g, BOLD | 15 << 8)
+    left(c, box(x + 14, y + 4, w - 160, 22), fitting(c, device_text(row), w - 160), ink)
+    face(g, SANS | 14 << 8)
+    left(c, box(x + 14, y + 25, w - 160, 21), capacity(row), ink)
+    if s[I_INDEX] == i { ink = tint(g, T_SEA) }
+    centred(c, box(x + w - 146, y, 142, bh(b)), why, ink)
+    face(g, SANS | 15 << 8)
+}
+fn choose_target(g, s) {
+    heading(g, 0, "Choose a blank disk")
+    c = g[G_C]
+    w = g[G_WIDE]
+    h = g[G_HIGH]
+    flow = box(22, 83, w - 44, 44)
+    flowing(g, flow, "Use a separate disk, 128 MiB to 2 TiB. Every sector must be empty. Your current files stay on their original disk.", tint(g, T_INK) | 20 << 32)
+    n = s[I_COUNT]
+    rows = (h - 201) / 56
+    if n == 0 {
+        t = s[I_NOTICE]
+        if t == "" { t = "No disks found. Connect a blank disk and select Refresh." }
+        flowing(g, box(22, 154, w - 44, 76), t, tint(g, T_FAINT) | 21 << 32)
+    }
+    direction = 0
+    if key(g, K_DOWN) { direction = 1 }
+    if key(g, K_UP) { direction = -1 }
+    if direction != 0 {
+        k = s[I_INDEX]
+        if k < 0 and direction < 0 { k = n }
+        for j in 0 .. n {
+            k += direction
+            if k < 0 or k >= n { break }
+            if s[I_ROWS][k][DRIVE_REASON] == "" { s[I_INDEX] = k break }
+        }
+        if s[I_INDEX] >= 0 { s[I_FIRST] = smaller(s[I_INDEX], larger(s[I_FIRST], s[I_INDEX] - rows + 1)) }
+    }
+    for i in s[I_FIRST] .. smaller(n, s[I_FIRST] + rows) {
+        disk_card(g, s, i, box(22, 130 + 56 * (i - s[I_FIRST]), w - 44, 50))
+    }
+    y = h - 52
+    if n > rows {
+        if button(g, box(139, y, 50, 34), "Prev") or key(g, K_PAGEUP) { s[I_FIRST] = larger(0, s[I_FIRST] - rows) s[I_INDEX] = -1 again(g) }
+        if button(g, box(195, y, 50, 34), "Next") or key(g, K_PAGEDOWN) { s[I_FIRST] = smaller(n - rows, s[I_FIRST] + rows) s[I_INDEX] = -1 again(g) }
+    }
+    if button(g, box(22, y, 106, 34), "Refresh") or key(g, K_F5) { discover_drives(s) again(g) }
+    if key(g, K_ESC) { return 0 }
+    if s[I_INDEX] >= 0 {
+        if main_button(g, box(w - 174, y, 152, 34), "Review disk") or key(g, K_ENTER) {
+            row = s[I_ROWS][s[I_INDEX]]
+            s[I_PICK] = row
+            s[I_PHASE] = REVIEW_DISK
+            g[G_FIELD] = s[I_TYPED]
+            log(join("Installer review disk ", decimal(row[DRIVE_ID]), "\n"))
+        }
+    } else {
+        face(g, SANS | 14 << 8)
+        msg = "Select a disk to review"
+        for i in 0 .. n { if s[I_ROWS][i][DRIVE_REASON] == "Same details" { msg = "Disconnect identical disks" } }
+        centred(c, box(w - 224, y, 202, 34), msg, tint(g, T_FAINT))
+    }
+    return 1
+}
+fn selected_disk(g, s) {
+    row = s[I_PICK]
+    c = g[G_C]
+    w = g[G_WIDE]
+    pill(c, box(22, 86, w - 44, 62), tint(g, T_SHADE), 8)
+    face(g, BOLD | 16 << 8)
+    left(c, box(36, 92, w - 72, 24), fitting(c, device_text(row), w - 72), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    left(c, box(36, 116, w - 72, 23), join(capacity(row), "   /   ", decimal(disk_count(row)), " sectors"), tint(g, T_FAINT))
+    face(g, SANS | 15 << 8)
+}
+fn review_target(g, s) {
+    heading(g, 1, "Review the whole disk")
+    selected_disk(g, s)
+    c = g[G_C]
+    w = g[G_WIDE]
+    h = g[G_HIGH]
+    row = s[I_PICK]
+    space = (data_limit(disk_count(row)) - DATA_FIRST) >> 11
+    t = join("This will partition the entire disk. It creates 56 MiB for startup and ", decimal(space), " MiB for accounts and files. If we find any data, installation stops before writing.")
+    flowing(g, box(22, 159, w - 44, 80), t, tint(g, T_INK) | 20 << 32)
+    y = h - 146
+    face(g, BOLD | 15 << 8)
+    left(c, box(22, y, w - 44, 22), join("To confirm, type  ", disk_phrase(row)), tint(g, T_INK))
+    face(g, SANS | 15 << 8)
+    go = field(g, box(22, y + 26, w - 44, 38), s[I_TYPED], "Disk confirmation")
+    if button(g, box(22, h - 52, 108, 34), "Cancel") or key(g, K_ESC) { return restart_choice(g, s) }
+    if main_button(g, box(w - 208, h - 52, 186, 34), "Check and install") or go {
+        if line_text(s[I_TYPED]) != disk_phrase(row) {
+            log("Installer confirmation mismatch\n")
+            s[I_NOTICE] = join("Type exactly  ", disk_phrase(row))
+            line_set(s[I_TYPED], "")
+            g[G_FIELD] = s[I_TYPED]
+            again(g)
+        } else {
+            g[G_FIELD] = 0
+            confirm_disk(s, line_text(s[I_TYPED]))
+        }
+    }
+    face(g, SANS | 14 << 8)
+    left(c, box(22, y + 68, w - 44, 20), s[I_NOTICE], tint(g, T_CORAL))
+}
+fn progress(g, s) {
+    c = g[G_C]
+    w = g[G_WIDE]
+    h = g[G_HIGH]
+    checking = s[I_PHASE] == CHECK_DISK
+    title = "Installing and verifying"
+    hint = "Keep the disk connected and the computer powered on. Startup files and partition tables are being written and read back."
+    if checking {
+        title = "Checking for existing data"
+        hint = "This can take a while on large disks. You can still cancel. Installation starts automatically if the disk is completely empty."
+    }
+    heading(g, 2, title)
+    selected_disk(g, s)
+    total = disk_count(s[I_PICK])
+    pill(c, box(22, 180, w - 44, 9), tint(g, T_SHADE), 4)
+    done = s[I_AT] * (w - 44) / total
+    if done > 8 { pill(c, box(22, 180, done, 9), tint(g, T_SEA), 4) }
+    if checking {
+        left(c, box(22, 198, w - 44, 26), join(decimal(s[I_AT] >> 11), " of ", capacity(s[I_PICK]), " checked"), tint(g, T_INK))
+        if button(g, box(22, h - 52, 108, 34), "Cancel") or key(g, K_ESC) { return restart_choice(g, s) }
+    }
+    flowing(g, box(22, 231, w - 44, 80), hint, tint(g, T_INK) | 20 << 32)
+}
+fn result_page(g, s) {
+    c = g[G_C]
+    w = g[G_WIDE]
+    y = g[G_HIGH] - 52
+    fine = s[I_PHASE] == FINISHED
+    title = "Installation stopped"
+    if fine { title = "Installation verified" }
+    heading(g, 2, title)
+    selected_disk(g, s)
+    if fine {
+        flowing(g, box(22, 165, w - 44, 64), "The startup files and both partition tables passed readback. Your original files have stayed on their disk.", tint(g, T_INK) | 20 << 32)
+        flowing(g, box(22, 234, w - 44, 80), "Shut down, remove the original startup media and start from this disk. Create your account on the first start.", tint(g, T_INK) | 20 << 32)
+    } else {
+        flowing(g, box(22, 165, w - 44, 64), s[I_NOTICE], tint(g, T_INK) | 20 << 32)
+        t = "Nothing was written. Select another blank disk."
+        if s[I_WRITE] { t = "The disk may be incomplete. Do not start from it. Use a different blank disk." }
+        flowing(g, box(22, 234, w - 44, 80), t, tint(g, T_INK) | 20 << 32)
+        if button(g, box(22, y, 144, 34), "Back to disks") or key(g, K_F5) { restart_choice(g, s) }
+    }
+    return not (main_button(g, box(w - 144, y, 122, 34), "Close") or key(g, K_ESC) or key(g, K_ENTER))
+}

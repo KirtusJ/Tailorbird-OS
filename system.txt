@@ -39,6 +39,8 @@ program ice programs/ice.txt
 program settings programs/settings.txt
 program monitor programs/monitor.txt
 program clock programs/clock.txt
+program installer programs/installer.txt
+file installer.icon assets/icons/installer.icon
 program calculator programs/calculator.txt
 program lattice programs/lattice.txt
 file first-light.json assets/first-light.json
@@ -256,3 +258,5 @@ file lib/password.txt lib/password.txt
 file lib/privateblocks.txt lib/privateblocks.txt
 file lib/profiles.txt lib/profiles.txt
 file lib/session.txt lib/session.txt
+file lib/installer.txt lib/installer.txt
+file programs/installer.txt programs/installer.txt
