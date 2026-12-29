@@ -1,11 +1,11 @@
 LATTICE/1
-3fe84d08bb2509f11b29d77faa3c5ea45e375a983e55e8b1191903ad48ae09e4
-7
-decision@2
+fd6b4968921b1b9486f114e3e0e48a47390d6fd5b67a3fbe35aa90887c71a886
+10
+decision@3
 aligned
 Seed
 "Director I laptop handoff"
-"Selected laptop controls SUPPORTED_IN_SCOPE on the joined guest. General daily-driver readiness REFUTED_IN_SCOPE for native battery and sleep requirements. D13 hardware qualification UNRESOLVED. Primary integrates at issue 14."
+"D11 selected keyboard and display workflows SUPPORTED_IN_SCOPE on the recorded image. D13 physical operation UNRESOLVED. Unqualified laptop daily driving REFUTED_IN_SCOPE by battery and suspend gaps. Main is the release source. Rerun on its exact image."
 3
 1
 2
@@ -16,19 +16,49 @@ Seed
 "Laptop and desktop usability"
 "Direct user commission for a daily-driver 2.0 baseline. Issue 12. Director I handles Guide and Task Manager. Primary integrates. D11 covers keyboard access and small displays. D13 requires actual laptop evidence."
 0
+joined@1
+aligned
+Seed
+"Laptop delta on the ten-director tree"
+"Repeated 1360 and 1366 VGA requests. Ran pointer and PS/2 at 1024 x 768, Guide and Task Manager at 1280 x 800. Inspected system laptop reply on Taylor with no model or NIC. Blank persisted after six seconds, first 3 only woke, second selected Night."
+3
+4
+5
+6
+limits@2
+aligned
+Seed
+"Physical laptop qualification remains open"
+"The TCG display case now passes. Battery and AC reporting, low power action, sleep, lid wake and direct Wi-Fi are missing. No physical panel, charger, native I2C trackpad, audio, thermal, power-loss or real install qualification here. Use disposable data in a VM."
+1
+1
+display@1
+aligned
+Seed
+"QEMU 1366 x 768 and firmware guards"
+"Standard VGA with OVMF reported 1366 pixels per row while showing 1360. Baseline was skewed. On exact TCG, width and pitch 1366, height 768, request an aligned GOP mode within 1360 x 768. The two responsive Guide crops matched. Non-virtualized, padded and other vendor fixtures keep the reported mode."
+1
+7
 guest@1
 aligned
 Seed
 "Two offline QEMU laptop tests"
 "At 1360 x 768 pointer motion and wheel reversed exactly. Keyboard and PS/2 clicks opened the same topic. At 1024 x 768 Guide search, narrow layouts, cancel, repeat and confirmed stop passed. Only Calculator stopped."
 2
-5
-4
-limits@1
+9
+8
+wake@1
 aligned
 Seed
-"Open laptop gates"
-"No physical laptop. No battery, charging, power loss, sleep, lid wake, audio, direct Wi-Fi or general I2C touchpad qualification. Observed skew on QEMU VGA 1366 x 768. Explicit 1360 x 768 worked."
+"Blanks, repeats and redraws"
+"Two release losses reproduced, including an auto-repeat that wakes the display. Consumed releases now clear session key state. Collapse flushed invisible damage and refresh for an authorized capture or on wake. No sleep or energy claim."
+1
+9
+baseline@1
+aligned
+Seed
+"First integration and omitted controls"
+"Source ce989ce rebuilt to ecddec30. Default Task Manager draws at most 12 process rows. Guide lacks keyboard topic navigation and find. Power telemetry and lid sleep are absent."
 1
 1
 help@1
@@ -37,18 +67,11 @@ Seed
 "Read and recover without a mouse"
 "Six Guide topics now reflow, search and navigate by keyboard. Task Manager can reach all ordinary slots. A changed process identity cancels the pending end request."
 1
-6
+7
 input@1
 aligned
 Seed
 "Keyboard pointer and PS/2 compatibility"
 "Ctrl + left Alt with arrows, Space or Page Up/Down works without a keypad. Shift selects single-pixel movement or secondary click. Real desktop target, typed text, lock, wake and repeats were separately tested."
 1
-6
-baseline@1
-aligned
-Seed
-"First integration and omitted controls"
-"Source ce989ce rebuilt to ecddec30. Default Task Manager draws at most 12 process rows. Guide lacks keyboard topic navigation and find. Power telemetry and lid sleep are absent."
-1
-1
+7
