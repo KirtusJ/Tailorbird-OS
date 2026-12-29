@@ -31,6 +31,8 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `bad_stick.py`, with `HUMBOLDT` as for `run.py` | sticks that are damaged on purpose: long names, folders in circles, sizes no stick has, deleted files. fsck.vfat and a second reading are the judges |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/odd_places.txt OUT`, then `odd_places.py OUT [KIND]` | orders for a disk that nobody should give: places near the largest number, and memory that begins inside a page |
 | the same with `card_swap.txt`, then `card_swap.py OUT` | a card is changed just before everything is made safe. **The emulator gives the reason twice, so this passes without the repair too** |
+| `usb_flush.py HUMBOLDT` | USB retries, write protection, flush refusals and media changes with scripted device replies |
+| `image_with.sh HUMBOLDT KERNEL tests/programs/usb_media.txt OUT`, then `usb_media.py OUT` | Three disposable USB devices in QEMU. Compare every byte after a write to normal, read-only and 4096-byte media. Never boot this test image on hardware. |
 | `image_with.sh HUMBOLDT KERNEL tests/programs/doors.txt OUT`, then `net_doors.py OUT` | closed doors, names with a point at the end, names that lead home, and answers nobody asked for. This file plays the network |
 | `saving.py FILE.iso [web or others]` | saving as a person does it, in Surfbird, Mockingbird, Drawing, Macaw and the Terminal. Everything is copied to a stick, and mtools reads it: is it what the server gave? Also without room, over a name that is taken, and with Cancel |
 | `backdrop.py FILE.iso [WIDExHIGH ...]` | the picture behind the windows, looked at all the time: at the start, after each change between light and dark, and when somebody does it seven times in a second |
