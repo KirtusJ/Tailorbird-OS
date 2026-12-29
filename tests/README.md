@@ -79,7 +79,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `kernel/heap.py CANARY` | does an answer of the kernel ever land outside of the memory of whoever asked? |
 | `wall.py [ROUNDS] [SEED]` | the rules of the firewall against a second reading of them |
 | `look.sh HUMBOLDT KERNEL FOLDER light` or `dark` | a tour through the windows, a picture of each. Somebody has to look at them |
-| `same_version.py` | whether the front page offers both images in the version that `RELEASE` names |
+| `same_version.py` | the one main image, digest, launcher, source catalogue and version in `RELEASE` |
 | `contrast.py` | whether text can be read on its ground, for the pairs of colours it knows |
 | `damaged_settings.py HUMBOLDT KERNEL` | all files of settings damaged at once: it has to start and answer |
 | `changes.py HALL.humboldt` | the new text is made again from the old one and from what a person is shown |

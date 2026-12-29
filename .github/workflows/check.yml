@@ -24,12 +24,40 @@ jobs:
           sh tools/make.sh ../humboldt ../canary
       - name: Tests without an emulator
         run: |
-          pip install --break-system-packages -q pillow numpy cryptography
+          pip install --break-system-packages -q pillow numpy cryptography iced-x86==1.21.0
           C="$PWD/canary.made"; H="$PWD/hall.humboldt"; bad=0
           # above it is the commit, and for the tests it is the command
           export HUMBOLDT="$(realpath ../humboldt/humboldt)"
           t() { n="$1"; shift; if "$@" > out.txt 2>&1; then echo "good  $n: $(tail -1 out.txt)"; else echo "::error title=$n::$(tail -3 out.txt | tr '\n' ' ')"; bad=1; fi; }
-          t versions python3 tests/same_version.py
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            t versions python3 tests/same_version.py
+          fi
+          t inventory python3 acr/2.0/Primary/field/inventory.py --root . --image made.iso --kernel kernel.canary --version 2.0.0 --require-app store --require-app installer --self-test --require-update-room
+          t firmware python3 tests/build_integrity.py --canary "$C" --humboldt "$HUMBOLDT"
+          t media python3 tests/media_guide.py made.iso
+          t engine python3 tests/toolchain/host.py
+          t profile-key python3 tests/password.py "$H"
+          t profiles python3 tests/privateblocks.py "$H"
+          t rights python3 tests/rights.py
+          t g6 python3 tests/g6/run.py
+          t g6-image python3 tests/g6/image.py made.iso
+          t desktop python3 tests/desktop_units.py "$HUMBOLDT" --faults
+          t caption python3 tests/brand/fit.py "$HUMBOLDT" --with-search
+          t pointer python3 tests/laptop/pointer.py "$HUMBOLDT"
+          t guide python3 tests/guide/host.py "$HUMBOLDT"
+          t pending-exit python3 tests/session_cancel.py
+          t taylor python3 tests/firstday.py
+          t taylor-privacy python3 tests/taylor_privacy.py
+          t catalogue python3 tests/shop_catalog.py "$HUMBOLDT" --image made.iso
+          t applications python3 tests/shop_apps.py "$HUMBOLDT"
+          t shop-service python3 tests/shop_service.py "$H"
+          t system-folders python3 tests/system_tree.py "$HUMBOLDT"
+          t install-order python3 tests/installer/commit_order.py "$HUMBOLDT"
+          t update python3 tests/boot_space.py "$HUMBOLDT"
+          t room python3 tests/powercut/capacity.py made.iso
+          for test in net_transition net_card net_dhcp net_storage_state net_reachability usb_flush usb_ncm; do
+            t "$test" python3 "tests/$test.py" "$HUMBOLDT"
+          done
           t links python3 tests/links.py
           t sources python3 tests/sources.py --check
           t contrast python3 tests/contrast.py

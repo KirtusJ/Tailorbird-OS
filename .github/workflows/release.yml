@@ -1,12 +1,19 @@
-# Both releases, made again from their sources and started, on machines with support for emulators. What it finds stands in the notes of each run.
-# A push to main or to a branch release/N only tries them. They are published when a person starts this by hand: Actions, release, Run workflow, with the branch release/N chosen in place of main.
-# The version is the first line of RELEASE. Nothing is pushed to that branch meanwhile. What is published once is never replaced: a new state gets a new number.
+# Verify the single main image. Publishing requires an explicit version from a manual run.
 name: release
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main]
     paths: ['.github/workflows/release.yml', 'tailorbird.iso', 'RELEASE']
   workflow_dispatch:
+    inputs:
+      publish_version:
+        description: "Optional. Type the exact RELEASE line to publish a prerelease from current main."
+        type: string
+        default: ''
+      model_tests:
+        description: "Run additional local-model tests without publishing a second image."
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -15,17 +22,20 @@ env:
   MODEL: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf
   MODEL_SHA256: 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8
   ACCEL: kvm
-# Four machines at once, so that each result can be read as soon as it is there
+# Model-free tests run on image updates. Additional model fixtures are opt-in.
 jobs:
   without-model:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
-      - name: Started by hand, so it has to be from the branch of the release
+      - name: Validate manual target
         if: github.event_name == 'workflow_dispatch'
+        env:
+          REQUESTED: ${{ inputs.publish_version }}
         run: |
-          T=$(head -1 RELEASE); if [ "$GITHUB_REF" != "refs/heads/release/${T#v}" ]; then echo "::error title=Nothing was started::RELEASE says $T, so choose the branch release/${T#v} under Run workflow. This was $GITHUB_REF"; exit 1; fi
+          test "$GITHUB_REF" = refs/heads/main
+          test -z "$REQUESTED" || test "$REQUESTED" = "$(head -n 1 RELEASE)"
       - name: Tools
         run: |
           sudo chmod 666 /dev/kvm && ls -l /dev/kvm
@@ -72,6 +82,7 @@ jobs:
           python3 tests/usb_net.py ../humboldt/humboldt kernel.canary > out.txt 2>&1 && r=0 || r=$?; NET=usb python3 tests/gallery.py ../humboldt/humboldt kernel.canary >> out.txt 2>&1 || r=1; cat out.txt
           echo "::notice title=The network over USB::$(grep 'WRONG\|wrong$\|plugged\|Error\|stopped' out.txt | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
   model-talks:
+    if: github.event_name == 'workflow_dispatch' && inputs.model_tests
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     steps:
@@ -99,10 +110,8 @@ jobs:
             echo "::notice title=Qwen 9B::$(tail -c 3000 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           done; rm /tmp/lines.iso; exit $bad
   with-model:
-    # this one publishes, so it waits for the others. Nothing goes out if one of them found a fault
+    if: github.event_name == 'workflow_dispatch' && inputs.model_tests
     needs: [without-model, conversations, model-talks]
-    permissions:
-      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     steps:
@@ -129,22 +138,33 @@ jobs:
           sh tests/with_model.sh ../humboldt/humboldt kernel.canary model.gguf /tmp/tailorbird-qwen9b.iso && rm model.gguf
           timeout 1500 python3 tests/release.py /tmp/tailorbird-qwen9b.iso 4096 forms exact sticks drive > out.txt 2>&1 && r=0 || r=$?; cat out.txt
           echo "::notice title=tailorbird-qwen9b.iso::$(tail -26 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $r
-      - name: Into the release
-        # only when a person presses "Run workflow", never by a push
-        if: github.event_name == 'workflow_dispatch'
+  publish:
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && inputs.publish_version != '' &&
+      needs.without-model.result == 'success' && needs.conversations.result == 'success' &&
+      (!inputs.model_tests || needs.with-model.result == 'success')
+    needs: [without-model, conversations, with-model]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Publish only the tested image on current main
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.publish_version }}
         run: |
-          T=$(head -1 RELEASE)
-          no() { echo "::error title=Not published::$1"; exit 1; }
-          [ "$GITHUB_REF" = "refs/heads/release/${T#v}" ] || no "this was started from $GITHUB_REF, and $T belongs on release/${T#v}"
-          # GitHub refuses a release for a commit with another workflow that no branch points to. Better to say so
-          [ "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/release/${T#v} --jq .object.sha)" = "$GITHUB_SHA" ] || no "release/${T#v} has a newer commit than the one that was tried here"
-          if gh release view "$T" -R $GITHUB_REPOSITORY > /dev/null 2>&1; then no "$T is there already, and what was published is not replaced"; fi
-          cd /tmp; cp $GITHUB_WORKSPACE/tailorbird.iso .; split -b 1900M -d -a 1 tailorbird-qwen9b.iso tailorbird-qwen9b.iso.
-          sha256sum tailorbird-qwen9b.iso tailorbird-qwen9b.iso.* tailorbird.iso > SHA256SUMS; cat SHA256SUMS; rm tailorbird-qwen9b.iso
-          tail -n +2 $GITHUB_WORKSPACE/RELEASE > notes.md
-          # Qwen3.5 is under the Apache License 2.0, which wants its text beside the model
-          cp /usr/share/common-licenses/Apache-2.0 LICENSE-Qwen3.5.txt
-          gh release create "$T" -R $GITHUB_REPOSITORY --target $GITHUB_SHA --prerelease --title "Tailorbird OS $T" --notes-file notes.md tailorbird.iso SHA256SUMS LICENSE-Qwen3.5.txt tailorbird-qwen9b.iso.*
-          echo "::notice title=Published::$(awk '{printf "%s%%0A", $0}' SHA256SUMS)"
+          set -eu
+          version=$(head -n 1 RELEASE)
+          printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+          test "$REQUESTED" = "$version"
+          python3 tests/same_version.py
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 1; fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$version" >/dev/null 2>&1; then exit 1; fi
+          sha256sum tailorbird.iso > SHA256SUMS
+          tail -n +2 RELEASE > notes.md
+          gh release create "$version" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Tailorbird OS $version" --notes-file notes.md tailorbird.iso SHA256SUMS
