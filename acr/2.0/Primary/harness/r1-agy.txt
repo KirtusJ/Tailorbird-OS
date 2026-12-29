@@ -1,0 +1,21 @@
+### Highest-Value Acceptance Blockers
+1. **Bare-Metal Blindspot**: VM-only evidence cannot validate laptop daily-driver readiness (Wi-Fi hardware ID, USB tether, UEFI firmware quirks, and sleep/wake lock behavior remain unverified on real hardware).
+2. **Coherent `main` Integration**: Merging nine separate director streams risks broken handoffs across the guarded installer, volume-marker enrollment, encrypted storage unlock, and screen lock/saver.
+3. **Data Safety**: Unproven Macaw autosave and crash replay under lock transitions or abrupt restarts risk silent data loss.
+4. **Build Integrity**: A reproducible boot image is invalid if built from unmerged branches rather than the single integrated `main`.
+
+### Falsifiable Controls (Non-Destructive QA)
+- **Install & Enrollment**: Boot the reproducible image in a clean UEFI VM. Pass only if the guarded installer blocks unconfirmed disk writes, writes the volume marker, and boots into encrypted-storage account enrollment.
+- **Persistence & Lock**: Edit in Macaw, trigger autosave, force a controlled crash/restart, and verify crash replay restores exact state. Confirm screen saver/lock engages reliably and blocks input until authenticated.
+- **Offline & Hardware**: Disable virtual networking; confirm offline Shop loads local packages cleanly. Verify USB tether enumeration and passive Wi-Fi hardware ID detection log cleanly without kernel or UI faults.
+- **Reproducibility**: Rebuild the boot image twice from `main` and confirm identical checksums.
+
+### Offline Taylor Assistant Flow
+- Launches locally with zero network dependency.
+- Performs read-only checks against local state: volume-marker presence, encrypted mount status, detected Wi-Fi/USB IDs, Macaw crash-replay logs, and offline Shop availability.
+- Walks users through deterministic, non-destructive recovery steps and outputs a redacted local diagnostic report.
+
+### Ship / No-Ship Boundary
+- **NO-SHIP (Daily Driver)**: Block any daily-driver or laptop-ready claim until bare-metal hardware testing exists.
+- **CONDITIONAL SHIP (Experimental Preview)**: Ship a single `main` reproducible boot image *only* if all VM controls above pass, explicitly labeled as an experimental x86-64 UEFI VM preview.
+

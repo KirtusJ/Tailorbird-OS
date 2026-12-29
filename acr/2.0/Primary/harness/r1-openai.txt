@@ -1,0 +1,11 @@
+**Verdict: ship a VM preview at most, not a daily driver.** Test one pinned commit and its boot image end to end. Separate director demos don’t count as integration evidence. Record the image digest, VM configuration, expected result, and observed result for each gate. Untested means unverified, not passed.
+
+| Acceptance blocker | Falsifiable control |
+|---|---|
+| **Installer and enrollment** | In a UEFI VM with two disposable disks, cancel at confirmation, then install to the selected disk. The other disk’s digest must remain unchanged. Interrupt installation before completion: reboot must not treat a partial install or a marker copied onto the other volume as valid enrollment. |
+| **Storage and lock** | After cold boot, protected files must be unreadable without credentials. With a document open, trigger the saver, wake, and try switching apps: no desktop or document preview before authentication. A saver alone is not a lock. |
+| **Macaw autosave and crash replay** | Type numbered edits and terminate Macaw immediately before and after an acknowledged autosave. Recovery must preserve the last acknowledged revision and must not duplicate edits on a second replay. |
+| **Offline Shop and Taylor** | Disconnect networking and reboot. Shop must distinguish available local packages from unavailable downloads. From an unlocked session, ask Taylor, “How do I recover my Macaw draft?” It should return bundled instructions without network access or reading the draft. If local help is missing, say so; don’t silently fall back online. |
+| **Image and connectivity** | Two clean builds from pinned inputs must match digests and boot. Test USB tether attach, detach, and reconnect where passthrough permits. Wi-Fi identification is inventory, not proof of connectivity. |
+
+**Ship boundary:** Any failed or unrun installer, enrollment, storage, lock, recovery, or image gate blocks the integrated preview. Label unverified connectivity explicitly. Daily-driver sign-off requires physical desktop and laptop testing on a declared support matrix, including install, input/display, suspend/resume, battery, and networking.
