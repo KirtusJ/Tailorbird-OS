@@ -20,6 +20,7 @@ fn changed(s) {}
 fn typed(s, k, h) { return 0 }
 fn now() { return 0 }
 # This fixture models an unlocked desk. Real session handling is tested separately.
+fn pointer_key(s, k, h, up_) { return 0 }
 fn session_scan(s, k, up_) { return 0 }
 fn session_busy(s) { return 0 }
 fn paint_session(s, b) {}

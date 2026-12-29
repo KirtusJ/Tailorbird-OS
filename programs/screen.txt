@@ -1005,7 +1005,16 @@ fn layout(s, i) {
     paste(o, 0, bytes(256))
     paste(o, 0, a)
     paste(o, 64, b)
-    if i == 2 { o[128 + 16] = '@' o[128 + 8] = '{' o[128 + 9] = '[' o[128 + 10] = ']' o[128 + 11] = '}' o[128 + 12] = '\\' o[128 + 27] = '~' o[86] = '<' o[150] = '|' }
+    # ISO key 86 lies beyond the 64-byte maps. Give it its own
+    # base, Shift and AltGr entries instead of aliasing U (scan 22).
+    o[192] = '<' o[193] = '>'
+    if i == 1 { o[192] = '\\' o[193] = '|' o[195] = 0xa6 o[128 + 41] = '|' }
+    if i == 1 or i == 2 {
+        o[194] = '|'
+        o[128 + 16] = '@' o[128 + 12] = '\\'
+        o[128 + 8] = '{' o[128 + 9] = '[' o[128 + 10] = ']' o[128 + 11] = '}'
+    }
+    if i == 2 { o[128 + 27] = '~' }
 }
 # Laptop pointer. Hold Ctrl+left Alt. Nothing stays in a special mode.
 # The physical Space release clears the latch even across a screen lock.
@@ -1101,7 +1110,14 @@ fn typed(s, k, h) {
     if k > 63 {
         # the block of numbers
         if k >= 71 and k <= 83 { return "789-456+1230."[k - 71] }
-        if k == 86 { return o[22 + 64] }
+        if k == 86 {
+            if h & 16 and o[194] != 0 {
+                if h & SHIFT and o[195] != 0 { return o[195] }
+                return o[194]
+            }
+            if h & SHIFT { return o[193] }
+            return o[192]
+        }
         return 0
     }
     if h & 16 and o[128 + k] != 0 { return o[128 + k] }
