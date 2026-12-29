@@ -42,7 +42,23 @@ def inspect(data, work, manifest):
     left, right = struct.unpack_from('<QQ', entries, 160)
     require(34 <= start < end < left < right <= last - 33, 'partition bounds')
     # build.txt shares the same BOOTX64.EFI between the ISO view and EFI disk.
-    efi = 967 * 2048
+    sector = start * 512
+    bps, spc, reserved, copies = struct.unpack_from('<HBHB', data, sector + 11)
+    sectors, per_fat = struct.unpack_from('<II', data, sector + 32)
+    root, = struct.unpack_from('<I', data, sector + 44)
+    require((bps, spc, copies, root) == (512, 1, 2, 2) and sectors == end - start + 1,
+            'unexpected boot FAT geometry')
+    first = start + reserved + copies * per_fat
+    cluster = root
+    for name in (b'EFI        ',b'BOOT       ',b'BOOTX64 EFI'):
+        pos = (first + cluster - 2) * bps
+        require(start * bps <= pos and pos + bps <= (end + 1) * bps, 'boot directory exceeds partition')
+        matches = [i for i in range(pos,pos + bps,32) if data[i:i+11] == name]
+        require(len(matches) == 1, 'boot path component missing or duplicate')
+        cluster, = struct.unpack_from('<H',data,matches[0]+26)
+        require(cluster >= 2, 'invalid boot cluster')
+    efi = (first + cluster - 2) * bps
+    require(efi % 2048 == 0, 'EFI is not ISO aligned')
     require(data[efi:efi + 2] == b'MZ' and data[efi + 64:efi + 68] == b'PE\0\0', 'EFI header')
     require(data[efi + 408:efi + 414] == b'.rdata', 'EFI parcel section')
     size, offset = struct.unpack_from('<II', data, efi + 424)
@@ -89,6 +105,6 @@ def inspect(data, work, manifest):
             require(n and not m, 'bad hall layout')
             hall = hashlib.sha256(data[base + pos:base + pos + n]).hexdigest()
     require(at == length and counts.get('hall') == 1 and 'kernel.canary' in names, 'incomplete parcel')
-    return {'gpt_mirrors_crc': True, 'partitions': ['EFI', 'Tailorbird files'], 'parts': count,
+    return {'efi_lba':efi//512, 'files_lba':left, 'gpt_mirrors_crc': True, 'partitions': ['EFI', 'Tailorbird files'], 'parts': count,
             'counts': counts, 'hall_payload_sha256': hall, 'source_files_equal': True}
 

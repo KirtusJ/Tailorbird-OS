@@ -1,12 +1,12 @@
 # The reviews of Tailorbird OS
 
-**The one that counts for what you can download is [the review of 1.0.0](1.0.0/README.md).** Everything else is older, or is about later work that is not in this version. It is kept as it was written, so that nobody can say afterwards that a claim was changed to fit the result.
+**Start with the [2.0.0 integration report](../docs/integration.md)**, [review plan](2.0/Primary/Opening.md), [acceptance cases](2.0/Primary/field/Acceptance.md) and [coordination thread](https://github.com/KirtusJ/Tailorbird-OS/issues/14). Earlier reviews below describe historical versions. References to branches and downloads in those records describe their state at the time.
 
 | Review | About | State |
 |---|---|---|
-| [1.0.0](1.0.0/README.md) | the current version | closed as incomplete: real computers and outside testers are missing |
+| [1.0.0](1.0.0/README.md) | the historical baseline | closed as incomplete: real computers and outside testers are missing |
 | [0.9.4](0.9.4/README.md) | repairs after an outside review of 0.9.3. 0.9.4 itself was never published, its repairs are in 1.0.0 | closed, with [open findings](0.9.4/findings.md) |
-| [The second round](round-2/README.md) | what comes after 1.0.0: a shop, a new window for files, a larger web browser. On the branch `round-2` | open |
+| [The second round](round-2/README.md) | what comes after 1.0.0: a shop, a new window for files, a larger web browser. Archived design work | superseded |
 | [The first](#subject) | the system from nothing to 0.9.0: this page and the stages below | [closed as incomplete](06_Closing_0.9.0.md) |
 
 # The first review

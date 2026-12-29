@@ -294,8 +294,11 @@ def boot(args,image,report,console):
     rec=report[role]={}
     if args.profiles and not console:
         script=image.parent/'source/tests/profile_media.py'
-        expected='730a6c0afdfcff05d43f0102185c235469db8306c6c90f086f22eeb5d4369fdd'
-        ensure(digest(script)==expected, 're-review the profile fixture helper before use')
+        approved={'730a6c0afdfcff05d43f0102185c235469db8306c6c90f086f22eeb5d4369fdd',
+                  'ff6c4ea0f59132e0db6e945773cf68c8ade43a44bc33e049b5d8800a4e059ebb',
+                  '6b2e2782861cc29eb421e3823204974b6deb419d6595e8e744cf0b60b9659b68'}
+        expected=digest(script)
+        ensure(expected in approved, 're-review the profile fixture helper before use')
         spec=importlib.util.spec_from_file_location('profile_media',script)
         fixture=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(fixture)

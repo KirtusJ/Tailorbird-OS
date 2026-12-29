@@ -32,10 +32,10 @@ def exercise(work, app, driver, cases, *, read=None, write=None):
     cmd = [H, "serve", test, "--allow", "functions", "--allow", "time"]
     if read:
         cmd.extend(["--read", read, "--write", write or read])
-    r = subprocess.run(cmd, text=True, capture_output=True, input="".join(t + "\n" for t in cases))
+    r = subprocess.run(cmd, capture_output=True, input="".join(t + "\n" for t in cases).encode("utf8"))
     if r.returncode or r.stderr:
         raise RuntimeError(r.stderr)
-    results = r.stdout.splitlines()
+    results = r.stdout.decode("utf8").splitlines()
     for text, actual in zip(cases, results, strict=True):
         if cases[text] != actual:
             raise ValueError(f"{app} {text!r} returned {actual!r}, expected {cases[text]!r}")

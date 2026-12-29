@@ -6,7 +6,7 @@ import struct
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = {"web": "Surfbird", "text": "Mockingbird", "macaw": "Macaw", "lattice": "Lattice"}
+APPS = {"web": "Surfbird", "text": "Mockingbird", "macaw": "Macaw", "lattice": "Lattice", "store": "Shop", "installer": "Install Tailorbird"}
 
 
 def catalogue(raw):
@@ -45,17 +45,25 @@ def check(readme, release, iso):
         raise ValueError("Front page sends readers to another release")
     raw = iso.read_bytes()
     data = catalogue(raw)
+    expected = {"install.stub"}
     for row in (ROOT / "system.txt").read_text("utf8").splitlines():
         if not row or row.startswith("#"):
             continue
         kind, name, path = row.split(maxsplit=2)
+        if name in expected:
+            raise ValueError("Duplicate manifest entry " + name)
+        expected.add(name)
         content, run = data[name]
         if kind == "file" and path != "kernel.canary" and content != (ROOT / path).read_bytes():
             raise ValueError("Stale image content " + name)
         if kind == "program" and not (content and run):
             raise ValueError("Missing program " + name)
+    if set(data) != expected:
+        raise ValueError("Manifest and image differ " + str(sorted(set(data) ^ expected)))
     apps = [s.split("|") for s in data["apps.txt"][0].decode().splitlines() if s and not s.startswith("#")]
     check_apps({row[0]: row[1] for row in apps})
+    if len({row[0] for row in apps}) != len(apps):
+        raise ValueError("Duplicate launcher entry")
     for name in APPS:
         if not data[name][1] or not data[name + ".icon"][0]:
             raise ValueError("Missing code or icon " + name)
@@ -71,7 +79,7 @@ def check(readme, release, iso):
 
 
 if __name__ == "__main__":
-    for old in (dict(APPS, web="Web"), dict(APPS, text="Text"), dict(APPS, lattice="")):
+    for old in (dict(APPS, web="Web"), dict(APPS, text="Text"), dict(APPS, lattice=""), dict(APPS, store=""), dict(APPS, installer="")):
         try:
             check_apps(old)
         except ValueError:
