@@ -66,8 +66,6 @@ def maker():
     ])
 
 
-
-
 def weigh(functions):
     text = (ROOT / "programs/weigh.txt").read_text()
     constants = " ".join(x.split()[1] for x in text.splitlines() if x.startswith("const "))
@@ -96,7 +94,6 @@ def paths():
         ('n = join(n, "-script")', 'n = n', expected.replace("words-script-2", "words"))])
 
 
-
 def install():
     code = weigh("install room_of first_line third_line only_text clean")
     code = code.replace("read(", "fake_read(").replace("sha256(", "digest(")
@@ -108,9 +105,25 @@ def install():
     ])
 
 
+def record():
+    code = (weigh("run folder_name hex_of purse")
+            + select("lib/os", "options none two",
+                     "FILES SCREEN DESK SYSTEM TIMES RANDOMS LOGS READS WRITES")
+            + select("lib/files", "", "FOLDER"))
+    code = code.replace("read(", "record_read(").replace("sha256(", "digest(")
+    # Observe the value at the comparison boundary. A missing sum must
+    # already have been normalized. Stop the control before a type error.
+    test = "if hex_of(digest(p)) != x"
+    code = once(code, test, 'if kind(x) != 2 { return "unhandled" } ' + test)
+    refusal = "its program is not the one that was installed\n"
+    verify("SB-09 record", "record", code, refusal * 2 + "started", [
+        ('if kind(x) != 2 { x = "" }', "", "unhandled\n" + refusal + "started")])
+
+
 if __name__ == "__main__":
     picker()
     maker()
     tools()
     paths()
     install()
+    record()

@@ -1,12 +1,12 @@
 # Synthetic disk server. Trace backup write (B), flush (F), primary write (P).
 # The input contains a GPT made independently in Python.
-const IMAGE = 40
-const STEP = 41
-const FAIL = 42
-const PRIMARY = 43
-const BACKUP = 44
-const OLD_BACKUP = 45
-const READS_AFTER = 46
+const IMAGE = 60
+const STEP = 61
+const FAIL = 62
+const PRIMARY = 63
+const BACKUP = 64
+const OLD_BACKUP = 65
+const READS_AFTER = 66
 fn io(s, op, disk, sector) {
     if op == DISKS << 8 { return 1 }
     if op == BUFFER << 8 { return bytes(34 * 512) }
@@ -58,6 +58,8 @@ fn crc_more(t, c, b) {
 }
 # Startup sees one boot disk. Observe the geometry offered to open_shelf
 # or the switch to a RAM shelf. No allocation of a real shelf is needed.
+fn private_mount(s) { put("private") return 1 }
+fn private_stop() { put("?") }
 fn from_here(s, d) { return 1 }
 fn open_shelf(s) { put("D", decimal(s[S_BLOCKS])) return 1 }
 fn emptied(s) { put("?") }
@@ -68,7 +70,7 @@ fn main(gpt) {
     for i in 0 .. CASES_ {
 
         if not STARTUP and i == 7 { continue }
-        s = list(47)
+        s = list(67)
         s[READS_AFTER] = 0
         s[S_CRC] = crc_table()
         s[S_BUFFER] = bytes(34 * 512)
