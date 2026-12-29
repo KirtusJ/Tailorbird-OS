@@ -18,6 +18,7 @@ One experimental x86-64 UEFI system on `main`. Press **Super** to open the launc
 
 | Goal | What to do |
 |---|---|
+| Write a program | Open Terminal and type `canary demo`. [Try Canary, Humboldt and Emperor](docs/toolchain.md) offline, or [build a receipt](docs/toolchain.md#build-a-receipt) and reopen it after a restart. |
 | Check where work goes | Open Tailorbird and type `system check`. It reports shelf capacity and the actual profile state. `system help` works offline. Terminal accepts `tailorbird system check`. |
 | Start fresh | Use the [installer](docs/installation.md) with a separate blank disk. Check the target before confirming. Power off after verification and disconnect the original. Create your first account on the new disk. |
 | Share the computer | Save before signing out. At login use **F2** to add a user with owner approval and **F3** to change a password. **Ctrl+Alt+L** locks an installed session. Keep the password safe. There is no recovery key. |

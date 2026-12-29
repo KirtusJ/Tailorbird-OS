@@ -10,6 +10,12 @@
 - Keep a tested backup. After a refused save leave the editor open and save elsewhere. Wait for eject confirmation. FAT has no guarantee against torn writes. After removal of a protected startup device, reconnect it and restart to sign in.
 - Keep the original firmware and system image available. Updates require free space for staging and rollback. Older layouts may refuse a new boot file. Protect all host serial consoles and diagnostic output.
 
+## Known interface pitfalls
+
+- Use Terminal’s `make` command only with trusted Humboldt source text. Compiled HB03 input can start the program. See [the offline toolchain](docs/toolchain.md#build-a-receipt).
+- If protected storage disconnects, some prompts suggest reconnecting alone. Preserve unsaved edits elsewhere if possible, reconnect the original disk, restart and sign in again. Settings may display the account share as disk capacity.
+- In Print to PDF, select the destination folder before entering the name. Changing folders can clear it. Taylor’s older Journal instructions refer to the Activity log tab. Declining an app can leave temporary source files inside that account.
+
 ## Limits to plan around
 
 The [Shop](docs/shop.md) is an offline catalogue of bundled apps. It offers no online distributor verification or update service. The local web browser omits JavaScript. Avoid real service credentials and sensitive browsing. A network connection does not establish that every service or page will work.

@@ -9,7 +9,7 @@ Press **Super+N** or click the network status on the top bar. Settings shows whi
 | USB | Ctrl+3 | Wait for a supported USB network device. The cable on the PCI adapter can stay connected. |
 | Off | Ctrl+4 | Stop network traffic through this service and clear the active connections. The hardware stays powered. |
 
-The shortcuts apply inside the Network panel. Choices last until the network service restarts, including a reboot. It restarts in Auto. The firewall rules stay in place. **Off is temporary.** Disconnect a cable or phone if it must stay disconnected. Changing the active path interrupts transfers. An adapter that cannot report its carrier may keep priority in Auto. Select USB explicitly in that case, or if the wired router has stopped working.
+The shortcuts apply inside the Network panel. Choices last until the network service restarts, including a reboot. It restarts in Auto. The firewall rules stay in place. **Off is temporary.** If a connection check reports a firewall block, open Settings → Firewall, inspect recent blocks and review the first matching rule. New rules appear first. Disconnect a cable or phone if it must stay disconnected. Changing the active path interrupts transfers. An adapter that cannot report its carrier may keep priority in Auto. Select USB explicitly in that case, or if the wired router has stopped working.
 
 ## Get online without an Ethernet port
 

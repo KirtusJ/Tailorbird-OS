@@ -1,0 +1,394 @@
+{
+  "boot_run": "candidate",
+  "elapsed_seconds": 401.61,
+  "finish_utc": "2026-12-29T23:24:38.306044+00:00",
+  "input": {
+    "base": "527688880029b5d07e3036964cb22f53e8920180",
+    "count": 670,
+    "manifest": "a0ba48f81485129e437cbdec33b526a9b76e6553a788fa6fd51a7a900cf23eb7",
+    "working_tree": false
+  },
+  "install": {
+    "base_images_unchanged": true,
+    "checks": [
+      "QMP confirmed all virtual disks are snapshots",
+      "UEFI handoff",
+      "virtual target detected",
+      "USB source visible",
+      "live desktop",
+      "installer opened",
+      "correct target selected",
+      "wrong confirmation rejected",
+      "cancellation observed",
+      "correct target selected",
+      "installer readback complete",
+      "exported stopped snapshot to fresh local file",
+      "exported stopped snapshot to fresh local file",
+      "entire writable live overlay outside its shelf matches input ISO",
+      "independent ISO, installed GPT, FAT and EFI comparison"
+    ],
+    "export_sha256": "93e27f733a7444faf093a3c43a8f20bf05832bcda114801c98fde6b6e1d42e8f",
+    "install-choices.png": {
+      "bytes": 589397,
+      "height": 800,
+      "sha256": "ccbd3834d522bb29353c654a40b1ec0c150d3ae3573f941915f5d64a48c6a5d8",
+      "width": 1280
+    },
+    "install-done.png": {
+      "bytes": 593082,
+      "height": 800,
+      "sha256": "1623379a6962987b6c6c5b30a53a17b3695673863cd9f20b4eba54aa122a123a",
+      "width": 1280
+    },
+    "install-review.png": {
+      "bytes": 592947,
+      "height": 800,
+      "sha256": "982970a80a6066bf260ee6542da413a97a9089b599a9855123316dbe9038c604",
+      "width": 1280
+    },
+    "live_changed_sectors": {
+      "count": 57,
+      "first": 133128,
+      "last": 143446,
+      "shelf": [
+        133120,
+        198655
+      ]
+    },
+    "live_export_sha256": "1faef665057cf05f311d48057cd9e48e4529fb1ea1f340750a0e629d7f8b0762",
+    "live_writes_during_review": 0,
+    "network_device": false,
+    "qemu": {
+      "major": 11,
+      "micro": 0,
+      "minor": 1
+    },
+    "qemu_exit": 0,
+    "ram_mib": 896,
+    "seconds": 118.637,
+    "snapshot": true,
+    "source_attached": true,
+    "target_bytes": 201326592,
+    "target_id": "0",
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+    "writes": {
+      "background-1": {
+        "source": 8,
+        "target": 0
+      },
+      "background-10": {
+        "source": 12,
+        "target": 0
+      },
+      "background-2": {
+        "source": 10,
+        "target": 0
+      },
+      "background-3": {
+        "source": 10,
+        "target": 0
+      },
+      "background-4": {
+        "source": 12,
+        "target": 0
+      },
+      "background-5": {
+        "source": 12,
+        "target": 0
+      },
+      "background-6": {
+        "source": 12,
+        "target": 0
+      },
+      "background-7": {
+        "source": 12,
+        "target": 0
+      },
+      "background-8": {
+        "source": 12,
+        "target": 0
+      },
+      "background-9": {
+        "source": 12,
+        "target": 0
+      },
+      "cancel": {
+        "source": 14,
+        "target": 0
+      },
+      "installed": {
+        "source": 14,
+        "target": 27
+      },
+      "live": {
+        "source": 6,
+        "target": 0
+      },
+      "opened": {
+        "source": 14,
+        "target": 0
+      },
+      "review": {
+        "source": 14,
+        "target": 0
+      },
+      "settled": {
+        "source": 12,
+        "target": 0
+      }
+    }
+  },
+  "install_only": false,
+  "owner": {
+    "background.png": {
+      "bytes": 85029,
+      "height": 800,
+      "sha256": "ab59a7cb1f71945170db3861d9d8347583aeb3582be0c1345b5faf3381259b72",
+      "width": 1280
+    },
+    "base_images_unchanged": true,
+    "checks": [
+      "QMP confirmed all virtual disks are snapshots",
+      "UEFI handoff",
+      "virtual target detected",
+      "cold boot with installation media absent",
+      "account setup ready",
+      "setup prompt",
+      "private files opened",
+      "desktop ready",
+      "desktop locked",
+      "no unlock after wrong input",
+      "correct input resumed desktop",
+      "visible wallpaper changed on left edge",
+      "preview black framebuffer",
+      "wake key consumed and prior wallpaper restored",
+      "USB controller saw the new device",
+      "removable disk detected after sign-in",
+      "captured USB volume and response to Ctrl+E for visual inspection",
+      "guest power off",
+      "exported stopped snapshot to fresh local file",
+      "private note, name and Tally package found in authenticated files, markers absent from raw image"
+    ],
+    "desktop.png": {
+      "bytes": 202178,
+      "height": 800,
+      "sha256": "adbf0d54dffc22ffffa4fef949908ea4b32d196cdc543463a5ef46da5dc7b8a5",
+      "width": 1280
+    },
+    "export_sha256": "924af57937b2ca52a297b40ddc2e220bef9e5e6419d613f7cb0817679270ca32",
+    "left_edge_channels_changed": 34826,
+    "network_device": false,
+    "owner-ejected.png": {
+      "bytes": 69262,
+      "height": 800,
+      "sha256": "6f264575d9bd87432e24365aeddd2ea86f63bea04b8e9b277b8ab01e4dd2e4ca",
+      "width": 1280
+    },
+    "owner-locked.png": {
+      "bytes": 31161,
+      "height": 800,
+      "sha256": "de79e451372205ec0cf9a910b4e3a82d15aebd67a86631053207bc4280b5de63",
+      "width": 1280
+    },
+    "owner-portable.png": {
+      "bytes": 75275,
+      "height": 800,
+      "sha256": "e3cd0bf3ca855388ea5241c15483256c1554aa7c808438f864f788c211835cf5",
+      "width": 1280
+    },
+    "owner-refused.png": {
+      "bytes": 35410,
+      "height": 800,
+      "sha256": "72540c6b1cc4161ab624b00e8b6f01332511b9ff510c25b41b18f0c905726911",
+      "width": 1280
+    },
+    "owner-resumed.png": {
+      "bytes": 697724,
+      "height": 800,
+      "sha256": "3ddfa2697cc406b6465ca22198a2a9bbf81c09c1385738429b36ccfc6baa3b8b",
+      "width": 1280
+    },
+    "owner-shop.png": {
+      "bytes": 83751,
+      "height": 800,
+      "sha256": "82ff668025006783ff69f878137482147c91c5639e28a5c02234b73357766910",
+      "width": 1280
+    },
+    "owner-terminal.png": {
+      "bytes": 64158,
+      "height": 800,
+      "sha256": "8b9578154a43045fe003070b839249533616d216ed3b1de26143150efcc6e430",
+      "width": 1280
+    },
+    "owner-welcome.png": {
+      "bytes": 49524,
+      "height": 800,
+      "sha256": "a2626a1ebfb20e7c3cc33efe2a393e3347806fe779193a817bd9b164c8abe06f",
+      "width": 1280
+    },
+    "preview.png": {
+      "bytes": 3057,
+      "height": 800,
+      "sha256": "05713dbacb00cfa92e8cad1581147b0f1349f6ee14c97d122440aff36011bd53",
+      "width": 1280
+    },
+    "private_readback": {
+      "authenticated": 272,
+      "blocks": 7167,
+      "files": 12,
+      "generation": 1,
+      "journal": 27,
+      "markers": 3,
+      "slot": 0
+    },
+    "qemu": {
+      "major": 11,
+      "micro": 0,
+      "minor": 1
+    },
+    "qemu_exit": 0,
+    "ram_mib": 896,
+    "seconds": 126.393,
+    "settings.png": {
+      "bytes": 501574,
+      "height": 800,
+      "sha256": "41d344ae61fa5151ab96a5cb25961cb6012403fedba6f59a5ad7bbcab7e6dc32",
+      "width": 1280
+    },
+    "snapshot": true,
+    "source_attached": false,
+    "target_bytes": 201326592,
+    "target_id": "0",
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+    "wake.png": {
+      "bytes": 83983,
+      "height": 800,
+      "sha256": "1307129cb9a85846c8c018fbdead6b8d54fed3518b2f2eab63d4757a27c3e3cc",
+      "width": 1280
+    }
+  },
+  "reopen": {
+    "base_images_unchanged": true,
+    "checks": [
+      "QMP confirmed all virtual disks are snapshots",
+      "UEFI handoff",
+      "virtual target detected",
+      "cold boot with installation media absent",
+      "existing account prompt",
+      "failed sign-in returned to prompt",
+      "cold login opened private files",
+      "desktop ready"
+    ],
+    "network_device": false,
+    "qemu": {
+      "major": 11,
+      "micro": 0,
+      "minor": 1
+    },
+    "qemu_exit": 0,
+    "ram_mib": 896,
+    "reopen-count.png": {
+      "bytes": 56437,
+      "height": 800,
+      "sha256": "749a91048a688bb9c6bc29dc3df592d0131cba2e874eb7bf45b3e08d98ec0a97",
+      "width": 1280
+    },
+    "reopen-readback.png": {
+      "bytes": 43612,
+      "height": 800,
+      "sha256": "51c928349bce5b6877c24eaa68b3fc88b132ea284f76d27e006123dd9db57561",
+      "width": 1280
+    },
+    "reopen-retry.png": {
+      "bytes": 37101,
+      "height": 800,
+      "sha256": "25f2495caa2222264ae460295131d9bed1b4ae36d5bb290a33d57752d31db860",
+      "width": 1280
+    },
+    "reopen-signin.png": {
+      "bytes": 32066,
+      "height": 800,
+      "sha256": "dce539344582f91399042cbc33f8d67d6a6947bc1952f1df7116a50063e988fc",
+      "width": 1280
+    },
+    "reopen-tally.png": {
+      "bytes": 54642,
+      "height": 800,
+      "sha256": "13a58899ab5a4f7b742b4b6f3e3ff66d3b65ae91a094d9948832daaa1c3d7a6d",
+      "width": 1280
+    },
+    "seconds": 40.232,
+    "snapshot": true,
+    "source_attached": false,
+    "target_bytes": 201326592,
+    "target_id": "0",
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968"
+  },
+  "second": {
+    "base_images_unchanged": true,
+    "checks": [
+      "QMP confirmed all virtual disks are snapshots",
+      "UEFI handoff",
+      "virtual target detected",
+      "cold boot with installation media absent",
+      "existing account prompt",
+      "request owner approval",
+      "owner approval refused",
+      "new profile form",
+      "second private profile opened",
+      "desktop ready",
+      "guest power off",
+      "exported stopped snapshot to fresh local file",
+      "distinct notes, only owner has Tally installation"
+    ],
+    "export_sha256": "ea7fbe6ff0aeb1fdece250e52fd9d811edff521ac0ee24dcc8d9408969fbd414",
+    "network_device": false,
+    "private_readback": [
+      {
+        "authenticated": 272,
+        "blocks": 7167,
+        "files": 12,
+        "generation": 1,
+        "journal": 27,
+        "markers": 3,
+        "slot": 0
+      },
+      {
+        "authenticated": 266,
+        "blocks": 7167,
+        "files": 7,
+        "generation": 1,
+        "journal": 10,
+        "markers": 2,
+        "slot": 1
+      }
+    ],
+    "qemu": {
+      "major": 11,
+      "micro": 0,
+      "minor": 1
+    },
+    "qemu_exit": 0,
+    "ram_mib": 896,
+    "second-separate.png": {
+      "bytes": 556215,
+      "height": 800,
+      "sha256": "58215d39d9e9a00b7f799c6b2944cfba69637627f29dc0dc993b88ebad4b94b9",
+      "width": 1280
+    },
+    "seconds": 102.399,
+    "snapshot": true,
+    "source_attached": false,
+    "target_bytes": 201326592,
+    "target_id": "0",
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968"
+  },
+  "sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "start_utc": "2026-12-29T23:17:56.403389+00:00",
+  "success": true,
+  "version": "2.0.0"
+}

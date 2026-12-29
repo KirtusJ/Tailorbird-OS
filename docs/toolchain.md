@@ -1,4 +1,4 @@
-# Run Canary and Humboldt offline
+# Use Canary, Humboldt and Emperor offline
 
 Open **Terminal**. Type `canary` for command help. The built-in Guide has the same exercise under **Write a program**.
 
@@ -14,11 +14,11 @@ emperor code /system/tools/hello.txt -o /notes/hello.eh02
 emperor check /notes/hello.eh02
 ```
 
-Expect a colour value of `8323199`, an accepted x86-64 module, a contract for `twice`, the result `42` the greeting `Hello, Tailorbird!` and an `EH02 accepted` verdict. Each command runs independently. Choose a fresh output path or reuse an existing module with `check`, `show` and `call`. Files sent to a removable disk are outside account protection.
+Expect a colour value of `8323199`, an accepted x86-64 module, a contract for `twice`, the result `42`, the greeting `Hello, Tailorbird!` and an `EH02 accepted` verdict. Each command runs independently. Choose a fresh output path or reuse an existing module with `check`, `show` and `call`. Files sent to a removable disk are outside account protection.
 
 ## Try your own function
 
-In Text, save the following three lines as `/notes/total.txt`.
+In Mockingbird, save the following three lines as `/notes/total.txt`.
 
 ```text
 fn total(a, b) -> u64
@@ -48,6 +48,50 @@ canary call /notes/total.canary total 17 25
 | `run FILE` and `make FILE` | Run a Humboldt program or compile it to HB03. A program started from Terminal passes through the Emperor EH02 receiver. |
 
 The guest limits compiler inputs to 4 MiB. The scalar interpreter accepts checked x86-64 modules up to 64 KiB with 1–64 functions, no doors, data, tables or links. The selected function must be a straight-line sequence of at most 256 bytes with u64 values, no extra preconditions, and a supported arithmetic encoding. Numbers wrap modulo 2^64. Memory arguments, branches, calls and unsupported instruction forms are refused. A module can pass `check` and still be outside this interpreter. No user-supplied CN02 bytes are mapped as executable code. General native calls use the pinned host CLI.
+
+## Build a receipt
+
+Use a fresh installed account and new filenames. In Mockingbird, save this Canary function as `/notes/order.txt`. Indent the last three lines with four spaces each.
+
+```text
+fn total(q, price, post) -> u64
+    cost = q * price
+    bill = cost + post
+    return bill
+```
+
+Save this Humboldt program as `/notes/receipt.txt`.
+
+```text
+fn main(total) { put("Order total in cents: ", total) }
+```
+
+Three items at 425 cents plus 250 cents postage cost 1525 cents. In Terminal, use Canary for the calculation, translate the Humboldt program to Emperor EH02 for inspection, then run the Humboldt program on the saved result.
+
+```text
+canary make /notes/order.txt -o /notes/order.canary
+canary show /notes/order.canary
+canary call /notes/order.canary total 3 425 250 -o /notes/cents.txt
+make /notes/receipt.txt
+emperor code /notes/receipt.hb -o /notes/receipt.eh02
+emperor check /notes/receipt.eh02 -o /notes/status.txt
+run /notes/receipt.hb /notes/cents.txt --output /notes/sale.txt
+cat /notes/status.txt
+cat /notes/sale.txt
+```
+
+Look for `EH02 accepted` and `Order total in cents: 1525`. Sign out, restart and sign back into that account. Compare the original sale to an order for seven items. The second total should be 3225 cents.
+
+```text
+canary check /notes/order.canary
+emperor check /notes/receipt.eh02
+canary call /notes/order.canary total 7 425 250 -o /notes/second.txt
+run /notes/receipt.hb /notes/second.txt --output /notes/later.txt
+cat /notes/sale.txt
+cat /notes/later.txt
+```
+
+**Use bare `make` only with trusted Humboldt source.** It can replace the neighboring compiled file. On this image, supplying already compiled HB03 bytes to `make` can execute the program regardless of its filename. Use `emperor code` to translate existing HB03 without starting it and `emperor check` to read the resulting EH02. The `run` command performs its own translation. This [installed test](https://github.com/KirtusJ/Tailorbird-OS/issues/14#issuecomment-8203256609) exercises a small example with unsigned arithmetic.
 
 ## Rebuild and compare
 
