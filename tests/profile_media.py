@@ -95,11 +95,12 @@ def _unwrap(header, slot, blocks, password):
     _require(hashlib.sha256(header[:480]).digest() == header[480:], "profile digest")
     n = header[24]
     _require(1 <= n <= 24 and all(32 <= c < 127 for c in header[25:25 + n]), "profile name")
-    _require(not any(header[25 + n:64]) and not any(header[156:480]), "profile padding")
+    _require(not any(header[25 + n:64]) and not any(header[188:480]), "profile padding")
     salt, nonce = header[64:96], header[96:108]
     _require(any(salt) and any(nonce), "empty profile salt or nonce")
     wrapping = hashlib.pbkdf2_hmac("sha256", password, salt, 600000, dklen=32)
-    return ChaCha20Poly1305(wrapping).decrypt(nonce, header[108:156], header[:108])
+    aad = header[:108] + (header[156:188] if any(header[156:188]) else b"")
+    return ChaCha20Poly1305(wrapping).decrypt(nonce, header[108:156], aad)
 
 
 def _reader(raw, start, blocks, key):

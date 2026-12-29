@@ -1,11 +1,15 @@
 """D02–04. Boot unmodified guest code on a simulated clean installer handoff.
 
-Usage: python3 tests/accounts.py made.iso
+Usage: python3 tests/accounts.py made.iso [--install]
+With --install, run the integrated installer on a disposable 192 MiB disk
+beside an equally sized decoy. Otherwise, simulate the first-boot marker.
 Needs QEMU, OVMF, Pillow and cryptography. Each run uses a new disk in a
 temporary folder. Evidence in OUT includes images of synthetic test data.
 """
 from contextlib import contextmanager
+import argparse
 import hashlib
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -155,7 +159,21 @@ def run(image):
 
 
 if __name__ == "__main__":
-    src = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("iso", type=Path)
+    parser.add_argument("--install", action="store_true")
+    args = parser.parse_args()
+    src = args.iso.resolve()
     print("Guest image", hashlib.sha256(src.read_bytes()).hexdigest(), flush=True)
     with tempfile.TemporaryDirectory() as tmp:
-        run(profile_media.prepare(src, Path(tmp) / "private.img"))
+        target = Path(tmp) / "private.img"
+        if args.install:
+            sys.path.insert(0, str(Path(__file__).resolve().parent / "installer"))
+            from boot import install
+            source = Path(tmp) / "source.iso"
+            shutil.copyfile(src, source)
+            install(source, Path(tmp) / "other.img", target, "accounts-install")
+            source.unlink()
+        else:
+            profile_media.prepare(src, target)
+        run(target)

@@ -1,7 +1,7 @@
 """Exercise account prompts and screen locking with QEMU keyboard and pointer events.
 
 Run python3 tests/session.py HUMBOLDT [--short] after building the kernel and hall.
---short changes the two-minute account timer to 12 seconds in the test copy.
+--short changes the two-minute account timer to 30 seconds in the test copy.
 Only a disposable build receives the synthetic file-service conversation below.
 It tests the actual compositor, launcher and physical input paths, independently
 of encryption, installation and the on-disk account format.
@@ -29,6 +29,7 @@ fn session_fixture() {
     first = "\x05RavenApril7@thewoods!"
     second = "\x05FinchMaple shingle 41"
     expect_prompt("", 0, first)
+    expect_prompt("Raven", 1, first)
     expect_prompt("Raven", 1, "\x00")
     expect_prompt("Raven", 5, "\x00")
     expect_prompt("Raven", 1, "\x00")
@@ -40,6 +41,21 @@ fn session_fixture() {
     expect_prompt("Raven", 4, second)
     expect_prompt("Raven\nFinch", 1, "\x05FinchInvalid phrase 1")
     expect_prompt("Raven\nFinch", 2, second)
+    names = "Raven\nFinch"
+    change = "\x00Finch"
+    expect_prompt(names, 1, change)
+    expect_prompt("Finch", 9, "\x00")
+    expect_prompt(names, 1, change)
+    expect_prompt("Finch", 9, "\x05FinchInvalid phrase 1")
+    if kind(ask(SCREEN | 23 << 8, nil, nil, nil)) != 0 { stop("current password opened the desktop") }
+    expect_prompt("Finch", 9, second)
+    expect_prompt("Finch", 8, "\x00")
+    expect_prompt(names, 1, change)
+    expect_prompt("Finch", 9, second)
+    expect_prompt("Finch", 8, "\x00")
+    expect_prompt("Raven\nFinch\nGull\nWren", 1, change)
+    expect_prompt("Finch", 9, second)
+    expect_prompt("Finch", 8, "\x05FinchBirch shingle 28")
     if ask(SCREEN | 23 << 8, nil, nil, nil) != 1 { stop("sign in failed") }
     log("Session fixture accepted\n")
 }
@@ -60,7 +76,7 @@ def build(compiler, tmp):
         source = timer.read_text()
         if source.count("const LOGIN_SECONDS = 120") != 1:
             raise AssertionError("unexpected release account timeout")
-        timer.write_text(source.replace("const LOGIN_SECONDS = 120", "const LOGIN_SECONDS = 12"))
+        timer.write_text(source.replace("const LOGIN_SECONDS = 120", "const LOGIN_SECONDS = 30"))
     image = tmp / "account-session.img"
     subprocess.run([compiler, "run", "build.txt", "system.txt", "--read", ".", "--allow",
                     "programs", "--allow", "log", "--memory", "1800000000", "--steps",
@@ -109,30 +125,75 @@ def run(v):
     require("Account prompt 1" not in v.log(), "mismatched passwords cannot enroll")
     v.type(owner + "\n" + owner + "\n")
     wait_for(v, "Account prompt 1")
+    v.type(owner[:5])
+    for key in ("tab", "up", "down"):
+        v.key(key)
+    v.type(owner[5:] + "\n")
+    wait_for(v, "Account prompt 1", 2)
+    require("Desktop unlocked" not in v.log(), "navigation keys retain the only user's password")
     v.key("f2")
     wait_for(v, "Account prompt 5")
     v.key("esc")
-    wait_for(v, "Account prompt 1", 2)
+    wait_for(v, "Account prompt 1", 3)
     v.key("f2")
     wait_for(v, "Account prompt 5", 2)
     v.type(owner + "\n")
     wait_for(v, "Account prompt 4")
     v.type("Other\tPartial password")
-    wait_for(v, "Account prompt 1", 3, timeout=190)
+    wait_for(v, "Account prompt 1", 4, timeout=190)
     require("Desktop unlocked" not in v.log(), "an unused authorization expires without enrollment")
     v.key("f2")
     wait_for(v, "Account prompt 5", 3)
     v.type(owner + "\n")
     wait_for(v, "Account prompt 4", 2)
     v.type("Finch\n" + user + "\n" + user + "\n")
-    wait_for(v, "Account prompt 1", 4)
+    wait_for(v, "Account prompt 1", 5)
     v.key("down")
     shot(v, "users")
     v.type(wrong + "\n")
     wait_for(v, "Account prompt 2")
     require("ready after" not in v.log(), "sign-in, cancellation, owner and retry stay off the desktop")
-    v.key("up")
+    shot(v, "retry")
     v.type(user + "\n")
+    wait_for(v, "Account prompt 1", 6)
+    v.key("down")
+    v.key("f3")
+    wait_for(v, "Account prompt 9")
+    v.key("esc")
+    wait_for(v, "Account prompt 1", 7)
+    v.key("down")
+    v.click(757, 613)
+    wait_for(v, "Account prompt 9", 2)
+    v.type(wrong + "\n")
+    wait_for(v, "Account prompt 9", 3)
+    shot(v, "current-retry")
+    v.type(user + "\n")
+    wait_for(v, "Account prompt 8")
+    v.type("Partial password")
+    v.key("esc")
+    wait_for(v, "Account prompt 1", 8)
+    v.key("down")
+    v.key("f3")
+    wait_for(v, "Account prompt 9", 4)
+    v.type(user + "\n")
+    wait_for(v, "Account prompt 8", 2)
+    v.type("Partial password")
+    wait_for(v, "Account prompt 1", 9, timeout=190)
+    require("Desktop unlocked" not in v.log(), "canceled and expired changes keep the desktop closed")
+    v.key("down")
+    v.key("f2")
+    shot(v, "full")
+    v.click(640, 613)
+    wait_for(v, "Account prompt 9", 5)
+    v.type(user + "\n")
+    wait_for(v, "Account prompt 8", 3)
+    shot(v, "change")
+    previous, user = user, "Birch shingle 28"
+    v.click(565, 319)  # The user is fixed. Clicking it must leave focus on the new password.
+    v.type(user + "\n" + wrong + "\n")
+    time.sleep(1)
+    require("Desktop unlocked" not in v.log(), "mismatched new passwords cannot replace a credential")
+    v.type(user + "\t" + user + "\n")
     wait_for(v, "Session fixture accepted")
     wait_for(v, "ready after", timeout=60)
     time.sleep(4)
@@ -157,11 +218,11 @@ def run(v):
     for key in ("alt-tab", "alt-f4", "meta_l-t", "meta_l", "esc", "ctrl-v", "f2"):
         v.key(key)
     v.click(52, 15)
-    v.type(wrong)
+    v.type(previous)
     bad = shot(v, "wrong")
     v.key("ret")
     time.sleep(1.6)
-    require(v.log().count("Desktop unlocked") == 1, "an incorrect password leaves the desktop locked")
+    require(v.log().count("Desktop unlocked") == 1, "the previous password leaves the desktop locked")
     v.type(user)
     good = shot(v, "masked")
     require(bad.crop(field).tobytes() == good.crop(field).tobytes() != locked.crop(field).tobytes(),
@@ -178,7 +239,7 @@ def run(v):
     v.type(user)
     v.click(640, 565)
     wait_for(v, "Desktop unlocked", 3)
-    require(all(s not in v.log() for s in (owner, user, wrong)), "test passwords stay out of the serial log")
+    require(all(s not in v.log() for s in (owner, user, previous, wrong)), "test passwords stay out of the serial log")
     require("stopped:" not in v.log(), "no process stopped unexpectedly")
     action(v, 360)
     require(v.on(), "the first sign-out request waits for confirmation")

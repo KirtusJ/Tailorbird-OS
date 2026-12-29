@@ -409,6 +409,7 @@ fn private_geometry(s) {
 }
 fn private_mount(s) {
     if not private_geometry(s) { return 0 }
+    while not host(5, 26, SCREEN) { sleep(20000000) }
     d = s[S_DISK]
     first = s[S_FIRST]
     count = (s[S_BLOCKS] * 8 - 8) / (PROFILE_COUNT * PB_SECTORS)
@@ -427,7 +428,8 @@ fn private_mount(s) {
     s[S_FIRST] = first + 8 + pick[0] * count * PB_SECTORS
     s[S_BLOCKS] = count
     s[S_PRIVATE] = pick[1]
-    if kind(pick[2]) == 2 {
+    if kind(homes[pick[0]]) == 0 {
+        if kind(pick[2]) != 2 { return 0 }
         if not private_create(s, first, raw, pick) { return 0 }
     } else {
         if not open_shelf(s) or s[S_BAD] { return 0 }
@@ -436,8 +438,14 @@ fn private_mount(s) {
         if raw[k : k + 512] != homes[pick[0]] {
             if not profile_sector(d, s[S_WIRE], first + pick[0], homes[pick[0]]) { return 0 }
         }
+        if kind(pick[2]) == 2 {
+            if not profile_sector(d, s[S_WIRE], first + pick[0] + 4, pick[2]) { return 0 }
+            if not profile_sector(d, s[S_WIRE], first + pick[0], pick[2]) { return 0 }
+            log("Account password changed\n")
+        }
     }
-    if kind(ask(SCREEN | PROFILE_ENTER << 8, nil, nil, nil)) != 1 { return 0 }
+    enter = ask(SCREEN | PROFILE_ENTER << 8, nil, nil, nil)
+    if kind(enter) != 1 or enter != 1 { return 0 }
     log("Private files opened\n")
     return 1
 }
