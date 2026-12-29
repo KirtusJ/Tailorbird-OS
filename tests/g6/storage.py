@@ -112,6 +112,12 @@ def main():
                        if f"fn {name}(" in driver)
     usb = program("usb", "scsi came_whole order said moved_ changed_card made_safe another_card "
                   "no_store store_of store_as " + helpers, "storage_usb.txt")
+    # Older services use the bare attachment number. Exercise a nonzero
+    # lifetime whenever the production service includes that field.
+    if "const H_LIFE =" in driver:
+        usb = "const TEST_LIFE = 17\n" + usb
+    else:
+        usb = "const H_LIFE = 3\nconst TEST_LIFE = 0\n" + usb
     usb += "\nfn sleep(ns) { return 0 }\n"
     # Complete, short, failed, nonzero write residue, short status.
     # For flushes, observe result, disappearance of the old disk ID, sense reads.
