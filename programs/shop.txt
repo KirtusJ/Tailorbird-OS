@@ -138,7 +138,7 @@ fn run_app(s, name) {
     row = shop_row(e, v)
     b = shop_bundle(e)
     if kind(row) != 2 or kind(b) != 3 { return "The bundled app could not be verified." }
-    if line != row or not shop_complete(shop_folder(name, v), b) { return "The installed files changed. Reinstall this app in the Shop." }
+    if line != row or not shop_complete(shop_folder(name, v), b) { return "The installed files changed. Choose Repair in Shop." }
     p = running(name)
     if p < 0 { return "Could not check which apps are running." }
     if p > 0 { return raise_app(p) }
