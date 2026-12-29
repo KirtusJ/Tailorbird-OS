@@ -299,6 +299,8 @@ fn launch(s, name, a) {
     x = none()
     if kind(a) == 2 { x = one(a) }
     r = rights_of(piece_of(l, 3))
+    # Only this built-in program can ask disks directly. No generic manifest right.
+    if name == "installer" { r = r | 1 << 8 + DISK x = none() }
     o = options(name, r, number(piece_of(l, 4)) << 20, x)
     if has(piece_of(l, 3), "files") == 0 {
         # Nothing, or only the file it is about

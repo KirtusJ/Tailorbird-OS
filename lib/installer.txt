@@ -1,0 +1,408 @@
+# A clean, bootable disk from the running system. No reads from the live
+# shelf, the model, writable boot files or the selected user's settings.
+use os, disk
+const INSTALL_MIN = 262144                 # 128 MiB in 512-byte sectors
+const INSTALL_MAX = 4294967296             # 2 TiB
+const ESP_FIRST = 2048
+const ESP_LENGTH = 114688
+const DATA_FIRST = ESP_FIRST + ESP_LENGTH
+const EFI_FIRST = 1820                     # relative to the start of the ESP
+const INDEX_BYTES = 25664
+data ESP_TYPE = 28 73 2a c1 1f f8 d2 11 ba 4b 00 a0 c9 3e c9 3b
+data DATA_TYPE = "TAILORBIRD FILES"
+data ENROLL = "TBSETUP2"
+
+fn install_crc(t, b) { return host(5, "crc32", t, b, 0xffffffff) ^ 0xffffffff }
+fn resident(name, which) { return host(5, 12, name, which) }
+# build.txt stores the original PE header, gate and record index in the
+# last part, followed by a CRC over the EFI with that CRC field zeroed.
+# Part offsets are relative to .rdata. Each read lives for one call.
+fn install_efi(t) {
+    stub = resident("install.stub", 0)
+    if kind(stub) != 2 { return nil }
+    if len(stub) < INDEX_BYTES + 516 or stub[0 : 2] != "MZ" or get4(stub, 64) != 0x4550 { return nil }
+    base = get4(stub, 428)
+    end = base + get4(stub, 424)
+    if base < 512 or base + INDEX_BYTES + 4 != len(stub) { return nil }
+    if end < len(stub) + 12 or end > (ESP_LENGTH - EFI_FIRST) * 512 or end & 511 != 0 { return nil }
+    h = stub[base : base + INDEX_BYTES]
+    n = get8(h, 8)
+    span = get8(h, 16)
+    if h[0 : 8] != "TAIRBOS1" or n < 2 or n > 400 { return nil }
+    if span < INDEX_BYTES or span > end - base - 12 { return nil }
+    if h[n * 64 : n * 64 + 13] != "install.stub\0" { return nil }
+    last = get8(h, n * 64 + 32)
+    if last < INDEX_BYTES or last > span - len(stub) { return nil }
+    e = bytes(end)
+    paste(e, 0, stub[0 : len(stub) - 4])
+    a = e[base : base + span]
+    for i in 1 .. n + 1 {
+        if not install_part(a, h[i * 64 : i * 64 + 64]) { return nil }
+    }
+    paste(e, end - 12, "\0\x10\0\0\x0c\0\0\0\0\0\0\0")
+    pos = base + last + len(stub) - 4
+    check = get4(stub, len(stub) - 4)
+    set4(e, pos, 0)
+    if install_crc(t, e) != check { return nil }
+    set4(e, pos, check)
+    return e
+}
+fn install_part(a, r) {
+    n = find(r, 0, 0)
+    if n < 1 or n > 31 { return 0 }
+    for i in 0 .. 2 {
+        at = get8(r, 32 + 16 * i)
+        size = get8(r, 40 + 16 * i)
+        if at < INDEX_BYTES or at > len(a) or size < 0 or size > len(a) - at { return 0 }
+        if size > 0 {
+            b = resident(r[0 : n], i)
+            if kind(b) != 2 or len(b) != size { return 0 }
+            paste(a, at, b)
+        }
+    }
+    return 1
+}
+
+# Three new UUIDs in the byte order used by GPT. Refuse missing entropy
+# instead of using a clock, a shared image identifier or a disk number.
+fn install_ids(r) {
+    if kind(r) != 2 or len(r) != 48 { return nil }
+    ids = join(r)
+    for k in 0 .. 3 {
+        i = k * 16
+        if ids[i : i + 16] == bytes(16) { return nil }
+        ids[i + 7] = ids[i + 7] & 15 | 64
+        ids[i + 8] = ids[i + 8] & 63 | 128
+        for j in 0 .. k { if ids[i : i + 16] == ids[j * 16 : j * 16 + 16] { return nil } }
+    }
+    return ids
+}
+fn data_limit(sectors) { return (sectors - 34) / 2048 * 2048 }
+fn install_label(t, at, name) { for k in 0 .. len(name) { t[at + k * 2] = name[k] } }
+# A pair [primary with protective MBR, backup]. Generate both lists,
+# including the enrollment requirement, before touching the disk.
+fn install_tables(t, sectors, ids) {
+    if sectors < INSTALL_MIN or sectors > INSTALL_MAX or kind(ids) != 2 or len(ids) != 48 { return nil }
+    a = bytes(34 * 512)
+    b = bytes(33 * 512)
+    last = sectors - 1
+    a[447] = 0
+    a[448] = 2
+    a[450] = 0xee
+    for i in 451 .. 454 { a[i] = 255 }
+    set4(a, 454, 1)
+    set4(a, 458, last)
+    set2(a, 510, 0xaa55)
+    p = a[1024 : len(a)]
+    paste(p, 0, ESP_TYPE)
+    paste(p, 16, ids[16 : 32])
+    set8(p, 32, ESP_FIRST)
+    set8(p, 40, DATA_FIRST - 1)
+    install_label(p, 56, "UEFI")
+    paste(p, 128, DATA_TYPE)
+    paste(p, 144, ids[32 : 48])
+    set8(p, 160, DATA_FIRST)
+    set8(p, 168, data_limit(sectors) - 1)
+    set8(p, 176, 1 << 60)
+    install_label(p, 184, "Tailorbird")
+    paste(b, 0, p)
+    h = a[512 : 1024]
+    paste(h, 0, "EFI PART")
+    set4(h, 8, 0x10000)
+    set4(h, 12, 92)
+    set8(h, 24, 1)
+    set8(h, 32, last)
+    set8(h, 40, 34)
+    set8(h, 48, last - 33)
+    paste(h, 56, ids[0 : 16])
+    set8(h, 72, 2)
+    set4(h, 80, 128)
+    set4(h, 84, 128)
+    set4(h, 88, install_crc(t, p))
+    paste(b, 16384, h)
+    k = b[16384 : len(b)]
+    set8(k, 24, last)
+    set8(k, 32, 1)
+    set8(k, 72, last - 32)
+    set4(k, 16, install_crc(t, k[0 : 92]))
+    set4(h, 16, install_crc(t, h[0 : 92]))
+    return two(a, b)
+}
+
+# Fresh FAT32 on the EFI system partition. As in build.txt, 512 bytes per
+# cluster, directories in clusters 2 to 4 and BOOTX64.EFI in 6 onwards.
+# Keep only the first 1820 sectors in memory, followed on disk by the EFI.
+fn install_fat(size, serial) {
+    if size < 512 or size & 511 != 0 or size > (ESP_LENGTH - EFI_FIRST) * 512 { return nil }
+    f = bytes(EFI_FIRST * 512)
+    b = f[0 : 512]
+    paste(b, 0, "\xeb\x58\x90TAILBIRD")
+    set2(b, 11, 512)
+    b[13] = 1
+    set2(b, 14, 32)
+    b[16] = 2
+    b[21] = 0xf8
+    set2(b, 24, 63)
+    set2(b, 26, 255)
+    set4(b, 28, ESP_FIRST)
+    set4(b, 32, ESP_LENGTH)
+    set4(b, 36, 892)
+    set4(b, 44, 2)
+    set2(b, 48, 1)
+    set2(b, 50, 6)
+    b[64] = 0x80
+    b[66] = 0x29
+    set4(b, 67, serial)
+    paste(b, 71, "TAILORBIRD FAT32   ")
+    set2(b, 510, 0xaa55)
+    set4(f, 512, 0x41615252)
+    set4(f, 512 + 484, 0x61417272)
+    set4(f, 512 + 488, 0xffffffff)
+    set4(f, 512 + 492, 0xffffffff)
+    set4(f, 512 + 508, 0xaa550000)
+    paste(f, 6 * 512, f[0 : 1024])
+    fat = f[32 * 512 : 924 * 512]
+    set4(fat, 0, 0x0ffffff8)
+    for i in 1 .. 5 { set4(fat, 4 * i, 0x0fffffff) }
+    n = size / 512
+    for i in 6 .. 5 + n { set4(fat, 4 * i, i + 1) }
+    set4(fat, 4 * (5 + n), 0x0fffffff)
+    paste(f, 924 * 512, fat)
+    d = f[1816 * 512 : len(f)]
+    fat_entry(d, 0, "TAILORBIRD ", 8)
+    fat_entry(d, 32, "EFI        ", 16 | 3 << 8)
+    fat_entry(d, 512, ".          ", 16 | 3 << 8)
+    fat_entry(d, 544, "..         ", 16)
+    fat_entry(d, 576, "BOOT       ", 16 | 4 << 8)
+    fat_entry(d, 1024, ".          ", 16 | 4 << 8)
+    fat_entry(d, 1056, "..         ", 16 | 3 << 8)
+    fat_entry(d, 1088, "BOOTX64 EFI", 32 | 6 << 8)
+    set4(d, 1088 + 28, size)
+    return f
+}
+fn fat_entry(d, i, name, w) {
+    paste(d, i, name)
+    d[i + 11] = w & 255
+    set2(d, i + 24, 0x5d9d)
+    set2(d, i + 26, w >> 8)
+}
+fn install_table() {
+    t = bytes(4096)
+    for i in 0 .. 256 {
+        c = i
+        for k in 0 .. 8 { c = c >> 1 ^ (c & 1) * 0xedb88320 }
+        set4(t, i * 4, c)
+    }
+    for i in 256 .. 1024 { c = get4(t, i * 4 - 1024) set4(t, i * 4, get4(t, (c & 255) * 4) ^ c >> 8) }
+    return t
+}
+
+# A number is assigned once per disk attachment. Keep the buffer obtained
+# at discovery. If the server restarts, further I/O with that buffer fails.
+const I_BUFFER = 0
+const I_ZERO = 1
+const I_ROWS = 2
+const I_COUNT = 3
+const I_INDEX = 4
+const I_FIRST = 5
+const I_PHASE = 6
+const I_TYPED = 7
+const I_NOTICE = 8
+const I_PICK = 9
+const I_AT = 10
+const I_HOLD = 11
+const I_WRITE = 12
+const I_LAST = 13
+const CHOOSE_DISK = 0
+const REVIEW_DISK = 1
+const CHECK_DISK = 2
+const WRITE_DISK = 3
+const FINISHED = 4
+const STOPPED_INSTALL = 5
+const DRIVE_ID = 0
+const DRIVE_INFO = 1
+const DRIVE_BUS = 2
+const DRIVE_REASON = 3
+
+fn disk_request(op, a, b, c) { return ask(DISK | op << 8, a, b, c) }
+fn disk_ok(v) { return kind(v) == 1 and v == 1 }
+fn disk_read(d, at, n) { return disk_ok(disk_request(READ, d | n << 16, at, 0)) }
+fn disk_count(row) { return get8(row[DRIVE_INFO], 0) }
+fn install_state() {
+    s = list(14)
+    s[I_BUFFER] = disk_request(BUFFER, nil, nil, nil)
+    s[I_ZERO] = bytes(1 << 20)
+    s[I_HOLD] = 0
+    s[I_WRITE] = 0
+    s[I_NOTICE] = ""
+    return s
+}
+fn drive_reason(s, row) {
+    n = disk_count(row)
+    id = row[DRIVE_ID]
+    b = s[I_BUFFER]
+    if n < 34 or kind(b) != 2 { return "Unavailable" }
+    # One-sector requests also exclude devices that can only transfer 4K.
+    if not disk_read(id, 0, 1) { return "Read failed" }
+    if b[0 : 512] != s[I_ZERO][0 : 512] {
+        if host(5, 20, 15) != 0 and disk_read(id, 0, 34) and b[512 : 520] == "EFI PART" and get4(b, 596) == 128 and get8(b, 584) == 2 {
+            for i in 0 .. 128 {
+                p = 1024 + i * 128
+                if get8(b, p + 16) == host(5, 20, 13) and get8(b, p + 24) == host(5, 20, 14) and get8(b, p + 32) == host(5, 20, 15) { return "Startup partition" }
+            }
+        }
+        return "Data present"
+    }
+    if n < INSTALL_MIN { return "Below 128 MiB" }
+    if n > INSTALL_MAX { return "Over 2 TiB" }
+    if not disk_read(id, n - 1, 1) { return "Read failed" }
+    if b[0 : 512] != s[I_ZERO][0 : 512] { return "Data present" }
+    return ""
+}
+fn add_drive(s, id) {
+    info = disk_request(ABOUT, id, nil, nil)
+    if kind(info) != 2 or len(info) < 8 { return 0 }
+    bus = disk_request(PLUG, id, nil, nil)
+    if kind(bus) != 1 or bus < 1 or bus > 4 { return 0 }
+    row = list(4)
+    row[DRIVE_ID] = id
+    row[DRIVE_INFO] = info
+    row[DRIVE_BUS] = bus
+    row[DRIVE_REASON] = drive_reason(s, row)
+    # Two otherwise indistinguishable possible targets need isolation.
+    if len(row[DRIVE_REASON]) == 0 {
+        for i in 0 .. s[I_COUNT] {
+            old = s[I_ROWS][i]
+            if old[DRIVE_INFO] == info and old[DRIVE_BUS] == bus and (old[DRIVE_REASON] == "" or old[DRIVE_REASON] == "Same details") {
+                old[DRIVE_REASON] = "Same details"
+                row[DRIVE_REASON] = "Same details"
+            }
+        }
+    }
+    s[I_ROWS][s[I_COUNT]] = row
+    s[I_COUNT] = s[I_COUNT] + 1
+}
+fn discover_drives(s) {
+    s[I_ROWS] = list(16)
+    s[I_COUNT] = 0
+    s[I_INDEX] = -1
+    s[I_FIRST] = 0
+    s[I_PHASE] = CHOOSE_DISK
+    s[I_NOTICE] = ""
+    s[I_PICK] = nil
+    s[I_AT] = 0
+    s[I_WRITE] = 0
+    n = disk_request(DISKS, nil, nil, nil)
+    if kind(n) != 1 or n < 0 or n > 65001 or kind(s[I_BUFFER]) != 2 {
+        s[I_NOTICE] = "The disk service is unavailable. Close this window and try again."
+        return 0
+    }
+    for d in 0 .. n { if s[I_COUNT] < 16 { add_drive(s, d) } }
+}
+fn disk_phrase(row) { return join("install ", decimal(row[DRIVE_ID])) }
+fn disk_matches(row) {
+    d = row[DRIVE_ID]
+    info = disk_request(ABOUT, d, nil, nil)
+    bus = disk_request(PLUG, d, nil, nil)
+    return kind(info) == 2 and info == row[DRIVE_INFO] and kind(bus) == 1 and bus == row[DRIVE_BUS]
+}
+fn release_target(s) {
+    if s[I_HOLD] {
+        disk_request(RELEASE_DISK, s[I_PICK][DRIVE_ID], nil, nil)
+        s[I_HOLD] = 0
+    }
+}
+fn install_stop(s, message) {
+    release_target(s)
+    s[I_NOTICE] = message
+    s[I_PHASE] = STOPPED_INSTALL
+    log(join("Installer stopped. ", message, "\n"))
+    return 0
+}
+fn confirm_disk(s, typed) {
+    if s[I_PHASE] != REVIEW_DISK { return 0 }
+    row = s[I_PICK]
+    if kind(row) != 3 or row[DRIVE_REASON] != "" or typed != disk_phrase(row) { return 0 }
+    if not disk_matches(row) or not disk_ok(disk_request(RESERVE_DISK, row[DRIVE_ID], nil, nil)) {
+        return install_stop(s, "The disk changed, is busy or cannot flush writes. Check the connection.")
+    }
+    s[I_HOLD] = 1
+    s[I_PHASE] = CHECK_DISK
+    s[I_NOTICE] = ""
+    s[I_AT] = 0
+    s[I_LAST] = 0
+    return 1
+}
+# Check every byte, including the space between partition tables. Return
+# to the event loop frequently so Cancel stays available until writing.
+fn check_sectors(s) {
+    if s[I_PHASE] != CHECK_DISK or not s[I_HOLD] { return 0 }
+    row = s[I_PICK]
+    total = disk_count(row)
+    stop = now() + 50000000
+    for i in 0 .. 32 {
+        n = total - s[I_AT]
+        if n > 2048 { n = 2048 }
+        if not disk_read(row[DRIVE_ID], s[I_AT], n) { return install_stop(s, "The disk could not be read completely. Check the connection.") }
+        if s[I_BUFFER][0 : n * 512] != s[I_ZERO][0 : n * 512] { return install_stop(s, "This disk contains data. Choose a completely blank disk.") }
+        s[I_AT] = s[I_AT] + n
+        if s[I_AT] == total { s[I_PHASE] = WRITE_DISK return 1 }
+        if now() >= stop { break }
+    }
+    return 1
+}
+# Each region must still be empty immediately before it is written. No
+# subsequent region is attempted after a failed write, flush or readback.
+fn send_region(s, at, data) {
+    d = s[I_PICK][DRIVE_ID]
+    b = s[I_BUFFER]
+    if not s[I_HOLD] or len(data) == 0 or len(data) & 511 != 0 { return 0 }
+    pos = 0
+    while pos < len(data) {
+        size = len(data) - pos
+        if size > len(b) { size = len(b) }
+        if not disk_read(d, at + pos / 512, size / 512) or b[0 : size] != s[I_ZERO][0 : size] { return 0 }
+        paste(b, 0, data[pos : pos + size])
+        s[I_WRITE] = 1
+        if not disk_ok(disk_request(INSTALL_WRITE, d | size / 512 << 16, at + pos / 512, 0)) { return 0 }
+        pos += size
+    }
+    if not disk_ok(disk_request(FLUSH, d, nil, nil)) { return 0 }
+    pos = 0
+    while pos < len(data) {
+        size = len(data) - pos
+        if size > len(b) { size = len(b) }
+        if not disk_read(d, at + pos / 512, size / 512) or b[0 : size] != data[pos : pos + size] { return 0 }
+        pos += size
+    }
+    return 1
+}
+fn write_install(s, t, e, ids) {
+    row = s[I_PICK]
+    total = disk_count(row)
+    if s[I_PHASE] != WRITE_DISK or not s[I_HOLD] or s[I_AT] != total { return 0 }
+    if kind(e) != 2 or kind(ids) != 2 { return install_stop(s, "The running system could not be verified or new disk IDs were unavailable.") }
+    tables = install_tables(t, total, ids)
+    fat = install_fat(len(e), get4(ids, 0))
+    if kind(tables) != 3 or kind(fat) != 2 { return install_stop(s, "This disk or system size is unsupported.") }
+    marker = bytes(4096)
+    paste(marker, 0, ENROLL)
+    if not disk_matches(row) { return install_stop(s, "The selected disk changed. Review the disks again.") }
+    if not send_region(s, DATA_FIRST, marker) { return install_stop(s, "Could not write and verify the account setup marker.") }
+    if not send_region(s, ESP_FIRST + EFI_FIRST, e) or not send_region(s, ESP_FIRST, fat) { return install_stop(s, "Could not write and verify the startup files.") }
+    # Publish the backup GPT first. Only expose the primary header and
+    # protective MBR after both the payload and primary entries verify.
+    if not send_region(s, total - 33, tables[1]) { return install_stop(s, "Could not verify the backup partition table.") }
+    a = tables[0]
+    if not send_region(s, 2, a[1024 : len(a)]) or not send_region(s, 1, a[512 : 1024]) or not send_region(s, 0, a[0 : 512]) {
+        return install_stop(s, "Could not verify the primary partition table.")
+    }
+    release_target(s)
+    s[I_PHASE] = FINISHED
+    log(join("Installer verified disk ", decimal(row[DRIVE_ID]), "\n"))
+    return 1
+}
+fn install_now(s) {
+    t = install_table()
+    return write_install(s, t, install_efi(t), install_ids(random(48)))
+}

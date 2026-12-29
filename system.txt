@@ -39,6 +39,8 @@ program ice programs/ice.txt
 program settings programs/settings.txt
 program monitor programs/monitor.txt
 program clock programs/clock.txt
+program installer programs/installer.txt
+file installer.icon assets/icons/installer.icon
 program calculator programs/calculator.txt
 program lattice programs/lattice.txt
 file first-light.json assets/first-light.json
@@ -251,3 +253,5 @@ file programs/netline.txt programs/netline.txt
 file programs/patience.txt programs/patience.txt
 file lib/sha.txt lib/sha.txt
 file lib/stopped.txt lib/stopped.txt
+file lib/installer.txt lib/installer.txt
+file programs/installer.txt programs/installer.txt

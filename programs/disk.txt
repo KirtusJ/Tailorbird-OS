@@ -13,6 +13,7 @@ const D_SHIFT = 8       # a sector of the device has 512 << this bytes
 const D_MOST = 9        # sectors in one go
 const D_PORT = 10
 const D_ID = 11         # the number the others know it by
+const D_HOLDER = 12     # process token during installation, or 0
 const MOST_DISKS = 16
 const S_GIVEN = 10      # the next number
 const S_DISKS = 12
@@ -54,7 +55,7 @@ fn from_usb(s) {
     while s[11] < n {
         b = ask(USB | USB_ABOUT << 8, s[11], nil, nil)
         if kind(b) == 2 {
-            d = list(12)
+            d = list(13)
             d[D_KIND] = 4
             d[D_SECTORS] = get8(b, 0)
             d[D_NAME] = copy_(b[16 : len(b)])
@@ -70,6 +71,7 @@ fn keep_disk(s, d) {
     while i < MOST_DISKS { if kind(s[S_DISKS][i]) == 0 { break } i += 1 }
     if i == MOST_DISKS or s[S_GIVEN] > 65000 { return 0 }
     log("disk ") log(decimal(s[10])) log(": ") log(d[D_NAME]) log(", ") log(decimal(d[D_SECTORS] >> 11)) log(" MiB\n")
+    d[D_HOLDER] = 0
     d[D_ID] = s[S_GIVEN]
     s[S_DISKS][i] = d
     s[S_GIVEN] = s[S_GIVEN] + 1
@@ -99,6 +101,32 @@ fn turn(s) {
         set8(o, 0, d[D_SECTORS])
         paste(o, 8, d[D_NAME])
         return reply(m, o)
+    }
+    # Distinct process tokens survive reuse of a process slot. A server
+    # restart loses the buffer and reservation together, so INSTALL_WRITE
+    # fails even if a new disk now has the same number.
+    if w == RESERVE_DISK or w == RELEASE_DISK or w == WRITE or w == INSTALL_WRITE {
+        who = get8(m, 0)
+        held = d[D_HOLDER]
+        if held != 0 and held != who {
+            if lives(held) { return reply(m, nil) }
+            d[D_HOLDER] = 0
+        }
+        if w == RESERVE_DISK {
+            if q < 0 or not still_there(s, d) { return reply(m, nil) }
+            if d[D_KIND] == 1 and d[D_PORT] == 0 { return reply(m, nil) }
+            d[D_HOLDER] = who
+            return reply(m, 1)
+        }
+        if w == RELEASE_DISK {
+            if d[D_HOLDER] != who { return reply(m, nil) }
+            d[D_HOLDER] = 0
+            return reply(m, 1)
+        }
+        if w == INSTALL_WRITE {
+            if d[D_HOLDER] != who { return reply(m, nil) }
+            w = WRITE
+        }
     }
     n = a >> 16
     at = int(m, 1)
@@ -172,7 +200,7 @@ fn virtio(s, p) {
     v = virtio_part(p, 4)
     n = virtio_part(p, 2)
     if kind(c) == 0 or kind(v) == 0 or kind(n) == 0 { return 0 }
-    d = list(12)
+    d = list(13)
     d[D_KIND] = 1
     d[D_NAME] = "virtio disk"
     d[D_REGS] = c
@@ -281,7 +309,7 @@ fn ahci(s, p) {
 }
 fn ahci_port(s, r) {
     if get4(r, 0x28) & 15 != 3 { return 0 }
-    d = list(12)
+    d = list(13)
     d[D_KIND] = 2
     d[D_REGS] = r
     d[D_RINGS] = piece(8192)
@@ -377,7 +405,7 @@ fn nvme(s, p) {
     if kind(r) == 0 { return 0 }
     m = piece(7 * 4096)
     b = physical(m)
-    d = list(12)
+    d = list(13)
     d[D_KIND] = 3
     d[D_REGS] = r
     d[D_RINGS] = m

@@ -40,11 +40,31 @@ fn main(system, what, offset) {
     }
     a = s[0]
     paste(a, 0, "TAIRBOS1")
-    set8(a, 8, s[2])
-    set8(a, 16, s[1])
     g = gate(need("kernel.canary"))
     if kind(g) == 0 { return 1 }
+    # The installer can run from CD. It needs only the PE prefix and the
+    # part index. All other bytes are available through kernel call 12.
+    # Leave room for this last part before computing any of the lengths.
+    prefix = 0
+    at = s[1]
+    for i in 0 .. s[2] {
+        r = RECORDS + i * 64
+        if a[r : r + 10] == "installer\0" {
+            prefix = 512 + upto(get4(g, 24), 512) + FIRSTPART
+            if part(s, "install.stub", bytes(prefix + 4), "") { return 1 }
+            break
+        }
+    }
+    set8(a, 8, s[2])
+    set8(a, 16, s[1])
     e = efi(g, a[0 : s[1]])
+    if prefix > 0 {
+        place = get4(e, 428)
+        if place + FIRSTPART != prefix { return fail("bad installer offset", "install.stub") }
+        paste(e, place + at, e[0 : prefix])
+        # Detect a damaged reconstruction. This checksum is not a signature.
+        set4(e, place + at + prefix, crc(e))
+    }
     if kind(what) == 2 { if what == "efi" { put(e) return 0 } if what == "gate" { put(g) return 0 } }
     # in whole MiB
     o = list(3)
