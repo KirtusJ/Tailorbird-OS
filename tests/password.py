@@ -32,3 +32,23 @@ fn main(p, s) {
         if out != expected:
             raise SystemExit(f"KDF disagreement for input {length} and salt {salt_size}")
 print("PBKDF2-HMAC-SHA256 at 600000 rounds agreed for lengths 15, 64, 65, 96. Both invalid salt lengths refused.")
+
+# The published vectors have a shorter salt and fewer rounds. Adapt only the
+# isolated driver's two input constants, retaining the compiled hall unchanged.
+# Our 32-byte KDF produces block 1 of each RFC 7914 section 11 vector.
+with tempfile.TemporaryDirectory() as folder:
+    tmp = Path(folder)
+    for src in ("crypto", "sha"):
+        shutil.copy(ROOT / "lib" / (src + ".txt"), tmp)
+    (tmp / "vector.txt").write_text("use password\nfn main(p, s) { put(password_key(p, s)) }\n")
+    for p, s, rounds, hex_key in (
+        ("passwd", "salt", 1, "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc"),
+        ("Password", "NaCl", 80000, "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56"),
+    ):
+        code = (ROOT / "lib/password.txt").read_text().replace("len(salt) != 32", "len(salt) != 4")
+        (tmp / "password.txt").write_text(code.replace("PASSWORD_ROUNDS = 600000", f"PASSWORD_ROUNDS = {rounds}"))
+        out = subprocess.check_output([H, "run", "vector.txt", "=" + p, "=" + s,
+                                       "--allow", "functions"], cwd=tmp)
+        if out != bytes.fromhex(hex_key):
+            raise SystemExit(f"RFC 7914 block 1 differs for c={rounds}")
+print("Both RFC 7914 section 11 vectors agreed for the first 32 bytes.")

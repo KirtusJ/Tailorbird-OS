@@ -1,5 +1,5 @@
 # The screen: windows, pointer and keyboard. Programs draw into sheets of their own, and this puts them together.
-use os, draw, font, screen
+use os, draw, font, screen, session
 const S_CANVAS = 0      # everything is put together here first
 const S_FRONT = 1       # what can be seen
 const S_WIN = 2         # 32 windows, 128 bytes each
@@ -99,7 +99,8 @@ fn begin_screen(s) {
     s[S_SHEETS] = list(32)
     s[S_TITLES] = bytes(32 * 48)
     s[S_ORDER] = bytes(33)
-    s[S_N] = bytes(256)
+    s[S_N] = bytes(448)
+    s[S_USER] = new_session()
     s[S_EVENTS] = bytes(128 * 528)
     s[S_WAITS] = bytes(128 * 16)
     s[S_FONTS] = list(32)
@@ -217,6 +218,8 @@ fn late(s) {
     for i in 0 .. 128 { if get8(w, i * 16) != 0 { u = get8(w, i * 16 + 8) if u >= 0 and u <= t { host(5, 3, get8(w, i * 16), nil) set8(w, i * 16, 0) } } }
 }
 fn answer(s, m, w) {
+    if w >= LOCK_SCREEN and w <= ENTER_DESK { return session_order(s, m, w) }
+    if session_busy(s) and (w == COPY or w == PASTE or w == COPYOF) { return reply(m, nil) }
     a = arg(m, 0)
     b = arg(m, 1)
     if w == EVENT { return event(s, m, a) }
@@ -679,19 +682,25 @@ fn event(s, m, until) {
 # each + 0x8000, | buttons << 48. 3: the same, but x and y are places on a surface 32768 wide and high
 fn came(s, a, b) {
     if kind(b) != 1 { return 0 }
-    if a == 1 { return key(s, b & 255, b >> 8 & 1) }
+    if a == 1 { s[S_USER][U_ACTIVE] = now() return key(s, b & 255, b >> 8 & 1) }
     x = num(s, N_X)
     y = num(s, N_Y)
     if a == 2 { x += (b & 0xffff) - 0x8000 y += (b >> 16 & 0xffff) - 0x8000 }
     else { x = (b & 0xffff) * num(s, N_WIDE) >> 15 y = (b >> 16 & 0xffff) * num(s, N_HIGH) >> 15 }
     x = larger(0, smaller(x, num(s, N_WIDE) - 1))
     y = larger(0, smaller(y, num(s, N_HIGH) - 1))
-    if x != num(s, N_X) or y != num(s, N_Y) { move_pointer(s, x, y) moved_to(s) }
     old = num(s, N_BUTTONS)
     n = b >> 48 & 7
-    put_num(s, N_BUTTONS, n)
-    for i in 0 .. 3 { if (old ^ n) >> i & 1 { if n >> i & 1 { press(s, i + 1) } else { lift(s, i + 1) } } }
     w = (b >> 32 & 0xffff) - 0x8000
+    moved_ = x != num(s, N_X) or y != num(s, N_Y)
+    if moved_ or w != 0 or n != old { s[S_USER][U_ACTIVE] = now() }
+    if moved_ { move_pointer(s, x, y) if not session_busy(s) { moved_to(s) } }
+    put_num(s, N_BUTTONS, n)
+    if session_busy(s) {
+        if n & 1 and old & 1 == 0 { session_click(s, x, y) }
+        return 0
+    }
+    for i in 0 .. 3 { if (old ^ n) >> i & 1 { if n >> i & 1 { press(s, i + 1) } else { lift(s, i + 1) } } }
     if w != 0 { i = num(s, N_OVER) if i >= 0 { post(s, i, at_pointer(s, i, E_WHEEL) | larger(1, smaller(255, 128 + w)) << 40) } }
 }
 fn at_pointer(s, i, e) {
@@ -887,7 +896,7 @@ fn key(s, k, up_) {
     if b != 0 {
         if up_ { h = h & -1 - b } else { h = h | b }
         put_num(s, N_KEYS, h)
-        if b == SUPER {
+        if b == SUPER and not session_busy(s) {
             if up_ and num(s, N_ALONE) { to_desk(s, E_LAUNCH) }
             put_num(s, N_ALONE, not up_)
         }
@@ -895,7 +904,12 @@ fn key(s, k, up_) {
     }
     if up_ { return 0 }
     put_num(s, N_ALONE, 0)
-    if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) return 0 }
+    if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) if session_busy(s) { paint_session(s, 0) } return 0 }
+    if session_busy(s) { return session_key(s, k, h) }
+    if k == 38 and h & (CTRL | ALT) == (CTRL | ALT) {
+        if not session_lock(s) { to_desk(s, E_LAUNCH | 255 << 8) }
+        return 0
+    }
     i = num(s, N_FOCUS)
     if h & ALT and k == K_TAB { return another(s) }
     if h & ALT and k == 62 { if i >= 0 { post(s, i, E_CLOSE) } return 0 }
@@ -974,6 +988,7 @@ fn shown(s) {
     for i in 0 .. n { host(5, 3, get8(s[S_WAITERS], i * 8), 1) }
 }
 fn compose(s, b) {
+    if session_busy(s) { return 0 }
     o = s[S_ORDER]
     n = o[32]
     # nothing behind a window that covers all of it

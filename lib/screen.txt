@@ -21,6 +21,11 @@ const WIDTH = 18        # width | height << 16 of the screen | how many of its p
 
 const SCALE = 19        # everything is a quarters of its size at 100 % from now on, 0: as it suits this screen. What it is now. Only for the system
 
+const LOCK_SCREEN = 20   # nil locks now, positive a locks only after that much idle time in ns. 0 queries lock support, -1 the account name
+const SCREEN_IDLE = 21   # nanoseconds since the last keyboard or pointer activity
+const ASK_USER = 22      # files only, before mounting. a names separated by newlines, b operation. See lib/session.txt
+const ENTER_DESK = 23    # files only, once the passphrase was accepted and the disk is ready
+
 # Flags of a window
 const BARE = 1          # no frame
 const BELOW = 2         # behind all others

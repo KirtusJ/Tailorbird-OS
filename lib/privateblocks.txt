@@ -1,0 +1,125 @@
+# A private shelf has the same logical blocks as the ordinary shelf. The disk driver
+# sees nine 512-byte sectors per block. The first 32 bytes are a new salt, then 464
+# zero bytes, then 4096 encrypted bytes and the complete 16-byte authentication tag.
+#
+# HKDF-SHA256 (RFC 5869 sections 2.2 and 2.3) produces one key per write. The
+# version and logical address are in both the HKDF info and the authenticated data.
+# The all-zero 96-bit nonce is used exactly once with that key (RFC 8439 section 2.8).
+# This requires fresh random salts. An older, authentic copy of the same block at
+# the same address cannot be distinguished here from the most recent one.
+use os, disk, crypto
+const PB_SIZE = 4096
+const PB_SECTORS = 9
+const PB_RECORD = 4608
+const PB_BATCH = 227      # floor(1 MiB / 4608)
+
+fn private_info(at) {
+    a = bytes(16)
+    paste(a, 0, "TBLOCK01")
+    set8(a, 8, at)
+    return a
+}
+fn private_key(key, salt, info) {
+    prk = hmac(salt, key)
+    k = hmac(prk, join(info, "\x01"))
+    paste(prk, 0, bytes(32))
+    return k
+}
+fn private_seal(key, at, salt, b) {
+    if kind(key) != 2 or len(key) != 32 or kind(b) != 2 or len(b) != PB_SIZE { return nil }
+    if kind(salt) != 2 or len(salt) != 32 or salt == bytes(32) { return nil }
+    a = private_info(at)
+    k = private_key(key, salt, a)
+    d = sealed(k, bytes(12), join(a, salt), b)
+    paste(k, 0, bytes(32))
+    return join(salt, bytes(464), d)
+}
+fn private_open(key, at, wire) {
+    if kind(key) != 2 or len(key) != 32 or kind(wire) != 2 or len(wire) != PB_RECORD { return nil }
+    # Use a private copy of the shared sheet for both authentication and decryption.
+    r = join(wire)
+    salt = r[0 : 32]
+    if salt == bytes(32) or r[32 : 496] != bytes(464) { return nil }
+    a = private_info(at)
+    k = private_key(key, salt, a)
+    b = opened(k, bytes(12), join(a, salt), r[496 : PB_RECORD])
+    paste(k, 0, bytes(32))
+    return b
+}
+
+# The key stays with the file server. Only the encrypted bytes pass through io.
+fn private_disk(key, io, disk, first) {
+    if kind(key) != 2 or len(key) != 32 or kind(io) != 2 or len(io) != 1 << 20 { return nil }
+    if disk < 0 or disk > 65535 or first < 0 { return nil }
+    q = list(4)
+    q[0] = key
+    q[1] = io
+    q[2] = disk
+    q[3] = first
+    return q
+}
+fn private_submit(q, how, sector, sectors) {
+    r = ask(DISK | how << 8, q[2] | sectors << 16, sector, 0)
+    return kind(r) == 1 and r == 1
+}
+fn private_decode(q, at, b) {
+    wire = q[1]
+    for i in 0 .. len(b) / PB_SIZE {
+        k = i * PB_RECORD
+        p = private_open(q[0], at + i, wire[k : k + PB_RECORD])
+        if kind(p) != 2 { return 0 }
+        paste(b, i * PB_SIZE, p)
+    }
+    return 1
+}
+fn private_encode(q, at, b) {
+    n = len(b) / PB_SIZE
+    salts = random(n * 32)
+    if kind(salts) != 2 or len(salts) != n * 32 { return 0 }
+    for i in 0 .. n {
+        j = i * PB_SIZE
+        s = salts[i * 32 : i * 32 + 32]
+        r = private_seal(q[0], at + i, s, b[j : j + PB_SIZE])
+        if kind(r) != 2 { return 0 }
+        paste(q[1], i * PB_RECORD, r)
+    }
+    return 1
+}
+fn private_batch(q, how, at, b) {
+    sectors = len(b) / PB_SIZE * PB_SECTORS
+    sector = q[3] + at * PB_SECTORS
+    if how == READ {
+        if not private_submit(q, READ, sector, sectors) { return 0 }
+        return private_decode(q, at, b)
+    }
+    if not private_encode(q, at, b) { return 0 }
+    return private_submit(q, WRITE, sector, sectors)
+}
+# A read becomes visible to the caller only if every block was authenticated.
+# The caller checks the range against the capacity of this profile before entry.
+fn private_blocks(q, how, at, b) {
+    if kind(q) != 3 or kind(b) != 2 or how != READ and how != WRITE { return 0 }
+    if len(b) == 0 or len(b) > 1 << 20 or len(b) % PB_SIZE != 0 { return 0 }
+    n = len(b) / PB_SIZE
+    if at < 0 or at > (1 << 40) - n or q[3] > 0x7fffffffffffffff - (at + n) * PB_SECTORS { return 0 }
+    d = b
+    if how == READ { d = bytes(len(b)) }
+    i = 0
+    while i < n {
+        end = i + PB_BATCH
+        if end > n { end = n }
+        if not private_batch(q, how, at + i, d[i * PB_SIZE : end * PB_SIZE]) { return 0 }
+        i = end
+    }
+    if how == READ { paste(b, 0, d) }
+    return 1
+}
+# Only during enrollment, before fresh() and with at least 258 logical blocks.
+# Even the unused head and log tail are authenticated. No raw zero record is
+# accepted on restart, whether it replaces data, a table, a head, or a log.
+# The caller must flush the disk and check that the flush succeeded.
+fn private_initialize(key, io, disk, first) {
+    q = private_disk(key, io, disk, first)
+    if not private_blocks(q, WRITE, 0, bytes(2 * PB_SIZE)) { return 0 }
+    return private_blocks(q, WRITE, 2, bytes(256 * PB_SIZE))
+}

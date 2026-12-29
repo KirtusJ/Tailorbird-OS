@@ -1,0 +1,474 @@
+# The screen keeps account prompts out of the window and clipboard protocols. Drivers send the same physical
+# events as usual. No application receives those events or can draw over this view, even when its window has focus.
+use os, draw, screen, crypto, sprite
+const S_USER = 18
+const U_MODE = 0          # -1 desktop, 0 first user, 1 sign in, 2 retry, 3 stopped, 4 new user, 5 owner, 6 lock, 7 busy
+const U_ACTIVE = 1        # last physical input
+const U_CLIENT = 2        # only the file server that made the request may accept it
+const U_FIELD = 3         # 0 user, 1 passphrase, 2 confirmation
+const U_TEXT = 4          # fixed buffers for the three fields
+const U_LENGTH = 5
+const U_NAMES = 6         # names available for sign in
+const U_COUNT = 7
+const U_CHOICE = 8
+const U_MESSAGE = 9
+const U_SEED = 10         # fresh for each attempt. No lock credentials go to the shelf
+const U_TAG = 11
+const U_FAILURES = 12
+const U_AFTER = 13
+const U_BIRD = 14
+const U_PENDING = 15      # mode for which there is a verifier awaiting acceptance
+const U_READY = 16        # signed-in user, or empty on a live desk
+
+const U_LONG = 17         # never silently shorten a name or a password
+
+fn new_session() {
+    a = list(18)
+    a[U_LONG] = bytes(3)
+    a[U_MODE] = -1
+    a[U_ACTIVE] = now()
+    a[U_CLIENT] = 0
+    a[U_FIELD] = 0
+    a[U_TEXT] = list(3)
+    a[U_TEXT][0] = bytes(24)
+    a[U_TEXT][1] = bytes(96)
+    a[U_TEXT][2] = bytes(96)
+    a[U_LENGTH] = bytes(3)
+    a[U_NAMES] = list(4)
+    a[U_COUNT] = 0
+    a[U_CHOICE] = 0
+    a[U_MESSAGE] = ""
+    a[U_FAILURES] = 0
+    a[U_AFTER] = 0
+    a[U_PENDING] = -1
+    a[U_READY] = ""
+    return a
+}
+fn idle_time(s) { return now() - s[S_USER][U_ACTIVE] }
+fn session_busy(s) { return s[S_USER][U_MODE] != -1 }
+fn creating_user(a) { return a[U_MODE] == 0 or a[U_MODE] == 4 }
+fn choosing_user(a) { return a[U_MODE] == 1 or a[U_MODE] == 2 }
+fn user_field(a, i) { return a[U_TEXT][i][0 : a[U_LENGTH][i]] }
+fn clear_user_field(a, i) {
+    b = a[U_TEXT][i]
+    paste(b, 0, bytes(len(b)))
+    a[U_LENGTH][i] = 0
+    a[U_LONG][i] = 0
+}
+fn clear_passwords(a) { clear_user_field(a, 1) clear_user_field(a, 2) }
+fn forget_attempt(a) {
+    for i in U_SEED .. U_TAG + 1 {
+        if kind(a[i]) == 2 { paste(a[i], 0, bytes(len(a[i]))) }
+        a[i] = nil
+    }
+    a[U_PENDING] = -1
+}
+fn set_user_name(a, t) {
+    clear_user_field(a, 0)
+    paste(a[U_TEXT][0], 0, t)
+    a[U_LENGTH][0] = len(t)
+}
+fn user_letter(v) {
+    return v >= 'A' and v <= 'Z' or v >= 'a' and v <= 'z' or v >= '0' and v <= '9' or v == '.' or v == '_' or v == '-'
+}
+fn valid_user_name(t) {
+    if len(t) < 1 or len(t) > 24 or t == "." or t == ".." { return 0 }
+    for i in 0 .. len(t) { if not user_letter(t[i]) { return 0 } }
+    return 1
+}
+fn known_user(a, t) {
+    for i in 0 .. a[U_COUNT] { if a[U_NAMES][i] == t { return 1 } }
+    return 0
+}
+fn take_names(a, t) {
+    a[U_COUNT] = 0
+    a[U_CHOICE] = 0
+    if kind(t) != 2 { return 0 }
+    if len(t) > 100 { return 0 }
+    at = 0
+    while at < len(t) {
+        n = a[U_COUNT]
+        e = find(t, 10, at)
+        w = t[at : e]
+        if n >= 4 or not valid_user_name(w) or known_user(a, w) { return 0 }
+        a[U_NAMES][n] = join(w)
+        a[U_COUNT] = n + 1
+        at = e + 1
+    }
+    return 1
+}
+# The name on a process is for display only. The kernel puts the actual system part number at byte 88.
+fn from_files(m) {
+    if get8(m, 64) & 255 or get8(m, 56) & (SERVES | SEES) != (SERVES | SEES) { return 0 }
+    n = get8(m, 88)
+    p = host(5, 13)
+    if n <= 0 or kind(p) != 2 { return 0 }
+    at = 0
+    while n > 1 { at = find(p, 0, at) + 1 if at >= len(p) { return 0 } n -= 1 }
+    return p[at : find(p, 0, at)] == "files"
+}
+fn session_order(s, m, w) {
+    a = s[S_USER]
+    if w == LOCK_SCREEN or w == SCREEN_IDLE {
+        if get8(m, 64) & 255 or get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
+        if w == SCREEN_IDLE { return reply(m, idle_time(s)) }
+        if m[40] == 1 and int(m, 0) == -1 { return reply(m, a[U_READY]) }
+        if m[40] == 1 and int(m, 0) == 0 { return reply(m, len(a[U_READY]) > 0) }
+        if m[40] == 1 and (int(m, 0) < 0 or idle_time(s) < int(m, 0)) { return reply(m, 0) }
+        return reply(m, session_lock(s))
+    }
+    if not from_files(m) { return reply(m, nil) }
+    if w == ENTER_DESK {
+        if get8(m, 0) != a[U_CLIENT] or a[U_MODE] != 7 or a[U_PENDING] < 0 or a[U_PENDING] == 5 { return reply(m, nil) }
+        a[U_READY] = join(user_field(a, 0))
+        a[U_PENDING] = -1
+        a[U_CLIENT] = 0
+        resume_desk(s)
+        return reply(m, 1)
+    }
+    # A fresh mount must never give somebody else the windows of a previous user.
+    if len(a[U_READY]) > 0 { return reply(m, nil) }
+    if a[U_CLIENT] != 0 and a[U_CLIENT] != get8(m, 0) and lives(a[U_CLIENT]) { return reply(m, nil) }
+    if m[41] != 1 { return reply(m, nil) }
+    return request_user(s, m, int(m, 1))
+}
+fn request_user(s, m, mode) {
+    a = s[S_USER]
+    retry = mode == 2 or mode == 5 and a[U_PENDING] == 5
+    forget_attempt(a)
+    clear_passwords(a)
+    set_user_name(a, "")
+    a[U_FIELD] = 1
+    a[U_MODE] = mode
+    a[U_MESSAGE] = ""
+    if mode < 0 or mode > 5 or mode != 3 and not take_names(a, arg(m, 0)) { a[U_MODE] = 3 }
+    if choosing_user(a) or mode == 5 {
+        if a[U_COUNT] == 0 or mode == 5 and a[U_COUNT] != 1 { a[U_MODE] = 3 }
+        else { set_user_name(a, a[U_NAMES][0]) }
+    }
+    if creating_user(a) { a[U_FIELD] = 0 }
+    if retry { a[U_MESSAGE] = "That did not work. Check the account and password." }
+    a[U_CLIENT] = get8(m, 0)
+    cover_desk(s)
+    if a[U_MODE] == 3 { return reply(m, 0) }
+    # Wait for physical input. Only return the result to this process token.
+    log(join("Account prompt ", decimal(mode), "\n"))
+}
+fn cover_desk(s) {
+    a = s[S_USER]
+    if kind(a[U_BIRD]) != 3 { a[U_BIRD] = sprite(host(5, 12, "taylor/mark24.sprite", 0)) }
+    reset_input(s)
+    clip_in(s, "")
+    paint_session(s, 1)
+}
+fn reset_input(s) {
+    put_num(s, N_HELD, -1)
+    put_num(s, N_DRAG, 0)
+    put_num(s, N_BUTTONS, 0)
+    put_num(s, N_KEYS, 0)
+    put_num(s, N_ALONE, 0)
+    put_num(s, N_CHORDIN, -1)
+    put_num(s, N_CHORD, 0)
+    s[S_USER][U_ACTIVE] = now()
+}
+fn resume_desk(s) {
+    a = s[S_USER]
+    clear_passwords(a)
+    a[U_MODE] = -1
+    a[U_FAILURES] = 0
+    a[U_AFTER] = 0
+    reset_input(s)
+    # Do not leave the account card in the gaps between the first windows.
+    c = s[S_CANVAS]
+    c[C_CLIP] = c[C_SIZE]
+    fill(c, c[C_SIZE], 0x14262c)
+    spoil(s, c[C_SIZE])
+    log("Desktop unlocked\n")
+}
+fn session_lock(s) {
+    a = s[S_USER]
+    if len(a[U_READY]) == 0 { return 0 }
+    if session_busy(s) { return 1 }
+    a[U_MODE] = 6
+    a[U_MESSAGE] = ""
+    a[U_FIELD] = 1
+    set_user_name(a, a[U_READY])
+    clear_passwords(a)
+    cover_desk(s)
+    log("Desktop locked\n")
+    return 1
+}
+# A password entered at the desk is checked against a fresh, in-memory verifier. Files uses its own disk key derivation.
+fn unlock_desk(s, pass) {
+    a = s[S_USER]
+    if now() < a[U_AFTER] {
+        a[U_MESSAGE] = join("Wait ", decimal((a[U_AFTER] - now()) / SECOND + 1), " seconds before trying again.")
+        return 0
+    }
+    if same_bytes(hmac(a[U_SEED], pass), a[U_TAG]) { return resume_desk(s) }
+    clear_passwords(a)
+    a[U_FAILURES] = smaller(6, a[U_FAILURES] + 1)
+    delay = 1 << a[U_FAILURES] - 1
+    a[U_AFTER] = now() + delay * SECOND
+    a[U_MESSAGE] = join("Wrong password. Try again in ", decimal(delay), " s.")
+}
+# The file server receives [one byte name length, name, password], or one zero byte to switch between sign-in and add-user.
+fn send_user(s, credentials) {
+    a = s[S_USER]
+    clear_passwords(a)
+    a[U_MODE] = 7
+    paint_session(s, 0)
+    ok = host(5, 3, a[U_CLIENT], credentials)
+    paste(credentials, 0, bytes(len(credentials)))
+    if not ok { forget_attempt(a) a[U_MODE] = 3 }
+}
+fn submit_user(s) {
+    a = s[S_USER]
+    for i in 0 .. 3 { if a[U_LONG][i] { a[U_FIELD] = i a[U_MESSAGE] = "Too long. Press Backspace to clear the field." return 0 } }
+    name_ = user_field(a, 0)
+    pass = user_field(a, 1)
+    if not valid_user_name(name_) { a[U_FIELD] = 0 a[U_MESSAGE] = "Choose a name of 1 to 24 letters, numbers, dots, - or _." return 0 }
+    if creating_user(a) and known_user(a, name_) { a[U_FIELD] = 0 a[U_MESSAGE] = "That name is already taken." return 0 }
+    if len(pass) < 15 { a[U_FIELD] = 1 a[U_MESSAGE] = "Use a password with at least 15 characters." return 0 }
+    if a[U_MODE] == 6 { return unlock_desk(s, pass) }
+    if creating_user(a) and not same_bytes(pass, user_field(a, 2)) {
+        clear_passwords(a)
+        a[U_FIELD] = 1
+        a[U_MESSAGE] = "Passwords differ. Enter both again."
+        return 0
+    }
+    seed = random(32)
+    if kind(seed) != 2 { a[U_MESSAGE] = "Waiting for secure randomness. Try again." return 0 }
+    a[U_SEED] = join(seed)
+    a[U_TAG] = hmac(a[U_SEED], pass)
+    a[U_PENDING] = a[U_MODE]
+    b = bytes(1)
+    b[0] = len(name_)
+    send_user(s, join(b, name_, pass))
+}
+# Passwords always use the US key map. Do not use the user's desktop layout until the shelf containing it has opened.
+fn session_character(s, k, mods) {
+    if k < 58 {
+        v = US[k]
+        shift = mods & SHIFT
+        if num(s, N_CAPS) and v >= 'a' and v <= 'z' { shift = not shift }
+        if shift { return USUP[k] }
+        return v
+    }
+    if k >= 71 and k <= 83 or k == 181 { return typed(s, k, mods) }
+    return 0
+}
+fn edit_user_field(a, v) {
+    i = a[U_FIELD]
+    n = a[U_LENGTH][i]
+    b = a[U_TEXT][i]
+    a[U_MESSAGE] = ""
+    if v == 8 {
+        if a[U_LONG][i] { clear_user_field(a, i) return 0 }
+        if n > 0 { b[n - 1] = 0 a[U_LENGTH][i] = n - 1 }
+        return 0
+    }
+    if v < 32 or v > 126 { return 0 }
+    if i == 0 and not user_letter(v) { a[U_MESSAGE] = "Use letters, numbers, dots, - or _. No spaces." return 0 }
+    if n == len(b) {
+        a[U_LONG][i] = 1
+        a[U_MESSAGE] = "Too long. Press Backspace to clear this field."
+        return 0
+    }
+    b[n] = v
+    a[U_LENGTH][i] = n + 1
+}
+fn other_user(a, delta) {
+    a[U_CHOICE] = (a[U_CHOICE] + a[U_COUNT] + delta) % a[U_COUNT]
+    set_user_name(a, a[U_NAMES][a[U_CHOICE]])
+    clear_passwords(a)
+    a[U_MESSAGE] = ""
+}
+fn session_key(s, k, h) {
+    a = s[S_USER]
+    mode = a[U_MODE]
+    if mode == 3 or mode == 7 or h & (CTRL | ALT | SUPER | 16) { return 0 }
+    if k == K_ESC {
+        if mode == 4 or mode == 5 { return send_user(s, bytes(1)) }
+        clear_user_field(a, a[U_FIELD])
+        a[U_MESSAGE] = ""
+    } else if choosing_user(a) and k == 60 and a[U_COUNT] < 4 { return send_user(s, bytes(1)) }
+    else if choosing_user(a) and (k == K_UP or k == K_DOWN or k == K_TAB) {
+        delta = 1
+        if k == K_UP or h & SHIFT { delta = -1 }
+        other_user(a, delta)
+    } else if creating_user(a) and k == K_TAB {
+        a[U_FIELD] = (a[U_FIELD] + 1 + (h & SHIFT)) % 3
+    } else if k == K_ENTER or k == 156 {
+        if creating_user(a) and a[U_FIELD] < 2 { a[U_FIELD] = a[U_FIELD] + 1 }
+        else { submit_user(s) }
+    } else {
+        ch = session_character(s, k, h)
+        if k == K_BACK { ch = 8 }
+        if ch == 0 { return 0 }
+        had = len(a[U_MESSAGE])
+        edit_user_field(a, ch)
+        if had == 0 and len(a[U_MESSAGE]) == 0 { return repaint_user_field(s, a, a[U_FIELD]) }
+    }
+    if session_busy(s) and a[U_MODE] != 7 { paint_session(s, 0) }
+}
+fn session_click(s, x, y) {
+    a = s[S_USER]
+    if a[U_MODE] == 3 or a[U_MODE] == 7 { return 0 }
+    b = user_card(s)
+    x = x * 4 / session_scale(s) - bx(b)
+    y = y * 4 / session_scale(s) - by(b)
+    if within(box(32, 390, 468, 44), x, y) { submit_user(s) }
+    else if within(box(32, 442, 468, 36), x, y) {
+        if choosing_user(a) and a[U_COUNT] < 4 or a[U_MODE] == 4 or a[U_MODE] == 5 { return send_user(s, bytes(1)) }
+    } else if creating_user(a) {
+        for i in 0 .. 3 { if within(box(32, 145 + i * 72, 468, 42), x, y) { a[U_FIELD] = i } }
+    } else if choosing_user(a) and a[U_COUNT] > 1 and within(box(32, 162, 468, 44), x, y) { other_user(a, 1) }
+    if session_busy(s) { paint_session(s, 0) }
+}
+
+# A scaled view of the screen's own canvas. Its clip and font must not change those used by the windows.
+fn session_scale(s) {
+    k = smaller(num(s, N_WIDE) * 4 / 552, num(s, N_HIGH) * 4 / 516)
+    return smaller(num(s, N_SCALE), larger(1, k))
+}
+fn user_card(s) {
+    k = session_scale(s)
+    return box((num(s, N_WIDE) * 4 / k - 532) / 2, (num(s, N_HIGH) * 4 / k - 494) / 2, 532, 494)
+}
+fn session_canvas(s) {
+    c = list(len(s[S_CANVAS]))
+    for i in 0 .. len(c) { c[i] = s[S_CANVAS][i] }
+    sized(c, c[C_REAL], session_scale(s))
+    return c
+}
+fn repaint_user_field(s, a, i) {
+    c = session_canvas(s)
+    c[C_FONT] = use_font(s, c[C_SCALE] * 15 + 2 >> 2 << 8, 30)
+    b = user_card(s)
+    y = 282
+    if creating_user(a) { y = 145 + i * 72 }
+    b = box(bx(b) + 32, by(b) + y, 468, 42)
+    c[C_CLIP] = b
+    fill(c, b, 0xf7faf7)
+    paint_user_field(a, c, b, i)
+    present(s, real(c, b))
+}
+fn paint_session(s, full) {
+    c = session_canvas(s)
+    b = user_card(s)
+    if full {
+        # Cover every pixel before presenting anything. No part of a window, bar or notification shows through.
+        fill(c, c[C_SIZE], 0x132c32)
+        w = bw(c[C_SIZE])
+        h = bh(c[C_SIZE])
+        for i in 0 .. 96 {
+            y = i * h / 96
+            fill(c, box(0, y, w, (i + 1) * h / 96 - y), mix(0x103e43, 0x152331, i * 256 / 96))
+        }
+        pill(c, moved(b, 0, 6), 0x10242b, 19)
+    }
+    pill(c, b, 0xf7faf7, 18)
+    paint_user_card(s, c, bx(b), by(b))
+    if full { present(s, c[C_REAL]) } else { present(s, real(c, b)) }
+}
+fn user_title(a) {
+    if a[U_MODE] == 0 { return "Create the owner account" }
+    if a[U_MODE] == 4 { return "Add a user" }
+    if a[U_MODE] == 5 { return "Confirm your password" }
+    if a[U_MODE] == 6 { return "Unlock your desktop" }
+    if a[U_MODE] == 3 { return "Unable to open your files" }
+    if a[U_MODE] == 7 { return "Opening your account" }
+    return "Sign in"
+}
+fn user_info(a) {
+    if a[U_MODE] == 0 { return "Keep your password safe. There is no recovery key." }
+    if a[U_MODE] == 4 { return "Your files are private. Keep your password safe. No recovery key." }
+    if a[U_MODE] == 5 { return "Only the owner can add users. Each user gets private files." }
+    if a[U_MODE] == 6 { return "Your apps are still open. Use your password to resume." }
+    if a[U_MODE] == 3 { return "The encrypted disk could not be opened safely." }
+    if a[U_MODE] == 7 { return "Please wait while Tailorbird checks your request." }
+    return "Unlock your private files. External drives are shared."
+}
+fn user_action(a) {
+    if a[U_MODE] == 0 { return "Create account" }
+    if a[U_MODE] == 4 { return "Add user" }
+    if a[U_MODE] == 5 { return "Continue" }
+    if a[U_MODE] == 6 { return "Unlock" }
+    return "Sign in"
+}
+fn paint_user_card(s, c, x, y) {
+    a = s[S_USER]
+    x += 32
+    regular = use_font(s, c[C_SCALE] * 15 + 2 >> 2 << 8, 30)
+    strong = use_font(s, 1 | c[C_SCALE] * 15 + 2 >> 2 << 8, 30)
+    c[C_FONT] = strong
+    put_sprite(c, a[U_BIRD], x, y + 21)
+    left(c, box(x + 34, y + 20, 180, 28), "Tailorbird OS", 0x17617a)
+    c[C_FONT] = regular
+    hint = "US keyboard"
+    if num(s, N_CAPS) { hint = "Caps Lock on    /    US keyboard" }
+    left(c, box(x + 468 - width(c, hint), y + 20, 160, 28), hint, 0x496268)
+    c[C_FONT] = use_font(s, 1 | c[C_SCALE] * 26 + 2 >> 2 << 8, 30)
+    left(c, box(x, y + 56, 468, 36), user_title(a), 0x192f35)
+    c[C_FONT] = regular
+    left(c, box(x, y + 95, 468, 22), user_info(a), 0x486269)
+    if a[U_MODE] == 3 {
+        left(c, box(x, y + 168, 468, 24), "Shut down, check the drive and restart.", 0x963728)
+        left(c, box(x, y + 200, 468, 24), "Do not reformat the drive if you need its files.", 0x963728)
+        return 0
+    }
+    if a[U_MODE] == 7 {
+        pill(c, box(x, y + 190, 468, 5), 0x177266, 2)
+        left(c, box(x, y + 212, 468, 26), "Keep the drive connected.", 0x1d3f46)
+        return 0
+    }
+    if creating_user(a) {
+        for i in 0 .. 3 { paint_user_field(a, c, box(x, y + 145 + i * 72, 468, 42), i) }
+    } else {
+        left(c, box(x, y + 136, 468, 22), "User", 0x37535b)
+        pill(c, box(x, y + 162, 468, 44), 0xe5eeeb, 9)
+        c[C_FONT] = strong
+        left(c, box(x + 14, y + 162, 300, 44), user_field(a, 0), 0x192f35)
+        c[C_FONT] = regular
+        if choosing_user(a) and a[U_COUNT] > 1 {
+            left(c, box(x + 355, y + 162, 106, 44), "Next user   >", 0x135951)
+            left(c, box(x, y + 212, 468, 24), "Click the name or use Up and Down to switch users.", 0x486269)
+        }
+        paint_user_field(a, c, box(x, y + 282, 468, 42), 1)
+    }
+    if len(a[U_MESSAGE]) > 0 { left(c, box(x, y + 348, 468, 26), a[U_MESSAGE], 0x973326) }
+    else if a[U_MODE] == 0 { left(c, box(x, y + 348, 468, 26), "Only the owner can add users. Tab moves between fields.", 0x486269) }
+    else if creating_user(a) { left(c, box(x, y + 348, 468, 26), "Use Tab to move between fields. Spaces count.", 0x486269) }
+    c[C_FONT] = strong
+    pill(c, box(x, y + 390, 468, 44), 0x13655d, 9)
+    centred(c, box(x, y + 390, 468, 44), user_action(a), 0xffffff)
+    c[C_FONT] = regular
+    foot = "Press Enter to continue"
+    if choosing_user(a) and a[U_COUNT] < 4 { foot = "Add a user   (F2)" }
+    if a[U_MODE] == 4 or a[U_MODE] == 5 { foot = "Back to sign in   (Esc)" }
+    centred(c, box(x, y + 442, 468, 36), foot, 0x135951)
+}
+fn paint_user_field(a, c, b, i) {
+    title_ = "Password"
+    if i == 0 { title_ = "Username   /   1 to 24 letters, numbers, dots, - or _" }
+    if i == 1 and creating_user(a) { title_ = "Password   /   15 to 96 characters" }
+    if i == 2 { title_ = "Confirm password" }
+    x = bx(b)
+    y = by(b)
+    left(c, box(x, y - 24, 468, 22), title_, 0x37535b)
+    colour_ = 0xb4c9c9
+    if a[U_FIELD] == i { colour_ = 0x147569 }
+    plate(c, b, colour_ | 0xffffff << 32, 8)
+    n = a[U_LENGTH][i]
+    x += 14
+    if i == 0 {
+        t = user_field(a, i)
+        left(c, box(x, y, 420, 42), t, 0x192f35)
+        x += width(c, t)
+    } else {
+        for j in 0 .. smaller(32, n) { pill(c, box(x, y + 18, 7, 7), 0x273f44, 3) x += 11 }
+        if n > 0 { centred(c, box(bx(b) + 392, y, 68, 42), join(decimal(n), " / 96"), 0x486269) }
+    }
+    if a[U_FIELD] == i { fill(c, box(x + 2, y + 10, 2, 22), 0x147569) }
+}
