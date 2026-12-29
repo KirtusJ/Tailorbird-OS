@@ -37,4 +37,4 @@ If the result is unclear, press **F5** to refresh before retrying. On a full dis
 
 ## Use Terminal
 
-Run `shop list` for names and status or `shop show tally` for details. Use `shop install tally` to install or repair, `shop open tally` to launch and `shop remove tally` to remove while keeping data. These commands act without a confirmation prompt. Deleting saved data requires the Shop window.
+Type `shop` or `open shop` to open the window. Run `shop list` for names and status or `shop show tally` for details. Use `shop install tally` to install or repair, `shop open tally` to launch and `shop remove tally` to remove while keeping data. These commands act without a confirmation prompt. Deleting saved data requires the Shop window.

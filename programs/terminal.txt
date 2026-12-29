@@ -337,7 +337,13 @@ fn obey(s, c, w, n) {
     if c == "rm" { return rm(s, a) }
     if c == "mkdir" { if kind(ask(FILES | FOLDER << 8, full(s, a), nil, nil)) == 0 { wrong(s, "this could not be made: ", a) } return 0 }
     if c == "edit" { return edit(s, full(s, a)) }
-    if c == "open" { f = nil if n > 2 { f = full(s, w[2]) } if kind(ask(DESK | LAUNCH << 8, a, f, nil)) == 0 { wrong(s, "there is no program ", a) } return 0 }
+    if c == "open" {
+        if a == "shop" { a = "store" }
+        f = nil
+        if n > 2 { f = full(s, w[2]) }
+        if kind(ask(DESK | LAUNCH << 8, a, f, nil)) == 0 { wrong(s, "there is no program ", a) }
+        return 0
+    }
     if c == "stop" { return stopped(s, number(a)) }
     if c == "get" { return get_url(s, w) }
     if c == "boot" { return boot(s, a) }
