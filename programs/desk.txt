@@ -576,6 +576,10 @@ fn paint_pick(s, g) {
     show(g)
     n = line_text(s[D_NAME])
     if go and len(n) > 0 {
+        if s[D_SAVE] == 3 and find(n, '/', 0) < len(n) {
+            g[G_FIELD] = s[D_NAME]
+            return notify(s, "Open the folder first, then type a file name without a slash.")
+        }
         p = inside_of(browsed(b), n)
         x = ask(FILES | FACTS << 8, p, nil, nil)
         if kind(x) == 2 { if x[0] == A_FOLDER { browse(b, p) line_set(s[D_NAME], "") return again(g) } } else if s[D_SAVE] != 1 and s[D_SAVE] != 3 { return notify(s, join("There is no file called ", n, " in this folder.")) }
