@@ -1,62 +1,215 @@
-# Test: asks the shop for one thing after the other, and starts what was installed as the terminal would. tests/shop.py plays the server and reads the log
-use os, words, files, shop, screen, desk
-fn say(a, b) { log(join("SHOP ", a, ": ", b, "\n")) }
-fn do_(w) {
+# Test observer. The production startup program runs unchanged as start_.
+# Only this test image grants the observer startup privileges. See shop.py.
+use os, words, files, screen, desk, shop
+data PHASE = "/settings/shop-test"
+data COUNT = "/packages/tally/files/count.txt"
+data RECEIPT = "/packages/tally/1.0/main.txt"
+
+fn check(ok, why) {
+    if ok { return 0 }
+    log(join("SHOPTEST FAIL ", why, "\n"))
+    loop { sleep(SECOND) }
+}
+fn report(t) { log(join("SHOPTEST ", t, "\n")) }
+
+fn status() {
+    h = ask(SHOP | SHOP_HOW << 8, nil, nil, nil)
+    check(kind(h) == 2, "lost the shop")
+    check(len(h) >= 20, "incomplete status")
+    return h[16 : len(h)]
+}
+fn generation(t) {
+    g = shop_field(t, 3)
+    check(len(g) > 0, "missing generation")
+    return number(g)
+}
+fn action(w, success) {
+    before = generation(status())
     r = ask(SHOP | SHOP_DO << 8, w, nil, nil)
-    if kind(r) == 2 { return say(w, r) }
-    if kind(r) == 0 { return say(w, "no answer") }
-    was = ""
-    n = 0
-    loop {
-        h = ask(SHOP | SHOP_HOW << 8, nil, nil, nil)
-        if kind(h) != 2 { return say(w, "the shop is gone") }
-        t = h[16 : len(h)]
-        if find(t, '|', 0) == 0 { return say(w, shop_field(t, 2)) }
-        if get8(h, 0) > 0 and w == "add slow" and get8(h, 0) > 200000 { ask(SHOP | SHOP_STOP << 8, nil, nil, nil) w = "add slow " }
-        n += 1
-        if n > 1200 { return say(w, "it takes too long") }
-        sleep(SECOND / 10)
+    if kind(r) == 2 {
+        check(not success and len(r) > 0 and not starts(r, "+"), join(w, " - ", r))
+        check(generation(status()) == before, "unexpected work on refusal")
+        return report(join(w, " refused - ", r))
     }
-}
-fn run_(name, words) {
-    l = shop_line(shop_installed(), name)
-    if kind(l) != 2 { return say(join("run ", name), "not installed") }
-    p = shop_start(l, two(words, "/notes"))
-    if kind(p) == 2 { return say(join("run ", name), p) }
-    loop {
-        m = wait(now() + 20 * SECOND)
-        if kind(m) == 0 { return say(join("run ", name), "it does not end") }
-        if what(m) == 0xffff { if kind(arg(m, 0)) == 2 { say(join("live ", name), trim(arg(m, 0))) } reply(m, nil) continue }
-        if what(m) == -2 { if ended_in(m, p) { break } continue }
-        if what(m) >= 0 { reply(m, nil) }
+    check(kind(r) == 1, join(w, " no answer"))
+    check(r == before + 1, "wrong operation number")
+    for i in 0 .. 600 {
+        t = status()
+        if t[0] == '|' {
+            check(generation(t) == r, "stale or duplicate worker response")
+            a = shop_field(t, 2)
+            check(len(a) > 0 and starts(a, "+") == success, join(w, " - ", a))
+            return report(join(w, " - ", a))
+        }
+        sleep(SECOND / 20)
     }
-    r = host(5, 9, p)
-    say(join("run ", name), join(decimal(get8(r, 0)), " ", r[32 : len(r)]))
+    check(0, join(w, " timed out"))
 }
-fn lists(w) {
-    l = shop_installed()
-    at = 0
-    o = ""
-    while at < len(l) { e = find(l, '\n', at) o = join(o, shop_field(l[at : e], 0), " ", shop_field(l[at : e], 1), ", ") at = e + 1 }
-    say(w, o)
+fn installed(name, want) {
+    # Read the on-disk registry independently of the list returned by the service.
+    raw = read("/packages/list")
+    if kind(raw) != 2 { raw = "" }
+    prefix = join("\n", name, "|")
+    check((where_is(join("\n", raw), prefix, 0, 0) >= 0) == want, join(name, " on disk"))
+    line = shop_line(shop_installed(), name)
+    check((kind(line) == 2) == want, join(name, " registry"))
+    if want { check(shop_field(line, 1) == "1.0", join(name, " version")) }
+    menu = ask(DESK | APPS << 8, nil, nil, nil)
+    check(kind(menu) == 2, "no desktop list")
+    check((where_is(join("\n", menu), join("\n+", name, "|"), 0, 0) >= 0) == want, join(name, " in launcher"))
+}
+fn launch_refused(name) {
+    p = ask(SHOP | SHOP_RUN << 8, name, nil, nil)
+    check(kind(p) == 2, join("expected launch refusal for ", name))
+    check(len(p) > 0, "missing reason for launch refusal")
+    report(join(name, " refused - ", p))
+}
+# Before the first save the file need not exist. Compare bytes only with bytes.
+fn file_is(path, expected) {
+    seen = read(path)
+    return kind(seen) == 2 and seen == expected
+}
+fn focused_window(p, title) {
+    l = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
+    check(kind(l) == 2, "cannot inspect windows")
+    for i in 0 .. len(l) / 64 {
+        at = i * 64
+        if get4(l, at + 4) != (p & 255) or (l[at + 2] & 3) != 2 { continue }
+        t = l[at + 8 : at + 56]
+        if t[0 : find(t, 0, 0)] == title { return l[at] }
+    }
+    return -1
+}
+fn app(name, title, n) {
+    if name == "convert" { p = ask(DESK | LAUNCH << 8, join("+", name), nil, nil) }
+    else { p = ask(SHOP | SHOP_RUN << 8, name, nil, nil) }
+    if kind(p) == 2 { check(0, join(name, " - ", p)) }
+    check(kind(p) == 1, "no PID")
+    check(p > 0, "invalid PID")
+    w = -1
+    for i in 0 .. 400 {
+        check(lives(p), join(name, " stopped before showing a window"))
+        w = focused_window(p, title)
+        if w >= 0 { break }
+        sleep(SECOND / 20)
+    }
+    check(w >= 0, join(name, " no focused window"))
+    r = row_in(listing(), p)
+    room = get8(r, L_STALL) & 255
+    check(get8(r, L_TOKEN) == p and room > 0, join(name, " no stall"))
+    forbidden = MANAGES | STARTS | SWITCHES | SERVES | SEES | GIVING | OPENING | HALTING | DEVICES | 1 << 8 + NET
+    check((get8(r, L_RIGHTS) & forbidden) == 0, join(name, " unexpected powers"))
+    report(join(title, " focused in stall ", decimal(room)))
+    if n > 0 {
+        second_pid = ask(SHOP | SHOP_RUN << 8, name, nil, nil)
+        check(kind(second_pid) == 1 and second_pid == p, "repeat open did not reuse Tally")
+        check(focused_window(p, title) == w, "repeat open hid the window")
+        action("erase tally", 0)
+        installed(name, 1)
+        check(lives(p), "active uninstall ended Tally")
+        sleep(SECOND)
+        report("SPACE")
+        for i in 0 .. 400 { if file_is(COUNT, decimal(n)) { break } sleep(SECOND / 20) }
+        check(file_is(COUNT, decimal(n)), "Tally did not save the expected count")
+        report(join("Tally saved ", decimal(n)))
+    }
+    ask(SCREEN | PLACE << 8, w, nil, ASKCLOSE)
+    for i in 0 .. 200 {
+        if not lives(p) {
+            state = host(5, 36, room)
+            check(kind(state) == 2, "no stall information")
+            if get8(state, 0) == 0 { return report(join(title, " closed and stall released")) }
+        }
+        sleep(SECOND / 20)
+    }
+    check(0, join(name, " did not release its stall"))
+}
+# A real out-of-space refusal. A disposable VM disk contains only this test installation.
+fn no_space() {
+    free = get8(ask(FILES | SPACE << 8, nil, nil, nil), 8)
+    check(free <= (48 << 20) and free > 4096, "unexpected fixture volume size")
+    check(is_saved("/notes/full", bytes(free)), "could not fill test disk")
+    check(get8(ask(FILES | SPACE << 8, nil, nil, nil), 8) == 0, "test disk was not full")
+    report("zero free bytes")
+    action("add tally", 0)
+    installed("tally", 0)
+    launch_refused("tally")
+    installed("focus", 1)
+    check(kind(ask(FILES | REMOVE << 8, "/notes/full", nil, nil)) == 1, "could not reclaim space")
+}
+fn first() {
+    installed("tally", 0)
+    launch_refused("tally")
+    action("add missing", 0)
+    action("add focus", 1)
+    no_space()
+    action("add convert", 1)
+    action("add tally", 1)
+    installed("focus", 1)
+    installed("convert", 1)
+    installed("tally", 1)
+    app("focus", "Focus", 0)
+    app("convert", "Convert", 0)
+    app("tally", "Tally", 1)
+}
+fn second() {
+    installed("tally", 1)
+    check(file_is(COUNT, "1"), "restart lost the count")
+    source = read(RECEIPT)
+    check(kind(source) == 2, "missing installed source")
+    check(is_saved(RECEIPT, "incomplete"), "could not simulate an incomplete installation")
+    launch_refused("tally")
+    action("add tally", 1)
+    check(file_is(RECEIPT, source), "repair did not restore original bytes")
+    check(file_is(COUNT, "1"), "repair lost data")
+    action("remove tally", 1)
+    installed("tally", 0)
+    launch_refused("tally")
+    check(kind(read(RECEIPT)) == 0 and file_is(COUNT, "1"), "uninstall should keep only user data")
+    action("remove focus", 1)
+}
+fn third() {
+    installed("tally", 0)
+    installed("focus", 0)
+    installed("convert", 1)
+    launch_refused("focus")
+    launch_refused("tally")
+    check(file_is(COUNT, "1"), "uninstall lost data after reboot")
+    action("add tally", 1)
+    app("tally", "Tally", 2)
+    action("erase tally", 1)
+    installed("tally", 0)
+    check(kind(read(COUNT)) == 0, "file still present after erase")
+}
+fn fourth() {
+    installed("tally", 0)
+    installed("convert", 1)
+    launch_refused("tally")
+    check(kind(read(COUNT)) == 0, "deleted file returned")
+    app("convert", "Convert", 0)
+    action("remove convert", 1)
+    installed("convert", 0)
 }
 fn main() {
-    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
-    sleep(6 * SECOND)
-    d = read("/settings/shop_try")
-    if kind(d) != 2 { return 0 }
-    at = 0
-    while at < len(d) {
-        e = find(d, '\n', at)
-        l = d[at : e]
-        at = e + 1
-        if starts(l, "do ") { do_(l[3 : len(l)]) }
-        if starts(l, "run ") { i = find(l, ' ', 4) run_(l[4 : i], l[smaller_(i + 1, len(l)) : len(l)]) }
-        if starts(l, "read ") { x = read(l[5 : len(l)]) if kind(x) != 2 { x = "nothing" } say(l, x) }
-        if starts(l, "write ") { say(l, decimal(is_saved(l[6 : len(l)], "changed by somebody"))) }
-        if starts(l, "launch ") { p = ask(DESK | LAUNCH << 8, l[7 : len(l)], nil, nil) t = "nothing" if kind(p) == 1 { t = "started" } say(l, t) sleep(2 * SECOND) }
-        if l == "list" { lists("list") }
+    p = begin("start_", options("start", ALLRIGHTS, 1 << 28, none()))
+    check(p > 0, "startup failed")
+    for i in 0 .. 1200 {
+        if host(5, 26, DESK) and host(5, 26, SHOP) { break }
+        sleep(SECOND / 10)
     }
-    log("SHOP DONE\n")
-    loop { m = wait(EVER) if what(m) >= 0 { reply(m, nil) } }
+    check(host(5, 26, SHOP) and host(5, 26, DESK), "Shop or desktop did not start")
+    s = ask(FILES | SPACE << 8, nil, nil, nil)
+    check(kind(s) == 2, "missing disk status")
+    check(s[16] == 1, "files are not persistent")
+    saved = read(PHASE)
+    n = 1
+    if kind(saved) == 2 { n = number(saved) + 1 }
+    if n == 1 { first() }
+    else if n == 2 { second() }
+    else if n == 3 { third() }
+    else if n == 4 { fourth() }
+    else { check(0, "wrong restart state") }
+    check(is_saved(PHASE, decimal(n)), "could not record test phase")
+    report(join("DONE ", decimal(n)))
+    loop { sleep(SECOND) }
 }

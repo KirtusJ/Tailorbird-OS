@@ -39,7 +39,10 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `last_message.py HUMBOLDT [make]` | the picture of words in `gate/gate.s`: is it what `tools/last_message.txt` draws? |
 | `slow_end.py FILE.iso [RATE]` | an image that was made larger on a computer that fills it with zeros first, as Windows does. Also stopped in the middle of it |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
-| `shop.py HUMBOLDT KERNEL` | a shop that this file plays: 16 packages, most of them wrong in some way. Installing, updating, going back, uninstalling, stopping, downloads that break, lists that are old or none, and a program that tries to get out of its folder. 57 answers are compared |
+| `shop.py HUMBOLDT` | Four offline QEMU boots on one disposable disk with a guest observer. Checks real bundled apps, full storage, damaged files, repair, launcher, saved data and removal. |
+| `shop_service.py HALL` | Runs the actual worker and service logic with simulated file errors, launch options and permission checks. |
+| `shop_apps.py HUMBOLDT` | Timer presets, conversion against rational arithmetic and Tally recovery with controlled input. |
+| `shop_catalog.py HUMBOLDT --image made.iso` | Regenerates the offline catalog in a temporary folder and compares bundled source, package metadata and compiled bytes inside the image. |
 | `windows.py HUMBOLDT KERNEL [--size WxH] [--press]` | every window, looked at by a machine: text that is cut off or lies over other text, buttons that do nothing. `faulty` as a name tries a window with planted faults |
 | `zones.py HUMBOLDT` | the time in 407 places against Python's zoneinfo |
 | `usb_net.py HUMBOLDT KERNEL` | a network over USB comes and goes, once as CDC-ECM and once as RNDIS. With `NET=usb DISK=usb` in front, `talk.py` and `gallery.py` go over it too |

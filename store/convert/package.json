@@ -1,0 +1,4 @@
+{"index":1,"name":"convert","title":"Convert","version":"1.0","kind":"app","about":"Compare units of measure","more":"Convert length, mass, volume and temperature. Pick a starting unit and see all the other values at once.","rights":"own","memory":64,"program":"main.txt","icon":"app.icon","by":"Tailorbird","licence":"Not specified","files":[
+  {"path":"main.txt","size":4415,"sha256":"356b08b943e46a5c4be511238db1715ef23c5e333e57fa1f5517111dacbc5d9f"},
+  {"path":"app.icon","size":755,"sha256":"f38131ac5e1bfe96dee7f0aad3a132667c080f387395206f30779ff6e89aece3"}
+]}

@@ -31,7 +31,7 @@ fn main() {
     l[13] = service("taylor", ALLRIGHTS - DEVICES, 1 << 27, 1)
     l[11] = service("desk", ALLRIGHTS - DEVICES, 1 << 28, 1)
     l[14] = service("lamp", ALL | SERVES | STARTS | SEES, 1 << 28, 2)
-    l[15] = service("none", 0, 1 << 20, 2)
+    l[15] = service("shop", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | SERVES | STARTS | SEES | OPENING | 1 << 8 | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, 1 << 27, 2)
     for i in 0 .. 4 { launch(l[i]) }
     launch(l[6])
     # a desk, or only lines of text? That is a setting, so the files have to be there first
@@ -55,6 +55,8 @@ fn main() {
     d = nil
     if not private { d = read("/settings/start") }
     if kind(d) == 2 { if starts(d, "console") { l[11] = service("console", ALLRIGHTS, 1 << 27, 1) l[13] = service("none", 0, 1 << 20, 1) } }
+    # Start Shop after the file service is ready, before the desk.
+    launch(l[15])
     for i in 11 .. 14 { if l[i][NAME_] != "none" { launch(l[i]) } }
     loop { turn(l) }
 }

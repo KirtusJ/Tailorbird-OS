@@ -1,0 +1,4 @@
+{"index":1,"name":"tally","title":"Tally","version":"1.0","kind":"app","about":"Keep count with one key","more":"Press Space to add one or Down to subtract one. Undo the last change or reset to zero. Tally keeps the count in its own folder.","rights":"own","memory":64,"program":"main.txt","icon":"app.icon","by":"Tailorbird","licence":"Not specified","files":[
+  {"path":"main.txt","size":3566,"sha256":"648ea19672c272e5353bb20c9612d00636957a0308cbd87939a8af8a75cd1950"},
+  {"path":"app.icon","size":725,"sha256":"10899725c7d8b3b36d9c8fa2cc0417aa04b4dcc283c2316a06570a308a9221fc"}
+]}
