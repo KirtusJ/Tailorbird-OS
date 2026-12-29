@@ -20,6 +20,7 @@ const D_LOOK = 15       # what is in it: see lib/browse.txt
 const D_NAME = 16       # the name typed there
 const D_FOR = 17        # who asked: its token
 const D_SAVE = 18       # what for: see CHOOSE in lib/desk.txt
+const D_MACAW = 19      # process tokens for the eight picture recovery slots
 const D_KIDS = 20       # programs started from here: number, which one of the list
 const D_SURE = 21       # the file that is really to be replaced
 const HIGH = 32         # of the bar
@@ -84,6 +85,7 @@ fn main(why) {
     s[D_LISTED] = 0
     s[D_SURE] = ""
     s[D_KIDS] = bytes(128 * 16)
+    s[D_MACAW] = bytes(8 * 8)
     s[D_SETS] = bytes(16384)
     s[D_LONG] = 0
     s[D_NOTEEND] = 0
@@ -435,12 +437,58 @@ fn may_run(s, who) {
 fn kept_by(s, who, w, a) {
     k = s[D_KIDS]
     if get8(k, (who & 127) * 16) != who { return nil }
-    n = join("/settings/kept/", piece_of(app(s, get8(k, (who & 127) * 16 + 8)), 0), "")
+    name = piece_of(app(s, get8(k, (who & 127) * 16 + 8)), 0)
+    n = join("/settings/kept/", name)
+    if name == "macaw" { return macaw_kept(s, who, w, a) }
     if w == KEPT_ { return read(n) }
     if kind(a) != 2 { return nil }
     if len(a) > 65536 { return nil }
     return write(n, a)
 }
+# A missing file and a failed read both return nil. Facts come from the
+# directory, so an unreadable item must not be treated as an empty slot.
+fn macaw_read(n) {
+    info = ask(FILES | FACTS << 8, n, nil, nil)
+    p = read(n)
+    if kind(info) == 2 {
+        if len(info) != 17 or info[0] != A_FILE or kind(p) != 2 or len(p) != get8(info, 1) { return -2 }
+    }
+    return p
+}
+# Each window asks for its copy once at startup. A second window must never
+# replay or clear the first one's work. Prefer a leftover copy after a crash.
+# Slot zero keeps the original path. Application names cannot include a dot.
+fn macaw_kept(s, who, w, a) {
+    base = "/settings/kept/macaw"
+    slots = s[D_MACAW]
+    free = -1
+    for i in 0 .. 8 {
+        if get8(slots, i * 8) != who { continue }
+        n = macaw_path(base, i)
+        if w == KEPT_ {
+            p = macaw_read(n)
+            if kind(p) == 1 { set8(slots, i * 8, 0) }
+            return p
+        }
+        if kind(a) != 2 or len(a) > 65536 { return nil }
+        return write(n, a)
+    }
+    if w != KEPT_ { return -1 }
+    blocked = 0
+    for i in 0 .. 8 {
+        owner = get8(slots, i * 8)
+        if owner != 0 and get8(s[D_KIDS], (owner & 127) * 16) == owner { continue }
+        p = macaw_read(macaw_path(base, i))
+        if kind(p) == 1 { blocked = 1 continue }
+        if kind(p) == 2 and len(p) > 0 { set8(slots, i * 8, who) return p }
+        if free < 0 { free = i }
+    }
+    if blocked { return -2 }
+    if free < 0 { return -1 }
+    set8(slots, free * 8, who)
+    return nil
+}
+fn macaw_path(base, i) { if i == 0 { return base } return join(base, ".", decimal(i)) }
 # Every window is asked to close first, as if its cross was clicked: a program with something unsaved asks a person.
 # Whoever says it a second time means it
 fn leave(s, how) {

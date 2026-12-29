@@ -1,7 +1,7 @@
 # Made by tools/gather.txt of Macaw out of these files. Change them and not this:
 # core/base.txt,core/doc.txt,core/show.txt,core/adjust.txt,core/tools.txt,core/paint.txt,core/path.txt,core/letters.txt,core/filter.txt,core/move.txt,core/do.txt,core/act.txt,core/packing.txt,core/pixels_in.txt,core/pixels_out.txt,core/zip.txt,core/file.txt,app/state.txt,app/parts.txt,app/view.txt,app/panels.txt,app/menus.txt,app/cards.txt,app/hand.txt,app/taylor.txt,app/files.txt,app/main.txt
-use os,gui,draw,desk,words,screen,sprite,stall
-data MC_T = "a side has to be between 1 and 16384 pointsthere is not enough memory for a picture of this sizeBackgroundthere can be 64 layersthere is not enough memory for thisthis change is larger than what undo can holda layer can have 16384 points on each sidethere is no layerthis layer is text. `layer points` makes points of it, and then the words cannot be changed any morethis layer has no points: it changes what is below itthis layer is lockedthis layer is hiddenBrush\0Eraser\0Clone\0Fill\0Clear\0Clone\0Edge\0Gradient\0nothing is covered by thisthis place is outside of the picturenothing is selected any moreheadhheaglyflocahmtxcmapkernBlurSharpenGrainSquaresNeighboursit would get too largenothing would be left of itMovean adjustment is everywhere and cannot be movedan adjustment has no shapethere is nothing on this layerthe text became pointsthis font is not therethis text is too largethere is no layer below this onethe layer below is an adjustment. Merge that one firstMerge downFlattenCopy of the layerCropSizea layer would get too large1 0 0 1 0 0 0 -1 1 0 1 0 -1 0 0 -1 1 1 0 1 -1 0 0 1 -1 0 0 1 1 0 1 0 0 -1 0 1 Turn everythingCut away what lies outsidenothing lies outsidethere is no command `there is no picture yet. `new 800 600` makes oneColoursthis needs a width and a height: new 800 600the name of a filethere is no file `there is no layer with this numberthere is no layer with this name or number. The lowest is number 1one of: new copy cut delete up down top bottom pick name show hide hold free lock unlock firm loose merge flatten mask unmask pointsNew layer\0\0Delete layer\0Layer up\0Layer down\0Layer to the top\0Layer to the bottom\0\0Name\0Show layer\0Hide layer\0Hold to the layer below\0Let go\0Lock\0Unlock\0Keep opacity\0Free opacity\0\0\0Mask\0Mask away\0Text to points\0a picture keeps at least one layerthis layer is no textone of: all none invert box oval path like grow shrink soft layerSelectionnothing is selected, or all of it: that is the same herex y width heightthis path cannot be readhow many pointsnothing would be left of the selectionan adjustment has no pointsa colour, like #d7263d or redfill, edge or bothone of: hard opacity flow space round angle square smooth near soft all select font ends build way` is not known herea place: bucket x yBucketplaces: x y x y ...only numbers belong into a strokefrom where to where: ramp x y x y colour colourinside` is no coloura gradient needs two places that are apartx y and how far it is from the middle to the edgetwo places or more: x y x ythis path cannot be read. It is written as in SVG: \"M 10 10 L 90 90 Z\"wide` is not known here. Behind a shape can stand a colour, `edge`, `only`, `wide`Shapex y, how far out its corners are, and how many: shape 100 100 50 5. A star has a fifth number: how far out its inner corners are, in hundredthsa place and words: text 40 80 \"Hello\" 32a text can have 284 bytes. Longer ones need more than one layer` is not known here. Words with spaces stand between \"how far: move 10 -5this is too farthe whole picture turns by 90, 180 or 270 degreesdegrees, and `all` for the whole picturehundredths: stretch 150, or stretch 150 80Stretchacrossacross or downMirrora size: size 50%where the picture stands: left right top bottom middleFramehow wide, in points: blur 4greyhow large the squares are: squares 8Shadowthe shadow would get too largeEnamelOutlinehow many steps: steps 4two colours: tone navy ivoryplaces from left to right: curve 64 40 192 220a curve goes through at most four places between its endsone of: invert grey light hue levels curve steps border tone warmAdjustmentthere is nothing to undo\0there is nothing to do again\0Opacity\0How it meets\0hundredths: opacity 60one of: normal multiply screen overlay darken lighten dodge burn hard soft difference exclusion hue saturation color luminosity plusthere is no such file, or it cannot be used from herethis is no TrueType font\nselected points\0text\0adjustment\0, opacity , hidden, holds to the one below, locked, with a mask, worked onfiles are for the person onlyonly the person goes backthere is a picture already. `size` and `frame` change itat most 4096 points on a sidea disc needs x, y and how large it isthis shape cannot be read0123456789abcdefthere are no commands in this file lines could not be done. The first:     \xff\xc0\0\x11\x08    \x03\x01\x11\0\x02\x11\x01\x03\x11\x01\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0\xff\xdb\0C\0\xff\xdb\0C\x01\xff\xda\0\x0c\x03\x01\0\x02\x11\x03\x11\0?\0.ora.png.jpg.jpeg.bmpthe name has to end with .ora, .png, .jpg or .bmpthe name of the file is missingthe file could not be written.macaw.shapesmergedimage.pngthis file has no picture that can be placedPlacethere is no room for another layermimetypeimage/openraster<?xml version='1.0' encoding='UTF-8'?>\n<image version=\"0.0.5\" w=\"\" h=\"\">\n<stack>\nstack.xml</stack>\n</image>\nmacaw/layers.txtparts of this picture lie outside of its frame. They are in the file, too. `trim` cuts them awaysrc-atop<layer name=\"\" src=\"data/layer.png\" x=\"\" y=\"\" opacity=\"\" visibility=\"hidden\0visible\0\" composite-op=\"svg:\"/>\n&amp;\0&lt;\0&gt;\0&quot;\0 \0Thumbnails/thumbnail.pngmacaw/wholemacaw/maskmacaw 1 \" \"\"\nthis archive is no OpenRaster picture, or it is damagedthe list of layers is damagedthe layers cannot be read!---->amp\0lt\0gt\0quot\0apos\0&<>\"'<!--there are too many groups inside of each otherthere can be 64 layers, and this picture has morethis picture has no layersthe groups of this picture were taken aparta layer has no filethe file of a layer is missing or damagedthis did not workground pen draw brush hard flow space round angle square smooth near soft all select font ends build way set opacity new 24 24 nonepen 1 #eceae3draw fillicon MacawNew picture ...?newOpen ...!openor ask Taylor for one: Ctrl T (). ToleranceSoft edgeAll layersFades to nothingCancelDrag the new frameHardnessFlowSmoothingPixelsClick: the edge takes the colour MiBLayers\0History\0Swap#rrggbbThis is no colour. They look like #d7263d\xe2\x86\xb3\0T \0~ \0layer show \0layer hide \0layer pick layer unmaskA new layer\0A copy of this layer\0This layer goes up\0This layer goes down\0This layer and the one below become one\0A mask from the selection. Again: it goes away\0This layer goes away\0The beginningAs far back as there is roomThere was no more room for going back furtherredoWithout a name \xe2\x80\xa2Shift Ctrl +Ctrl Y!redoThe name of this layerlayer name A commandkeysaboutKeysThere is no picture yet white\0 none\0 black\0 @c\0Apply\0Create\0Done\0Do it\0White\0Clear\0Black\0Colour\0Not saved yetThere are changes that are in no file.Throw awaySaveCloseSize,1,2000,48;Turn,-180,180,0;Lines %,10,400,120;\\nleft\0middle\0right\0 turn Type here. \\n is a new lineSans\0Bold\0Mono\0Serif\0Left\0Middle\0Right\0Taylor is painting. Stop her first, or waitFrom here. Now paint somewhere elseselect like First Ctrl and click: where fromline  wide straight\0round\0mirrored\0 5 45select box select noneselect path \"Merasestroke clone move -move 0 -Brush Opacity The hand holds the picture. Space lets go!zoomin!zoomoutcrop taylor/rest0\0work0\0work1\0work2\0work3\0done0\0.spriteThe picture now:\n\nWhat I want: \x1eThere is no model I could ask. Settings, Models has a place for one.The model was not asked: her answer was too longsay Everything else was done. These lines did not work:\n\nSend only what is still missing.It ended early: Done.\0There was no command in the answer.\0you stopped itSay what you want to see. I paint it with commands, and you can change every part of it afterwards.Painting.  commands so fara lighthouse at night, with a warm light\0now make it stormy\0AskClose\0Keep\0Take it back/pictures/saveasexportclose!quitpastescriptThis file cannot be read/pictures/Picture.oraLayers need a file that ends with .oraSaved as .ora\0.png\0.jpg\0.jpeg\0.bmp\0/pictures/Picture.pngAn adjustment has no points to copyThere is nothing here to copyCopiedThere is no picture among what was copiedPastedNothing was done yet/pictures/Picture.macawThe commands are in this fileThe file could not be writtenmacaw copy\nThis work has become too long for a copy. Please save itWork that was not finishedMacaw was stopped while something was not saved. It can be brought back. had changes that were not saved. Choose the file again, and they come back.Bring it backHere it is againHere it is again, but not all of it: commands that did not work, macaw/rodrick.pngsans\0bold\0mono\0serif\0!closeThere is nothing to undoThere is nothing to do againfullfitNo filter was used yet"
+use os,gui,draw,desk,words,screen,sprite,stall,sha
+data MC_T = "a side has to be between 1 and 16384 pointsthere is not enough memory for a picture of this sizeBackgroundthere can be 64 layersthere is not enough memory for thisthis change is larger than what undo can holda layer can have 16384 points on each sidethere is no layerthis layer is text. `layer points` makes points of it, and then the words cannot be changed any morethis layer has no points: it changes what is below itthis layer is lockedthis layer is hiddenBrush\0Eraser\0Clone\0Fill\0Clear\0Clone\0Edge\0Gradient\0nothing is covered by thisthis place is outside of the picturenothing is selected any moreheadhheaglyflocahmtxcmapkernBlurSharpenGrainSquaresNeighboursit would get too largenothing would be left of itMovean adjustment is everywhere and cannot be movedan adjustment has no shapethere is nothing on this layerthe text became pointsthis font is not therethis text is too largethere is no layer below this onethe layer below is an adjustment. Merge that one firstMerge downFlattenCopy of the layerCropSizea layer would get too large1 0 0 1 0 0 0 -1 1 0 1 0 -1 0 0 -1 1 1 0 1 -1 0 0 1 -1 0 0 1 1 0 1 0 0 -1 0 1 Turn everythingCut away what lies outsidenothing lies outsidethere is no command `there is no picture yet. `new 800 600` makes oneColoursthis needs a width and a height: new 800 600the name of a filethere is no file `there is no layer with this numberthere is no layer with this name or number. The lowest is number 1one of: new copy cut delete up down top bottom pick name show hide hold free lock unlock firm loose merge flatten mask unmask pointsNew layer\0\0Delete layer\0Layer up\0Layer down\0Layer to the top\0Layer to the bottom\0\0Name\0Show layer\0Hide layer\0Hold to the layer below\0Let go\0Lock\0Unlock\0Keep opacity\0Free opacity\0\0\0Mask\0Mask away\0Text to points\0a picture keeps at least one layerthis layer is no textone of: all none invert box oval path like grow shrink soft layerSelectionnothing is selected, or all of it: that is the same herex y width heightthis path cannot be readhow many pointsnothing would be left of the selectionan adjustment has no pointsa colour, like #d7263d or redfill, edge or bothone of: hard opacity flow space round angle square smooth near soft all select font ends build way` is not known herea place: bucket x yBucketplaces: x y x y ...only numbers belong into a strokefrom where to where: ramp x y x y colour colourinside` is no coloura gradient needs two places that are apartx y and how far it is from the middle to the edgetwo places or more: x y x ythis path cannot be read. It is written as in SVG: \"M 10 10 L 90 90 Z\"wide` is not known here. Behind a shape can stand a colour, `edge`, `only`, `wide`Shapex y, how far out its corners are, and how many: shape 100 100 50 5. A star has a fifth number: how far out its inner corners are, in hundredthsa place and words: text 40 80 \"Hello\" 32a text can have 284 bytes. Longer ones need more than one layer` is not known here. Words with spaces stand between \"how far: move 10 -5this is too farthe whole picture turns by 90, 180 or 270 degreesdegrees, and `all` for the whole picturehundredths: stretch 150, or stretch 150 80Stretchacrossacross or downMirrora size: size 50%where the picture stands: left right top bottom middleFramehow wide, in points: blur 4greyhow large the squares are: squares 8Shadowthe shadow would get too largeEnamelOutlinehow many steps: steps 4two colours: tone navy ivoryplaces from left to right: curve 64 40 192 220a curve goes through at most four places between its endsone of: invert grey light hue levels curve steps border tone warmAdjustmentthere is nothing to undo\0there is nothing to do again\0Opacity\0How it meets\0hundredths: opacity 60one of: normal multiply screen overlay darken lighten dodge burn hard soft difference exclusion hue saturation color luminosity plusthere is no such file, or it cannot be used from herethis is no TrueType font\nselected points\0text\0adjustment\0, opacity , hidden, holds to the one below, locked, with a mask, worked onfiles are for the person onlyonly the person goes backthere is a picture already. `size` and `frame` change itat most 4096 points on a sidea disc needs x, y and how large it isthis shape cannot be read0123456789abcdefthere are no commands in this file lines could not be done. The first:     \xff\xc0\0\x11\x08    \x03\x01\x11\0\x02\x11\x01\x03\x11\x01\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0\xff\xdb\0C\0\xff\xdb\0C\x01\xff\xda\0\x0c\x03\x01\0\x02\x11\x03\x11\0?\0.ora.png.jpg.jpeg.bmpthe name has to end with .ora, .png, .jpg or .bmpthe name of the file is missingthe file could not be written.macaw.shapesmergedimage.pngthis file has no picture that can be placedPlacethere is no room for another layermimetypeimage/openraster<?xml version='1.0' encoding='UTF-8'?>\n<image version=\"0.0.5\" w=\"\" h=\"\">\n<stack>\nstack.xml</stack>\n</image>\nmacaw/layers.txtparts of this picture lie outside of its frame. They are in the file, too. `trim` cuts them awaysrc-atop<layer name=\"\" src=\"data/layer.png\" x=\"\" y=\"\" opacity=\"\" visibility=\"hidden\0visible\0\" composite-op=\"svg:\"/>\n&amp;\0&lt;\0&gt;\0&quot;\0 \0Thumbnails/thumbnail.pngmacaw/wholemacaw/maskmacaw 1 \" \"\"\nthis archive is no OpenRaster picture, or it is damagedthe list of layers is damagedthe layers cannot be read!---->amp\0lt\0gt\0quot\0apos\0&<>\"'<!--there are too many groups inside of each otherthere can be 64 layers, and this picture has morethis picture has no layersthe groups of this picture were taken aparta layer has no filethe file of a layer is missing or damagedthis did not workground pen draw brush hard flow space round angle square smooth near soft all select font ends build way set opacity new 24 24 nonepen 1 #eceae3draw fillicon MacawNew picture ...?newOpen ...!openor ask Taylor for one: Ctrl T (). ToleranceSoft edgeAll layersFades to nothingCancelDrag the new frameHardnessFlowSmoothingPixelsClick: the edge takes the colour MiBLayers\0History\0Swap#rrggbbThis is no colour. They look like #d7263d\xe2\x86\xb3\0T \0~ \0layer show \0layer hide \0layer pick layer unmaskA new layer\0A copy of this layer\0This layer goes up\0This layer goes down\0This layer and the one below become one\0A mask from the selection. Again: it goes away\0This layer goes away\0The beginningAs far back as there is roomThere was no more room for going back furtherredoWithout a name \xe2\x80\xa2Shift Ctrl +Ctrl Y!redoThe name of this layerlayer name A commandkeysaboutKeysThere is no picture yet white\0 none\0 black\0 @c\0Apply\0Create\0Done\0Do it\0White\0Clear\0Black\0Colour\0Not saved yetThere are changes that are in no file.Throw awaySaveCloseSize,1,2000,48;Turn,-180,180,0;Lines %,10,400,120;\\nleft\0middle\0right\0 turn Type here. \\n is a new lineSans\0Bold\0Mono\0Serif\0Left\0Middle\0Right\0Taylor is painting. Stop her first, or waitFrom here. Now paint somewhere elseselect like First Ctrl and click: where fromline  wide straight\0round\0mirrored\0 5 45select box select noneselect path \"Merasestroke clone move -move 0 -Brush Opacity The hand holds the picture. Space lets go!zoomin!zoomoutcrop taylor/rest0\0work0\0work1\0work2\0work3\0done0\0.spriteThe picture now:\n\nWhat I want: \x1eThere is no model I could ask. Settings, Models has a place for one.The model was not asked: her answer was too longsay Everything else was done. These lines did not work:\n\nSend only what is still missing.It ended early: Done.\0There was no command in the answer.\0you stopped itSay what you want to see. I paint it with commands, and you can change every part of it afterwards.Painting.  commands so fara lighthouse at night, with a warm light\0now make it stormy\0AskClose\0Keep\0Take it back!replace/pictures/saveasexportclose!quitpastescriptUse Ctrl S to save the picture or Ctrl E to export it.This file cannot be readThis file has changed. Choose the original copy./pictures/Picture.oraSave as .ora to keep layers. Ctrl E exports a flat picture.Choose the picture again with Save as (Ctrl Shift S).The file changed. Use Save as with another name.The file could not be written.Could not verify the file. Keep this window open.Saved as Exported a copy to .ora\0.png\0.jpg\0.jpeg\0.bmp\0/pictures/Picture.pngChoose a separate PNG, JPEG or BMP file for the export.An adjustment has no points to copyThere is nothing here to copyCopiedThere is no picture among what was copiedPastedNothing was done yet/pictures/Picture.macawChoose a separate .macaw file for the commands.The commands are in this fileNew edits cannot be recovered. Save the picture now.Recovery copy failed. Save now. Macaw will retry.An older recovery copy could not be removed.macaw copy\nCannot read a recovery copy. Save often in this window.All recovery slots are busy. Save often in this window.Damaged recovery copy kept. Save often in this window.Work that was not finishedBring back the last recovery copy? Later edits may be missing.Choose the original file to recover earlier edits: Older, unverified copy. Bring it backChoose the original file. The recovery copy is still here.No picture recovered. The copy is still here.Unverified recovery. Check it and save under a new name.Recovered a checkpoint. Check it and save.macaw/rodrick.pngsans\0bold\0mono\0serif\0!closeThere is nothing to undoThere is nothing to do againfullfitNo filter was used yet"
 fn mc_box(x, y, w, h) { if w < 1 or h < 1 { return 0 } return (x & 0xffff) | (y & 0xffff) << 16 | w << 32 | h << 48 }
 fn mc_x(b) { return sar(b << 48, 48) }
 fn mc_y(b) { return sar(b << 32, 48) }
@@ -5735,7 +5735,10 @@ const mc_W_WHOLE = 48
 const mc_W_BASE = 49
 const mc_W_BIRD = 50
 const mc_W_TRYING = 51
-const mc_W_COUNT = 52
+const mc_W_FILE_HASH = 52
+const mc_W_PENDING = 53
+const mc_W_BLOCKED = 54
+const mc_W_COUNT = 55
 const mc_U_MOVE = 0
 const mc_U_BOX = 1
 const mc_U_LASSO = 2
@@ -5794,6 +5797,7 @@ fn ma_hex(c) { h = MC_T[4195 : 4211] o = bytes(7) o[0] = '#' for i in 0 .. 6 { o
 fn ma_do(s, l) {
     m = s[mc_W_M]
     ma_untry(s)
+    if mc_verb(mc_word(mc_line(l))) == mc_V_SAVE { return ma_file_command(s) }
     ma_log_tools(s)
     ok = mc_do(m, l)
     ma_told(s, ok)
@@ -5847,7 +5851,7 @@ fn ma_four(n) { t = decimal(10000 + n) return t[1 : 5] }
 fn ma_log(s, l) {
     b = s[mc_W_LOG]
     n = s[mc_W_LOGGED]
-    if n + len(l) + 1 > len(b) { if len(l) * 2 > len(b) { return 0 } k = find(b, 10, len(b) / 2) + 1 if k < n { t = join(b[k : n]) paste(b, 0, t) n -= k } else { n = 0 } }
+    if n + len(l) + 1 > len(b) { ma_no_copy(s) if len(l) * 2 > len(b) { return 0 } k = find(b, 10, len(b) / 2) + 1 if k < n { t = join(b[k : n]) paste(b, 0, t) n -= k } else { n = 0 } }
     paste(b, n, l)
     b[n + len(l)] = 10
     s[mc_W_LOGGED] = n + len(l) + 1
@@ -6766,7 +6770,7 @@ fn ma_card_does(s, l) {
     ma_card_gone(s)
 }
 fn ma_new_asked(s, t) { if ma_changed(s) and mc_width(s[mc_W_M]) > 0 { ma_sure(s, join(MC_T[4626 : 4627], t)) } else { ma_new(s, t) } }
-fn ma_new(s, t) { ma_untry(s) m = s[mc_W_M] ok = mc_do(m, t) ma_told(s, ok) if ok { ma_begun(s, nil) ma_log_tools(s) ma_log(s, t) s[mc_W_NAME] = nil m[mc_M_CLEAN] = m[mc_M_AT] ma_fit(s) } }
+fn ma_new(s, t) { ma_untry(s) m = s[mc_W_M] ok = mc_do(m, t) ma_told(s, ok) if ok { ma_copy_gone(s) ma_begun(s, nil) ma_log_tools(s) ma_log(s, t) ma_unnamed(s) m[mc_M_CLEAN] = m[mc_M_AT] ma_fit(s) } }
 data MA_SIZES = "1280 800\0" "1920 1080\0" "1080 1080\0" "512 512\0" "64 64\0" "2480 3508\0"
 data MA_SIZENAMES = "Desk\0Screen\0Square\0Icon\0Tiny\0A4\0"
 fn ma_new_fields(s, l, x, y) {
@@ -6782,7 +6786,7 @@ fn ma_card_asks(s, l, b) {
     left(g[G_C], box(bx(b) + 16, by(b) + 42, 10, 30), MC_T[6377 : 6415], mc_Z_INK)
     y = by(b) + bh(b) - 42
     r = bx(b) + bw(b) - 16
-    if ma_button(g, box(r - 388, y, 130, 28), MC_T[6415 : 6425], 0) { ma_card_gone(s) s[mc_W_M][mc_M_CLEAN] = s[mc_W_M][mc_M_AT] ma_act(s, l[mc_C_THEN]) return 0 }
+    if ma_button(g, box(r - 388, y, 130, 28), MC_T[6415 : 6425], 0) { ma_card_gone(s) ma_act(s, l[mc_C_THEN]) return 0 }
     if ma_button(g, box(r - 190, y, 90, 28), MC_T[5690 : 5696], 0) or key(g, K_ESC) { ma_card_gone(s) return 0 }
     if ma_button(g, box(r - 92, y, 92, 28), MC_T[6425 : 6429], 1) or key(g, K_ENTER) { ma_card_gone(s) if ma_save(s, 0) { ma_act(s, l[mc_C_THEN]) } }
 }
@@ -7405,29 +7409,43 @@ fn ma_taylor_last(s, t, b) {
 fn mc_here_read(f) { return nil }
 fn mc_here_write(f, b) { r = write(f, b) return kind(r) == 1 and r == 1 }
 fn ma_act_file(s, w) {
-    if w == MC_T[4603 : 4607] { n = ma_asked(0, MC_T[7451 : 7461]) if kind(n) == 2 { if ma_changed(s) { ma_sure(s, MC_T[5607 : 5612]) } else { ma_open(s, n) } } return 1 }
-    if w == MC_T[541 : 546] { n = ma_asked(0, MC_T[7451 : 7461]) if kind(n) == 2 { ma_place_in(s, n) } return 1 }
+    if w == MC_T[4603 : 4607] and ma_changed(s) { ma_sure(s, MC_T[7451 : 7459]) return 1 }
+    if w == MC_T[4603 : 4607] or w == MC_T[7452 : 7459] {
+        n = ma_asked(0, MC_T[7459 : 7469])
+        if kind(n) == 2 { if ma_open(s, n) { ma_copy_gone(s) } }
+        return 1
+    }
+    if w == MC_T[541 : 546] { n = ma_asked(0, MC_T[7459 : 7469]) if kind(n) == 2 { ma_place_in(s, n) } return 1 }
     if w == MC_T[6368 : 6372] { ma_save(s, 0) return 1 }
-    if w == MC_T[7461 : 7467] { ma_save(s, 1) return 1 }
-    if w == MC_T[7467 : 7473] { ma_export(s) return 1 }
-    if w == MC_T[7473 : 7478] { if ma_changed(s) and mc_width(s[mc_W_M]) > 0 { ma_sure(s, MC_T[7478 : 7483]) } else { ma_copy_gone(s) s[mc_W_GO] = 0 } return 1 }
-    if w == MC_T[7479 : 7483] { ma_copy_gone(s) s[mc_W_GO] = 0 return 1 }
+    if w == MC_T[7469 : 7475] { ma_save(s, 1) return 1 }
+    if w == MC_T[7475 : 7481] { ma_export(s) return 1 }
+    if w == MC_T[7481 : 7486] {
+        if ma_recovery_card(s) { s[mc_W_GO] = 0 return 1 }
+        if ma_changed(s) and mc_width(s[mc_W_M]) > 0 { ma_sure(s, MC_T[7486 : 7491]) } else { ma_copy_gone(s) s[mc_W_GO] = 0 } return 1 }
+    if w == MC_T[7487 : 7491] { ma_copy_gone(s) s[mc_W_GO] = 0 return 1 }
     if w == MC_T[1445 : 1449] { ma_copy(s) return 1 }
-    if w == MC_T[7483 : 7488] { ma_paste(s) return 1 }
-    if w == MC_T[7488 : 7494] { ma_script(s) return 1 }
+    if w == MC_T[7491 : 7496] { ma_paste(s) return 1 }
+    if w == MC_T[7496 : 7502] { ma_script(s) return 1 }
     return 0
 }
 fn ma_asked(how, name) { return ask(DESK | CHOOSE << 8, how, name, nil) }
-fn ma_open(s, name) {
+fn ma_problem(s, t) { ma_say(s, t) s[mc_W_BAD] = 1 s[mc_W_ALL] = 1 return 0 }
+fn ma_file_command(s) { return ma_problem(s, MC_T[7502 : 7556]) }
+fn ma_unnamed(s) { s[mc_W_NAME] = nil s[mc_W_FILE_HASH] = nil ask(DESK | HOLDS << 8, nil, nil, nil) }
+fn ma_open(s, name) { return ma_open_checked(s, name, nil) }
+fn ma_open_checked(s, name, expected) {
     ma_untry(s)
     b = read(name)
-    if kind(b) != 2 { ma_say(s, MC_T[7494 : 7518]) s[mc_W_BAD] = 1 return 0 }
+    if kind(b) != 2 { ma_say(s, MC_T[7556 : 7580]) s[mc_W_BAD] = 1 return 0 }
+    digest = sha256(b)
+    if kind(expected) == 2 and digest != expected { return ma_problem(s, MC_T[7580 : 7628]) }
     m = s[mc_W_M]
     m[mc_M_WHY] = nil m[mc_M_SAYS] = nil
     ok = mc_open_file(m, b, name)
     ma_told(s, ok)
     if not ok { return 0 }
     ma_name_is(s, name)
+    s[mc_W_FILE_HASH] = digest
     m[mc_M_CLEAN] = m[mc_M_AT]
     ma_begun(s, name)
     ma_fit(s)
@@ -7438,21 +7456,31 @@ fn ma_place_in(s, name) {
     if mc_width(s[mc_W_M]) == 0 { return ma_open(s, name) }
     ma_untry(s)
     b = read(name)
-    if kind(b) != 2 { ma_say(s, MC_T[7494 : 7518]) s[mc_W_BAD] = 1 return 0 }
-    ma_no_copy(s)
-    ma_told(s, mc_place_file(s[mc_W_M], b, name))
+    if kind(b) != 2 { ma_say(s, MC_T[7556 : 7580]) s[mc_W_BAD] = 1 return 0 }
+    ok = mc_place_file(s[mc_W_M], b, name)
+    ma_told(s, ok)
+    if ok { ma_no_copy(s) }
 }
 fn ma_save(s, other) {
     if mc_width(s[mc_W_M]) == 0 { return 1 }
     ma_untry(s)
     n = s[mc_W_NAME]
     m = s[mc_W_M]
-    if kind(n) != 2 { other = 1 n = MC_T[7518 : 7539] }
-    if not other and not mc_keeps_layers(n) and mc_layers(m) > 1 { other = 1 n = join(ma_without_end(n), MC_T[4349 : 4353]) ma_say(s, MC_T[7539 : 7577]) }
+    if kind(n) != 2 { other = 1 n = MC_T[7628 : 7649] }
+    if not mc_keeps_layers(n) { other = 1 n = join(ma_without_end(n), MC_T[4349 : 4353]) }
     if other { n = ma_name_asked(n, MC_T[4349 : 4353]) if kind(n) != 2 { return 0 } }
-    ok = ma_write(s, n)
-    if ok { ma_name_is(s, n) m[mc_M_CLEAN] = m[mc_M_AT] ma_copy_gone(s) ma_since_saved(s, n) }
-    return ok
+    if not mc_keeps_layers(n) { return ma_problem(s, MC_T[7649 : 7708]) }
+    if kind(s[mc_W_NAME]) == 2 and n == s[mc_W_NAME] {
+        old = read(n)
+        if kind(old) != 2 { return ma_problem(s, MC_T[7708 : 7761]) }
+        if sha256(old) != s[mc_W_FILE_HASH] { return ma_problem(s, MC_T[7761 : 7809]) }
+    }
+    if not ma_write(s, n, 1) { return 0 }
+    ma_name_is(s, n)
+    m[mc_M_CLEAN] = m[mc_M_AT]
+    ma_copy_gone(s)
+    ma_since_saved(s, n)
+    return 1
 }
 fn ma_since_saved(s, n) {
     if s[mc_W_WHOLE] and kind(s[mc_W_BASE]) != 2 and s[mc_W_LOGGED] < 32768 { return 0 }
@@ -7461,13 +7489,20 @@ fn ma_since_saved(s, n) {
     if mc_d(s[mc_W_M], mc_D_SEL) != 0 { ma_no_copy(s) }
 }
 fn ma_undone(s) { ma_log(s, MC_T[195 : 199]) if s[mc_W_M][mc_M_AT] < s[mc_W_SINCE] { ma_no_copy(s) } }
-fn ma_write(s, n) {
+fn ma_write(s, n, project) {
     m = s[mc_W_M]
     m[mc_M_WHY] = nil m[mc_M_SAYS] = nil
-    ok = mc_write(m, n)
-    ma_told(s, ok)
-    if ok and kind(m[mc_M_SAYS]) != 2 { ma_say(s, join(MC_T[7577 : 7586], n)) }
-    return ok
+    b = mc_as_file(m, n)
+    if kind(b) != 2 { ma_told(s, 0) return 0 }
+    if not mc_here_write(n, b) { return ma_problem(s, MC_T[7809 : 7839]) }
+    check = read(n)
+    if kind(check) != 2 or check != b { return ma_problem(s, MC_T[7839 : 7888]) }
+    ma_told(s, 1)
+    if project {
+        s[mc_W_FILE_HASH] = sha256(b)
+        if kind(m[mc_M_SAYS]) != 2 { ma_say(s, join(MC_T[7888 : 7897], n)) }
+    } else { ma_say(s, join(MC_T[7897 : 7916], n)) }
+    return 1
 }
 fn ma_without_end(n) { e = len(n) for i in 0 .. len(n) { if n[i] == '.' { e = i } if n[i] == '/' { e = len(n) } } return n[0 : e] }
 fn ma_name_asked(n, end) {
@@ -7478,25 +7513,26 @@ fn ma_name_asked(n, end) {
         n = join(ma_without_end(n), end)
     }
 }
-fn ma_has_end(n) { for i in 0 .. 5 { if mc_ends(n, mc_nth(MC_T[7586 : 7612], i)) { return 1 } } return 0 }
+fn ma_has_end(n) { for i in 0 .. 5 { if mc_ends(n, mc_nth(MC_T[7916 : 7942], i)) { return 1 } } return 0 }
 fn ma_export(s) {
     if mc_width(s[mc_W_M]) == 0 { return 0 }
     ma_untry(s)
-    n = MC_T[7612 : 7633]
+    n = MC_T[7942 : 7963]
     if kind(s[mc_W_NAME]) == 2 { n = join(ma_without_end(s[mc_W_NAME]), MC_T[4353 : 4357]) }
     n = ma_name_asked(n, MC_T[4353 : 4357])
     if kind(n) != 2 { return 0 }
-    ma_write(s, n)
+    if (kind(s[mc_W_NAME]) == 2 and n == s[mc_W_NAME]) or mc_keeps_layers(n) { return ma_problem(s, MC_T[7963 : 8018]) }
+    ma_write(s, n, 0)
 }
 fn ma_copy(s) {
     m = s[mc_W_M]
     ma_untry(s)
     if mc_width(m) == 0 { return 0 }
     i = mc_now(m)
-    if mc_l(m, i, mc_L_KIND) == mc_K_ADJUST { ma_say(s, MC_T[7633 : 7668]) s[mc_W_BAD] = 1 return 0 }
+    if mc_l(m, i, mc_L_KIND) == mc_K_ADJUST { ma_say(s, MC_T[8018 : 8053]) s[mc_W_BAD] = 1 return 0 }
     b = mc_common(mc_place_of(m, i), mc_all(m))
     if mc_d(m, mc_D_SEL) != 0 and b != 0 { b = mc_common(b, mc_cover_box(m, mc_d(m, mc_D_SEL))) }
-    if b == 0 { ma_say(s, MC_T[7668 : 7697]) return 0 }
+    if b == 0 { ma_say(s, MC_T[8053 : 8082]) return 0 }
     p = bytes(mc_w(b) * mc_h(b) * 4)
     w = mc_w(b)
     c = bytes(w)
@@ -7506,23 +7542,30 @@ fn ma_copy(s) {
         if mc_d(m, mc_D_SEL) != 0 { mc_sel_on_row(m, c, mc_y(b) + y, mc_x(b)) host(5, "mc_fade", p[y * w * 4 : y * w * 4 + w * 4], c, 255) }
     }
     ask(SCREEN | COPY << 8, mc_png(p, w, mc_h(b), 1), nil, nil)
-    ma_say(s, MC_T[7697 : 7703])
+    ma_say(s, MC_T[8082 : 8088])
 }
 fn ma_paste(s) {
     b = ask(SCREEN | PASTE << 8, nil, nil, nil)
     if kind(b) != 2 { return 0 }
     m = s[mc_W_M]
-    if len(b) < 24 or mc_read_size(b) == 0 { ma_say(s, MC_T[7703 : 7744]) return 0 }
+    if len(b) < 24 or mc_read_size(b) == 0 { ma_say(s, MC_T[8088 : 8129]) return 0 }
     ma_untry(s)
-    if mc_width(m) == 0 { ma_told(s, mc_open_file(m, b, MC_T[7744 : 7750])) ma_begun(s, nil) ma_no_copy(s) ma_fit(s) return 0 }
-    ma_no_copy(s)
-    ma_told(s, mc_place_file(m, b, MC_T[7744 : 7750]))
+    if mc_width(m) == 0 {
+        ok = mc_open_file(m, b, MC_T[8129 : 8135])
+        ma_told(s, ok)
+        if ok { ma_begun(s, nil) ma_unnamed(s) m[mc_M_CLEAN] = -1 ma_no_copy(s) ma_fit(s) }
+        return 0
+    }
+    ok = mc_place_file(m, b, MC_T[8129 : 8135])
+    ma_told(s, ok)
+    if ok { ma_no_copy(s) }
 }
 fn ma_script(s) {
-    if s[mc_W_LOGGED] == 0 { ma_say(s, MC_T[7750 : 7770]) return 0 }
-    n = ma_asked(1, MC_T[7770 : 7793])
+    if s[mc_W_LOGGED] == 0 { ma_say(s, MC_T[8135 : 8155]) return 0 }
+    n = ma_asked(1, MC_T[8155 : 8178])
     if kind(n) != 2 { return 0 }
-    if mc_here_write(n, s[mc_W_LOG][0 : s[mc_W_LOGGED]]) { ma_say(s, MC_T[7793 : 7822]) } else { ma_say(s, MC_T[7822 : 7851]) }
+    if (kind(s[mc_W_NAME]) == 2 and n == s[mc_W_NAME]) or not mc_ends(n, MC_T[4479 : 4485]) { return ma_problem(s, MC_T[8178 : 8225]) }
+    if mc_here_write(n, s[mc_W_LOG][0 : s[mc_W_LOGGED]]) { ma_say(s, MC_T[8225 : 8254]) } else { ma_say(s, MC_T[7809 : 7838]) }
 }
 fn ma_begun(s, base) {
     s[mc_W_LOGGED] = 0
@@ -7534,31 +7577,62 @@ fn ma_begun(s, base) {
     for i in 0 .. mc_T_MANY { set8(o, i * 8, -1) }
     s[mc_W_COPIED] = -1
 }
-fn ma_no_copy(s) { if s[mc_W_WHOLE] { s[mc_W_WHOLE] = 0 ask(DESK | KEEP << 8, "", nil, nil) } }
+fn ma_no_copy(s) {
+    if not s[mc_W_WHOLE] { return 0 }
+    s[mc_W_WHOLE] = 0
+    return ma_problem(s, MC_T[8254 : 8306])
+}
+fn ma_recovery_card(s) { return kind(s[mc_W_CARD]) == 3 and s[mc_W_CARD][mc_C_KIND] == 7 }
+fn ma_view_stamp(m) { return sha256(join(mc_own_lines(m), sha256(mc_shown(m)))) }
+data MA_COPY2 = "macaw two!\n"
 fn ma_copy_made(s) {
     s[mc_W_COPY] = now()
-    if not ma_changed(s) or not s[mc_W_WHOLE] or s[mc_W_COPIED] == s[mc_W_LOGGED] or mc_width(s[mc_W_M]) == 0 { return 0 }
-    s[mc_W_COPIED] = s[mc_W_LOGGED]
+    if s[mc_W_BLOCKED] or ma_recovery_card(s) or s[mc_W_TRIED] or s[mc_W_HAND] != mc_J_NOTHING { return 0 }
+    if mc_width(s[mc_W_M]) == 0 { return 0 }
+    if not ma_changed(s) { return ma_copy_gone(s) }
+    if not s[mc_W_WHOLE] or s[mc_W_COPIED] == s[mc_W_LOGGED] or s[mc_W_LOGGED] == 0 { return 0 }
     b = MC_T[1052 : 1053]
-    if kind(s[mc_W_BASE]) == 2 { b = s[mc_W_BASE] }
-    t = join(MC_T[7851 : 7862], b, MC_T[3887 : 3888], s[mc_W_LOG][0 : s[mc_W_LOGGED]])
+    digest = bytes(32)
+    if kind(s[mc_W_BASE]) == 2 { b = s[mc_W_BASE] digest = s[mc_W_FILE_HASH] }
+    header = join(MA_COPY2, b, MC_T[3887 : 3888])
+    t = join(header, digest, ma_view_stamp(s[mc_W_M]), s[mc_W_LOG][0 : s[mc_W_LOGGED]])
     n = bytes(4)
     set4(n, 0, len(t))
     p = join(n, mc_packed(t))
-    if len(p) > 65000 { ma_no_copy(s) ma_say(s, MC_T[7862 : 7918]) s[mc_W_ALL] = 1 return 0 }
-    ask(DESK | KEEP << 8, p, nil, nil)
+    if len(p) > 65000 { return ma_no_copy(s) }
+    r = ask(DESK | KEEP << 8, p, nil, nil)
+    if kind(r) != 1 or r != 1 { return ma_problem(s, MC_T[8306 : 8355]) }
+    s[mc_W_PENDING] = 1
+    s[mc_W_COPIED] = s[mc_W_LOGGED]
+    return 1
 }
-fn ma_copy_gone(s) { ask(DESK | KEEP << 8, "", nil, nil) s[mc_W_COPIED] = s[mc_W_LOGGED] }
+fn ma_copy_gone(s) {
+    if not s[mc_W_PENDING] { return 1 }
+    r = ask(DESK | KEEP << 8, "", nil, nil)
+    if kind(r) != 1 or r != 1 { return ma_problem(s, MC_T[8355 : 8399]) }
+    s[mc_W_PENDING] = 0
+    s[mc_W_COPIED] = -1
+    return 1
+}
+fn ma_copy_text(p) {
+    if len(p) < 5 or get4(p, 0) > 4000000 { return nil }
+    t = mc_unpacked(p[4 : len(p)], get4(p, 0))
+    if kind(t) != 2 or len(t) < 14 { return nil }
+    e = find(t, 10, 11)
+    if e < 12 or e > 73 or e + 1 >= len(t) { return nil }
+    if t[0 : 11] == MA_COPY2 { if e + 65 >= len(t) { return nil } }
+    else if t[0 : 11] != MC_T[8399 : 8410] { return nil }
+    return t
+}
 fn ma_copy_there(s) {
     p = ask(DESK | KEPT_ << 8, nil, nil, nil)
-    if kind(p) != 2 { return 0 }
-    if len(p) < 5 { return 0 }
-    if get4(p, 0) > 4000000 { return 0 }
-    t = mc_unpacked(p[4 : len(p)], get4(p, 0))
-    if kind(t) != 2 { return 0 }
-    if len(t) < 14 { return 0 }
-    if t[0 : 11] != MC_T[7851 : 7862] { return 0 }
-    l = ma_card_new(s, 7, MC_T[7918 : 7944])
+    if kind(p) == 1 and p == -2 { s[mc_W_BLOCKED] = 1 return ma_problem(s, MC_T[8410 : 8465]) }
+    if kind(p) == 1 and p == -1 { s[mc_W_BLOCKED] = 1 return ma_problem(s, MC_T[8465 : 8520]) }
+    if kind(p) != 2 or len(p) == 0 { return 0 }
+    t = ma_copy_text(p)
+    if kind(t) != 2 { s[mc_W_BLOCKED] = 1 return ma_problem(s, MC_T[8520 : 8574]) }
+    s[mc_W_PENDING] = 1
+    l = ma_card_new(s, 7, MC_T[8574 : 8600])
     l[mc_C_THEN] = t
     return 1
 }
@@ -7566,30 +7640,51 @@ fn ma_copy_card(s, l, b) {
     g = s[mc_W_G]
     t = l[mc_C_THEN]
     e = find(t, 10, 11)
-    w = MC_T[7944 : 8016]
-    if t[11 : e] != MC_T[1052 : 1053] { w = join(MC_T[7944 : 7968], t[11 : e], MC_T[8016 : 8092]) }
+    w = MC_T[8600 : 8662]
+    if t[11 : e] != MC_T[1052 : 1053] { w = join(MC_T[8662 : 8713], t[11 : e]) }
+    if t[0 : 11] != MA_COPY2 { w = join(MC_T[8713 : 8737], w) }
     ma_paragraphs(s, w, box(bx(b) + 16, by(b) + 46, bw(b) - 32, 70))
     y = by(b) + bh(b) - 42
     r = bx(b) + bw(b) - 16
-    if ma_button(g, box(r - 270, y, 130, 28), MC_T[6415 : 6425], 0) { ma_copy_gone(s) ma_card_gone(s) return 0 }
-    if ma_button(g, box(r - 130, y, 130, 28), MC_T[8092 : 8105], 1) or key(g, K_ENTER) { ma_card_gone(s) ma_copy_back(s, t, e) }
+    if ma_button(g, box(r - 270, y, 130, 28), MC_T[6415 : 6425], 0) { if ma_copy_gone(s) { ma_card_gone(s) } return 0 }
+    if ma_button(g, box(r - 130, y, 130, 28), MC_T[8737 : 8750], 1) or key(g, K_ENTER) { ma_copy_back(s, t, e) }
 }
 fn ma_copy_back(s, t, e) {
     m = s[mc_W_M]
+    at = e + 1
+    expected = nil
+    stamp = nil
+    if t[0 : 11] == MA_COPY2 {
+        expected = t[at : at + 32]
+        stamp = t[at + 32 : at + 64]
+        at += 64
+    }
     if t[11 : e] != MC_T[1052 : 1053] {
         n = ma_asked(0, t[11 : e])
         if kind(n) != 2 { return 0 }
-        if not ma_open(s, n) { return 0 }
-    }
-    else { ma_begun(s, nil) }
-    at = e + 1
+        if n != t[11 : e] { return ma_problem(s, MC_T[8750 : 8808]) }
+        if not ma_open_checked(s, n, expected) { return 0 }
+    } else { ma_begun(s, nil) }
     bad = 0
-    while at < len(t) { k = mc_least(find(t, 10, at), len(t)) if k > at { if mc_guest_back(m, t[at : k]) { ma_log(s, t[at : k]) } else { bad += 1 } } at = k + 1 }
+    while at < len(t) {
+        k = mc_least(find(t, 10, at), len(t))
+        if k > at { if mc_guest_back(m, t[at : k]) { ma_log(s, t[at : k]) } else { bad += 1 } }
+        at = k + 1
+    }
+    if mc_width(m) == 0 { return ma_problem(s, MC_T[8808 : 8853]) }
+    ma_card_gone(s)
     for i in 0 .. mc_T_MANY { if i != mc_T_STOPS { set8(s[mc_W_HELD], i * 8, m[mc_M_TOOL][i]) } }
     ma_colour_seen(s)
-    if mc_width(m) > 0 { ma_fit(s) }
-    if bad == 0 { ma_say(s, MC_T[8105 : 8121]) } else { ma_say(s, join(MC_T[8121 : 8186], decimal(bad))) s[mc_W_BAD] = 1 }
-    s[mc_W_ALL] = 1
+    ma_fit(s)
+    m[mc_M_CLEAN] = -1
+    s[mc_W_COPIED] = s[mc_W_LOGGED]
+    if bad != 0 or kind(stamp) != 2 or ma_view_stamp(m) != stamp {
+        ma_unnamed(s)
+        s[mc_W_WHOLE] = 0
+        return ma_problem(s, MC_T[8853 : 8909])
+    }
+    ma_say(s, MC_T[8909 : 8951])
+    return 1
 }
 fn mc_guest_back(m, l) { r = mc_line(l) k = mc_verb(mc_word(r)) if k == mc_V_UNDO or k == mc_V_REDO or k == mc_V_NEW or k == mc_V_SIZE or k == mc_V_FRAME { return mc_do(m, l) } return mc_guest(m, l) }
 fn main(name) {
@@ -7635,7 +7730,7 @@ fn ma_begin(g) {
     return s
 }
 fn ma_bird() {
-    b = host(5, 12, MC_T[8186 : 8203], 0)
+    b = host(5, 12, MC_T[8951 : 8968], 0)
     if kind(b) != 2 { return nil }
     r = mc_read(b)
     if kind(r) != 3 { return nil }
@@ -7645,7 +7740,7 @@ fn ma_bird() {
 fn ma_core(s) {
     m = s[mc_W_M]
     l = list(8)
-    for i in 0 .. 4 { l[i] = mc_font(host(5, 12, mc_nth(MC_T[8203 : 8224], i), 0)) }
+    for i in 0 .. 4 { l[i] = mc_font(host(5, 12, mc_nth(MC_T[8968 : 8989], i), 0)) }
     m[mc_M_FONTS] = l
     mc_none(m)
     return m
@@ -7660,7 +7755,7 @@ fn ma_turn(s) {
     if kind(e) == 0 { until = now() + 20 * SECOND if works { until = 0 } e = ask(SCREEN | EVENT << 8, until, nil, nil) }
     if kind(e) == 0 { if works { ma_taylor_goes(s) s[mc_W_ALL] = 1 } else { ma_copy_made(s) } return 0 }
     r = take(g, e)
-    if r == 0 { ma_act(s, MC_T[8224 : 8230]) return 0 }
+    if r == 0 { ma_act(s, MC_T[8989 : 8995]) return 0 }
     k = g[G_EVENT]
     if k == E_SIZE { ma_paint(s) ma_fit(s) return 0 }
     if k == E_LEAVE { b = ma_ring_box(s, s[mc_W_OLDX], s[mc_W_OLDY]) s[mc_W_OLDX] = -1 ma_part_shown(s, b) if r < 0 { return 0 } }
@@ -7688,17 +7783,17 @@ fn ma_act(s, t) {
     if k == '=' { ma_new(s, w) return 0 }
     if k != '!' { ma_do(s, ma_with_colours(s, t)) if ma_changes_size(t) { ma_fit(s) } return 0 }
     s[mc_W_ALL] = 1
-    if w == MC_T[195 : 199] { ma_untry(s) if mc_undo(s[mc_W_M]) { ma_undone(s) } else { ma_say(s, MC_T[8230 : 8254]) } return 0 }
-    if w == MC_T[6168 : 6172] { if mc_redo(s[mc_W_M]) { ma_log(s, MC_T[6168 : 6172]) } else { ma_say(s, MC_T[8254 : 8282]) } return 0 }
+    if w == MC_T[195 : 199] { ma_untry(s) if mc_undo(s[mc_W_M]) { ma_undone(s) } else { ma_say(s, MC_T[8995 : 9019]) } return 0 }
+    if w == MC_T[6168 : 6172] { if mc_redo(s[mc_W_M]) { ma_log(s, MC_T[6168 : 6172]) } else { ma_say(s, MC_T[9019 : 9047]) } return 0 }
     if ma_act_file(s, w) { return 0 }
     v = ma_view(s)
     x = bx(v) + bw(v) / 2
     y = by(v) + bh(v) / 2
     if w == MC_T[6862 : 6868] { ma_zoom_to(s, ma_zoom_step(s, 1), x, y) }
     if w == MC_T[6869 : 6876] { ma_zoom_to(s, ma_zoom_step(s, 0), x, y) }
-    if w == MC_T[8282 : 8286] { ma_zoom_to(s, 65536, x, y) ma_middle(s) }
-    if w == MC_T[8286 : 8289] { ma_fit(s) }
-    if w == MC_T[3629 : 3634] { if kind(s[mc_W_LAST]) == 2 { ma_do(s, s[mc_W_LAST]) } else { ma_say(s, MC_T[8289 : 8311]) } }
+    if w == MC_T[9047 : 9051] { ma_zoom_to(s, 65536, x, y) ma_middle(s) }
+    if w == MC_T[9051 : 9054] { ma_fit(s) }
+    if w == MC_T[3629 : 3634] { if kind(s[mc_W_LAST]) == 2 { ma_do(s, s[mc_W_LAST]) } else { ma_say(s, MC_T[9054 : 9076]) } }
     if w == MC_T[6881 : 6887] { ma_taylor_begins(s) }
 }
 fn ma_changes_size(t) { r = mc_line(t) w = mc_word(r) if w == MC_T[6876 : 6880] { return 1 } l = len(t) return l > 4 and t[l - 4 : l] == MC_T[1837 : 1841] }

@@ -1,0 +1,44 @@
+# Keep the desk's actual application lookup, allocation, ownership and file IO.
+fn require(ok, why) { if not ok { stop("Desk: ", why) } }
+fn test_facts(n) {
+    b = read(n)
+    if kind(b) != 2 { return nil }
+    info = bytes(17)
+    info[0] = A_FILE
+    set8(info, 1, len(b))
+    if b == "short" { set8(info, 1, len(b) + 1) }
+    return info
+}
+fn main() {
+    s = list(96)
+    s[D_APPS] = "macaw|Macaw\nweb|Surfbird\n"
+    k = bytes(128 * 16)
+    s[D_KIDS] = k
+    s[D_MACAW] = bytes(64)
+    for i in 1 .. 11 { set8(k, i * 16, 128 + i) }
+    set8(k, 10 * 16 + 8, 1)
+    write("macaw", "legacy")
+    require(kept_by(s, 129, KEPT_, nil) == "legacy", "first version was not found")
+    require(kept_by(s, 129, KEEP, "first") == 1, "owner write failed")
+    require(kind(kept_by(s, 130, KEPT_, nil)) == 0, "new window saw active copy")
+    kept_by(s, 130, KEEP, "")
+    require(kept_by(s, 129, KEPT_, nil) == "first", "another window cleared the first")
+    kept_by(s, 130, KEEP, "second")
+    for i in 3 .. 9 { kept_by(s, 128 + i, KEPT_, nil) }
+    require(kept_by(s, 137, KEPT_, nil) == -1, "no warning at capacity")
+    require(kept_by(s, 137, KEEP, "") == -1, "write without a slot")
+    require(kind(kept_by(s, 129, KEEP, bytes(65537))) == 0, "oversize write")
+    require(kept_by(s, 138, KEEP, "web") == 1 and kept_by(s, 138, KEPT_, nil) == "web", "unrelated application")
+    # The first shuts down normally. The second crashes. Both tokens change.
+    kept_by(s, 129, KEEP, "")
+    set8(k, 16, 257) set8(k, 32, 258)
+    require(kind(kept_by(s, 130, KEEP, "")) == 0, "old token")
+    require(kept_by(s, 257, KEPT_, nil) == "second", "missed a crash behind an empty slot")
+    s[D_MACAW] = bytes(64)
+    require(kept_by(s, 258, KEPT_, nil) == "second", "missed a reboot")
+    write("macaw.1", "short")
+    s[D_MACAW] = bytes(64)
+    require(kept_by(s, 258, KEPT_, nil) == -2, "short read was treated as empty")
+    require(kept_by(s, 258, KEEP, "") == -1 and read("macaw.1") == "short", "lost unreadable backup")
+    return 0
+}
