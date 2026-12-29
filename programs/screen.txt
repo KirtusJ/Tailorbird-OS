@@ -25,7 +25,7 @@ const W_USED = 0
 const W_OWNER = 8
 const W_FLAGS = 16
 const W_BOX = 24        # of what the program draws
-const W_STATE = 32      # 1 hidden, 2 large, 4 half, 8 right half
+const W_STATE = 32      # 1 hidden, 2 large, 4 half, 8 right half, 16 hidden by Super+D
 const W_OLD = 40        # its box before that
 const W_POINTER = 48
 const W_STALL = 56      # the stall its program works in, 0 for the system
@@ -58,7 +58,7 @@ const N_THEME = 144
 const N_WIDE = 152
 const N_HIGH = 160
 const N_SWAP = 168      # red comes first on this screen
-const N_ALONE = 176     # the key for the menu is down and nothing else was pressed
+const N_ALONE = 176     # 1 Super alone opens the menu, 2 suppress held Super+D repeats
 const N_CAPS = 184
 const N_DREW = 208      # when the canvas was put together last
 const N_CHORD = 192     # when Ctrl with C, X or V was pressed last, and in which window
@@ -442,7 +442,7 @@ fn focus(s, i) {
         post(s, i, E_FOCUS | 1 << 40)
         take_out(s, i)
         insert(s, i)
-        set8(s[S_WIN], i * WIN + W_STATE, get8(s[S_WIN], i * WIN + W_STATE) & -2)
+        set8(s[S_WIN], i * WIN + W_STATE, get8(s[S_WIN], i * WIN + W_STATE) & -18)
         spoil(s, outer(s, i))
     }
     changed(s)
@@ -491,7 +491,7 @@ fn place_window(s, i, b, w) {
     t = s[S_WIN]
     spoil(s, outer(s, i))
     if how == HIDE {
-        set8(t, r + W_STATE, get8(t, r + W_STATE) | 1)
+        set8(t, r + W_STATE, get8(t, r + W_STATE) & -17 | 1)
         if num(s, N_FOCUS) == i { put_num(s, N_FOCUS, -1) focus(s, next_front(s, i)) }
         changed(s)
         return 0
@@ -1071,14 +1071,19 @@ fn key(s, k, up_) {
         if up_ { h = h & -1 - b } else { h = h | b }
         put_num(s, N_KEYS, h)
         if b == SUPER {
-            if up_ and num(s, N_ALONE) { to_desk(s, E_LAUNCH) }
-            put_num(s, N_ALONE, not up_)
+            if up_ and num(s, N_ALONE) & 1 { to_desk(s, E_LAUNCH) }
+            put_num(s, N_ALONE, num(s, N_ALONE) & 2 | (not up_))
         }
+        return 0
+    }
+    # D may keep repeating after Super has been released.
+    if k == 32 and num(s, N_ALONE) & 2 {
+        if up_ { put_num(s, N_ALONE, num(s, N_ALONE) & 1) }
         return 0
     }
     if pointer_key(s, k, h, up_) { return 0 }
     if up_ { return 0 }
-    put_num(s, N_ALONE, 0)
+    put_num(s, N_ALONE, num(s, N_ALONE) & 2)
     if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) return 0 }
     if k == 38 and h & (CTRL | ALT) == (CTRL | ALT) {
         if not session_lock(s) { to_desk(s, E_LAUNCH | 255 << 8) }
@@ -1088,6 +1093,7 @@ fn key(s, k, up_) {
     if h & ALT and k == K_TAB { return another(s, h & SHIFT) }
     end_switch(s)
     if h & ALT and k == 62 { if i >= 0 { post(s, i, E_CLOSE) } return 0 }
+    if h == SUPER and k == 32 { put_num(s, N_ALONE, 2) return show_desktop(s) }
     if h & SUPER and i >= 0 {
         if k == K_UP { return up_down(s, i, 1) }
         if k == K_LEFT { return half(s, i, 0) }
@@ -1126,6 +1132,39 @@ fn typed(s, k, h) {
     if num(s, N_CAPS) { if c >= 'a' and c <= 'z' or c >= 0xe0 { up_ = not up_ } }
     if up_ { return o[64 + k] }
     return c
+}
+# Super+D shows the desktop. Restore only the windows hidden by this
+# gesture. A manual minimize or raise removes the mark for that window.
+fn show_desktop(s) {
+    if num(s, N_HELD) >= 0 or num(s, N_DRAG) or num(s, N_BUTTONS) { return 0 }
+    current = num(s, N_FOCUS)
+    if current >= 0 { if rank(s, current) != 1 or flags(s, current) & BARE { return 0 } }
+    o = s[S_ORDER]
+    t = s[S_WIN]
+    visible = 0
+    for j in 0 .. o[32] {
+        i = o[j]
+        if rank(s, i) == 1 and flags(s, i) & BARE == 0 and not hidden(s, i) { visible = 1 break }
+    }
+    # Keep the stacking order intact until all windows have been visited.
+    top = -1
+    for j in 0 .. o[32] {
+        i = o[j]
+        if rank(s, i) != 1 or flags(s, i) & BARE { continue }
+        at = i * WIN + W_STATE
+        state = get8(t, at)
+        if visible {
+            if state & 1 { set8(t, at, state & -17) continue }
+            set8(t, at, state | 17)
+        } else {
+            if state & 16 == 0 { continue }
+            set8(t, at, state & -18)
+            top = i
+        }
+        spoil(s, outer(s, i))
+    }
+    if current == top { changed(s) } else { focus(s, top) }
+    moved_to(s)
 }
 # Preserve the order for the whole Alt gesture. Each focus change reorders
 # live windows, but the next Tab must still reach the third window.
