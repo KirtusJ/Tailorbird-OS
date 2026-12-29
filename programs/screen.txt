@@ -1,5 +1,5 @@
 # The screen: windows, pointer and keyboard. Programs draw into sheets of their own, and this puts them together.
-use os, draw, font, screen
+use os, draw, font, screen, session
 const S_CANVAS = 0      # everything is put together here first
 const S_FRONT = 1       # what can be seen
 const S_WIN = 2         # 32 windows, 128 bytes each
@@ -25,7 +25,7 @@ const W_USED = 0
 const W_OWNER = 8
 const W_FLAGS = 16
 const W_BOX = 24        # of what the program draws
-const W_STATE = 32      # 1 hidden, 2 large
+const W_STATE = 32      # 1 hidden, 2 large, 4 half, 8 right half
 const W_OLD = 40        # its box before that
 const W_POINTER = 48
 const W_STALL = 56      # the stall its program works in, 0 for the system
@@ -98,8 +98,10 @@ fn begin_screen(s) {
     s[S_WIN] = bytes(32 * WIN)
     s[S_SHEETS] = list(32)
     s[S_TITLES] = bytes(32 * 48)
-    s[S_ORDER] = bytes(33)
-    s[S_N] = bytes(256)
+    # Stacking order followed by an independent selection while Alt is held.
+    s[S_ORDER] = bytes(67)
+    s[S_N] = bytes(448)
+    s[S_USER] = new_session()
     s[S_EVENTS] = bytes(128 * 528)
     s[S_WAITS] = bytes(128 * 16)
     s[S_FONTS] = list(32)
@@ -158,18 +160,34 @@ fn scale(s, k) {
     if k == o { return 0 }
     put_num(s, N_SCALE, k)
     looks_of(s)
-    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { rescaled(s, i, o, k) } }
+    # Set the new work area before fitting applications, even after a bar restart.
+    for pass_ in 0 .. 2 {
+        for i in 0 .. 32 {
+            if get8(s[S_WIN], i * WIN) == 0 { continue }
+            above = flags(s, i) & (ABOVE | POPUP) == ABOVE
+            if above == (pass_ == 0) { rescaled(s, i, o, k) }
+        }
+    }
     spoil(s, s[S_CANVAS][C_SIZE])
 }
 # Window i, from o quarters to k. What reaches an edge of the screen reaches it afterwards
-fn rescaled(s, i, o, k) {
-    b = wbox(s, i)
+fn scaled_box(s, b, o, k) {
     n = box(bx(b) * k / o, by(b) * k / o, bw(b) * k / o, bh(b) * k / o)
     if bx(b) == 0 and bw(b) == num(s, N_WIDE) { n = box(0, by(n), bw(b), bh(n)) }
     if by(b) == 0 and bh(b) == num(s, N_HIGH) { n = box(bx(n), 0, bw(n), bh(b)) }
+    return n
+}
+fn rescaled(s, i, o, k) {
     post(s, i, E_THEME)
-    r = i * WIN + W_STATE
-    if get8(s[S_WIN], r) & 2 { set8(s[S_WIN], r, get8(s[S_WIN], r) & -3) enlarge(s, i) } else { resize(s, i, n) }
+    t = s[S_WIN]
+    r = i * WIN
+    state = get8(t, r + W_STATE)
+    if state & 2 {
+        set8(t, r + W_OLD, scaled_box(s, get8(t, r + W_OLD), o, k))
+        if state & 4 { return half(s, i, state >> 3 & 1) }
+        return maximize(s, i)
+    }
+    resize(s, i, scaled_box(s, wbox(s, i), o, k))
 }
 fn face(i) {
     if i == 0 { return "sans" }
@@ -181,6 +199,8 @@ fn colour(s, i) { return get4(s[S_COLOURS], i * 4) }
 
 # ---- One message, or time to show what has changed
 fn turn(s) {
+    due = session_deadline(s)
+    if due >= 0 and now() >= due { return session_expired(s) }
     # Whoever asks without end does not keep the picture from being shown: it is, 60 times a second, whatever else there is to do
     t = 0
     if num(s, N_DAMAGED) > 0 or num(s, N_WAITERS) > 0 { t = now() }
@@ -188,6 +208,7 @@ fn turn(s) {
     until = 0
     if num(s, N_DAMAGED) == 0 {
         until = soonest(s)
+        if due >= 0 and (until < 0 or due < until) { until = due }
         if num(s, N_WAITERS) > 0 {
             u = num(s, N_FLASH) + FRAME
             if t >= u { return shown(s) }
@@ -217,6 +238,8 @@ fn late(s) {
     for i in 0 .. 128 { if get8(w, i * 16) != 0 { u = get8(w, i * 16 + 8) if u >= 0 and u <= t { host(5, 3, get8(w, i * 16), nil) set8(w, i * 16, 0) } } }
 }
 fn answer(s, m, w) {
+    if w >= LOCK_SCREEN and w <= ENTER_DESK { return session_order(s, m, w) }
+    if session_busy(s) and (w == COPY or w == PASTE or w == COPYOF) { return reply(m, nil) }
     a = arg(m, 0)
     b = arg(m, 1)
     if w == EVENT { return event(s, m, a) }
@@ -225,12 +248,14 @@ fn answer(s, m, w) {
         if get8(m, 56) & DEVICES {
             if kind(a) != 1 or kind(b) != 1 { return 0 }
             if a == 1 and b == 313 { put_num(s, N_SPACE, 0) }  # Space up, even during lock or saver
+            if not session_busy(s) { if saver_input(s, a, b) { return 0 } }
             came(s, a, b)
         }
         return 0
     }
     if w == OPEN { return reply(m, open(s, m)) }
     boss = get8(m, 56) & SEES != 0
+    if w == SAVER and boss { return reply(m, saver_start(s, a)) }
     if w == COPY or w == PASTE {
         # Only the program the person is using
         i = num(s, N_FOCUS)
@@ -340,6 +365,7 @@ fn open(s, m) {
     if kind(p) != 1 { p = somewhere(s, w, h) }
     set8(t, r + W_BOX, on_screen(s, box(bx(p), by(p), w, h), flags(s, i)))
     name(s, i, arg(m, 1))
+    end_switch(s)
     insert(s, i)
     # what the desk only shows for a moment does not take the keys
     if v >> 32 & (BELOW | GHOST) == 0 and v >> 32 & (ABOVE | POPUP) != ABOVE and may_have_keys(s, i, 1) { focus(s, i) }
@@ -372,7 +398,7 @@ fn somewhere(s, w, h) {
     y = (num(s, N_HIGH) - h) / 2 + u(s, k % 4 * 32) - u(s, 20)
     if x + w > num(s, N_WIDE) - 8 { x = num(s, N_WIDE) - 8 - w }
     if y + h > num(s, N_HIGH) - 8 { y = num(s, N_HIGH) - 8 - h }
-    return box(larger(x, 4), larger(y, bar(s) + u(s, 34)), 0, 0)
+    return box(larger(x, smaller(4, num(s, N_WIDE) - w)), larger(y, bar(s) + by(usable(s))), 0, 0)
 }
 fn name(s, i, b) {
     if kind(b) != 2 { b = "" }
@@ -433,6 +459,7 @@ fn next_front(s, i) {
     return -1
 }
 fn close(s, i) {
+    end_switch(s)
     spoil(s, outer(s, i))
     take_out(s, i)
     set8(s[S_WIN], i * WIN, 0)
@@ -488,7 +515,10 @@ fn on_screen(s, b, f) {
     w = smaller(larger(bw(b), u(s, 40)), num(s, N_WIDE))
     h = smaller(larger(bh(b), least), num(s, N_HIGH))
     top = 0
-    if f & BARE == 0 { top = by(usable(s)) + bar(s) }
+    if f & BARE == 0 {
+        top = by(usable(s)) + bar(s)
+        if f & FIXED == 0 { h = smaller(h, larger(least, num(s, N_HIGH) - top)) }
+    }
     return box(larger(50 - w, smaller(bx(b), num(s, N_WIDE) - 50)), larger(top, smaller(by(b), num(s, N_HIGH) - 10)), w, h)
 }
 fn resize(s, i, b) {
@@ -513,21 +543,35 @@ fn resize(s, i, b) {
 # The part of the screen the bar at the top leaves
 fn usable(s) {
     y = 0
-    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if flags(s, i) & (ABOVE | POPUP) == ABOVE { b = wbox(s, i) if by(b) == 0 { y = larger(y, bh(b)) } } } }
+    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if not hidden(s, i) and flags(s, i) & (ABOVE | POPUP) == ABOVE { b = wbox(s, i) if by(b) == 0 { y = larger(y, bh(b)) } } } }
     return box(0, y, num(s, N_WIDE), num(s, N_HIGH) - y)
 }
+# A title-bar double click toggles size. Super+Up always fills the screen,
+# even when moving from a half. Down restores before minimizing.
 fn enlarge(s, i) {
     t = s[S_WIN]
     r = i * WIN
     if flags(s, i) & FIXED { return 0 }
     if get8(t, r + W_STATE) & 2 {
-        set8(t, r + W_STATE, get8(t, r + W_STATE) & -3)
+        set8(t, r + W_STATE, get8(t, r + W_STATE) & -15)
         return resize(s, i, get8(t, r + W_OLD))
     }
-    set8(t, r + W_OLD, wbox(s, i))
-    set8(t, r + W_STATE, get8(t, r + W_STATE) | 2)
+    return maximize(s, i)
+}
+fn maximize(s, i) {
+    if flags(s, i) & FIXED { return 0 }
+    t = s[S_WIN]
+    r = i * WIN
+    state = get8(t, r + W_STATE)
+    if state & 2 == 0 { set8(t, r + W_OLD, wbox(s, i)) }
+    set8(t, r + W_STATE, state & -15 | 2)
     b = usable(s)
     resize(s, i, box(0, by(b) + bar(s), bw(b), bh(b) - bar(s)))
+}
+fn up_down(s, i, up_) {
+    if up_ { return maximize(s, i) }
+    if get8(s[S_WIN], i * WIN + W_STATE) & 2 { return enlarge(s, i) }
+    return place_window(s, i, 0, HIDE)
 }
 fn windows(s) {
     o = bytes(32 * 64)
@@ -683,19 +727,27 @@ fn event(s, m, until) {
 # each + 0x8000, | buttons << 48. 3: the same, but x and y are places on a surface 32768 wide and high
 fn came(s, a, b) {
     if kind(b) != 1 { return 0 }
-    if a == 1 { return key(s, b & 255, b >> 8 & 1) }
+    due = session_deadline(s)
+    if due >= 0 and now() >= due { session_expired(s) }
+    if a == 1 { s[S_USER][U_ACTIVE] = now() return key(s, b & 255, b >> 8 & 1) }
     x = num(s, N_X)
     y = num(s, N_Y)
     if a == 2 { x += (b & 0xffff) - 0x8000 y += (b >> 16 & 0xffff) - 0x8000 }
     else { x = (b & 0xffff) * num(s, N_WIDE) >> 15 y = (b >> 16 & 0xffff) * num(s, N_HIGH) >> 15 }
     x = larger(0, smaller(x, num(s, N_WIDE) - 1))
     y = larger(0, smaller(y, num(s, N_HIGH) - 1))
-    if x != num(s, N_X) or y != num(s, N_Y) { move_pointer(s, x, y) moved_to(s) }
     old = num(s, N_BUTTONS)
     n = b >> 48 & 7
-    put_num(s, N_BUTTONS, n)
-    for i in 0 .. 3 { if (old ^ n) >> i & 1 { if n >> i & 1 { press(s, i + 1) } else { lift(s, i + 1) } } }
     w = (b >> 32 & 0xffff) - 0x8000
+    moved_ = x != num(s, N_X) or y != num(s, N_Y)
+    if moved_ or w != 0 or n != old { s[S_USER][U_ACTIVE] = now() }
+    if moved_ { move_pointer(s, x, y) if not session_busy(s) { moved_to(s) } }
+    put_num(s, N_BUTTONS, n)
+    if session_busy(s) {
+        if n & 1 and old & 1 == 0 { session_click(s, x, y) }
+        return 0
+    }
+    for i in 0 .. 3 { if (old ^ n) >> i & 1 { if n >> i & 1 { press(s, i + 1) } else { lift(s, i + 1) } } }
     if w != 0 { i = num(s, N_OVER) if i >= 0 { post(s, i, at_pointer(s, i, E_WHEEL) | larger(1, smaller(255, 128 + w)) << 40) } }
 }
 fn at_pointer(s, i, e) {
@@ -776,6 +828,7 @@ fn hot(s, i) {
     }
 }
 fn press(s, button) {
+    end_switch(s)
     i = window_at(s)
     # A click elsewhere ends menus.
     for k in 0 .. 32 { if k != i { if get8(s[S_WIN], k * WIN) != 0 { if flags(s, k) & POPUP { post(s, k, E_CLOSE) } } } }
@@ -865,8 +918,82 @@ fn half(s, i, side) {
     t = s[S_WIN]
     b = usable(s)
     if get8(t, i * WIN + W_STATE) & 2 == 0 { set8(t, i * WIN + W_OLD, wbox(s, i)) }
-    set8(t, i * WIN + W_STATE, get8(t, i * WIN + W_STATE) | 2)
-    resize(s, i, box(side * (bw(b) / 2) + 1, by(b) + bar(s), bw(b) / 2 - 2, bh(b) - bar(s) - 1))
+    set8(t, i * WIN + W_STATE, get8(t, i * WIN + W_STATE) & -15 | 6 | side << 3)
+    split = bw(b) / 2
+    width = split
+    if side { width = bw(b) - split }
+    resize(s, i, box(side * split + 1, by(b) + bar(s), width - 2, bh(b) - bar(s) - 1))
+}
+
+# ---- Screen saver
+# The screen keeps composing windows, answering waiters and tracking changes behind the blank
+# front buffer. Only real input wakes it. A locked session has its own input and drawing rules.
+const N_SAVER = 384
+const N_WAKE_BUTTONS = 392
+const N_WAKE_KEYS = 400      # four words, one bit for each key being swallowed until its release
+fn saver_start(s, delay) {
+    if session_busy(s) { return 0 }
+    if kind(delay) != 1 { return 0 }
+    if delay < 0 or idle_time(s) < delay { return 0 }
+    if num(s, N_BUTTONS) or num(s, N_KEYS) or num(s, N_DRAG) or num(s, N_HELD) >= 0 { return 0 }
+    if num(s, N_WAKE_BUTTONS) or wake_keys(s) { return 0 }
+    if not num(s, N_SAVER) {
+        put_num(s, N_SAVER, 1)
+        put_num(s, N_ALONE, 0)
+        put_num(s, N_LASTCLICK, 0)
+        fill(s[S_FRONT], s[S_FRONT][C_SIZE], 0)
+    }
+    return 1
+}
+fn wake_screen(s) {
+    put_num(s, N_SAVER, 0)
+    present(s, s[S_CANVAS][C_SIZE])
+}
+fn saver_motion(s, a, b) {
+    if b >> 48 & 7 != num(s, N_BUTTONS) or (b >> 32 & 0xffff) != 0x8000 { return 1 }
+    if a == 2 { return (b & 0xffffffff) != 0x80008000 }
+    x = smaller((b & 0xffff) * num(s, N_WIDE) >> 15, num(s, N_WIDE) - 1)
+    y = smaller((b >> 16 & 0xffff) * num(s, N_HIGH) >> 15, num(s, N_HIGH) - 1)
+    return x != num(s, N_X) or y != num(s, N_Y)
+}
+fn wake_keys(s) {
+    for i in 0 .. 4 { if num(s, N_WAKE_KEYS + 8 * i) { return 1 } }
+    return 0
+}
+fn saver_input(s, a, b) {
+    if kind(b) != 1 or kind(a) != 1 { return 1 }
+    if a < 1 or a > 3 { return 1 }
+    blanked = num(s, N_SAVER)
+    if a == 1 {
+        k = b & 255
+        i = N_WAKE_KEYS + (k >> 6) * 8
+        mask = 1 << (k & 63)
+        s[S_USER][U_ACTIVE] = now()
+        if b & 256 {
+            # The release from a keyboard preview must not immediately dismiss it.
+            if num(s, i) & mask { put_num(s, i, num(s, i) & (-1 - mask)) return 1 }
+            return blanked
+        }
+        if blanked or wake_keys(s) {
+            put_num(s, i, num(s, i) | mask)
+            if blanked { wake_screen(s) }
+            return 1
+        }
+        return 0
+    }
+    buttons = b >> 48 & 7
+    if num(s, N_WAKE_BUTTONS) {
+        if buttons != num(s, N_WAKE_BUTTONS) { s[S_USER][U_ACTIVE] = now() }
+        put_num(s, N_WAKE_BUTTONS, buttons)
+        return 1
+    }
+    if not saver_motion(s, a, b) { return blanked }
+    s[S_USER][U_ACTIVE] = now()
+    if not blanked { return 0 }
+    # A button-up without a button-down can still close a window under the pointer.
+    put_num(s, N_WAKE_BUTTONS, buttons)
+    wake_screen(s)
+    return 1
 }
 
 # ---- Keys
@@ -878,7 +1005,16 @@ fn layout(s, i) {
     paste(o, 0, bytes(256))
     paste(o, 0, a)
     paste(o, 64, b)
-    if i == 2 { o[128 + 16] = '@' o[128 + 8] = '{' o[128 + 9] = '[' o[128 + 10] = ']' o[128 + 11] = '}' o[128 + 12] = '\\' o[128 + 27] = '~' o[86] = '<' o[150] = '|' }
+    # ISO key 86 lies beyond the 64-byte maps. Give it its own
+    # base, Shift and AltGr entries instead of aliasing U (scan 22).
+    o[192] = '<' o[193] = '>'
+    if i == 1 { o[192] = '\\' o[193] = '|' o[195] = 0xa6 o[128 + 41] = '|' }
+    if i == 1 or i == 2 {
+        o[194] = '|'
+        o[128 + 16] = '@' o[128 + 12] = '\\'
+        o[128 + 8] = '{' o[128 + 9] = '[' o[128 + 10] = ']' o[128 + 11] = '}'
+    }
+    if i == 2 { o[128 + 27] = '~' }
 }
 # Laptop pointer. Hold Ctrl+left Alt. Nothing stays in a special mode.
 # The physical Space release clears the latch even across a screen lock.
@@ -922,6 +1058,7 @@ fn pointer_key(s, k, h, up_) {
     return 1
 }
 fn key(s, k, up_) {
+    if session_scan(s, k, up_) { return 0 }
     b = 0
     if k == 42 or k == 54 { b = SHIFT }
     if k == 29 or k == 157 { b = CTRL }
@@ -930,6 +1067,7 @@ fn key(s, k, up_) {
     if k == 219 or k == 220 { b = SUPER }
     h = num(s, N_KEYS)
     if b != 0 {
+        if b == ALT and (up_ or h & ALT == 0) { end_switch(s) }
         if up_ { h = h & -1 - b } else { h = h | b }
         put_num(s, N_KEYS, h)
         if b == SUPER {
@@ -942,14 +1080,19 @@ fn key(s, k, up_) {
     if up_ { return 0 }
     put_num(s, N_ALONE, 0)
     if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) return 0 }
+    if k == 38 and h & (CTRL | ALT) == (CTRL | ALT) {
+        if not session_lock(s) { to_desk(s, E_LAUNCH | 255 << 8) }
+        return 0
+    }
     i = num(s, N_FOCUS)
-    if h & ALT and k == K_TAB { return another(s) }
+    if h & ALT and k == K_TAB { return another(s, h & SHIFT) }
+    end_switch(s)
     if h & ALT and k == 62 { if i >= 0 { post(s, i, E_CLOSE) } return 0 }
     if h & SUPER and i >= 0 {
-        if k == K_UP { return enlarge(s, i) }
+        if k == K_UP { return up_down(s, i, 1) }
         if k == K_LEFT { return half(s, i, 0) }
         if k == K_RIGHT { return half(s, i, 1) }
-        if k == K_DOWN { return place_window(s, i, 0, HIDE) }
+        if k == K_DOWN { return up_down(s, i, 0) }
     }
     if h & SUPER { return to_desk(s, E_LAUNCH | k << 8) }
     if h & CTRL and (k == 46 or k == 47 or k == 45) { put_num(s, N_CHORD, now()) put_num(s, N_CHORDIN, i) }
@@ -967,7 +1110,14 @@ fn typed(s, k, h) {
     if k > 63 {
         # the block of numbers
         if k >= 71 and k <= 83 { return "789-456+1230."[k - 71] }
-        if k == 86 { return o[22 + 64] }
+        if k == 86 {
+            if h & 16 and o[194] != 0 {
+                if h & SHIFT and o[195] != 0 { return o[195] }
+                return o[194]
+            }
+            if h & SHIFT { return o[193] }
+            return o[192]
+        }
         return 0
     }
     if h & 16 and o[128 + k] != 0 { return o[128 + k] }
@@ -977,13 +1127,30 @@ fn typed(s, k, h) {
     if up_ { return o[64 + k] }
     return c
 }
-# The window that was in front before this one comes to the front.
-fn another(s) {
+# Preserve the order for the whole Alt gesture. Each focus change reorders
+# live windows, but the next Tab must still reach the third window.
+fn end_switch(s) { s[S_ORDER][65] = 0 }
+fn another(s, reverse) {
     o = s[S_ORDER]
-    for n in 0 .. o[32] {
-        k = o[n]
-        if flags(s, k) & (BELOW | ABOVE) == 0 and k != num(s, N_FOCUS) { return focus(s, k) }
+    if o[65] == 0 {
+        n = 0
+        current = -1
+        for j in 0 .. o[32] {
+            i = o[j]
+            if flags(s, i) & (BELOW | ABOVE | POPUP | GHOST) { continue }
+            if i == num(s, N_FOCUS) { current = n }
+            o[33 + n] = i
+            n += 1
+        }
+        if n == 0 { return 0 }
+        if current < 0 { current = 0 if reverse { current = n - 1 } }
+        o[65] = n
+        o[66] = current
     }
+    step = o[65] - 1
+    if reverse { step = 1 }
+    o[66] = (o[66] + step) % o[65]
+    return focus(s, o[33 + o[66]])
 }
 
 # ---- Putting it together
@@ -1020,6 +1187,7 @@ fn shown(s) {
     for i in 0 .. n { host(5, 3, get8(s[S_WAITERS], i * 8), 1) }
 }
 fn compose(s, b) {
+    if session_busy(s) { return 0 }
     o = s[S_ORDER]
     n = o[32]
     # nothing behind a window that covers all of it
@@ -1184,6 +1352,7 @@ fn dark(s, c, w, b) {
 
 # ---- From there to the screen, with the pointer on top
 fn present(s, b) {
+    if num(s, N_SAVER) { return 0 }
     c = s[S_CANVAS]
     b = common(b, c[C_SIZE])
     if b == 0 { return 0 }
