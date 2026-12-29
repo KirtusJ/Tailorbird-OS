@@ -1,0 +1,7 @@
+head 68157440 3c959bc4739ac92a5f39d38f5a66b83c55613201a1da2830eb31728f634f630c
+tail 34621440 c120b6c3f741e5d6b209b38009738f53afbe64634898d3b0d18b6f44e80d9f8c
+efi 20371456 28eb9f516de3d68e0ed3cac9fbcf7acc82d0a0c18e4a7dc709f45f2b56713f69
+gate 204800 458dcde09233476cc03d915f41fb8689f72b2c1c63d93a0a0f77b78891477d43
+PASS EFI bytes identical in joined05, standalone EFI and split image with synthetic 2048-byte slot.
+PASS embedded gate, build source, kernel copy and mapped hall with 290 records.
+PASS default, split head, split tail, EFI and gate refused the unapproved kernel without emitting bytes.

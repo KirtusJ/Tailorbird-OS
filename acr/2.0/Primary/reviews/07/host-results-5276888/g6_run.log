@@ -1,0 +1,25 @@
+SB-03 passed. Controls reproduced: 1
+SB-10 passed. Controls reproduced: 3
+SB-01 passed. Controls reproduced: 1
+SB-06 passed. Controls reproduced: 1
+SB-11 passed. Controls reproduced: 1
+SB-09 passed. Controls reproduced: 3
+SB-09 record passed. Controls reproduced: 1
+SB-13 passed. Omission controls reproduced: 1
+SB-16 passed. Omission controls reproduced: 2
+SB-17 passed. Omission controls reproduced: 2
+SH-05 production PASS
+SH-05 omission detected PASS frame
+SH-05 omission detected PASS reserve
+SH-05 omission detected PASS waiters
+NW-05 production PASS
+NW-05 omission detected PASS byte1 byte2 byte3 byte4
+NW-08 production PASS
+NW-08 omission detected PASS downgrade
+NW-08 omission detected PASS host port
+NW-08 omission detected PASS short
+ST-03: PASS, 4 omission controls detected
+ST-13: PASS, 1 omission controls detected
+ST-15: PASS, 9 omission controls detected
+ST-15 startup: PASS, 2 omission controls detected
+G6 host regression suites passed. Hardware and full OS checks are separate.

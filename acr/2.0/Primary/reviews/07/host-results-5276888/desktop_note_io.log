@@ -1,0 +1,5 @@
+PASS read
+PASS denied
+PASS direct
+PASS named
+PASS unnamed

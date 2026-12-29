@@ -42,6 +42,10 @@ jobs:
           t g6 python3 tests/g6/run.py
           t g6-image python3 tests/g6/image.py made.iso
           t desktop python3 tests/desktop_units.py "$HUMBOLDT" --faults
+          for test in geometry switching layout; do
+            t "window-$test" python3 "tests/hdesktop/$test.py"
+          done
+          t wake python3 tests/laptop/idle.py "$HUMBOLDT"
           t caption python3 tests/brand/fit.py "$HUMBOLDT" --with-search
           t pointer python3 tests/laptop/pointer.py "$HUMBOLDT"
           t guide python3 tests/guide/host.py "$HUMBOLDT"

@@ -1,0 +1,3 @@
+PASS keyboard pointer, scale, edges, focus, scrolling, modifiers, click pairs and drag plus lock and wake
+PASS detected 8 deliberate changes
+PASS detected late Space release

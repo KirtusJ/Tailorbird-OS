@@ -75,7 +75,7 @@ def open_taylor(v, label):
     v.open("Tailorbird")
     time.sleep(1.25)
     home = picture(v, label + "-home")
-    text(home, (726, 679, 866, 721), "Kits, no model", 7)
+    text(home, (726, 679, 866, 721), "Templates only", 7)
 
 
 def request(v, words):
@@ -103,14 +103,14 @@ def proposal(v, name, title, agree):
     v.click(866 if agree else 390, 645)
     time.sleep(2)
     picture(v, name + "-response")
-    v.click(904, 110)  # Made
+    v.click(880, 110)  # Made
     time.sleep(1)
     made = picture(v, name + "-made")
     if agree:
         text(made, (135, 148, 490, 202), "Merlin617 counter")
     else:
-        text(made, (130, 149, 1056, 250), "Nothing yet.")
-        v.click(746, 110)
+        text(made, (130, 149, 1056, 250), "Made by Taylor")
+        v.click(716, 110)
         time.sleep(.7)
     print("PASS visible proposal", title, "approved" if agree else "declined", flush=True)
 
@@ -185,10 +185,10 @@ def run(image):
         time.sleep(1)
         empty = picture(v, "other-memory")
         text(empty, (135, 470, 435, 660), "Nothing so far")
-        v.click(904, 110)
+        v.click(880, 110)
         time.sleep(.9)
-        text(picture(v, "other-made"), (130, 149, 1056, 250), "Nothing yet.")
-        v.click(746, 110)
+        text(picture(v, "other-made"), (130, 149, 1056, 250), "Made by Taylor")
+        v.click(716, 110)
         time.sleep(.8)
         request(v, "remember that " + OTHER_NOTE.decode())
         time.sleep(1.5)
@@ -204,7 +204,7 @@ def run(image):
     with boot(image, "return") as v:
         accounts.login(v, 1, accounts.OWNER + "\n")
         open_taylor(v, "return")
-        v.click(904, 110)
+        v.click(880, 110)
         time.sleep(.9)
         text(picture(v, "return-made"), (135, 148, 490, 202), "Merlin617 counter")
         show_counter(v, "return", False)

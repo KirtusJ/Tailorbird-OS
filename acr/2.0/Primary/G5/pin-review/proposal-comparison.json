@@ -1,0 +1,21 @@
+{
+  "observed_utc": "2026-12-29T23:11:28.921467+00:00",
+  "commit": "03faa05bde01da4b0ebc742173e0e30c67e048ac",
+  "manifest": "50b784bc908a5b726a9cf939c368277b4f21a915355b3396b91613c7a2f374f5",
+  "status": "exit 0 UTC 2026-12-29T23:11:09.5491997Z",
+  "receipt_sha256": "a8132ad1efa53e9463002d0f86e1259afad06e82f27dfb78b139d4ec07acc3cb",
+  "sources_checked": 646,
+  "pins": {
+    "KERNEL": "cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd",
+    "HALL": "19eb2b54306db3ff8167bde09de7c2e8f47d0490eea3349cdc79dd35b5f73b9b"
+  },
+  "native_modules": {
+    "kernel.canary": "cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd",
+    "hall.canary": "20346c836d819fd93b5aee4ab1794f3917cd911b4b51b5b64d2167cf7afd570a",
+    "hall.humboldt": "9127dc663e74ad7f537c1aff138b17e83e6b0c9bee12a94e5e71602abf032479"
+  },
+  "coincident": true,
+  "raw_windows_receipt_sha256": "c44940a6ae1eb1ef60b836d10dfed49f629ddecb5207b3bc986a01113cd561d3",
+  "mode_receipt_sha256": "07b30e24be2b6bfa09765dc15faa81bc1b2326a57bfb44a0d520a0715f8a0669",
+  "checks_sha256": "349c3b3ee1da52476c2ca2c18653cc12254d3365fc7ff58fae536fc72799f393"
+}

@@ -1,0 +1,44 @@
+{
+  "iso_sha256": "517e75c2e96def8c1b8c562b1714bf44aa6c31e3232594c034de4791d9f00007",
+  "efi_bytes": 20203008,
+  "system_parts": 286,
+  "projected_folder_aliases": [
+    "macaw",
+    "store",
+    "taylor"
+  ],
+  "projected_copy_rounded": 11505664,
+  "catalogue_name_bytes": 4288,
+  "catalogue_name_remaining_before_8186": 3897,
+  "first_files_rounded": 16384,
+  "profile_count": 4,
+  "copy_and_equivalent_efi_bytes": 31711232,
+  "live": {
+    "upper_bound_free": 28286976,
+    "spare_after_equivalent_efi": 8081408,
+    "spare_after_system_copy_plus_equivalent_efi": -3424256
+  },
+  "installed_mib": {
+    "128": {
+      "upper_bound_free": 11567104,
+      "spare_after_equivalent_efi": -8638464,
+      "spare_after_system_copy_plus_equivalent_efi": -20144128
+    },
+    "192": {
+      "upper_bound_free": 24621056,
+      "spare_after_equivalent_efi": 4415488,
+      "spare_after_system_copy_plus_equivalent_efi": -7090176
+    },
+    "256": {
+      "upper_bound_free": 37666816,
+      "spare_after_equivalent_efi": 17461248,
+      "spare_after_system_copy_plus_equivalent_efi": 5955584
+    },
+    "1024": {
+      "upper_bound_free": 204132352,
+      "spare_after_equivalent_efi": 183926784,
+      "spare_after_system_copy_plus_equivalent_efi": 172421120
+    }
+  },
+  "estimates_only": true
+}

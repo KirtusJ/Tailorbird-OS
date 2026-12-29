@@ -1,0 +1,14 @@
+UTC start 2026-12-29T23:14:12+00:00
+Windows git archive 527688880029b5d07e3036964cb22f53e8920180 excluding tracked ISO. QEMU not used. Base image from matching lab build.
+Python 3.14.7 with Pillow. Set HUMBOLDT to the Windows host runtime and IMAGE to the candidate made.iso.
+HUMBOLDT sha256 05aeed9d3b72d90c73aeddfd677cf3e65db0643dcdb33613cab6ffabb36ac270
+IMAGE sha256 2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8
+Exit | command | elapsed seconds | last output (240 characters maximum, whitespace normalized)
+0 | python -B tests/powercut/capacity.py $IMAGE | 0.6 | ESP 64 MiB, EFI 20642816 bytes at 2115584, 88671 free clusters, need 80637 for backup, staging and directory reserve PASS same-size update budget and shared EFI location
+0 | python -B tests/session_cancel.py | 0.7 | 40 desk exit state combinations passed. Drawing and Macaw dialog actions passed.
+0 | python -B tests/firstday.py | 3.6 | trial.hb: 3961 bytes Taylor offline help and storage replies passed 35 checks.
+0 | python -B tests/taylor_privacy.py | 10.1 | window passed 18 Taylor request and refusal scenarios lines passed 20 Taylor request and refusal scenarios
+0 | python -B tests/shelf_alone.py $HUMBOLDT | 5.3 | l: refusals latched 3 of 3, clean boot writes 0 good names: made 1, renamed 0, table 1, whole 5500, there after a start 5505 good end: done 1, bytes of others behind its end 0 good folder: done 0, still a folder 1 good size: taken 0 0 wrong
+0 | python -B tests/wall.py | 20.8 | 8000 questions, 1097 allowed, 816 denied, 6087 without a rule: 0 wrong
+0 | python -B tests/json_.py | 95.6 | 3000 texts, 0 wrong
+UTC end 2026-12-29T23:16:30+00:00

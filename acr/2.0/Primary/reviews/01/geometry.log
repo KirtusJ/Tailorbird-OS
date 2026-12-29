@@ -1,0 +1,3 @@
+64 MiB with an unchanged 892-sector FAT correctly rejected
+64 MiB synthetic geometry, sectors per FAT 1012 {'esp_bytes': 67108864, 'efi_free_bytes': 46216704, 'update_margin_bytes': 6540800, 'room_for_three_efi_copies': True}
+64 MiB synthetic geometry, sectors per FAT 1024 {'esp_bytes': 67108864, 'efi_free_bytes': 46204416, 'update_margin_bytes': 6528512, 'room_for_three_efi_copies': True}

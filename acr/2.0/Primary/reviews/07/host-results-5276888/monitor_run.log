@@ -1,0 +1,14 @@
+Task Manager (60 observations) passed
+Omission control passed new-token
+Omission control passed startup
+Omission control passed ended finished
+Omission control passed installer
+Omission control passed devices
+Omission control passed scrolled-away
+Omission control passed focus
+Omission control passed resize
+Omission control passed wheel
+Reserved slot control passed end bottom
+Two-pixel overlap control passed wide-buttons
+Wrong confirmation control passed other-token
+Stale selection control passed stale

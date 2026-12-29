@@ -1,0 +1,19 @@
+{
+  "start_utc": "2026-12-29T23:13:09.419122+00:00",
+  "lab_run": "candidate",
+  "verified": true,
+  "script_sha256": "d1c90536b9cd8f0ff5c33e30b9ea7630ebeb6b338cdc604e00601106cc75c680",
+  "commit": "527688880029b5d07e3036964cb22f53e8920180",
+  "inputs": 670,
+  "manifest": "a0ba48f81485129e437cbdec33b526a9b76e6553a788fa6fd51a7a900cf23eb7",
+  "lab_boot_success": true,
+  "native_modules": {
+    "kernel.canary": "cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd",
+    "hall.canary": "20346c836d819fd93b5aee4ab1794f3917cd911b4b51b5b64d2167cf7afd570a",
+    "hall.humboldt": "9127dc663e74ad7f537c1aff138b17e83e6b0c9bee12a94e5e71602abf032479"
+  },
+  "iso_sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "iso_size": 101732352,
+  "rebuilt_byte_equal": true,
+  "finish_utc": "2026-12-29T23:14:42.214671+00:00"
+}

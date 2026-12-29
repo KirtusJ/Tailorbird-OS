@@ -1,0 +1,4 @@
+0 wrong
+0 wrong
+Confirmed old silent success on interrupted worker. Executor rejects all three interrupted cases and accepts all complete.
+Release fixture sees warm write in both cases. New second-boot evidence rejects failed read and accepts successful read+copy.

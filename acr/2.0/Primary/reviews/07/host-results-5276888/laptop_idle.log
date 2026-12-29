@@ -1,0 +1,6 @@
+PASS screen 120 updates, release, capture, wake
+Caught lost release
+Caught lost repeat release
+Caught composed while blank
+Caught stale wake
+Caught stale capture

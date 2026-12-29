@@ -1,0 +1,6 @@
+Builder's actual ISO descriptor and README match 1119 bytes
+Rejected 32768 Missing primary volume descriptor
+Rejected 43118 ISO record disagrees between byte orders
+Rejected 43122 ISO record disagrees between byte orders
+Rejected 43145 Expected one ISO README.TXT
+Rejected 51200 content mismatch

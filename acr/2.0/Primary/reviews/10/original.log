@@ -1,0 +1,14 @@
+service.hb: 20558 bytes
+projection.hb: 570 bytes
+Traceback (most recent call last):
+  File "tests/system_tree.py", line 136, in <module>
+    main()
+    ~~~~^^
+  File "tests/system_tree.py", line 128, in main
+    a=exercise(work,current)
+  File "tests/system_tree.py", line 114, in exercise
+    require(i==size and listing==expected, 'bad directory '+(key or '/system')+' '+str(missing))
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tests/system_tree.py", line 23, in require
+    raise RuntimeError(msg)
+RuntimeError: bad directory /system ['macaw', 'taylor', 'store']

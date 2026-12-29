@@ -155,7 +155,7 @@ def exercise(v, password=None):
     v.key("alt-f4")
     time.sleep(1)
     v.task("tailorbird")
-    v.expect("14-taylor", "Taylor", "Models", "Journal")
+    v.expect("14-taylor", "Taylor", "models", "Activity log")
     v.write_words("open shop\n")
     v.expect("15-shop", "Available offline", "Focus", "Convert", "Tally", "Installed")
     # Destructive removal is a second choice. Enter alone must not confirm it.

@@ -23,6 +23,7 @@ One experimental x86-64 UEFI system on `main`. Press **Super** to open the launc
 | Share the computer | Save before signing out. At login use **F2** to add a user with owner approval and **F3** to change a password. **Ctrl+Alt+L** locks an installed session. Keep the password safe. There is no recovery key. |
 | Make it yours | **Super+B** opens Desktop settings. Choose a background, select a picture with **F**, change idle time with **S** or preview blanking with **P**. A blank screen alone provides no access control. |
 | Try [Shop](docs/shop.md) | Open Focus, Convert or Tally in Shop. Review access, install and launch. Close the app before removing it. The catalogue ships on the image. |
+| Share a note as PDF | Save a note in Mockingbird. Open Print to PDF and use **Ctrl+O** to preview the saved text before exporting a copy. |
 | Move files | Open Files, then **Ctrl+D** for Disks and USB. Save and close your files. Use **Ctrl+E** to eject and wait for confirmation. USB exports need separate protection. |
 | Connect | **Super+N** opens [Network](docs/connectivity.md). Use a supported Ethernet adapter or phone tethering over USB. The phone may charge for mobile data. |
 

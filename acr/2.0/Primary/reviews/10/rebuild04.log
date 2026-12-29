@@ -1,0 +1,4 @@
+Projection omits only bytecode aliases ['macaw', 'store', 'taylor']
+Expected loader 20203008 1e57178f8d8fb40509efc992bfec48714697f1539651dd4b3492ee781c2c3683
+Rebuilt loader 20203008 1e57178f8d8fb40509efc992bfec48714697f1539651dd4b3492ee781c2c3683
+Byte-identical host rebuild of projected system with shipped raw hall and kernel.

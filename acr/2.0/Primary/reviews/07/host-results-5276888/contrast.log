@@ -1,0 +1,51 @@
+13.64 LIGHT: T_INK on T_PAPER
+      12.06 LIGHT: T_INK on T_SHADE
+      14.60 LIGHT: T_INK on T_FIELD
+      10.83 LIGHT: T_INK on T_CHOSEN
+       6.22 LIGHT: T_FAINT on T_PAPER
+       5.50 LIGHT: T_FAINT on T_SHADE
+       6.66 LIGHT: T_FAINT on T_FIELD
+       4.94 LIGHT: T_FAINT on T_CHOSEN
+       6.48 LIGHT: T_SEA on T_PAPER
+       6.94 LIGHT: the main button on T_SEA
+      11.94 LIGHT: a changed line + on its ground
+      11.82 LIGHT: a changed line - on its ground
+      13.97 LIGHT: the bar on T_NIGHT
+      13.47 DARK: T_INK on T_PAPER
+      12.02 DARK: T_INK on T_SHADE
+      14.41 DARK: T_INK on T_FIELD
+       8.13 DARK: T_INK on T_CHOSEN
+       8.47 DARK: T_FAINT on T_PAPER
+       7.56 DARK: T_FAINT on T_SHADE
+       9.06 DARK: T_FAINT on T_FIELD
+       5.11 DARK: T_FAINT on T_CHOSEN
+       6.13 DARK: T_SEA on T_PAPER
+       6.63 DARK: the main button on T_SEA
+      11.42 DARK: a changed line + on its ground
+      12.30 DARK: a changed line - on its ground
+      16.48 DARK: the bar on T_NIGHT
+      13.94 Tailorbird: WHITE on GROUND
+      11.60 Tailorbird: WHITE on PANEL
+      15.83 Tailorbird: WHITE on the sheet
+      10.11 Tailorbird: WHITE on a button
+       7.04 Tailorbird: QUIET on GROUND
+       5.86 Tailorbird: QUIET on PANEL
+       7.99 Tailorbird: QUIET on the sheet
+       5.10 Tailorbird: QUIET on a button
+       6.82 Tailorbird: AMBER on GROUND
+       5.68 Tailorbird: AMBER on PANEL
+       7.75 Tailorbird: AMBER on the sheet
+       4.95 Tailorbird: AMBER on a button
+       9.74 Tailorbird: WELL on GROUND
+       8.10 Tailorbird: WELL on PANEL
+      11.06 Tailorbird: WELL on the sheet
+       7.06 Tailorbird: WELL on a button
+       6.90 Tailorbird: NOTWELL on GROUND
+       5.74 Tailorbird: NOTWELL on PANEL
+       7.83 Tailorbird: NOTWELL on the sheet
+       5.00 Tailorbird: NOTWELL on a button
+       5.18 Tailorbird: numbers of lines on 0b1d2f
+       7.39 Tailorbird: Open on 41bad7
+       9.20 Tailorbird: Tell Taylor on f2c230
+       7.83 Tailorbird: Stop the work on f4978a
+0 too low

@@ -1,0 +1,51 @@
+UTC start 2026-12-29T23:11:12+00:00
+Windows git archive 95a7c59f88677372f37eb63242cd2f39d2d58e4f excluding tracked ISO. QEMU not used. Base image from matching lab build.
+Python 3.14.7 with Pillow. Set HUMBOLDT to the Windows host runtime and IMAGE to the joined07 made.iso.
+HUMBOLDT sha256 05aeed9d3b72d90c73aeddfd677cf3e65db0643dcdb33613cab6ffabb36ac270
+IMAGE sha256 3234bcd71e152c9aa9d98a79c0fb399ba626bad08b8d9d1058f097f5ce5a1e88
+Exit | command | elapsed seconds | last output (240 characters maximum, whitespace normalized)
+0 | python -B tests/brand/fit.py $HUMBOLDT --with-search | 1.7 | test.hb: 5700 bytes Empty search fits after a 60-character query. Brand fit passed. 19 icons and tiles, 6 starters, 6 storage notices and three long inputs at 10 scales.
+0 | python -B tests/laptop/idle.py $HUMBOLDT | 3.3 | PASS screen 120 updates, release, capture, wake Caught lost release Caught lost repeat release Caught composed while blank Caught stale wake Caught stale capture
+0 | python -B tests/brand/exit_notice.py $HUMBOLDT | 0.7 | <review>\tmp\tmpozhmvl96\exit.hb: 2034 bytes Desk exit warning phases 5/6/7/8 passed dismiss, replace, expired, unrelated, switch.
+0 | python -B tests/brand/recovery.py $HUMBOLDT | 0.9 | <review>\tmp\tmp9k9tc5jo\recovery.hb: 747 bytes Recovery guidance passed 9 cases.
+0 | python -B tests/media_guide.py $IMAGE | 0.3 | ISO README, version, help and storage cautions match (1119 ASCII bytes)
+0 | python -B tests/system_tree.py $HUMBOLDT | 2.2 | service.hb: 20635 bytes projection.hb: 647 bytes System tree passed for 20 directories and 295 visible parts. Aliases macaw, store, taylor Real catalogue and nested case passed in both orders. LIST, FACTS and direct reads checked.
+0 | python -B tests/rights.py | 1.7 | 50 starts of 48 programs, 0 wrong
+0 | python -B tests/brand/empty_picker.py $HUMBOLDT | 1.1 | <review>\tmp\tmp_c555v2s\picker.hb: 1724 bytes Empty picker passed Up, PageUp, Enter, Back and parent folder selection.
+0 | python -B tests/g6/run.py | 11.9 | , 4 omission controls detected ST-13: PASS, 1 omission controls detected ST-15: PASS, 9 omission controls detected ST-15 startup: PASS, 2 omission controls detected G6 host regression suites passed. Hardware and full OS checks are separate.
+0 | python -B tests/brand_colours.py | 0.2 | ay: letters on a button, #ffffff on #1c4fae 9.14 surfbird, night: letters on a button, #0a1730 on #8dbcff 11.18 surfbird, day: text that is selected, #1d2b2f on #cfe3ff 7.72 surfbird, night: text that is selected, #e9f1ff on #234a86 0 wrong
+0 | python -B tests/laptop/ps2.py $HUMBOLDT | 1.0 | PS/2 scripted controller passed 22 traces PS/2 memory passed 200000 simulated notices, retained-message control rejected
+0 | python -B tests/installer/commit_order.py $HUMBOLDT | 0.4 | rtition table. Installer stopped. The selected disk changed. Review the disks again. Installer stopped. This disk contains data. Choose a completely blank disk. Installer stopped. The disk could not be read completely. Check the connection.
+0 | python -B tests/laptop/pointer.py $HUMBOLDT | 3.0 | PASS keyboard pointer, scale, edges, focus, scrolling, modifiers, click pairs and drag plus lock and wake PASS detected 8 deliberate changes PASS detected late Space release
+0 | python -B tests/installer/faults.py $HUMBOLDT | 3.3 | OK 34 I/O errors, 18 changed reads, reservation, USB retirement, restart, consent, identity, blank scan, IDs and one simulated installation
+0 | python -B tests/desktop_note_io.py $HUMBOLDT | 1.9 | PASS read PASS denied PASS direct PASS named PASS unnamed
+0 | python -B tests/desktop_units.py $HUMBOLDT --faults | 6.3 | - at) + len(name) + len(v) + 2 > len(d) { return 0 } CAUGHT desk refused at s[D_SETS] = old CAUGHT desk idle absent lock at if kind(locked) == 1 and locked == 1 CAUGHT desk idle protected at if kind(locked) == 1 and locked == 1 { return 0 }
+0 | python -B tests/shop_catalog.py $HUMBOLDT --image $IMAGE | 2.8 | PASS Shop catalogue, 3 apps, 13 rejected inputs, source mutation and stable regeneration PASS image matches 10 bundle files, 3 Humboldt programs and 3 native code sections
+0 | python -B tests/shop_apps.py $HUMBOLDT | 2.1 | PASS 5 timer presets, 1002 conversion inputs, saved count, undo, stale and refused writes PASS keyboard controls, shortcut modifiers and number editing across four categories
+0 | python -B tests/guide/host.py $HUMBOLDT | 2.4 | PASS six topics at five widths, columns, UTF-8, final line, keyboard, find, 32 resizes within 6 MB, 33000 rows and six omission controls
+0 | python -B tests/firstday.py $HUMBOLDT | 2.7 | trial.hb: 3961 bytes Taylor offline help and storage replies passed 35 checks.
+0 | python -B tests/taylor_privacy.py $HUMBOLDT | 6.3 | window passed 18 Taylor request and refusal scenarios lines passed 20 Taylor request and refusal scenarios
+0 | python -B tests/net_transition.py $HUMBOLDT | 5.1 | d nak good usb-stable good usb-replug good new-route good off good conflict-off good no-usb good conflict-no-usb good no-wired good conflict-no-wired good query good no-right good stall good negative good unknown 0 network transitions wrong
+0 | python -B tests/net_dhcp.py $HUMBOLDT | 2.5 | good 7 default, custom, partial and invalid timer pairs anchored to request time good unicast and broadcast checksums, server replacement only at T2, stale ACK rejection good late ARP releases the unrelated packet only after grant or rebind
+0 | python -B tests/net_storage_state.py $HUMBOLDT | 0.4 | good 83 storage reports and desktop transitions, 21 repaints
+0 | python -B tests/net_reachability.py $HUMBOLDT | 1.9 | rs. The DNS check failed. Try the service you need or ask your network operator. twice 2 9 No internet. The router answers. The DNS check failed. Try the service you need or ask your network operator. 13 synthetic reachability cases passed.
+0 | python -B tests/usb_ncm.py $HUMBOLDT | 0.6 | NCM detection and setup: 108 passed NCM outgoing blocks: 96 passed NCM incoming blocks: 30 passed Full-speed USB bridge model: 10 passed
+0 | python -B tests/usb_flush.py $HUMBOLDT | 0.4 | USB barriers: success, refusal, media change, short and missing replies, retry, protection and 4K refusal passed
+0 | python -B tests/boot_space.py $HUMBOLDT | 0.4 | Boot staging passed capacity, identity, write failure and readback checks.
+0 | python -B tests/net_card.py $HUMBOLDT | 11.0 | letion limit good malformed USB reports, mode bounds, wrong caller, stall, unselected TX and RX good both directions tied to the attachment even with identical MAC good malformed boundaries, busy receiver yields, offline and down skip input
+0 | python -B tests/device_panel.py $HUMBOLDT | 4.3 | OK: whole-disk ejection, refusal, read-only media, busy copy, same-label replacement, damaged and unsupported disks
+0 | python -B tests/hdesktop/layout.py | 0.5 | Desktop ISO and U keys passed US, UK, German and return to US.
+0 | python -B tests/hdesktop/geometry.py | 0.7 | Window geometry PASS, 9 display and scale combinations
+0 | python -B tests/hdesktop/switching.py | 0.7 | Alt+Tab and Super+D passed with held keys, mouse resets, close and minimized restore.
+0 | python -B tests/g6/image.py $IMAGE | 4.2 | Installed target routed to profile service before live growth. Live image GPT passed. Two unchanged, four growths, four reopens, six refused maps, three legacy cases.
+0 | python -B tests/session_cancel.py $HUMBOLDT | 0.5 | 40 desk exit state combinations passed. Drawing and Macaw dialog actions passed.
+0 | python -B tests/monitor/run.py $HUMBOLDT | 2.6 | ssed focus Omission control passed resize Omission control passed wheel Reserved slot control passed end bottom Two-pixel overlap control passed wide-buttons Wrong confirmation control passed other-token Stale selection control passed stale
+0 | python -B tests/voice.py | 0.3 | 38 sentences, 0 of them not used yet: []. Hers have 2878 letters, plain ones 2674. 0 wrong
+0 | python -B tests/contrast.py | 0.2 | 7.83 Tailorbird: NOTWELL on the sheet 5.00 Tailorbird: NOTWELL on a button 5.18 Tailorbird: numbers of lines on 0b1d2f 7.39 Tailorbird: Open on 41bad7 9.20 Tailorbird: Tell Taylor on f2c230 7.83 Tailorbird: Stop the work on f4978a 0 too low
+0 | python -B tests/sources.py --check | 0.4 | silent
+0 | python -B tests/lattice.py $HUMBOLDT | 2.2 | <review>\tmp\tmpkyg5dhq_\cases.hb: 6840 bytes PASS First Light, exact walks, assessment, append, rollback, fork, selection, baseline and 16 rejections
+0 | python -B tests/allowed.py $HUMBOLDT | 2.2 | 11374 names and questions, 168 allowed, 6074 no names: as they should be
+UTC end 2026-12-29T23:12:02+00:00
+Verified 797 non-ISO Git blobs. The following local link check alone includes tracked ISO blob ea29791a0a0326163a024beaeb4e7a4cfa6ac477.
+0 | python -B tests/links.py | 1.9 | 60 documents, every link and every named file is there
+Linux Hall, VM, hardware, release version and tracked ISO parity are outside this run. Separate receipt for 321c184 retains its two resolved failures.

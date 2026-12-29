@@ -1,0 +1,24 @@
+PASS screen idle, redraw, wake, 256 key codes, repeat, buttons and wheel
+CAUGHT screen idle deadline lost at idle_time(s) < delay
+CAUGHT screen redraw exposed at if num(s, N_SAVER) { return 0 }
+CAUGHT screen wake key escaped at if blanked or wake_keys(s) {
+CAUGHT screen blanked while wake input at if num(s, N_WAKE_BUTTONS) or wake_keys(s) { return 0 }
+CAUGHT screen wake click escaped at put_num(s, N_WAKE_BUTTONS, buttons)
+CAUGHT screen idle deadline lost at return x != num(s, N_X) or y != num(s, N_Y)
+PASS desk menu
+PASS desk cancel
+PASS desk full
+PASS desk refused
+PASS desk queued
+PASS desk saved
+PASS desk idle unavailable
+PASS desk idle pending
+PASS desk idle live
+PASS desk idle absent lock
+PASS desk idle protected
+CAUGHT desk queued at if kind(last) == 2 and last == "dark"
+CAUGHT desk menu at if i == 0 { return -1 }
+CAUGHT desk full at if s[D_LONG] - (n + 1 - at) + len(name) + len(v) + 2 > len(d) { return 0 }
+CAUGHT desk refused at s[D_SETS] = old
+CAUGHT desk idle absent lock at if kind(locked) == 1 and locked == 1
+CAUGHT desk idle protected at if kind(locked) == 1 and locked == 1 { return 0 }

@@ -1,0 +1,283 @@
+{
+  "usblive01": {
+    "report_sha256": "38a4ccc1cd82c4352955ba3912ba19046bd5ea077b87daafb8cd769f5b91ae02",
+    "state": "complete",
+    "issue": "",
+    "source_sha256": "ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0",
+    "commit": "23cb14a5ebb7671024140a60672e077b2e45ef01",
+    "boot_run": "joined01",
+    "resumed_from": null,
+    "writes": {
+      "cancel": {
+        "source": 14,
+        "target": 0
+      },
+      "installed": {
+        "source": 14,
+        "target": 25
+      },
+      "review": {
+        "source": 14,
+        "target": 0
+      }
+    },
+    "phases": {
+      "install": {
+        "screenshots_checked": 3,
+        "serial_sha256": "6e0fc7a6e4d03792abd2a6d94a36e881c4f14a4105deccde3f05a8244026f61f",
+        "screenshot_sha256": {
+          "install-done.png": "00d3d6d00d24b4d676b9e33ef2e0133dc404ac80a24f4aa9ffe1bfb108c8794e"
+        },
+        "checks": [
+          "QMP confirmed all virtual disks are snapshots",
+          "UEFI handoff",
+          "virtual target detected",
+          "USB source visible",
+          "live desktop",
+          "installer opened",
+          "correct target selected",
+          "wrong confirmation rejected",
+          "cancellation observed",
+          "correct target selected",
+          "installer readback complete",
+          "exported stopped snapshot to fresh local file",
+          "independent ISO, installed GPT, FAT and EFI comparison"
+        ],
+        "export_sha256": "afa75ea4f404f0f5a0b1b9c3ad63c7b59d16e0326788db56b228dccec135484f"
+      }
+    }
+  },
+  "usbowner01": {
+    "report_sha256": "cea2586e33a71d357aefdc320f0d80a00cf56cb07d84d0c24e6ed779e1d6f7ff",
+    "state": "complete",
+    "issue": "",
+    "source_sha256": "ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0",
+    "commit": "23cb14a5ebb7671024140a60672e077b2e45ef01",
+    "boot_run": "joined01",
+    "resumed_from": "usblive01",
+    "writes": {
+      "cancel": {
+        "source": 14,
+        "target": 0
+      },
+      "installed": {
+        "source": 14,
+        "target": 25
+      },
+      "review": {
+        "source": 14,
+        "target": 0
+      }
+    },
+    "phases": {
+      "install": {
+        "screenshots_checked": 3,
+        "serial_sha256": "6e0fc7a6e4d03792abd2a6d94a36e881c4f14a4105deccde3f05a8244026f61f",
+        "screenshot_sha256": {
+          "install-done.png": "00d3d6d00d24b4d676b9e33ef2e0133dc404ac80a24f4aa9ffe1bfb108c8794e"
+        },
+        "checks": [
+          "QMP confirmed all virtual disks are snapshots",
+          "UEFI handoff",
+          "virtual target detected",
+          "USB source visible",
+          "live desktop",
+          "installer opened",
+          "correct target selected",
+          "wrong confirmation rejected",
+          "cancellation observed",
+          "correct target selected",
+          "installer readback complete",
+          "exported stopped snapshot to fresh local file",
+          "independent ISO, installed GPT, FAT and EFI comparison"
+        ],
+        "export_sha256": "afa75ea4f404f0f5a0b1b9c3ad63c7b59d16e0326788db56b228dccec135484f"
+      },
+      "owner": {
+        "screenshots_checked": 11,
+        "serial_sha256": "c89ea1308ba5e530d17b6a278deb26c9adc64456419c4ad04a431b5326dc9ad7",
+        "screenshot_sha256": {
+          "owner-shop.png": "aa60fc13aa78f294439e7bfb47025856801acc815f1d889d508e4644f358e7a2"
+        },
+        "checks": [
+          "QMP confirmed all virtual disks are snapshots",
+          "UEFI handoff",
+          "virtual target detected",
+          "cold boot with installation media absent",
+          "account setup ready",
+          "setup prompt",
+          "private files opened",
+          "desktop ready",
+          "desktop locked",
+          "no unlock after wrong input",
+          "correct input resumed desktop",
+          "visible wallpaper changed on left edge",
+          "preview black framebuffer",
+          "wake key consumed and prior wallpaper restored",
+          "guest power off",
+          "exported stopped snapshot to fresh local file",
+          "private note, name and Tally package found in authenticated files, markers absent from raw image"
+        ],
+        "export_sha256": "650e6221ecb3af932d46842b2c352c763a8bcd4203432fef080f5595123e83be",
+        "private_readback": {
+          "authenticated": 272,
+          "blocks": 7622,
+          "files": 12,
+          "generation": 1,
+          "journal": 24,
+          "markers": 3,
+          "slot": 0
+        }
+      },
+      "reopen": {
+        "screenshots_checked": 5,
+        "serial_sha256": "0a31b572f86aa218fd43cbd52c9f1ef91238383201e7e67f6057746b81aaa871",
+        "screenshot_sha256": {
+          "reopen-count.png": "65f14824d3fa982496c206d759d641995c25e91ff35686f409424be9d34d06d0",
+          "reopen-readback.png": "0734068d7ab807da8069f2998f6f384e6caa163bee8dcbce64f4e242532f7b5e"
+        },
+        "checks": [
+          "QMP confirmed all virtual disks are snapshots",
+          "UEFI handoff",
+          "virtual target detected",
+          "cold boot with installation media absent",
+          "existing account prompt",
+          "failed sign-in returned to prompt",
+          "cold login opened private files",
+          "desktop ready"
+        ]
+      },
+      "second": {
+        "screenshots_checked": 1,
+        "serial_sha256": "4c8ee15e3f44133c07fa016eeba1fa791b5e47bf52cb354a12c6d55c03f6a4ea",
+        "screenshot_sha256": {
+          "second-separate.png": "a54d3b60c3826a6ef6638e5569a96bd00e387d08de607ee401e4c9646aa75c5d"
+        },
+        "checks": [
+          "QMP confirmed all virtual disks are snapshots",
+          "UEFI handoff",
+          "virtual target detected",
+          "cold boot with installation media absent",
+          "existing account prompt",
+          "request owner approval",
+          "owner approval refused",
+          "new profile form",
+          "second private profile opened",
+          "desktop ready",
+          "guest power off",
+          "exported stopped snapshot to fresh local file",
+          "distinct notes, only owner has Tally installation"
+        ],
+        "export_sha256": "8c3c1d98e25160768ba7633a25b528c027e39a926d6d029250d60e6a985beeec",
+        "private_readback": [
+          {
+            "authenticated": 272,
+            "blocks": 7622,
+            "files": 12,
+            "generation": 1,
+            "journal": 24,
+            "markers": 3,
+            "slot": 0
+          },
+          {
+            "authenticated": 266,
+            "blocks": 7622,
+            "files": 7,
+            "generation": 1,
+            "journal": 11,
+            "markers": 2,
+            "slot": 1
+          }
+        ]
+      }
+    }
+  },
+  "usblive03": {
+    "state": "no completed report",
+    "usb_announced": true,
+    "registered": false
+  },
+  "full03": {
+    "report_sha256": "0c3b00c1cabc648976e73a736d709d2ec966f286f78f0b0c42398b3f8fab7e62",
+    "state": "failed",
+    "issue": "missing removable disk detected after sign-in",
+    "source_sha256": "ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3",
+    "commit": "a4dda9d8bf7a9c2f908696d13fb0a2536ba9b81d",
+    "boot_run": "joined03",
+    "resumed_from": null,
+    "writes": {
+      "cancel": {
+        "source": 14,
+        "target": 0
+      },
+      "installed": {
+        "source": 14,
+        "target": 27
+      },
+      "live": {
+        "source": 6,
+        "target": 0
+      },
+      "opened": {
+        "source": 14,
+        "target": 0
+      },
+      "review": {
+        "source": 14,
+        "target": 0
+      },
+      "settled": {
+        "source": 12,
+        "target": 0
+      }
+    },
+    "phases": {
+      "install": {
+        "screenshots_checked": 3,
+        "serial_sha256": "25a933ceb7b05fa2df4dd7c8bf56df90e92b9dbef218bd378f7caf4f10657348",
+        "screenshot_sha256": {
+          "install-done.png": "6ebc9824268a864d8ac44b6b9e99aaaa75750540702f7266ac876a6c70f2d1c8"
+        },
+        "checks": [
+          "QMP confirmed all virtual disks are snapshots",
+          "UEFI handoff",
+          "virtual target detected",
+          "USB source visible",
+          "live desktop",
+          "installer opened",
+          "correct target selected",
+          "wrong confirmation rejected",
+          "cancellation observed",
+          "correct target selected",
+          "installer readback complete",
+          "exported stopped snapshot to fresh local file",
+          "independent ISO, installed GPT, FAT and EFI comparison"
+        ],
+        "export_sha256": "97c0b00b6b4288acf0f85520cf80b67029bfd092e1a811e73d727302743449c1"
+      },
+      "owner": {
+        "screenshots_checked": 12,
+        "serial_sha256": "3bd9428f024198aec2b7a2599200bae79b1ea026ec0c36a610e8a6f45d8e7236",
+        "screenshot_sha256": {
+          "owner-shop.png": "5ea89c848e934770bb061dea8f7b02823ad1187966344f386e227d82a662048b"
+        },
+        "checks": [
+          "QMP confirmed all virtual disks are snapshots",
+          "UEFI handoff",
+          "virtual target detected",
+          "cold boot with installation media absent",
+          "account setup ready",
+          "setup prompt",
+          "private files opened",
+          "desktop ready",
+          "desktop locked",
+          "no unlock after wrong input",
+          "correct input resumed desktop",
+          "visible wallpaper changed on left edge",
+          "preview black framebuffer",
+          "wake key consumed and prior wallpaper restored"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+good  prefix: kept the confirmed prefix twice
+good  cuts: correct after two cuts 192 of 192
+good  reuse: correct after two cuts 192 of 192
+good  refusal: refusals latched 3 of 3, clean boot writes 0
+good  names: made 1, renamed 0, table 1, whole 5500, there after a start 5505
+good  end: done 1, bytes of others behind its end 0
+good  folder: done 0, still a folder 1
+good  size: taken 0
+0 wrong

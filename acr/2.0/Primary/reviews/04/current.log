@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "tests/shop_apps.py", line 214, in <module>
+    total = conversions(work)
+  File "tests/shop_apps.py", line 111, in conversions
+        exercise(work, "convert", '''
+        ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+    fn main(t) {
+    ^^^^^^^^^^^^
+    ...<5 lines>...
+    }
+    ^
+    ''', cases)
+    ^^^^^^^^^^^
+  File "tests/shop_apps.py", line 41, in exercise
+    raise ValueError(f"{app} {text!r} returned {actual!r}, expected {cases[text]!r}")
+ValueError: convert '0 0 0' returned 'invalid', expected '0'

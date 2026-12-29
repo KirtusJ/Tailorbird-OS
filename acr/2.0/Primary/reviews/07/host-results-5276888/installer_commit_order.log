@@ -1,0 +1,13 @@
+20 installer controls passed. Seven staged failures stopped publication. Changed target, nonzero interior and read error refused.
+
+Installer verified disk 7
+Installer stopped. Could not write and verify the account setup marker.
+Installer stopped. Could not write and verify the startup files.
+Installer stopped. Could not write and verify the startup files.
+Installer stopped. Could not verify the backup partition table.
+Installer stopped. Could not verify the primary partition table.
+Installer stopped. Could not verify the primary partition table.
+Installer stopped. Could not verify the primary partition table.
+Installer stopped. The selected disk changed. Review the disks again.
+Installer stopped. This disk contains data. Choose a completely blank disk.
+Installer stopped. The disk could not be read completely. Check the connection.

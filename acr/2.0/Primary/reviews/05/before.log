@@ -1,0 +1,13 @@
+waiting 4 0 Connecting.
+twice expected '2 9 No internet. The router answers. The DNS check failed.', saw '2 9 No internet. The router answers, but it reaches nobody outside.'
+local 4 0 Connecting.
+other-private 1 0 Connected.
+local-dns 1 0 Connected.
+no-records 1 0 Connected.
+hint 1 0 Connected.
+portal 2 10 No internet. This network seems to want you to sign in first, on a page of its own.
+no-router 2 6 No internet. This network has no router, so it leads nowhere else.
+stale-router 3 5 Not connected. The router does not answer.
+no-dns 2 7 No internet. The router does not say who knows the names of other computers.
+off 3 12 Not connected. Networking is off. Choose an adapter to reconnect.
+twice 2 9 No internet. The router answers, but it reaches nobody outside.

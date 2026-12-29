@@ -1,0 +1,10 @@
+Canary sha256 81d773005b8f7eb72d7db0a27aa603079e61eef8f84b85c097353261db3aa646
+Humboldt sha256 05aeed9d3b72d90c73aeddfd677cf3e65db0643dcdb33613cab6ffabb36ac270
+link ELF sha256 c78645390d945f449e1641b918d857e2d8fd304234eccc57c333fe3386611294
+kernel.canary: 209 functions always end, sha256 cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd
+kernel: 44970 code bytes, 13034 decoded scalar instructions including padding
+hall.humboldt.canary: 272 functions always end, sha256 20346c836d819fd93b5aee4ab1794f3917cd911b4b51b5b64d2167cf7afd570a
+linked hall command sha256 9127dc663e74ad7f537c1aff138b17e83e6b0c9bee12a94e5e71602abf032479
+data APPROVED_KERNEL = cb e3 31 7f 1a 16 53 71 f5 e2 e5 a5 5a ed 8e db 7a ba d4 cf 4d e0 f2 56 d8 06 90 a2 ea f6 f2 dd
+data APPROVED_HALL = 19 eb 2b 54 30 6d b3 ff 81 67 bd e0 9d e7 c2 e8 f4 7d 04 90 ee a3 34 9c dc 79 dd 35 b5 f7 3b 9b
+Candidate only. Review both sources and pins.

@@ -1,0 +1,4 @@
+good discover, select, T1 unicast, retry deadlines, T2 broadcast and expiry restart
+good 7 default, custom, partial and invalid timer pairs anchored to request time
+good unicast and broadcast checksums, server replacement only at T2, stale ACK rejection
+good late ARP releases the unrelated packet only after grant or rebind

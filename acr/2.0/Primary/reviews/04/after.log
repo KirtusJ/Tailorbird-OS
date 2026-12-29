@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "tests/shop_catalog.py", line 158, in <module>
+    check_build(h, work, args.image)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "tests/shop_catalog.py", line 135, in check_build
+    check(parts[part][0] == bytecode.read_bytes(), f"{name} bytecode mismatch")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tests/shop_catalog.py", line 26, in check
+    raise ValueError(reason)
+ValueError: focus bytecode mismatch

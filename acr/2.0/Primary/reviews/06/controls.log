@@ -1,0 +1,5 @@
+original passed ['matched', 'valid']
+bad checksum passed ['error', 'valid']
+coherent packet differing from source passed ['error', 'valid']
+bad workspace head passed ['error', 'internal only']
+different generation passed ['valid', 'internal only']
