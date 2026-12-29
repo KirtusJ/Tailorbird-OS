@@ -1,0 +1,75 @@
+Director H desktop QEMU trials, 2026-12-29 UTC
+Primary 1cb6c0e plus H through f63c443. ISO SHA-256 9c8e5f3444ded7d740227625b25f5181b8fc45ba37c16e1611a06b71cd8a41e1
+One completed run per profile. Aborted attempts are described in the README.
+
+sata
+disk 0: QEMU HARDDISK, 97 MiB
+A new shelf is made.
+No supported PCI network card. Checking USB.
+network: Not connected. No supported network adapter was found.
+ready after 3834 ms
+sata calculator PASS
+sata terminal PASS
+sata editor PASS
+sata previous PASS
+sata left PASS
+sata maximize PASS
+sata stay-maximized PASS
+sata restore PASS
+sata minimize PASS
+sata bar-click PASS
+sata left-again PASS
+sata drag-right PASS
+sata return-editor PASS
+sata side-by-side PASS
+sata desktop PASS
+sata restore-both PASS
+
+nvme
+disk 0: QEMU NVMe Ctrl, 97 MiB
+A new shelf is made.
+No supported PCI network card. Checking USB.
+network: Not connected. No supported network adapter was found.
+ready after 3962 ms
+nvme calculator PASS
+nvme terminal PASS
+nvme editor PASS
+nvme previous PASS
+nvme left PASS
+nvme maximize PASS
+nvme stay-maximized PASS
+nvme restore PASS
+nvme minimize PASS
+nvme bar-click PASS
+nvme left-again PASS
+nvme drag-right PASS
+nvme return-editor PASS
+nvme side-by-side PASS
+nvme desktop PASS
+nvme restore-both PASS
+
+usb
+PS/2 controller unavailable.
+disk 0: virtio disk, 97 MiB
+usb: QEMU USB Keyboard
+usb: QEMU USB Mouse
+A new shelf is made.
+No supported PCI network card. Checking USB.
+network: Not connected. No supported network adapter was found.
+ready after 4817 ms
+usb calculator PASS
+usb terminal PASS
+usb editor PASS
+usb previous PASS
+usb left PASS
+usb maximize PASS
+usb stay-maximized PASS
+usb restore PASS
+usb minimize PASS
+usb bar-click PASS
+usb left-again PASS
+usb drag-right PASS
+usb return-editor PASS
+usb side-by-side PASS
+usb desktop PASS
+usb restore-both PASS
