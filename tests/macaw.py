@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """python3 tests/macaw.py ./hall.humboldt
-Host tests for the shipped editor and desktop. Simulate messages, not drawing,
-codecs, file IO or replay. Run the unmodified windows separately in QEMU.
+Host tests for the shipped editor and desktop recovery functions. The fixture
+simulates messages and write faults, using real codecs and local files. Run the unmodified windows separately in QEMU.
 """
 import re
 import shutil
@@ -31,7 +31,14 @@ def fixture(humboldt, work, source, test):
         assert text.count('r = write(f, b)') == 1
         text = text.replace('r = write(f, b)', 'r = test_write(f, b)')
     else:
-        text = text.replace('/settings/kept/', '')
+        # The complete desktop plus this fixture can exceed the Humboldt
+        # literal limit. Compile just its original lookup and recovery code.
+        parts = ['use os, desk, files, words']
+        for key in ('D_APPS', 'D_KIDS', 'D_MACAW'):
+            parts.append(re.search(r'^const ' + key + r' = .*$', text, re.M)[0])
+        for name in ('app', 'piece_of', 'kept_by', 'macaw_read', 'macaw_kept', 'macaw_path'):
+            parts.append(re.search(r'^fn ' + name + r'\(.*?(?=^fn |\Z)', text, re.M | re.S)[0])
+        text = '\n'.join(parts).replace('/settings/kept/', '')
         text = text.replace('ask(FILES | FACTS << 8, n, nil, nil)', 'test_facts(n)')
     text += '\n' + (ROOT / 'tests/programs' / (test + '.txt')).read_text()
     (work / 'fixture.txt').write_text(text)

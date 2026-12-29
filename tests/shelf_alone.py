@@ -172,7 +172,18 @@ s = s.replace('sheet(', 'bytes(').replace('host(5, 26, STICKS)', '0').replace('h
 WANT = {'prefix': 'kept the confirmed prefix twice', 'cuts': 'correct after two cuts 192 of 192', 'reuse': 'correct after two cuts 192 of 192', 'refusal': 'refusals latched 3 of 3, clean boot writes 0', 'names': r'made 1, renamed 0, table 1, whole 5500, there after a start 5505', 'end': 'done 1, bytes of others behind its end 0', 'folder': 'done 0, still a folder 1', 'size': 'taken 0'}; bad = 0
 with tempfile.TemporaryDirectory() as d:
     for f in os.listdir('lib'): open(d + '/' + f, 'w').write(open('lib/' + f).read())
-    open(d + '/t_.txt', 'w').write(s); P = {k: subprocess.Popen([H, 'run', d + '/t_.txt', '=' + k, '--allow', 'log', '--allow', 'time', '--allow', 'functions', '--allow', 'random', '--steps', '1000000000000', '--memory', '2000000000'], stdout=subprocess.PIPE, stderr=subprocess.PIPE) for k in WANT}
+    open(d + '/t_.txt', 'w').write(s)
+    # The two replay matrices are memory-intensive. Run them one at a time
+    # so a busy build host need not keep eight independent shelves resident.
     for k, w in WANT.items():
-        o, e = P[k].communicate(); o = o.decode().strip(); ok = o == w and P[k].returncode == 0; bad += not ok; print('good ' if ok else 'WRONG', k + ':', o or e.decode()[-300:].strip())
-print(f'{bad} wrong'); sys.exit(bool(bad))
+        p = subprocess.run([H, 'run', d + '/t_.txt', '=' + k, '--allow', 'log',
+                            '--allow', 'time', '--allow', 'functions', '--allow', 'random',
+                            '--steps', '1000000000000', '--memory', '2000000000'],
+                           capture_output=True, text=True)
+        o = p.stdout.strip()
+        ok = o == w and p.returncode == 0
+        bad += not ok
+        detail = o or p.stderr[-300:].strip() or f'no output (status {p.returncode})'
+        print('good ' if ok else 'WRONG', k + ':', detail)
+print(f'{bad} wrong')
+sys.exit(bool(bad))
