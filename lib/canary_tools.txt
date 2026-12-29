@@ -32,22 +32,22 @@ fn canary_tool(action, input, pack, request) {
     if kind(input) != 2 or len(input) > 4194304 { return refused("expected a file of at most 4 MiB") }
     m = input
     if action == "make" or action == "inspect" {
-        draft = tool(chunks[ROWS], input, "1")
+        draft = tool(chunks[ROWS], input, "1", "Could not compile the source. Check the function header and rows.")
         if kind(draft) != 2 { return 1 }
-        m = tool(chunks[SCOUT], chunks[TABLE], draft)
+        m = tool(chunks[SCOUT], chunks[TABLE], draft, "Could not establish the module contracts.")
         if kind(m) != 2 { return 1 }
         if len(m) < 96 { return refused("no module was produced") }
         paste(m, len(m) - 32, sha256(m[0 : len(m) - 32]))
     }
     if len(m) < 96 or m[0 : 4] != "CN02" { return refused("expected a CN02 module") }
     if sha256(m[0 : len(m) - 32]) != m[len(m) - 32 : len(m)] { return refused("module checksum mismatch") }
-    facts = tool(chunks[CHECK], chunks[TABLE], m)
+    facts = tool(chunks[CHECK], chunks[TABLE], m, "The checker could not finish.")
     if kind(facts) != 2 { return 1 }
     if len(facts) < 9 or facts[0 : 9] != "accepted\n" { return refused("no checker verdict") }
     if action == "make" { return m }
     if action == "check" { return "accepted\n" }
     if action == "show" or action == "inspect" {
-        text = tool(chunks[SHOW], m, facts)
+        text = tool(chunks[SHOW], m, facts, "Could not display the contract.")
         if kind(text) != 2 { return 1 }
         return text
     }
@@ -70,7 +70,7 @@ fn take_output() {
     paste(b, 0, d)
     return b
 }
-fn tool(program, a, b) {
+fn tool(program, a, b, message) {
     fresh_tool()
     host(6, 0, program)
     host(6, 1, "\0\x02\0")
@@ -86,8 +86,47 @@ fn tool(program, a, b) {
     out = take_output()
     if ended != 0 or kind(answer) != 1 or answer != 0 or kind(out) != 2 {
         if kind(out) == 2 and len(out) > 0 { put(out, "\n") }
-        else { refused("a tool could not finish") }
+        else { refused(message) }
         return nil
     }
     return out
+}
+
+# Export the same EH02 bytes as Humboldt's code command, or ask the
+# embedded receiver about an existing byte string. Never run the input.
+fn emperor_tool(mode, source) {
+    if kind(source) != 2 or len(source) == 0 or len(source) > 4194304 { return nil }
+    code = source
+    if mode == "code" {
+        program = source
+        if len(source) < 4 or source[0 : 4] != "HB03" {
+            # A single self-contained source file. For libraries, use make first.
+            fresh_tool()
+            host(6, 0, source)
+            host(6, 1, "")
+            if host(6, 7, 6) != 0 { return nil }
+            n = host(6, 8)
+            out = take_output()
+            if kind(out) != 2 or kind(n) != 1 { return nil }
+            if n < 0 { put("Humboldt line ", decimal(0 - n), "  ", out, "\n") return nil }
+            if n < 4 or n > len(out) { return nil }
+            program = out[0 : n]
+        }
+        fresh_tool()
+        host(6, 0, program)
+        host(6, 1, "\xff\x04\x01")
+        if host(6, 7, 4) != 0 or kind(host(6, 8)) == 1 { return nil }
+        code = take_output()
+        if kind(code) != 2 or len(code) == 0 { return nil }
+    } else { if mode != "check" { return nil } }
+    # Only the system's receiver is started. The candidate is input zero.
+    fresh_tool()
+    receiver = host(6, 13, 0)
+    binary = host(6, 13, 1)
+    if kind(receiver) != 2 or kind(binary) != 2 { return nil }
+    host(6, 5, binary)
+    host(6, 0, code)
+    if host(6, 7, receiver) != 0 or host(6, 8) != 1 { return nil }
+    if mode == "code" { return code }
+    return "EH02 accepted\n"
 }

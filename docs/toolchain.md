@@ -10,9 +10,11 @@ canary check /notes/twice.canary
 canary show /notes/twice.canary
 canary call /notes/twice.canary twice 21
 run /system/tools/hello.txt =Tailorbird
+emperor code /system/tools/hello.txt -o /notes/hello.eh02
+emperor check /notes/hello.eh02
 ```
 
-Expect a colour value of `8323199`, an accepted x86-64 module, a contract for `twice`, the result `42` and the greeting `Hello, Tailorbird!`. Each command runs independently. Choose a fresh output path or reuse an existing module with `check`, `show` and `call`. Files sent to a removable disk are outside account protection.
+Expect a colour value of `8323199`, an accepted x86-64 module, a contract for `twice`, the result `42` the greeting `Hello, Tailorbird!` and an `EH02 accepted` verdict. Each command runs independently. Choose a fresh output path or reuse an existing module with `check`, `show` and `call`. Files sent to a removable disk are outside account protection.
 
 ## Try your own function
 
@@ -41,6 +43,8 @@ canary call /notes/total.canary total 17 25
 | `show MODULE` | Check and display function contracts, sizes and termination information. |
 | `call MODULE NAME [N ...]` | Check the module, then interpret supported scalar instructions from the module itself. Use zero to three unsigned decimal inputs. |
 | `demo` | Invoke the built-in native Canary colour compositor via the shared hall. |
+| `emperor code SOURCE -o NEW` | Translate self-contained Humboldt text or HB03 to EH02, check it and save the exact bytes. For a program with libraries, use `make` first and provide its HB03 file. |
+| `emperor check FILE` | Ask the embedded Emperor EH02 receiver about an existing translation. The receiver reads the bytes as input. The candidate does not run. |
 | `run FILE` and `make FILE` | Run a Humboldt program or compile it to HB03. A program started from Terminal passes through the Emperor EH02 receiver. |
 
 The guest limits compiler inputs to 4 MiB. The scalar interpreter accepts checked x86-64 modules up to 64 KiB with 1–64 functions, no doors, data, tables or links. The selected function must be a straight-line sequence of at most 256 bytes with u64 values, no extra preconditions, and a supported arithmetic encoding. Numbers wrap modulo 2^64. Memory arguments, branches, calls and unsupported instruction forms are refused. A module can pass `check` and still be outside this interpreter. No user-supplied CN02 bytes are mapped as executable code. General native calls use the pinned host CLI.
@@ -59,6 +63,7 @@ python3 tools/canary_pack.py
 ./canary.made call /tmp/twice.canary twice 21
 python3 tests/toolchain/host.py
 python3 tests/toolchain/guest.py made.iso
+python3 tests/toolchain/emperor.py made.iso
 ```
 
 The pack comparison checks the committed [portable archive](../tools/canary.pack) against the host build. Regeneration with `python3 tools/canary_pack.py --write` is a maintainer operation. Review any changed source pin, [license](../tools/Canary-LICENSE), size and digest before changing [the bridge](../lib/canary_tools.txt).

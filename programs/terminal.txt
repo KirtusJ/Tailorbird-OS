@@ -322,13 +322,14 @@ fn obey(s, c, w, n) {
     if c == "cd" { return cd(s, a) }
     if c == "date" { return date_(s) }
     if c == "version" { return line(s, join("Tailorbird OS ", OS_VERSION, ", experimental. Humboldt 0.6, Emperor EH02, Canary CN02")) }
-    if c == "canary" {
+    if c == "canary" or c == "emperor" {
         args = ""
+        if c == "emperor" { args = join(c, "\0") }
         for i in 1 .. n { args = join(args, w[i], "\0") }
         o = options(c, allowed("files") | allowed("programs") | LOGS, 1 << 28, two(args, here(s)))
         set4(o, 28, 1)
         set8(o, 16, 1 << 35)
-        p = begin(c, o)
+        p = begin("canary", o)
         if p < 0 { return wrong(s, "Cannot start ", c) }
         s[S_WHAT] = kept_words(w) s[S_PROGRAM] = nil s[S_CHILD] = p s[S_STAGE] = 5
         return 0

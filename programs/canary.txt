@@ -1,7 +1,7 @@
 # Terminal sends words separated by NUL and the working directory.
 # The compiler and checker run in separate cells without file access.
 use os, files, words, canary_tools
-data CANARY_HELP = "\x03Canary\x01   Offline tools for x86-64\n  canary demo                           call a native shared function\n  canary page                           language reference\n  canary make SOURCE [-o NEW]           check rows and save or show a module\n  canary check MODULE                   check the module and its checksum\n  canary show MODULE                    read the checked contracts\n  canary call MODULE NAME [NUMBERS]     interpret straight-line u64 arithmetic\n\nTry these in order\n  canary make /system/tools/twice.txt -o /notes/twice.canary\n  canary call /notes/twice.canary twice 21\n  run /system/tools/hello.txt =Tailorbird\n\nUse -o NEW to save a result. Choose a new file each time.\n"
+data CANARY_HELP = "\x03Canary\x01   Offline tools for x86-64\n  canary demo                           call a native shared function\n  canary page                           language reference\n  canary make SOURCE [-o NEW]           check rows and save or show a module\n  canary check MODULE                   check the module and its checksum\n  canary show MODULE                    read the checked contracts\n  canary call MODULE NAME [NUMBERS]     interpret straight-line u64 arithmetic\n\nTry these in order\n  canary make /system/tools/twice.txt -o /notes/twice.canary\n  canary call /notes/twice.canary twice 21\n  run /system/tools/hello.txt =Tailorbird\n\nUse -o NEW to save a result. Type emperor for EH02 tools.\n"
 fn path_at(folder, name) {
     if starts(name, "/") { return name }
     return inside_of(folder, name)
@@ -22,6 +22,7 @@ fn main(args, folder) {
         w[i] = args[at : e]
         at = e + 1
     }
+    if w[0] == "emperor" { return emperor(w, n, folder) }
     action = w[0]
     if action != "demo" and action != "page" and action != "check" and action != "show" and action != "make" and action != "call" { return usage() }
     out = ""
@@ -53,5 +54,50 @@ fn main(args, folder) {
         put("Saved ", out, "   ", decimal(len(data_)), " bytes\n")
     } else { put(data_) }
     log(join("Canary ", action, " OK\n"))
+    return 0
+}
+fn emperor_usage() {
+    put("Emperor EH02   Inspect Humboldt machine code without running it.\n")
+    put("  emperor code SOURCE -o NEW       self-contained Humboldt or compiled HB03\n")
+    put("  emperor check FILE [-o NEW]      ask the EH02 receiver\n\n")
+    put("  emperor code /system/tools/hello.txt -o /notes/hello.eh02\n")
+    put("  emperor check /notes/hello.eh02\n")
+    return 0
+}
+fn emperor(w, n, folder) {
+    if n != 3 and n != 5 { return emperor_usage() }
+    mode = w[1]
+    if mode != "code" and mode != "check" { return emperor_usage() }
+    if mode == "code" and n != 5 { return emperor_usage() }
+    if n == 5 and (w[3] != "-o" or len(w[4]) == 0) { return emperor_usage() }
+    label = join("Emperor ", mode)
+    source = read(path_at(folder, w[2]))
+    if kind(source) != 2 {
+        put("Cannot read ", w[2], "\n")
+        log(join(label, " refused\n"))
+        return 1
+    }
+    answer = emperor_tool(mode, source)
+    if kind(answer) != 2 {
+        put("No EH02 acceptance. Check the file type and the 4 MiB input limit.\n")
+        log(join(label, " refused\n"))
+        return 1
+    }
+    if n == 5 {
+        f = path_at(folder, w[4])
+        if kind(ask(FILES | FACTS << 8, f, nil, nil)) == 2 {
+            put("Choose a new file. Already present  ", f, "\n")
+            log(join(label, " refused\n"))
+            return 1
+        }
+        if starts(f, "/disks/") { put("Files on external disks are outside account encryption.\n") }
+        if not is_saved(f, answer) or read(f) != answer {
+            put("Could not verify the saved file  ", f, "\n")
+            log(join(label, " refused\n"))
+            return 1
+        }
+        put("Saved ", f, "   ", decimal(len(answer)), " bytes\n")
+    } else { put(answer) }
+    log(join(label, " OK\n"))
     return 0
 }

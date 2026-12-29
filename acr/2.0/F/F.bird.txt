@@ -1,0 +1,110 @@
+LATTICE/1
+f884d84f1b5450bb9f6469d27f1b8861588c9b721bc77d8677cccbd88d04027e
+15
+f-result@1
+aligned
+Seed
+"Accept the tested workflows for experimental integration"
+"Adopt the installer and developer tools for the bounded scenarios recorded here. Keep release readiness open. User Canary programs run through a limited scalar interpreter after checking, while the native guest demonstration calls the built-in Canary hall. Unsupported contracts or encodings are rejected. Larger or different workloads, hardware, abnormal-power durability and independent review need separate evidence. Recheck the final image after assembling other directors’ changes."
+2
+2
+1
+f-emperor@1
+aligned
+Seed
+"The desktop exports genuine checked EH02 bytes"
+"On the host the same self-contained program supplied as Humboldt source and compiled HB03 produced identical EH02. The desktop independently exported the same 2,004 bytes as the host code command. The embedded receiver accepted the translation and refused plain text. The FAT copy and original inputs matched on shutdown. This checks the Humboldt EH02 path only. Other Emperor profiles were outside scope."
+1
+4
+f-usb-guest@1
+aligned
+Seed
+"Replacement rejected and independent NVMe startup reached setup"
+"The same image rejected confirmation for a stale USB target and refused a new target carrying one byte deep inside the disk. Both USB images retained their hashes. The installer wrote a separate NVMe image and an independent reader verified its loader, layout and account marker. It cold booted to enrollment. The live disk recorded a single 3456-byte journal event. Service restart was tested with a fixture, not a physical hotplug."
+2
+5
+3
+f-canary-guest@1
+aligned
+Seed
+"Guest and native Canary agree for the exported example"
+"On a4dda9d with F source through 2e2e107, a 512 MiB q35 guest without a network compiled twice, checked and displayed it, interpreted it for 21 and the maximum u64, ran the native colour example and Humboldt greeting, then powered down normally. mtools recovered every expected byte and no partial output. Existing output was retained. The comparison includes the contract, checker response and page. Earlier host terminations and a nonzero shutdown were inconclusive. The passing retry used sparse disposable images."
+1
+4
+f-cli-host@1
+aligned
+Seed
+"Compare the portable bridge, native CLI and independent arithmetic"
+"The host test matched compiled bytes and checker output with the pinned CLI. Four doubling cases and 32 arithmetic results matched the native path and unsigned Python arithmetic, including wraparound. The shared Canary colour function returned 8323199. Twelve refusal cases passed. The compiler and checker are common to the two execution paths. No conclusion about general correctness follows."
+1
+7
+f-operations@1
+aligned
+Seed
+"A selection expires when the USB service changes"
+"A review identified that a service restart can reuse USB ordinals. F tied storage handles to startup time and added media-state checks before discovery and after reservation. A’s release path now uses an atomic retire operation. In the a4dda9d plus F scratch merge, dispatcher and storage fixtures passed 34 injected I/O errors, 18 altered reads, retirement, unsupported media and stale-generation checks. This does not demonstrate an actual hardware disconnect during a write."
+1
+6
+f-disks@1
+aligned
+Seed
+"What the revised installer tests establish"
+"Scratch rebuild of 23cb14a with F’s geometry and installer deltas through 47ab4ef passed independent ISO, GPT and FAT checks. Three declined rounds produced zero writes. The target alone received 26 write requests on that run. All 14 damaged images were rejected. A swapped USB selection and one nonzero byte at 96 MiB plus 31 stopped installation. NVMe booted to setup. A writable source changed only through a checked journal entry and its data. A separate live copy updated to a distinct loader, restarted and restored from BEFORE.EFI. Both files matched after poweroff."
+2
+9
+8
+f-language@1
+aligned
+Seed
+"Make the compiler family usable on the desktop"
+"The owner made Emperor, Canary and Humboldt the primary focus during the installation work. The existing kernel and shared hall were built with Canary. The guest could compile Humboldt through Emperor EH02 but lacked a user command for checked Canary modules. Add a real compilation and verification path, a bounded scalar interpreter and a native built-in example. Verify actual exports and refusals independently of success messages."
+1
+10
+f-contract@1
+aligned
+Seed
+"First-boot contract with B"
+"B and F agreed an installed data partition of type TAILORBIRD FILES with bit 60 set in both GPTs, TBSETUP2 in its first eight bytes, zeros beyond. B must refuse damaged or missing enrollment on installed disks."
+0
+f-d09@1
+aligned
+Seed
+"A bootable installation can still fail to update"
+"The 19,837,952-byte loader did not fit a three-copy update in the original FAT partition. Terminal reported a write failure. Director G independently measured the shortfall. New 64 MiB startup partitions leave the older disks unchanged."
+1
+11
+f-mandate@1
+aligned
+Seed
+"Install Tailorbird on a separate disk"
+"Kirtus Justus commissioned an ACR hackathon for a daily-driver-ready Tailorbird OS 2.0 on main. Director F owns installation, disk choice, verification and first boot. Primary integrates, B handles enrollment and A handles ongoing storage. Work only on director-f/v2-installer from cb269496096fc30b97993efab3ea14d5721df196. Work window ends 23:30:56 UTC 2026-12-29."
+0
+f-d01@1
+aligned
+Seed
+"Offline installation reached an enrolled desktop"
+"On 23cb14a a fresh CD boot, separate non-target and selected 192 MiB virtio disks produced a disk that booted by itself. CD and unrelated file hashes stayed fixed. Interrupting the account prompt, enrolling, saving a note, shutting down and signing back in recovered the original bytes. The strict flow depends on Director B’s branch."
+1
+12
+f-plan@1
+aligned
+Catalyst
+"Rebuild the running EFI, never clone the live shelf"
+"Construct installer media from resident parts, prompt for a choice and confirm disk identity. Check the entire target before writing, read back the payload before publishing its GPT, compare to a separate implementation, and boot it by itself. Attempt wrong confirmations, nonzero disks and corrupt records."
+4
+10
+14
+13
+8
+f-criteria@1
+aligned
+Seed
+"Installation and hardware criteria"
+"Ubuntu and Windows expose drive choice, data loss and final-user confirmation. UEFI specifies both GPT copies, CRCs and unique identities. Canonical separates installation from physical machine testing. Derive destructive-action, byte-level and detached boot tests."
+0
+f-evidence@1
+aligned
+Seed
+"Live media has fixed disk identities"
+"At cb269496 the default image is 93,343,744 bytes. Its ESP starts at LBA 2048, the data partition at 116736. build.txt repeats disk and partition IDs across images. programs/files.txt refuses multiple matching boot partitions. A raw copy of a used disk could transfer personal files."
+0

@@ -1,0 +1,7 @@
+use canary_tools
+fn main(action, input) {
+    result = emperor_tool(action, input)
+    if kind(result) != 2 { return 1 }
+    put(result)
+    return 0
+}
