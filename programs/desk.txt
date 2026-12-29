@@ -209,6 +209,7 @@ fn one_event(s, e) {
 }
 # The key for the menu, alone or with another one
 fn shortcut(s, k) {
+    if k == 49 { return launch(s, "settings", "network") }   # Super+N
     if k == 0 { return menu(s) }
     # Super with T, E, W, L: terminal, files, web, light or dark
     if k == 20 { return launch(s, "terminal", nil) }

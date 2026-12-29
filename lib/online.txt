@@ -72,6 +72,11 @@ fn strange_card(a) {
     n = "a network card"
     # PCI class 0280 means Other network controller, not necessarily wireless.
     if get4(a, 69) == 0x0280 { n = "a network controller (possibly Wi-Fi)" }
+    if v == 0x8086 and get4(a, 69) == 0x0280 {
+        d = get2(a, 67)
+        # Intel iwlwifi PCI matches. A device ID alone cannot identify the radio model.
+        if d == 0x02f0 or d == 0x06f0 or d == 0xa0f0 or d == 0x2723 or d == 0x2725 or d == 0x7af0 or d == 0x51f0 { n = "a Wi-Fi controller" }
+    }
     m = ""
     if v == 0x8086 { m = " by Intel" } if v == 0x10ec { m = " by Realtek" } if v == 0x14c3 { m = " by MediaTek" } if v == 0x14e4 { m = " by Broadcom" }
     if v == 0x168c or v == 0x17cb { m = " by Qualcomm" } if v == 0x11ab or v == 0x1b4b { m = " by Marvell" } if v == 0x1af4 { m = " of an emulator" }
@@ -95,4 +100,24 @@ fn mode_name(mode) {
 }
 fn network_help() {
     return "Direct Wi-Fi is unavailable. Connect a phone with a USB data cable and turn on USB tethering. Some phones use mobile data even on Wi-Fi. Charges may apply."
+}
+
+fn wire_name(info) {
+    if kind(info) != 1 { return "Unknown" }
+    k = info & 255
+    if k == 0 { return "No supported adapter" }
+    n = "Virtio"
+    if k == 2 { n = "Intel" }
+    link_ = info >> 8 & 255
+    if link_ == 1 { return join3(n, " · ", "link up") }
+    if link_ == 2 { return join3(n, " · ", "link unknown") }
+    return join3(n, " · ", "link down")
+}
+fn usb_network_name(info) {
+    if kind(info) != 1 { return "Unknown" }
+    k = info >> 16 & 255
+    if k == 1 { return "CDC-ECM" }
+    if k == 2 { return "RNDIS" }
+    if k == 3 { return "CDC-NCM (experimental)" }
+    return "No supported adapter"
 }

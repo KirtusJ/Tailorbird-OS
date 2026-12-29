@@ -218,6 +218,56 @@ def receive_cases():
     return cases
 
 
+def bridge_cases():
+    """Synthetic full-speed ESP32-S3-style NCM, including padded pointer tables.
+    The firmware manages the radio. No wireless association is emulated here.
+    See docs/connectivity.md for source revisions and the untested boundary.
+    """
+    cfg = bytes.fromhex("""
+        08 0b 00 02 02 0d 00 00
+        09 04 00 00 01 02 0d 00 04
+        05 24 00 10 01
+        05 24 06 00 01
+        0d 24 0f 09 00 00 00 00 ea 05 00 00 00
+        06 24 1a 00 01 21
+        07 05 81 03 40 00 32
+        09 04 01 00 00 0a 00 01 00
+        09 04 01 01 02 0a 00 01 00
+        07 05 82 02 40 00 00
+        07 05 02 02 40 00 00
+    """)
+    cfg = struct.pack('<BBH5B', 9, 2, len(cfg) + 9, 2, 1, 0, 0xa0, 50) + cfg
+    params = struct.pack('<HHIHHHHIHHHH', 28, 1, 3200, 4, 0, 4, 0, 3200, 4, 0, 4, 6)
+    expected = bytes.fromhex("""
+        03 01 82 02
+        a1 80 0000 0000 1c00
+        21 86 0000 0000 0400 00080000
+        01 0b 0100 0100 0000
+        21 43 0e00 0000 0000
+        59 026432109abc
+    """)
+    cases = [(packet(b'c', b'\0' + params + cfg, 64), expected)]
+    for sizes in [[64], [1514], [512, 100], [64] * 8, [1514] + [64] * 7]:
+        block = bytearray(56)
+        struct.pack_into('<4s2H', block, 12, b'NCM0', 44, 0)
+        expected = b''
+        for i, n in enumerate(sizes):
+            frame = bytes([i + 1]) * n
+            struct.pack_into('<HH', block, 20 + 4 * i, len(block), n)
+            block += frame + bytes(-n % 4)
+            expected += struct.pack('<H', n) + frame
+        struct.pack_into('<4s4H', block, 0, b'NCMH', 12, 42, len(block), 12)
+        cases.append((packet(b'r', block, 64), expected + bytes(2)))
+    for n in [14, 34, 64, 1514]:
+        frame = bytes([11]) * n
+        size = 30 + n + int((30 + n) % 64 == 0)
+        block = bytearray(size)
+        struct.pack_into('<4s4H4s6H', block, 0, b'NCMH', 12, 65535, size, 12, b'NCM0', 16, 0, 30, n, 0, 0)
+        block[30:30 + n] = frame
+        cases.append((packet(b's', params + frame, 64), b'Y' + block))
+    return cases
+
+
 if __name__ == '__main__':
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -225,3 +275,4 @@ if __name__ == '__main__':
         check(folder, 'NCM detection and setup', control_cases())
         check(folder, 'NCM outgoing blocks', send_cases())
         check(folder, 'NCM incoming blocks', receive_cases())
+        check(folder, 'Full-speed USB bridge model', bridge_cases())

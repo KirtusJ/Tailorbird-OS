@@ -12,7 +12,7 @@ const N_T = 7           # connections: 64 x 256 bytes
 const N_BUF = 8         # their memory: a list
 const N_IN = 9          # bytes received
 const N_OUT = 10
-const N_DHCP = 11       # 0 looking, 1 asked for one, 2 has one
+const N_DHCP = 11       # 0 looking, 1 asked for one, 2 bound or renewing, 3 rebinding
 const N_DHCPTIME = 12   # when to do something about it
 const N_DHCPID = 13
 const N_SERVER = 14
@@ -45,6 +45,8 @@ const N_SIGN = 41       # one-byte portal hint or empty. Never publish a DHCP UR
 const N_STAND = 42      # how it stands | why << 8
 const N_SINCE = 43
 const N_MODE = 44       # NET_AUTO, NET_WIRED, NET_USB or NET_OFF
+const N_REQUESTED = 45  # when this DHCPREQUEST was sent
+const N_REBIND = 46     # T2, when to ask any server instead of the original one
 const N_GOAL = 26       # the same for the connection that begins now, or ""
 
 # A connection
@@ -103,7 +105,7 @@ const F_PSH = 8
 const F_ACK = 16
 
 fn main() {
-    s = list(45)
+    s = list(47)
     s[N_CALLED] = bytes(64 * 64)
     s[N_GOAL] = ""
     s[N_PARTS] = host(5, 13)
@@ -133,6 +135,7 @@ fn main() {
     s[N_DHCP] = 0
     s[N_DHCPTIME] = 0
     s[N_DHCPID] = -1
+    s[N_REQUESTED] = 0 s[N_REBIND] = 0
     s[N_SERVER] = 0
     s[N_LEASE] = 0
     s[N_ASKS] = bytes(16 * 512)
@@ -191,7 +194,7 @@ fn packet(s, p) {
     if s[N_IP] == 0 and (p[23] != 17 or len(d) < 8 or get2b(d, 0) != 67 or get2b(d, 2) != 68) { return 0 }
     from = get4b(p, 26)
     if p[23] == 6 { return tcp_in(s, d, from) }
-    if p[23] == 17 { return udp_in(s, d, from) }
+    if p[23] == 17 { return udp_in(s, d, from, to) }
     if p[23] == 1 { return icmp_in(s, d, from) }
 }
 # The sum of all pairs of bytes, as the packets want it. It does not matter which byte is the high one.
@@ -334,12 +337,13 @@ fn udp_out(s, d, to, ports) {
     set2(p, 40, v)
     ip_out(s, p, to, 17)
 }
-fn udp_in(s, d, from) {
+fn udp_in(s, d, from, to) {
     if len(d) < 8 { return 0 }
     n = get2b(d, 4)
     if n < 8 or n > len(d) { return 0 }
     d = d[0 : n]
-    if get2(d, 6) != 0 and s[N_IP] != 0 { if whole_sum(d, from, s[N_IP], 17) != 0xffff { return 0 } }
+    # RFC 768 uses the packet's destination, even on a broadcast or before a lease.
+    if get2(d, 6) != 0 and whole_sum(d, from, to, 17) != 0xffff { return 0 }
     if get2b(d, 0) == 67 and get2b(d, 2) == 68 { return dhcp_in(s, d[8 : n]) }
     if s[N_PROBEID] != 0 and get2b(d, 0) == 53 and from == s[N_NAMES] and get2b(d, 2) == s[N_PROBEID] >> 16 { return probe_in(s, d[8 : n]) }
     if get2b(d, 0) == 53 and from == s[N_NAMES] { return names_in(s, d[8 : n], get2b(d, 2)) }
@@ -355,21 +359,75 @@ fn dhcp_out(s, how) {
     paste(p, 236, "\x63\x82\x53\x63\x35\x01")
     p[242] = how
     at = 243
+    to = 0xffffffff
     if how == 3 {
-        p[at] = 50 p[at + 1] = 4 set4b(p, at + 2, s[N_LEASE])
-        p[at + 6] = 54 p[at + 7] = 4 set4b(p, at + 8, s[N_SERVER])
-        at += 12
+        s[N_REQUESTED] = now()
+        # RFC 2131 table 4. Only the first request selects an offer.
+        if s[N_DHCP] == 1 {
+            p[at] = 50 p[at + 1] = 4 set4b(p, at + 2, s[N_LEASE])
+            p[at + 6] = 54 p[at + 7] = 4 set4b(p, at + 8, s[N_SERVER])
+            at += 12
+        } else {
+            p[10] = 0
+            set4b(p, 12, s[N_IP])
+            if s[N_DHCP] == 2 { to = s[N_SERVER] }
+        }
     }
-    paste(p, at, "\x37\x05\x01\x03\x06\x33\x72\xff")
-    old = s[N_IP]
-    s[N_IP] = 0
-    udp_out(s, p, 0xffffffff, 68 | 67 << 16)
-    s[N_IP] = old
+    paste(p, at, "\x37\x07\x01\x03\x06\x33\x3a\x3b\x72\xff")
+    udp_out(s, p, to, 68 | 67 << 16)
+}
+# RFC 2131 section 4.4.5. Start the lease at the request, not at the reply.
+# Keep the existing one-day cap. Invalid timer pairs fall back to the defaults.
+fn lease_times(s, o) {
+    span = smaller_(get8(o, 32), 86400) * SECOND
+    start = s[N_REQUESTED]
+    if span == 0 or start + span <= now() { return 0 }
+    renew = get8(o, 48) * SECOND
+    rebind = get8(o, 56) * SECOND
+    if renew == 0 { renew = span / 2 }
+    if rebind == 0 { rebind = span * 7 / 8 }
+    if renew >= rebind or rebind >= span { renew = span / 2 rebind = span * 7 / 8 }
+    s[N_DHCPTIME] = start + renew
+    s[N_REBIND] = start + rebind
+    s[N_END] = start + span
+    return 1
+}
+# Unicast renewal can be waiting on ARP. Retire that frame when the request
+# ends, so a late ARP reply cannot retransmit it after T2 or a lease grant.
+fn dhcp_transaction(s, id) {
+    h = s[N_HELD]
+    if s[N_DHCPID] >= 0 and s[N_DHCP] >= 2 {
+        for i in 0 .. 8 {
+            at = i * 1640
+            if get8(h, at) == 0 or get8(h, at + 8) < 50 { continue }
+            p = at + 24
+            if h[p + 23] == 17 and get2b(h, p + 34) == 68 and get2b(h, p + 36) == 67 and get4b(h, p + 46) == s[N_DHCPID] {
+                paste(h, at, bytes(1640))
+            }
+        }
+    }
+    s[N_DHCPID] = id
+}
+fn dhcp_due(s, t) {
+    if t < s[N_DHCPTIME] or s[N_UP] == 0 { return 0 }
+    dhcp_transaction(s, get4(random(4), 0))
+    if s[N_DHCP] < 2 {
+        s[N_DHCP] = 0 s[N_DHCPTIME] = t + 3 * SECOND
+        return dhcp_out(s, 1)
+    }
+    # Retry halfway to the next deadline, no sooner than a minute unless
+    # the deadline itself arrives first. standing() handles expiry before us.
+    deadline = s[N_REBIND]
+    if t >= deadline { s[N_DHCP] = 3 deadline = s[N_END] }
+    s[N_DHCPTIME] = smaller_(deadline, t + larger_(60 * SECOND, (deadline - t) / 2))
+    dhcp_out(s, 3)
 }
 fn dhcp_in(s, d) {
     if s[N_UP] == 0 or len(d) < 244 { return 0 }
-    if d[0] != 2 or get4b(d, 4) != s[N_DHCPID] or d[28 : 34] != s[N_MAC] or get4b(d, 236) != 0x63825363 { return 0 }
-    o = bytes(48)
+    # A reply can wake us just past the lease deadline, before the next timer.
+    if s[N_IP] != 0 and now() >= s[N_END] { restart_address(s, now()) return 0 }
+    if d[0] != 2 or d[1] != 1 or d[2] != 6 or get4b(d, 4) != s[N_DHCPID] or d[28 : 34] != s[N_MAC] or get4b(d, 236) != 0x63825363 { return 0 }
+    o = bytes(64)
     sign = ""
     at = 240
     while at + 1 < len(d) {
@@ -377,36 +435,35 @@ fn dhcp_in(s, d) {
         if k == 255 { break }
         if k == 0 { at += 1 continue }
         n = d[at + 1]
-        if at + 2 + n > len(d) { break }
+        if at + 2 + n > len(d) { return 0 }
         if k == 53 and n > 0 { set8(o, 0, d[at + 2]) }
         if n >= 4 {
             v = get4b(d, at + 2)
             # RFC 8910 option 114 advertises an API, not a browser destination.
             if k == 114 { sign = d[at + 2 : at + 2 + n] }
             if k == 1 { set8(o, 8, v) } if k == 3 { set8(o, 16, v) } if k == 6 { set8(o, 24, v) } if k == 54 { set8(o, 40, v) } if k == 51 { set8(o, 32, v) }
+            if k == 58 and n == 4 { set8(o, 48, v) }
+            if k == 59 and n == 4 { set8(o, 56, v) }
         }
         at += 2 + n
     }
     k = get8(o, 0)
-    # Nothing is heard but the answer to what was asked, and from the one it was asked of. An address has to be one that a single machine can have
-    if k == 5 or k == 6 { if s[N_DHCP] == 0 or get8(o, 40) != s[N_SERVER] { return 0 } }
+    # Only rebinding allows another DHCP server to take over a lease.
+    if get8(o, 40) < 0x01000000 or get8(o, 40) >> 24 == 127 or get8(o, 40) >= 0xe0000000 { return 0 }
+    if k == 5 or k == 6 { if s[N_DHCP] == 0 or s[N_DHCP] != 3 and get8(o, 40) != s[N_SERVER] { return 0 } }
     if k == 2 or k == 5 { if d[16] == 0 or d[16] == 127 or d[16] > 223 { return 0 } }
     if k == 2 and s[N_DHCP] == 0 { s[N_SERVER] = get8(o, 40) s[N_LEASE] = get4b(d, 16) s[N_DHCP] = 1 s[N_DHCPTIME] = now() + 2 * SECOND return dhcp_out(s, 3) }
-    if k == 5 and s[N_DHCP] == 1 or k == 5 and s[N_DHCP] == 2 {
-        # Do not turn a short or missing lease into a longer one.
-        l = get8(o, 32)
-        if l == 0 { return 0 }
+    if k == 5 {
+        if not lease_times(s, o) { return 0 }
         new = s[N_IP] != get4b(d, 16) or s[N_MASK] != get8(o, 8) or s[N_WAY] != get8(o, 16) or s[N_NAMES] != get8(o, 24)
         if new and s[N_IP] != 0 { forget_path(s) }
-        s[N_DHCPID] = -1
+        dhcp_transaction(s, -1)
+        s[N_SERVER] = get8(o, 40)
         s[N_IP] = get4b(d, 16)
         s[N_MASK] = get8(o, 8)
         s[N_WAY] = get8(o, 16)
         s[N_NAMES] = get8(o, 24)
         s[N_DHCP] = 2
-        if l > 86400 { l = 86400 }
-        s[N_DHCPTIME] = now() + l * SECOND / 2
-        s[N_END] = now() + l * SECOND
         # An advertisement alone cannot establish captivity. Never keep the URI,
         # which can contain a device-specific token. Ignore the unrestricted URN.
         s[N_SIGN] = ""
@@ -672,6 +729,10 @@ fn answer(s, m, w) {
     a = arg(m, 0)
     if w == STATE {
         return reply(m, state_bytes(s))
+    }
+    if w == NET_ADAPTERS {
+        if stall_of(m) != 0 { return reply(m, nil) }
+        return reply(m, ask(CARD | 5 << 8, nil, nil, nil))
     }
     if w == NET_MODE {
         if kind(a) == 0 { return reply(m, s[N_MODE]) }
@@ -1259,7 +1320,6 @@ fn after_packets(s, c) {
 
 # ---- Time
 # ---- How it stands: lib/online.txt
-fn only_plain(b) { if len(b) > 200 { return "" } for i in 0 .. len(b) { if b[i] < 33 or b[i] > 126 { return "" } } if b == "urn:ietf:params:capport:unrestricted" { return "" } return b }
 fn forget_router(s) { s[N_HIM] = "" s[N_HEARD] = 0 s[N_ASKED] = 0 forget_outside(s) }
 fn forget_outside(s) { s[N_OUTSIDE] = 0 s[N_PROBE] = 0 s[N_PROBEID] = 0 s[N_FAILS] = 0 s[N_BUT] = 0 }
 # A different network can give the same IP. Never replay queued work there.
@@ -1291,6 +1351,7 @@ fn restart_address(s, t) {
     s[N_LEASE] = 0 s[N_SERVER] = 0 s[N_SIGN] = ""
     s[N_FIRST] = 0 s[N_END] = 0
     s[N_DHCPID] = -1 s[N_DHCP] = 0 s[N_DHCPTIME] = t
+    s[N_REQUESTED] = 0 s[N_REBIND] = 0
     if s[N_UP] != 0 { s[N_UP] = t }
 }
 fn look_at_line(s, t) {
@@ -1423,16 +1484,13 @@ fn state_bytes(s) {
     set8(o, 44, ago(t, s[N_HEARD]))
     set8(o, 52, ago(t, s[N_OUTSIDE]))
     if kind(s[N_LINE]) == 2 { paste(o, 60, s[N_LINE][0 : 13]) }
-    if s[N_IP] != 0 { set4(o, 73, (s[N_END] - t) / SECOND) }
+    if s[N_IP] != 0 and s[N_END] > t { set4(o, 73, (s[N_END] - t) / SECOND) }
     paste(o, 77, s[N_SIGN])
     return o
 }
 fn timers(s, t) {
     standing(s, t)
-    if t >= s[N_DHCPTIME] and s[N_UP] != 0 {
-        s[N_DHCPID] = get4(random(4), 0)
-        if s[N_DHCP] == 2 { s[N_LEASE] = s[N_IP] s[N_DHCPTIME] = t + 30 * SECOND dhcp_out(s, 3) } else { s[N_DHCP] = 0 s[N_DHCPTIME] = t + 3 * SECOND dhcp_out(s, 1) }
-    }
+    dhcp_due(s, t)
     o = s[N_ASKS]
     for i in 0 .. 16 {
         r = i * 512

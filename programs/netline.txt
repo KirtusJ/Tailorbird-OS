@@ -14,6 +14,8 @@ fn net_state() {
     o = join(standing_word(x), ". ", standing_why(x), "\n")
     if kind(x) != 2 or len(x) < 77 { return o }
     o = join(o, "mode         ", mode_name(ask(NET | NET_MODE << 8, nil, nil, nil)), "\npath         ", path_name(x), "\n")
+    info = ask(NET | NET_ADAPTERS << 8, nil, nil, nil)
+    o = join(o, "ethernet     ", wire_name(info), "\nUSB network  ", usb_network_name(info), "\n")
     if get8(x, 65) != 0 { o = join(o, "unsupported  ", strange_card(x), "\n") }
     if x[35] != BY_OFF and get4(x, 6) == 0 { o = join(o, network_help(), "\n") }
     o = join(o, "address      ", dotted(x, 6), join("\nrouter       ", dotted(x, 10), "\nname server  ", dotted(x, 14)))

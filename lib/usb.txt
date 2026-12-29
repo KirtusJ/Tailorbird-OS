@@ -6,6 +6,7 @@ const USB_RUN = 3       # a: disk | how << 16 | sectors << 24, how: 0 read, 1 wr
 # A network over USB, asked for by `card`
 const USB_NET = 4       # 6 bytes address + 8 bytes attachment number, or nil. a: who to tell when packets come
 const USB_SEND = 5      # a: a packet. b: attachment number returned by USB_NET
+const USB_NET_KIND = 7   # read only. 0 absent, 1 ECM, 2 RNDIS, 3 NCM. Does not change subscriptions
 const USB_TAKE = 6      # b: same number. Returns each packet with its length (u16) before it
 
 # USB-IF CDC NCM 1.1, sections 3 and 7. Use the 1.0 mode with 16-bit blocks,

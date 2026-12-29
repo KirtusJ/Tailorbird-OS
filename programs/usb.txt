@@ -1160,6 +1160,10 @@ fn answer(h, n, m, w) {
     return store_answer(h[H_CONTROLS][i & 255], m, w | i << 8)
 }
 fn net_answer(u, m, w) {
+    if w == USB_NET_KIND {
+        if kind(u[U_NET]) != 3 or kind(u[U_MAC]) != 2 { return reply(m, 0) }
+        return reply(m, u[U_NETHOW])
+    }
     if w == USB_NET { u[U_NETWHO] = int(m, 0) if u[U_QUEUED] > 0 and u[U_NETWHO] != 0 { host(5, 25, u[U_NETWHO], 2) } return reply(m, u[U_MAC]) }
     if kind(u[U_MAC]) != 2 or int(m, 1) != get8(u[U_MAC], 6) { return reply(m, nil) }
     if w == USB_SEND { d = arg(m, 0) if kind(d) != 2 { return reply(m, nil) } return reply(m, net_send(u, d)) }

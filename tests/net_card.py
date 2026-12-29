@@ -44,6 +44,7 @@ def build(folder):
         return 0''')
     s = replace_fn(s, 'ask', '''
         if to == CARD | 3 << 8 { put("F") return read("frames") }
+        if to == 7 | 7 << 8 { return len(read("usb-info")) }
         if to == 7 | 4 << 8 {
             if a == 0 { put("X") } else { put("?") }
             return read("usb-info")
@@ -107,7 +108,7 @@ def build(folder):
     (folder / 'usb-test.txt').write_text(s)
     s = (ROOT / 'programs/net.txt').read_text()
     s = replace_fn(s, 'main', '''
-        s = list(45)
+        s = list(47)
         s[N_MODE] = read("request")[0] s[N_UP] = read("request")[1]
         s[N_IN] = 0 s[N_T] = bytes(64 * REC)
         packets(s)
@@ -172,6 +173,15 @@ def main():
             run(folder, 'card', message(4, mode), ATTACH if phone else b'', want)
             count += 1
         print('good', count, 'mode, adapter, link and inventory permutations')
+        for device, driver, link, usb_type in product([VIRTIO, INTEL], [1, 2], [0, 1], range(4)):
+            if driver != (1 if device == VIRTIO else 2):
+                continue
+            pci.write_bytes(device)
+            carrier.write_bytes(bytes([link, 0]))
+            # No D (drain), ? (subscribe) or X (unsubscribe) may accompany this reply.
+            run(folder, 'card', message(5), bytes(usb_type),
+                str(driver | link << 8 | usb_type << 16).encode())
+        print('good 16 passive inventory reads')
         pci.write_bytes(VIRTIO + OTHER)
         carrier.write_bytes(bytes([0, 1]))
         run(folder, 'card', message(4), ATTACH, via_usb + b'?' + snapshot(3, PHONE, generation=17)
