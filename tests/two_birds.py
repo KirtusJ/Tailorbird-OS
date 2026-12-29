@@ -2,7 +2,8 @@
 """Two disks with Tailorbird in one computer. The one that it was not started from may not change by one byte, and what is saved lies on the other.
 If nobody can tell which is which, neither changes. two_birds.py NEW.iso [OLD.iso]. The judges: checksums, a search in the raw disks, and what UEFI
 was told to start."""
-import hashlib, os, shutil, subprocess, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
+import hashlib, os, shutil, subprocess, sys, time
 from vm import *
 new = os.path.abspath(sys.argv[1]); old = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else new; bad = []
 def say(ok, t): bad.extend([] if ok else [t]); print(('good  ' if ok else 'WRONG ') + t, flush=True)
@@ -25,5 +26,9 @@ def both(n, own, other):
     if own != other: say(word in raw[0], t + 'what was saved lies on the own one')
     else: say(hashlib.sha256(raw[0]).digest() == was[0] and 'nobody can tell' in l, t + 'nobody can tell, so neither is changed, and it says so')
 c = [('usb', 'nvme'), ('nvme', 'usb'), ('usb', 'usb')] + ([('sata', 'nvme')] if len(sys.argv) > 3 else [])
-T = [threading.Thread(target=both, args=(i, *x)) for i, x in enumerate(c)]; [t.start() for t in T]; [t.join() for t in T]
+# Every case must finish. An exception in a bare thread only writes to stderr.
+with ThreadPoolExecutor(max_workers=len(c)) as pool:
+    results = [pool.submit(both, i, *x) for i, x in enumerate(c)]
+    for result in results:
+        result.result()
 print(len(bad), 'wrong'); sys.exit(bool(bad))

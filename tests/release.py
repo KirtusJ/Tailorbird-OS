@@ -32,7 +32,17 @@ def begin(what, d, keep=None, **k):
         if not v.until('ready after', 240): say(False, f'{what}: no desk'); print(v.log()[-600:]); v.end(); return v.log()
         l = v.log(); ms = re.search(r'ready after (\d+)', l)[1]
         if turn == 0: first = l
-        v.open('term'); v.type('write /notes/kept.txt it is still here\n' if turn == 0 else 'cat /notes/kept.txt\n'); time.sleep(2); v.type('ls /notes\n'); time.sleep(1); v.picture().save(f'{D}/{what.replace(" ", "-")}-{turn}.png')
+        v.open('term')
+        if turn == 0:
+            v.type('write /notes/kept.txt it is still here\n')
+        else:
+            # Only a successful cold read can produce this second file.
+            v.type('cat /notes/kept.txt\n')
+            v.type('cp /notes/kept.txt /notes/after-reboot.txt\n')
+        time.sleep(2)
+        v.type('ls /notes\n')
+        time.sleep(1)
+        v.picture().save(f'{D}/{what.replace(" ", "-")}-{turn}.png')
         if keep is None or turn: break
         v.type('off\n'); e = time.time() + 20
         while v.on() and time.time() < e: time.sleep(.1)
@@ -42,6 +52,7 @@ def sticks():
     f = D + '/stick'; subprocess.run(['cp', '--sparse=always', iso, f], check=True); size = os.path.getsize(iso); os.truncate(f, size + (4 << 30))
     l = begin('written to a larger stick', disk(f, 'usb', keep=True), True); m = re.search(r'The part for files has (\d+) MiB now', l); say(bool(m) and int(m[1]) > 3500 and 'A new shelf' in l, f'the part for files grows: {m and m[1]} MiB'); c, o = run('sgdisk', '-v', f); say('No problems found' in o, 'sgdisk: the list on the stick afterwards')
     n = 2 if part(2)[0] else 1; a, b = part(n, f); say(b - a > 4 << 20, f'it has {(b - a) >> 11} MiB now'); r = found(f, b'it is still here', a * 512); say(r, 'the file is on the stick')
+    say(found(f, b'/notes/after-reboot.txt', a * 512), 'the cold-booted guest could read and copy the saved note')
     with open(f, 'rb') as o, open(iso, 'rb') as p: o.seek(1 << 20); p.seek(1 << 20); say(o.read((part(0)[1] - 2047) * 512) == p.read((part(0)[1] - 2047) * 512), 'nothing else on the stick was changed')
 def exact(): begin('written to a disk of the same size', disk(iso, 'nvme'))
 def drive(): l = begin('in a drive for CDs', f'-drive file={iso},media=cdrom,readonly=on,if=none,id=c0 -device ahci,id=a0 -device ide-cd,bus=a0.0,drive=c0,bootindex=0'); say('stay in memory only' in l, 'it says that files stay in memory')

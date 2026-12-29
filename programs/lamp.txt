@@ -236,7 +236,7 @@ fn source(g, where) {
         if b[512 : 520] != "EFI PART" or get4(b, 596) != 128 or get8(b, 584) != 2 { continue }
         for i in 0 .. 128 { if b[1024 + i * 128 : 1040 + i * 128] == "TAILORBIRD MODEL" { x[1] = d x[2] = get8(b, 1056 + i * 128) return 1 } }
     }
-    return "there is no model on this computer. Get one under Models, or use the release that brings one"
+    return "No local model was found. Open AI models to add one, or use Taylor with local kits."
 }
 fn one_loaded(s, why) {
     if kind(why) == 2 { return fails(s, copied(why)) }

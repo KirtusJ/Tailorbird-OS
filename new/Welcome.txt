@@ -1,28 +1,37 @@
-Welcome to Tailorbird OS
-========================
+Welcome to Tailorbird OS 2.0.0
+==============================
 
-Tailorbird is where to begin. Say in your own words what you need, watch how it
-is made, and decide yourself whether it goes into your system.
+This experimental system has been tested in virtual machines.
+Use disposable files and keep an independent backup.
 
-Type system check in Tailorbird for your storage status, then system help.
-Use only disposable test files. Live media and USB files are unprotected.
-Save before leaving. Press Ctrl+Alt+L to lock a signed-in account.
+First, open Tailorbird and type system check. It reports the current
+profile, storage state and available space. Type system help for more.
 
-  Shop        try the apps included on the image, even offline
-  Settings    choose Desktop for backgrounds and idle time (Super+B)
-  Files       check Disks and USB and eject removable media safely
+Live session
+  Anyone with a live disk can read its files. Files held only in memory
+  disappear on shutdown. Check your virtual machine snapshot settings.
 
-  Guide       how things work, all keys, and what is missing
-  AI models   bring a model onto this computer, or name one elsewhere
-  Lattice     organise a project and trace changes to its evidence
-  Macaw       paint and edit pictures
+Fresh installation
+  Use Install Tailorbird with a separate blank disk. Check the disk
+  number and size. The installer leaves your personal files behind.
+  After verification, save your work separately and shut down.
+  Disconnect the original media and start the new disk to create an
+  account. Keep the password safe. There is no recovery key.
+
+Signed in
+  Ctrl+Alt+L locks the desktop. Save before signing out. Sign-out
+  restarts the computer. Files copied to USB are outside account
+  encryption.
+
+Press Super and type a program name
+  Shop        install Focus, Convert or Tally offline
+  Settings    press Super+B for backgrounds and screen saver
+  Files       press Ctrl+D for Disks and USB, Ctrl+E to eject
+  Guide       find a topic with Ctrl+F
+  Lattice     trace project decisions and changes
+  Macaw       edit pictures
+  Mockingbird write notes and programs
   Terminal    type help
 
-The programs in /programs are examples in Humboldt, the language of everything
-above the kernel. The sources of the system's own programs are in /system. You
-can read them, copy them, and change the copies.
-
-If the bar says that files will not be kept, they are gone when you shut down.
-
-This is Tailorbird OS 2.0.0. It is
-EXPERIMENTAL, and so far it ran only in emulated computers. Do not keep the only copy of anything here.
+The examples in /programs use Humboldt. Read the system sources under
+/system and copy files elsewhere before editing them.

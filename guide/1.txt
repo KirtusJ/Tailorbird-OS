@@ -76,7 +76,7 @@ Alt + Tab | return to the previous window. Hold Alt and tap Tab to cycle. Shift 
 Alt + F4 | close a window
 Ctrl + C  X  V | copy, cut, insert
 Ctrl + Z  Y | take back, do again
-Ctrl + S  F  R | in Text: save, find, run
+Ctrl + S  F  R | in Mockingbird, save, find, run
 
 Super is the key with a window or a command sign on it. With Super held down, a window can be moved from anywhere inside it.
 
@@ -95,7 +95,7 @@ Direct Wi-Fi is unavailable. Try supported Ethernet or a USB adapter. For phone 
 
 Your files lie in folders such as /notes and /programs. The folder /system holds what the machine was started with. It cannot be changed, only copied from.
 
-If this system runs from a stick, your files are on the stick. If the bar says that files are not kept, there is no place for them, and they are gone when you switch off.
+A writable live stick can keep files without encryption. In Tailorbird type system check to see whether your session can keep changes. Save memory-only work elsewhere before shutting down. Check your virtual machine settings too. A temporary snapshot can discard changes even on a writable disk.
 
 After a power loss, check the last saved version before continuing. If the disk reports a fault, avoid further changes and copy readable files to another disk.
 
@@ -105,11 +105,11 @@ Anyone with your live media or a regular FAT drive can read its contents. Keep b
 
 ## The web
 
-Web shows pages as text with headings, lists, tables, pictures and forms. It does not run programs from pages, so a page that is nothing but a program stays empty. Every address with https is checked against the same list of authorities that Firefox uses. A connection that cannot be checked is not opened, and there is no button to do it anyway.
+Surfbird shows pages as text with headings, lists, tables, pictures and forms. It does not run programs from pages, so a page that is nothing but a program stays empty. Every address with https is checked against the same list of authorities that Firefox uses. A connection that cannot be checked is not opened, and there is no button to do it anyway.
 
 ## What a program may do
 
-A program starts with nothing but its inputs. What each one gets beyond that is in the list of programs, /system/apps.txt. Text, for example, can touch only the file it was opened with, or one that you choose in the window of the desk. Before a file is replaced, the desk asks.
+A program starts with nothing but its inputs. What each one gets beyond that is in the list of programs, /system/apps.txt. Mockingbird, for example, can touch only the file it was opened with, or one that you choose in the window of the desk. Before a file is replaced, the desk asks.
 
 If a part of the system stops or hangs, such as the network, it is started again. What was under way with it is lost, and the rest goes on.
 
