@@ -1,0 +1,42 @@
+use words
+# No compiler, files or window. Record the result at each boundary.
+fn still(m) { return 1 }
+fn fake_read(f) {
+    if f == "empty/piece" { return "" }
+    if f == "kind/app.txt" { return "Garden\nNotes\napp script" }
+    if f == "libs/app.txt" { return "Garden\nNotes\nscript" }
+    if ends(f, "/app.txt") { return "Garden\nNotes\ntext" }
+    return "hello"
+}
+fn libraries(t, folder, miss) { if folder == "/system/lib" { return "words" } return nil }
+fn only_shapes(t) { return 0 }
+fn path_for(a, target) { return 0 }
+fn digest(t) { return bytes(32) }
+fn given(t) { return t }
+fn start_compiler(t, l) { put("compile ") return 1 }
+fn drop_it(s, v) { put("? ") }
+fn question(s) { put("ask ") }
+fn reply(m, v) {
+    if v == "there is nothing in it" { put("empty ") }
+    else if starts(v, "this is no kind") { put("kind ") }
+    else if starts(v, "a file in /programs") { put("libs ") }
+    else { put("? ") }
+}
+fn attempt(f) {
+    s = list(7)
+    s[S_ROOMS] = list(ROOMS)
+    r = list(10)
+    r[R_STALL] = 1
+    r[R_KIND] = 1
+    r[R_FOLDER] = f
+    r[R_TARGET] = ""
+    s[S_ROOMS][0] = r
+    install(s, bytes(72), 1)
+}
+fn main() {
+    attempt("empty")
+    attempt("kind")
+    attempt("libs")
+    attempt("normal")
+    put("end")
+}

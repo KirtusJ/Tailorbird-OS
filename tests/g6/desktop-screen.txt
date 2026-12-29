@@ -1,0 +1,55 @@
+# In-memory sheets. No rendering, focus changes or IPC. A reply is observable.
+fn sheet(n) { return bytes(n) }
+fn colour(s, i) { return 0 }
+fn somewhere(s, w, h) { return 0 }
+fn name(s, i, b) {}
+fn insert(s, i) {}
+fn may_have_keys(s, i, first) { return 0 }
+fn focus(s, i) {}
+fn spoil(s, b) {}
+fn outer(s, i) { return 0 }
+fn changed(s) {}
+fn reply(m, value) { return value }
+
+fn main() {
+    s = list(32)
+    s[S_N] = bytes(256)
+    put_num(s, N_SCALE, 4)
+    put_num(s, N_WIDE, 160)
+    put_num(s, N_HIGH, 100)
+    s[S_WIN] = bytes(32 * WIN)
+    s[S_SHEETS] = list(32)
+    m = bytes(72)
+    set8(m, 0, 1)
+    m[40] = 1
+    set8(m, 16, 80 | 40 << 16 | 127 << 32)
+    i = open(s, m)
+    put("frame ", decimal(i == 0 and flags(s, i) == FIXED and by(wbox(s, i)) >= 34), "\n")
+
+    # Exactly 26 ordinary windows are allowed. Test the desk separately,
+    # starting with 26 occupied slots whatever happened on the last request.
+    ok = 1
+    for k in 1 .. 26 { if open(s, m) != k { ok = 0 } }
+    put("reserve ", decimal(ok and kind(open(s, m)) == 0), "\n")
+    paste(s[S_WIN], 26 * WIN, bytes(6 * WIN))
+    set8(m, 56, SEES)
+    set8(m, 16, 80 | 40 << 16 | (ABOVE | BARE) << 32)
+    ok = 1
+    for k in 26 .. 32 { if open(s, m) != k { ok = 0 } }
+    put("desk ", decimal(ok and flags(s, 31) == (ABOVE | BARE) and kind(open(s, m)) == 0), "\n")
+
+    # An extra sentinel word keeps the omission control in bounds.
+    s[S_WAITERS] = bytes(65 * 8)
+    set8(s[S_WAITERS], 64 * 8, 999)
+    m[42] = 1
+    set8(m, 32, 1)
+    ok = 1
+    for k in 0 .. 64 {
+        set8(m, 0, k + 1)
+        if show(s, m, 0) != 0 { ok = 0 }
+    }
+    set8(m, 0, 65)
+    if show(s, m, 0) != 1 { ok = 0 }
+    for k in 0 .. 64 { if get8(s[S_WAITERS], k * 8) != k + 1 { ok = 0 } }
+    put("waiters ", decimal(ok and num(s, N_WAITERS) == 64 and get8(s[S_WAITERS], 64 * 8) == 999), "\n")
+}

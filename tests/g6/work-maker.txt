@@ -1,0 +1,28 @@
+# No program is actually launched. The first three polls are pending at
+# 179, 180 and 181 seconds. Poll four always completes, even in a control.
+fn fake_begin(name, o) { put(decimal(get8(o, 8) >> 20), ":") return 7 }
+fn clock(who) { if who[0] == 0 { return 0 } return (178 + who[0]) * SECOND }
+fn fake_lives(who) { return who[1] }
+fn poll(who) {
+    who[0] = who[0] + 1
+    if who[0] == 4 { return bytes(32) }
+    return nil
+}
+fn fake_stop(who) { put("stop", decimal(who[0])) }
+fn sleep(n) { return 0 }
+fn put_in(c, i, b) { c[i] = b }
+fn main() {
+    for i in 0 .. 4 {
+        c = list(SIZE_)
+        c[M_WHO] = bytes(2)
+        c[M_WHO][1] = i != 2
+        c[M_LIMITS] = bytes(40)
+        set8(c[M_LIMITS], 0, 768 << 20)
+        if i == 3 { set8(c[M_LIMITS], 0, 16 << 20) }
+        c[M_ANSWER] = 42
+        c[M_HOW] = 42
+        r = start(c, 4, two(0, i))
+        put("/", decimal(r), "/", decimal(kind(c[M_ANSWER])), decimal(kind(c[M_HOW])), " ")
+    }
+    put("end")
+}

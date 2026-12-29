@@ -1,0 +1,23 @@
+LATTICE/1
+c2a2ac218a8a300ae735596c770cefcd14b260f0eb209c59c42a1b89d22b9c83
+3
+assignment@1
+aligned
+Seed
+"G6 regression plan"
+"Check SB-01/03/06/09/10/11, accounting SB-13/16/17, network NW-05/08, storage ST-03/13/15 and windows SH-05. No live media or traffic."
+2
+1
+2
+base@1
+aligned
+Seed
+"Clean starting point"
+""
+0
+method@1
+aligned
+Seed
+"Detect missing repairs"
+"Observe the fixed behavior and compare a controlled variation. Distinguish an output mismatch from an unrelated compile failure. Record skips. Keep host fixtures separate from device evidence."
+0

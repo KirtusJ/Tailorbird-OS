@@ -1,0 +1,78 @@
+# No USB device is opened. Return synthetic transfer completions at the
+# bulk transport boundary. Leave the command, status and retry logic intact.
+const CASE = 30
+const SENSES = 31
+fn bulk(u, v, k, w) {
+    m = v[V_M]
+    a = 4 * PAGE
+    n = w >> 40
+    cmd = m[a + 15]
+    j = u[CASE]
+    set8(v[V_RINGS], k * RING + R_DONE, 1)
+    if n == 31 { return 1 }
+    if n == 13 {
+        paste(m, a + 64, "USBS")
+        set4(m, a + 68, get4(m, a + 4))
+        if j == 3 { set4(m, a + 72, 1) }
+        if j == 4 { set8(v[V_RINGS], k * RING + R_DONE, 13) }
+        if cmd == 0x35 and j > 5 { m[a + 76] = 1 }
+        return 1
+    }
+    if n == 512 {
+        if j == 1 { set8(v[V_RINGS], k * RING + R_DONE, 13 | 1 << 8) }
+        if j == 2 { return 0 }
+        return 1
+    }
+    at = PAGE + 2048
+    if cmd == 3 and n == 18 {
+        # A real reader can report a change once only. Clear the buffer
+        # and present that one report in response to the failed flush.
+        paste(m, at, bytes(18))
+        if u[SENSES] == 0 {
+            m[at + 2] = 6
+            m[at + 12] = 0x28
+            if j == 7 { m[at + 2] = 2 m[at + 12] = 0x3a }
+            if j == 8 { m[at + 2] = 5 m[at + 12] = 0x20 }
+            if j == 9 { m[at + 2] = 3 m[at + 12] = 0x11 }
+        }
+        u[SENSES] = u[SENSES] + 1
+        return 1
+    }
+    if cmd == 0x25 and n == 8 {
+        paste(m, at, bytes(8))
+        m[at + 6] = 2
+        return 1
+    }
+    return 0
+}
+fn main() {
+    for j in 0 .. 10 {
+        u = list(32)
+        v = list(22)
+        h = list(3)
+        h[H_STORES] = bytes(8 * MOST_STORES)
+        h[H_NEXT] = 1
+        u[U_ME] = 0
+        u[U_ALL] = h
+        u[CASE] = j
+        u[SENSES] = 0
+        v[V_M] = bytes(5 * PAGE)
+        v[V_B] = 0
+        v[V_DATA] = PAGE + 2048
+        v[V_BULK] = 0
+        v[V_RINGS] = bytes(4 * RING)
+        v[V_SHIFT] = 0
+        v[V_USED] = 1
+        v[V_NAME] = "test"
+        v[V_TAG] = 0
+        v[V_SLOT] = 1
+        set8(h[H_STORES], 0, 1 | 1 << 24)
+        if j < 5 {
+            # The residue case uses a write. All other cases use a read.
+            put(decimal(moved_(u, v, (j == 3) << 40, 1)), "\n")
+        } else {
+            r = made_safe(u, v)
+            put(decimal(r), " ", decimal(store_of(h, 0) == -1), " ", decimal(u[SENSES]), "\n")
+        }
+    }
+}

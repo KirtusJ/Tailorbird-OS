@@ -1,0 +1,19 @@
+use words
+fn kind_at(f) { return nil }
+fn before_text(f) { return nil }
+fn changes(a, b) { return nil }
+fn is_there_(f) { return f == "/system/lib/words.txt" or f == "/programs/words-script.txt" }
+fn main() {
+    a = list(24)
+    a[A_KIND] = "script"
+    a[A_TITLE] = "Words"
+    path_for(a, "")
+    put(a[A_PATH], " ")
+    a[A_TITLE] = "Garden"
+    path_for(a, "")
+    put(a[A_PATH], " ")
+    a[A_KIND] = "text"
+    a[A_TITLE] = "Words"
+    path_for(a, "")
+    put(a[A_PATH])
+}

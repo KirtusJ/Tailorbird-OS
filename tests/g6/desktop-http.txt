@@ -1,0 +1,49 @@
+use words, url
+# fetch calls this instead of a transport. Its jar holds the script and records
+# exactly how many requests it made and the method and data on the last one.
+fn one_fetch(o, u, way, form) {
+    j = o[H_JAR]
+    j[0] = j[0] + 1
+    j[1] = way
+    j[2] = form
+    if j[0] == 1 { o[H_STATUS] = j[3] return j[4] }
+    o[H_STATUS] = 200
+    return nil
+}
+fn redirect(status, to, way, wanted) {
+    j = list(5)
+    j[0] = 0
+    j[3] = status
+    j[4] = to
+    data_ = ""
+    if way == "POST" { data_ = "sample" }
+    o = fetch("https://one.example/start", way, data_, j)
+    if wanted == "stop" { return j[0] == 1 and o[H_STATUS] == 0 and kind(o[H_TYPE]) == 2 }
+    if wanted == "GET" { data_ = "" }
+    return j[0] == 2 and o[H_STATUS] == 200 and j[1] == wanted and j[2] == data_
+}
+
+# Read one fragment, then EOF. Neither TLS nor a socket is used.
+const T_WHY = 0
+fn now() { return 10 }
+fn some_from(c, until) { p = c[1] c[1] = "" return p }
+fn complete(body) {
+    c = list(2)
+    c[0] = 0
+    c[1] = join3("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n", body, "")
+    expected = c[1]
+    o = list(5)
+    b = all_of(c, o)
+    if len(body) == 3 { return b == expected }
+    return kind(b) == 0 and kind(o[H_TYPE]) == 2
+}
+fn main() {
+    put("downgrade ", decimal(redirect(302, "http://one.example/next", "GET", "stop")), "\n")
+    put("host ", decimal(redirect(307, "https://two.example/next", "POST", "stop")), "\n")
+    put("port ", decimal(redirect(308, "https://one.example:8443/next", "POST", "stop")), "\n")
+    put("same ", decimal(redirect(307, "/next", "POST", "POST")), "\n")
+    put("changed ", decimal(redirect(303, "https://two.example/next", "POST", "GET")), "\n")
+    put("remote ", decimal(redirect(308, "https://two.example/next", "GET", "GET")), "\n")
+    put("complete ", decimal(complete("abc")), "\n")
+    put("short ", decimal(complete("ab")), "\n")
+}
