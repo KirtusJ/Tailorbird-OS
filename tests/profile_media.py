@@ -216,7 +216,7 @@ def _files(entries, first_data, blocks, read):
         yield name, content
 
 
-def check(image, slot, password_bytes, markers):
+def check(image, slot, password_bytes, markers, absent=()):
     """Check a clean, stopped image with known synthetic inputs. Return counts only.
 
     Require every marker to occur in a current file path or its contents. Idle
@@ -225,6 +225,7 @@ def check(image, slot, password_bytes, markers):
     _require(type(slot) is int and 0 <= slot < 4, "slot is zero-based")
     _require(isinstance(password_bytes, bytes) and password_bytes, "test password required")
     markers = tuple(markers)
+    absent = tuple(absent)
     _require(markers and all(isinstance(m, bytes) and m for m in markers),
              "supply nonempty byte strings for the planted markers")
     with _image(image, mmap.ACCESS_READ) as raw:
@@ -232,7 +233,7 @@ def check(image, slot, password_bytes, markers):
         _require(attrs & PRIVATE, "missing GPT private flag")
         _require(raw[first:first + 2048] == raw[first + 2048:first + BLOCK],
                  "primary and backup profile headers disagree")
-        for i, marker in enumerate(markers):
+        for i, marker in enumerate(markers + absent + (password_bytes,)):
             _require(raw.find(marker) == -1, f"raw disk contains marker {i}")
         pos = first + slot * SECTOR
         key = _unwrap(raw[pos:pos + SECTOR], slot, blocks, password_bytes)
@@ -243,6 +244,7 @@ def check(image, slot, password_bytes, markers):
         files = 0
         for name, body in _files(entries, first_data, blocks, read):
             files += 1
+            _require(not any(m in name or m in body for m in absent), "unexpected marker in this account")
             found.update(i for i, marker in enumerate(markers) if marker in name or marker in body)
         _require(len(found) == len(markers), "missing markers in live profile files")
         return dict(slot=slot, blocks=blocks, authenticated=len(seen), generation=generation,
