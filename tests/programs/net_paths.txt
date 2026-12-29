@@ -1,0 +1,19 @@
+# Disposable test desk. Neither the private root nor this client ships in the image.
+use os, net, words, http, online
+fn main() {
+    for i in 0 .. 3 {
+        mode = NET_WIRED
+        if i == 1 { mode = NET_USB }
+        if ask(NET | NET_MODE << 8, mode, nil, nil) != mode { log("mode selection failed\n") return 0 }
+        loop {
+            a = ask(NET | STATE << 8, nil, nil, nil)
+            if standing_of(a) == CONNECTED { break }
+            sleep(50000000)
+        }
+        log(join("TEST path ", decimal(i), " ", path_name(a), "\n"))
+        o = fetch("https://link.test/receipt", "GET", "", nil)
+        log(join("TEST result ", decimal(o[H_STATUS]), " ", o[H_TYPE], " ", o[H_BODY], "\n"))
+    }
+    log("TEST done\n")
+    loop { sleep(SECOND) }
+}

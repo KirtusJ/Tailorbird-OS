@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot a disposable guest with two isolated DHCP servers. No host traffic.
 
-python3 tests/net_failover.py made.iso [virtio-net-pci|e1000|e1000e]
+python3 tests/net_failover.py made.iso [virtio-net-pci|e1000|e1000e|none]
 Set OVMF_CODE and OVMF_VARS for a private firmware install. QMP uses stdio.
 The different subnets identify which device actually exchanged DHCP packets.
 """
@@ -17,14 +17,17 @@ from vm import firmware
 
 
 class Guest:
-    def __init__(self, folder, image, card, wire=None):
+    def __init__(self, folder, image, card, wire=None, usb_wire=None):
         code, var = os.getenv("OVMF_CODE"), os.getenv("OVMF_VARS")
         if not code or not var:
             code, var = firmware()
         local_vars = shutil.copy(var, folder / "vars.fd")
         self.serial = folder / "serial.log"
         self.cursor = 0
-        if wire is None:
+        if card == "none":
+            network = ["-device", "qemu-xhci,id=x",
+                       "-netdev", "user,id=phone,net=10.8.0.0/24,restrict=on"]
+        elif wire is None:
             network = [
                 "-netdev", "user,id=cable,net=10.7.0.0/24,restrict=on",
                 "-device", f"{card},netdev=cable,id=wired,romfile=",
@@ -34,6 +37,12 @@ class Guest:
         else:
             network = ["-netdev", f"socket,id=n0,fd={wire.fileno()}",
                        "-device", f"{card},netdev=n0,id=wired,romfile="]
+        if usb_wire is not None:
+            if wire is None:
+                raise ValueError("a USB test peer needs a private wired peer")
+            network += ["-device", "qemu-xhci,id=x",
+                        "-netdev", f"socket,id=phone,fd={usb_wire.fileno()}",
+                        "-device", "usb-net,netdev=phone,bus=x.0,mac=52:54:00:02:03:04"]
         self.p = subprocess.Popen([
             "qemu-system-x86_64", "-machine", "q35", "-m", "1024", "-smp", "2",
             "-accel", os.getenv("ACCEL", "tcg,thread=multi"), "-cpu", "max",
@@ -43,7 +52,7 @@ class Guest:
             "-drive", f"file={image},format=raw,if=virtio,snapshot=on",
             *network,
         ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-           pass_fds=() if wire is None else (wire.fileno(),))
+           pass_fds=tuple(w.fileno() for w in (wire, usb_wire) if w is not None))
         if not self.p.stdout.readline():
             raise RuntimeError("QEMU did not start")
         self.qmp("qmp_capabilities")
@@ -114,6 +123,20 @@ def check(g, cycles):
         print(f"good  cycle {i + 1} wired preference, failover, removal and same-MAC replug", flush=True)
 
 
+def usb_only(g, cycles):
+    absent = "network: Not connected. No supported network adapter was found."
+    g.wait(absent, 150)
+    for i in range(cycles):
+        g.plug()
+        g.wait(USB)
+        g.wait("network: No internet.")
+        g.qmp("device_del", id="tether")
+        g.wait(absent)
+    if "network: Connected." in g.log() or " stopped:" in g.log():
+        raise AssertionError(g.log()[-1400:])
+    print("good  no adapter, USB-only DHCP without internet, device removed")
+
+
 def controls(g):
     """Use real desktop shortcuts. Requires an image that opens an unlocked desk."""
     def key(k):
@@ -151,17 +174,19 @@ def controls(g):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image")
-    parser.add_argument("card", nargs="?", default="virtio-net-pci", choices=["virtio-net-pci", "e1000", "e1000e"])
+    parser.add_argument("card", nargs="?", default="virtio-net-pci", choices=["virtio-net-pci", "e1000", "e1000e", "none"])
     parser.add_argument("--controls", action="store_true", help="use Super+N on an unlocked desktop")
     parser.add_argument("--cycles", type=int, default=1)
     args = parser.parse_args()
-    if args.cycles < 1 or (args.controls and args.cycles != 1):
+    if args.cycles < 1 or (args.controls and (args.cycles != 1 or args.card == "none")):
         parser.error("choose at least one cycle, or use --controls alone")
     with tempfile.TemporaryDirectory() as d:
         guest = Guest(Path(d), args.image, args.card)
         try:
             if args.controls:
                 controls(guest)
+            elif args.card == "none":
+                usb_only(guest, args.cycles)
             else:
                 check(guest, args.cycles)
         finally:
