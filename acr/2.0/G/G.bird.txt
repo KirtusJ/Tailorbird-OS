@@ -1,0 +1,166 @@
+LATTICE/1
+22ef1759d59a78d4c54a83308753a6ff02e6e79fcc65b4a0e77a3267b1728bc6
+22
+handoff@1
+aligned
+Seed
+"Director G · maintenance and recovery handoff"
+"Original G7 failure reproduced on 1.1. Bounded early 2.0 recovery and manual restore succeeded. Fresh 64 MiB media eliminated the measured maintenance capacity failure and a distinct-loader update survived the exercised interruption and fallback. Legacy capacity, external-copy privacy and hardware remain material limitations. Re-run against the final media before attributing results to a release."
+2
+2
+1
+stronger@1
+aligned
+Seed
+"G7 · make observed stops stricter"
+"The first extended 23cb14a trial ended before the trace header was ready. Waiting for the entry count fixed that observation. At 22:55 UTC the additional stops observed the cleanup and flush, then a retry reusing the cleared block with only its data present. Both cold checks retained the original text. 14/14 persistence cases also passed. Test commit 0d15604a8d281bc31762d50dd92d189144090b9b now stops directly at acknowledgement and avoids spaces the console could normalize. 1.1 control rerun at 22:56 failed only the same two-loss case."
+2
+5
+3
+update@1
+aligned
+Seed
+"D09 · distinct-loader update and manual return"
+"Passed 23:00:18–23:02:08 UTC using 640 MiB and tests 0d15604. On the a4dda9d build, staged the comparator image's EFI through Terminal. Stopped after 26189824 trace bytes. Host found the partial replacement at free cluster 78373 and both original loaders intact. Retry changed the active chain. Normal boot read the comparator /system/apps.txt. Explicit selection of BEFORE.EFI read the original a4dda9d file. Saved note and voice preference matched during retry and both boots. Both source hashes unchanged. One timing, manual fallback, disposable live disk only."
+1
+4
+control@1
+aligned
+Seed
+"G7 · the 1.1.0 counterexample"
+"Early harness on cb26949. 11/12 cold recovery cases passed. After record alone, old text returned. Saving the same new text under another name reused offset 65056768. A second loss after data alone made the unconfirmed change visible at the first name. A single restart would have missed this."
+1
+7
+intermediate@1
+aligned
+Seed
+"D09 · comparator and incomplete runs"
+"Disposable two-build check. Comparator 36aa838fd69d0072352e598fda2c580a4b16fa679bd71a0ce4ad55a7e006f8dc built from fe4803f with 58ee357..47ab4ef build, installer and library changes plus G's 2bc3b9f Terminal change. Its first trial had no update traffic. Another reached a partial write at free cluster 78239 before the retry terminated. A first run on a4dda9d exited with signal 9. No verdict on these interrupted runs."
+1
+9
+recovery@1
+aligned
+Seed
+"D05 · controlled cold recovery"
+"14/14 cases plus an actual guest stop between data and record with two restarts, byte-identical full trace reconstruction and retained acknowledged save. QEMU 10.0.13 q35 TCG virtio 640 MiB. Control note retained. Data 65048576, record 59826176. Only the live shelf was tested here."
+2
+6
+8
+combined@1
+aligned
+Seed
+"Intermediate build · 23cb14a"
+"2026-12-29. Source 23cb14a5ebb7671024140a60672e077b2e45ef01. Rebuilt with shared verified hall and kernel. SHA-256 ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0. Tests at 76e5801ce1f2848873f9aa62934973bcc3e74f5a. Discarded interrupted builds and guest runs. The repository ISO at this checkpoint is older."
+1
+7
+plan@4
+aligned
+Seed
+"Check the 2.0 candidate"
+"Issue 12. D05 primary focus with D09 and D13–15 cross-checks. Preserve a control file across cold boots. Model pending writes at each prefix and reversed order, retry the same payload at a second name. A new checksum or missing activity requires fresh evidence. Physical tests and external review remain open."
+3
+14
+13
+10
+repair@1
+aligned
+Seed
+"G7 · A's recovery change"
+"d14b2456d1b0934f5ce2ba6bffac182f92d832b4 built as 45fd56c89dc072177aa86cc81a3e5b81f386c6864642d9b9b9e5052e87f8b357. Cleanup and flush precede reuse. Passed 14/14 including two cleanup cases, plus an actual VM stop with two reads and an acknowledged save cold read. Same VM type as baseline."
+1
+3
+reserve@1
+aligned
+Seed
+"D09 · fresh 64 MiB preflight"
+"Same-size update now fits on a fresh disk. Loader 20062208 bytes at byte 2115584. 89805 free clusters against 78369 needed for backup, staging and one directory reserve cluster. Recheck every release for size. Old 56 MiB installations retain their original constraints."
+2
+12
+11
+baseline@2
+aligned
+Seed
+"1.1.0 source build and QEMU console"
+"Rebuilt original ISO byte-for-byte using README pins. SHA-256 5b178fb25a585c72bb4ea0cff87d6b9310c54e753808ee01e460a12beb569533. OVMF + QEMU 10.0.13 TCG q35 two CPUs virtio offline. Desktop Terminal set console on a disposable copy. Cold boot and serial write/read worked. External blklogwrites captured data, record and flush. No 2.0 result yet."
+1
+15
+capacity@1
+aligned
+Seed
+"D09 · next update does not fit"
+"A fresh 56 MiB ESP held the 19837952-byte loader but had only 74123 free clusters for the 77492 needed to back up and stage another equal-size loader. Deficit 1724928 bytes. Reported to Primary, F and A. Enlarging the fresh image will not enlarge legacy installations."
+1
+16
+join2@1
+aligned
+Seed
+"Second combined source · a4dda9d"
+"2026-12-29 at 22:59:50 UTC. Rebuilt a4dda9d8bf7a9c2f908696d13fb0a2536ba9b81d using Primary's toolchain pins and B's verified shared kernel and hall. ISO ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3. Includes A preflight, F's 64 MiB layout and G's external copy notice from 2bc3b9fb63151f17d2c419ff40c1a7e64167d7df."
+1
+17
+standards@1
+aligned
+Seed
+"What makes a save durable?"
+"Windows separates closure from explicit flush. Linux ext4 distinguishes journal metadata from file data. CrashMonkey motivates reboots at bounded write prefixes. Canonical checks suspend, AC, network and devices separately. USB tethering and screen blanking are distinct from radio and sleep support."
+0
+target@2
+aligned
+Seed
+"G7 and daily use"
+"Attempt to falsify retention of acknowledged saves, old or complete new in-flight data, and durable rejection of a bad tail after a second loss. A owns fixes. Self-check of a bounded workload. No physical hardware or outside review available."
+1
+15
+base@1
+aligned
+Seed
+"Clean main"
+"KirtusJ/Tailorbird-OS cb269496096fc30b97993efab3ea14d5721df196. Issue 12. G owns power-loss and cross-component checks. Primary integrates. 22:30:56 to 23:30:56 UTC."
+0
+maintenance@1
+aligned
+Seed
+"D09 · first update and fallback"
+"G5 builder checks passed. With 1.1.0 as start, interrupted staging left a partial new loader and two intact previous copies. Retry booted 2.0.0. Manual English OVMF BEFORE.EFI returned to 1.1.0. Both kept the note and preference. No firmware or publisher authentication claim."
+2
+6
+10
+review@1
+aligned
+Seed
+"Director G · intermediate findings"
+"Retain experimental label. Recovery and a manual restore worked within the recorded scope. The intermediate maintenance budget failed. Primary coordinates the next build and sole integration through issue 14, continuing issue 12. Recheck each changed image. Team self-check only."
+4
+5
+19
+11
+18
+boundaries@1
+aligned
+Seed
+"What the offline workflow leaves open"
+"Plaintext copies were readable on the host without the account. Only synthetic content used. Transfer safety depends on a separately protected destination. No automated file history, forgotten-password, conference, audio, camera, website, office, multi-monitor or printer result. Documentation and screen wording requested from collaborators."
+2
+21
+20
+growth@1
+aligned
+Seed
+"D06 · populated volume"
+"Grew the live image by 64 MiB from 8192 to 24576 data blocks. Both GPTs, identity and two notes verified on two cold boots. No claim about shrinking or physical disks."
+1
+6
+field@1
+aligned
+Seed
+"D13 · physical laptop evidence missing"
+"No physical machines available to G. Require actual suspend, wake, battery, input, audio, network and unsaved work across repeated lid and power transitions. Screen blanking alone cannot establish sleep. G1 and independent G3 remain unproven by this session."
+1
+7
+workday@1
+aligned
+Seed
+"D14 and D15 · manual restore to a fresh installation"
+"Completed 22:52 UTC. QEMU 640 MiB TCG q35. Host resource interruptions led to a second stage with the same FAT backup 8954dfa2242081ed28ccf66d7b110333b03fa2465d311c4dc61cbb0573164b14. Removed original disk, installed to a new 192 MiB disk, created an account, restored and signed in cold with backup detached. Reopened apps, compared two note versions, a 4384-byte Lattice document and 1676-byte Macaw picture on a separate empty FAT disk. Exact bytes and every RGBA pixel matched. Desktop Lattice imported and verified 10 records, 11 revisions, one lock."
+1
+6
