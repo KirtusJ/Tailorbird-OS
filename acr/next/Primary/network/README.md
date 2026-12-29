@@ -17,6 +17,8 @@ This demonstrates fetching the selected files on this network. The guest did not
 
 [Terminal screen](live02/result-3.png) · [Detailed receipt](live02/report.json) · [Live test](trial.py) · [Offline verification](verify.py)
 
+A [second stock boot](replay.json) using the checked-in harness reproduced the four results during the closing review.
+
 ## Replay in Windows
 
 The two replay scripts use this checkout's guest helper and a separate output directory. The original screenshots and five generated FAT snapshots remain in the local lab. The repository contains the terminal frame and receipt. Use a full Git clone including the pinned commit, stock 2.0.0 image, Python 3.11 or later, Git and QEMU. Set TAILORBIRD_QEMU and TAILORBIRD_FIRMWARE as for the [launcher](../../../../docs/launcher-capture.md). Set TAILORBIRD_TRIALS to an existing scratch directory on the E drive. From this directory use a fresh run name.

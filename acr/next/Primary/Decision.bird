@@ -1,38 +1,95 @@
 LATTICE/1
-e1cbafdd5b405e20593c32414d50b35cdca918bdb42bfb1e376daec8f16f2f92
-5
-decision@1
+03b7567cc30683ee6b2d607f275fb7a0c00d702208277100b4da2aed9eee4a32
+12
+decision@2
 aligned
 Seed
 "Working conclusion"
-"Implementation and guest evidence pending. Main stays unchanged."
+"Accept the README fix and the measured development checks. Hold the next release. Require an interrupted and retried Shop pull, verified offline launch and retained profile data, then rerun the complete conversation suite."
+7
 1
-1
+2
+3
+5
+4
+7
+6
 accept@1
 aligned
 Seed
 "Evidence needed"
 "Distinguish network, package, publication, isolated launch and offline restart. Check account boundaries."
 2
-3
-2
-models@1
+10
+9
+frame@1
 aligned
 Seed
-"Two model critiques"
-"Keep an independent verification reference. Interrupt the transfer and check retained work."
+"README image"
+"The menu was photographed during startup. Two stock boots produced the same full wallpaper region. The first raw frame is served from main. The published ISO is unchanged."
 1
-3
-scope@1
+8
+guest@1
 aligned
 Seed
-"Requested work"
-"Develop repository-backed Shop and finish remaining handoffs for the next session."
+"Production guest retrieval"
+"Two stock guest runs used Terminal to retrieve four exact files. Neither ran the downloaded bytes."
 1
-4
+11
+pilot@1
+aligned
+Seed
+"Non-shipping Checklist"
+"Source package and host controls pass. No guest window, distribution or runtime acceptance."
+1
+1
+recovery@1
+aligned
+Seed
+"G recovery handoff"
+"Generation 11 independently validated. Bundled app recovery and an HTTPS observer are separate from the missing Shop transfer."
+1
+1
+review@1
+aligned
+Seed
+"Closing challenges"
+"Both model responses distinguish Terminal retrieval from a Shop transaction. Their inputs precede the second guest replay."
+3
+9
+5
+3
+talk@1
+aligned
+Seed
+"Conversations fixture"
+"Forced DHCP delay reproduces the previous failure. Three focused cases pass per disk after synchronization. The full final 46-case matrix is still open."
+1
+8
 base@1
 aligned
 Seed
 "Accepted main"
 "One experimental 2.0.0 baseline. Keep new work on fresh branches."
 0
+models@1
+aligned
+Seed
+"Two model critiques"
+"Keep an independent verification reference. Interrupt the transfer and check retained work."
+1
+10
+scope@1
+aligned
+Seed
+"Requested work"
+"Develop repository-backed Shop and finish remaining handoffs for the next session."
+1
+8
+store@1
+aligned
+Seed
+"Store inventory"
+"The second public read matched the reviewed 11-file receipt. All three shipped program pairs reproduced. 35 negative cases rejected."
+1
+1

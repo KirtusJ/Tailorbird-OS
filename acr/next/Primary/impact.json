@@ -1,6 +1,6 @@
 {
-  "generation": 1,
-  "digest": "e1cbafdd5b405e20593c32414d50b35cdca918bdb42bfb1e376daec8f16f2f92",
+  "generation": 2,
+  "digest": "03b7567cc30683ee6b2d607f275fb7a0c00d702208277100b4da2aed9eee4a32",
   "stale": {},
   "graph": {
     "nodes": [
@@ -15,7 +15,7 @@
         "orphan": false,
         "unsettled": false,
         "risk": 0,
-        "incoming": 1,
+        "incoming": 4,
         "outgoing": 2,
         "impact": -1,
         "dependencies": 1
@@ -31,14 +31,14 @@
         "orphan": false,
         "unsettled": false,
         "risk": 0,
-        "incoming": 1,
+        "incoming": 3,
         "outgoing": 0,
         "impact": -1,
-        "dependencies": 3
+        "dependencies": 2
       },
       {
         "id": "decision",
-        "version": 1,
+        "version": 2,
         "title": "Working conclusion",
         "kind": "Note",
         "role": "Seed",
@@ -48,9 +48,41 @@
         "unsettled": false,
         "risk": 0,
         "incoming": 0,
-        "outgoing": 1,
+        "outgoing": 7,
         "impact": 0,
         "dependencies": 0
+      },
+      {
+        "id": "frame",
+        "version": 1,
+        "title": "README image",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 1
+      },
+      {
+        "id": "guest",
+        "version": 1,
+        "title": "Production guest retrieval",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 2,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 1
       },
       {
         "id": "models",
@@ -63,10 +95,58 @@
         "orphan": false,
         "unsettled": false,
         "risk": 0,
-        "incoming": 1,
+        "incoming": 2,
         "outgoing": 1,
         "impact": -1,
         "dependencies": 2
+      },
+      {
+        "id": "pilot",
+        "version": 1,
+        "title": "Non-shipping Checklist",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 1
+      },
+      {
+        "id": "recovery",
+        "version": 1,
+        "title": "G recovery handoff",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 2,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 1
+      },
+      {
+        "id": "review",
+        "version": 1,
+        "title": "Closing challenges",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 3,
+        "impact": -1,
+        "dependencies": 1
       },
       {
         "id": "scope",
@@ -83,6 +163,38 @@
         "outgoing": 1,
         "impact": -1,
         "dependencies": 2
+      },
+      {
+        "id": "store",
+        "version": 1,
+        "title": "Store inventory",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 2
+      },
+      {
+        "id": "talk",
+        "version": 1,
+        "title": "Conversations fixture",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 1
       }
     ],
     "edges": [
@@ -118,6 +230,86 @@
       },
       {
         "propagate": true,
+        "to": "frame",
+        "type": "depends",
+        "version": 1,
+        "source": "decision",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "guest",
+        "type": "depends",
+        "version": 1,
+        "source": "decision",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "recovery",
+        "type": "depends",
+        "version": 1,
+        "source": "decision",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "pilot",
+        "type": "depends",
+        "version": 1,
+        "source": "decision",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "talk",
+        "type": "depends",
+        "version": 1,
+        "source": "decision",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "review",
+        "type": "depends",
+        "version": 1,
+        "source": "decision",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "base",
+        "type": "depends",
+        "version": 1,
+        "source": "frame",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "store",
+        "type": "depends",
+        "version": 1,
+        "source": "guest",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
         "to": "scope",
         "type": "depends",
         "version": 1,
@@ -128,10 +320,80 @@
       },
       {
         "propagate": true,
+        "to": "accept",
+        "type": "depends",
+        "version": 1,
+        "source": "pilot",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "accept",
+        "type": "depends",
+        "version": 1,
+        "source": "recovery",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "models",
+        "type": "depends",
+        "version": 1,
+        "source": "review",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "recovery",
+        "type": "depends",
+        "version": 1,
+        "source": "review",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "guest",
+        "type": "depends",
+        "version": 1,
+        "source": "review",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
         "to": "base",
         "type": "depends",
         "version": 1,
         "source": "scope",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "accept",
+        "type": "depends",
+        "version": 1,
+        "source": "store",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "base",
+        "type": "depends",
+        "version": 1,
+        "source": "talk",
         "head": 1,
         "noCanon": false,
         "drift": 0

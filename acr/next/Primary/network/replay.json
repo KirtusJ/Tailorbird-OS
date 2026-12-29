@@ -1,0 +1,152 @@
+{
+  "utc": "2026-12-29T23:43:54.678411+00:00",
+  "pin": "c93619dda8752b6dc73356e0621f72eb861a9380",
+  "iso_sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "success": true,
+  "host": [
+    {
+      "path": "index.json",
+      "addresses": 4,
+      "status": 200,
+      "tls": "TLSv1.3",
+      "suite": "TLS_AES_128_GCM_SHA256",
+      "size": 3747,
+      "sha256": "a548a7f1e11e29a8f26e0587ebab2851c2de4d232d9fdd464c7778fc6cb37ca1"
+    },
+    {
+      "path": "tally/package.json",
+      "addresses": 4,
+      "status": 200,
+      "tls": "TLSv1.3",
+      "suite": "TLS_AES_128_GCM_SHA256",
+      "size": 585,
+      "sha256": "52d74b6e886b020cd8e43e1e407768994e4cb461e509f8d1905b47d0ef5d9bdb"
+    },
+    {
+      "path": "tally/main.txt",
+      "addresses": 4,
+      "status": 200,
+      "tls": "TLSv1.3",
+      "suite": "TLS_AES_128_GCM_SHA256",
+      "size": 3979,
+      "sha256": "b2aee289de9155271ec7fae3e584827c10eeb22b7fca6ea8212299bdf1fc750b"
+    },
+    {
+      "path": "tally/app.icon",
+      "addresses": 4,
+      "status": 200,
+      "tls": "TLSv1.3",
+      "suite": "TLS_AES_128_GCM_SHA256",
+      "size": 725,
+      "sha256": "10899725c7d8b3b36d9c8fa2cc0417aa04b4dcc283c2316a06570a308a9221fc"
+    }
+  ],
+  "base": "https://raw.githubusercontent.com/KirtusJ/Tailorbird-OS/c93619dda8752b6dc73356e0621f72eb861a9380/store/",
+  "checks": [
+    "both guest disks are QMP-confirmed snapshots",
+    "UEFI boot",
+    "root disk",
+    "result disk",
+    "desktop ready"
+  ],
+  "ram_mib": 768,
+  "firmware": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+  "nic": "virtio-net-pci",
+  "qemu": {
+    "micro": 0,
+    "minor": 1,
+    "major": 11
+  },
+  "before.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "c07f548ac70850b94435006d76e5a6b06b6e82fa6c143a3147fe08a0cb8a26ad",
+    "bytes": 542505
+  },
+  "result-0.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "cd62ee8ce1b946de1c4318dedee69a3e909090060ae789975b68fa75d3f7aebb",
+    "bytes": 563012
+  },
+  "downloads": [
+    {
+      "path": "index.json",
+      "expected": {
+        "size": 3747,
+        "sha256": "a548a7f1e11e29a8f26e0587ebab2851c2de4d232d9fdd464c7778fc6cb37ca1"
+      },
+      "received": {
+        "size": 3747,
+        "sha256": "a548a7f1e11e29a8f26e0587ebab2851c2de4d232d9fdd464c7778fc6cb37ca1"
+      },
+      "equal": true,
+      "writes": 4,
+      "seconds": 2.8
+    },
+    {
+      "path": "tally/package.json",
+      "expected": {
+        "size": 585,
+        "sha256": "52d74b6e886b020cd8e43e1e407768994e4cb461e509f8d1905b47d0ef5d9bdb"
+      },
+      "received": {
+        "size": 585,
+        "sha256": "52d74b6e886b020cd8e43e1e407768994e4cb461e509f8d1905b47d0ef5d9bdb"
+      },
+      "equal": true,
+      "writes": 4,
+      "seconds": 3.4
+    },
+    {
+      "path": "tally/main.txt",
+      "expected": {
+        "size": 3979,
+        "sha256": "b2aee289de9155271ec7fae3e584827c10eeb22b7fca6ea8212299bdf1fc750b"
+      },
+      "received": {
+        "size": 3979,
+        "sha256": "b2aee289de9155271ec7fae3e584827c10eeb22b7fca6ea8212299bdf1fc750b"
+      },
+      "equal": true,
+      "writes": 4,
+      "seconds": 3.1
+    },
+    {
+      "path": "tally/app.icon",
+      "expected": {
+        "size": 725,
+        "sha256": "10899725c7d8b3b36d9c8fa2cc0417aa04b4dcc283c2316a06570a308a9221fc"
+      },
+      "received": {
+        "size": 725,
+        "sha256": "10899725c7d8b3b36d9c8fa2cc0417aa04b4dcc283c2316a06570a308a9221fc"
+      },
+      "equal": true,
+      "writes": 4,
+      "seconds": 2.7
+    }
+  ],
+  "result-1.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "ebaa7723a16283a30af8816bf533747a40a9ce8fdf7aa5d328dba18606b6eea2",
+    "bytes": 583562
+  },
+  "result-2.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "38d507ee177078390de7c2a61beec856efaba658961c939e8f41cbcc763ae72b",
+    "bytes": 596592
+  },
+  "result-3.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "8d5a12b87d493262d77bb1bada1545fc12ac91ed78636c3e8db2f26dcf0a2ee3",
+    "bytes": 610779
+  },
+  "seconds": 75.312,
+  "qemu_exit": 0,
+  "iso_and_media_backing_unchanged": true,
+  "finished_utc": "2026-12-29T23:45:10.532299+00:00"
+}
