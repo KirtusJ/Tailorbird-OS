@@ -16,10 +16,17 @@ fn main(w) {
 fn says(t) { ask(SHOP | SHOP_STEP << 8, t, 0, 0) }
 fn change(action, name) {
     if action == "back" { return "The system image has only one version of each app." }
-    e = shop_entry(shop_catalog(), name)
+    index = shop_catalog()
+    e = shop_entry(index, name)
     if kind(e) != 2 { return "No such app in this image." }
+    # The worker cannot list the parent of its own folder to distinguish a first install from a directory read error.
+    if action == "add" and kind(ask(FILES | FACTS << 8, "/packages", nil, nil)) == 0 {
+        if kind(ask(FILES | FOLDER << 8, "/packages", nil, nil)) != 1 { return no_room() }
+    }
     l = shop_raw()
-    if kind(l) != 2 { return "Could not read the installed list. Check your disk." }
+    # The terminal can request a change even when the window cannot show the list.
+    # Apply the same check here. Keep the original byte order for the comparison in publish().
+    if kind(shop_published(index, l)) != 2 { return "Could not verify the installed list. Check your disk." }
     if action == "add" { return add(e, name, l) }
     return take_out(e, name, l, action == "erase")
 }
@@ -47,6 +54,18 @@ fn publish(was, next) {
     return is_saved(SHOP_LIST, next)
 }
 fn keep(path, data) { return shop_same(path, data) or is_saved(path, data) }
+# Files uses copy-on-write in 4096-byte blocks. Count all changed payloads and the next list before staging.
+# This is a forecast. Space can still disappear, so every actual write and the final publication are checked.
+fn needed(path, data) { if shop_same(path, data) { return 0 } return shop_allocated(len(data)) }
+fn fits(f, b, next) {
+    if len(next) > 262144 { return 0 }
+    n = shop_allocated(len(next)) + needed(join(f, SHOP_PROGRAM), b[1])
+    n += needed(join(f, SHOP_ICON), b[2]) + needed(join(f, SHOP_DESCRIPTION), b[0])
+    space = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(space) != 2 or len(space) < 17 { return 0 }
+    if space[16] != 1 and space[16] != 0 and space[16] != 4 { return 0 }
+    return get8(space, 8) >= n
+}
 fn add(e, name, l) {
     says("Checking the bundled files")
     b = shop_bundle(e)
@@ -56,15 +75,17 @@ fn add(e, name, l) {
     row = shop_row(e, v)
     old = shop_line(l, name)
     f = shop_folder(name, v)
+    next = join(without_line(l, name), row, "\n")
+    same = kind(old) == 2 and old == row and shop_complete(f, b)
+    if not same and not fits(f, b, next) { return no_room() }
     # App data is never an install target, even during a repair.
     if kind(ask(FILES | FOLDER << 8, shop_folder(name, "files"), nil, nil)) != 1 { return no_room() }
-    if kind(old) == 2 and old == row and shop_complete(f, b) { return join("+", t, " is already installed.") }
+    if same { return join("+", t, " is installed and needs no repair.") }
     says("Preparing the app")
     if kind(ask(FILES | FOLDER << 8, f, nil, nil)) != 1 { return no_room() }
     if not keep(join(f, SHOP_PROGRAM), b[1]) or not keep(join(f, SHOP_ICON), b[2]) or not keep(join(f, SHOP_DESCRIPTION), b[0]) { return no_room() }
     if not shop_complete(f, b) { return "Could not verify the saved files. Check your disk." }
     says("Updating the installed list")
-    next = join(without_line(l, name), row, "\n")
     if not publish(l, next) { return "Could not confirm the install. Refresh the list and check the disk." }
     if kind(old) == 2 {
         before = shop_field(old, 1)
@@ -85,7 +106,14 @@ fn take_out(e, name, l, all) {
     if not shop_version(v) { return "The installed version is unreadable. Repair the app first." }
     says("Removing the app")
     # If publication fails, no data or running version is touched. Report any incomplete cleanup separately.
-    if not publish(l, without_line(l, name)) { return "Could not confirm removal. Refresh the list and check the disk." }
+    next = without_line(l, name)
+    if len(next) > 0 {
+        space = ask(FILES | SPACE << 8, nil, nil, nil)
+        if kind(space) == 2 and len(space) >= 17 and get8(space, 8) < shop_allocated(len(next)) {
+            return join("Free ", decimal(shop_allocated(len(next)) / 1024), " KiB for the updated app list, then retry removal.")
+        }
+    }
+    if not publish(l, next) { return "Could not confirm removal. Refresh the list and check the disk." }
     if all {
         if not discard(join("/packages/", name)) { return "App removed. Could not confirm data deletion. Reinstall to retry." }
         return join("+", t, " and its saved data were deleted.")

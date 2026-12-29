@@ -12,6 +12,7 @@ fn main() {
     load_count(s)
     while step(g, EVER) {
         if g[G_EVENT] == E_FOCUS and g[G_FOCUS] { refresh(s) }
+        count_keys(g, s)
         draw(g, s)
     }
 }
@@ -72,13 +73,24 @@ fn change(s, n, undo) {
     s[NOTICE] = storage_note()
     return 1
 }
+fn count_keys(g, s) {
+    if g[G_EVENT] != E_KEY { return 0 }
+    if kind(s[LAST_READ]) == 0 { if key(g, K_ENTER) { load_count(s) } return 0 }
+    if g[G_KEYS] == CTRL {
+        if chord(g, 'z') and kind(s[UNDO_TO]) == 1 { change(s, s[UNDO_TO], 1) }
+        if chord(g, 'r') and s[COUNT_NOW] != 0 { change(s, 0, 0) }
+    }
+    if g[G_KEYS] & (CTRL | ALT | SUPER) { return 0 }
+    if g[G_CHAR] == '+' or g[G_CHAR] == ' ' or key(g, K_UP) { change(s, s[COUNT_NOW] + 1, 0) }
+    if g[G_CHAR] == '-' or key(g, K_DOWN) { change(s, s[COUNT_NOW] - 1, 0) }
+}
 fn draw(g, s) {
     clear(g)
     c = g[G_C]
     face(g, SANS | 14 << 8)
     centred(c, box(12, 17, 332, 22), "Current count", tint(g, T_FAINT))
     if kind(s[LAST_READ]) == 0 {
-        if button(g, box(98, 124, 160, 40), "Try again") { load_count(s) again(g) }
+        if button(g, box(98, 124, 160, 40), "Try again (Enter)") { load_count(s) again(g) }
     } else { controls(g, s) }
     face(g, SANS | 14 << 8)
     centred(c, box(8, 270, 340, 26), s[NOTICE], tint(g, T_FAINT))
@@ -93,12 +105,8 @@ fn controls(g, s) {
     face(g, SANS | 16 << 8)
     minus = button(g, box(22, 146, 102, 54), "Subtract 1")
     plus = main_button(g, box(136, 146, 198, 54), "Add 1")
-    if g[G_EVENT] == E_KEY {
-        if g[G_CHAR] == '+' or g[G_CHAR] == ' ' or g[G_KEY] == K_UP { plus = 1 }
-        if g[G_CHAR] == '-' or g[G_KEY] == K_DOWN { minus = 1 }
-    }
     face(g, SANS | 14 << 8)
-    if n != 0 and link(g, box(22, 212, 150, 36), "Reset to zero") { change(s, 0, 0) again(g) }
-    if kind(s[UNDO_TO]) == 1 and link(g, box(184, 212, 150, 36), "Undo") { change(s, s[UNDO_TO], 1) again(g) }
+    if n != 0 and link(g, box(22, 212, 150, 36), "Reset (Ctrl+R)") { change(s, 0, 0) again(g) }
+    if kind(s[UNDO_TO]) == 1 and link(g, box(184, 212, 150, 36), "Undo (Ctrl+Z)") { change(s, s[UNDO_TO], 1) again(g) }
     if plus or minus { change(s, n + plus - minus, 0) again(g) }
 }

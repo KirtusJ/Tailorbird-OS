@@ -1,4 +1,4 @@
 {"index":1,"name":"focus","title":"Focus","version":"1.0","kind":"app","about":"A timer for work and breaks","more":"Choose 1, 5, 10, 25 or 45 minutes. Press Space to start or pause. A message appears when the timer finishes.","rights":"own","memory":64,"program":"main.txt","icon":"app.icon","by":"Tailorbird","licence":"Not specified","files":[
-  {"path":"main.txt","size":3362,"sha256":"8a386b8d500dbebbec8ecdf17c696c077e7490d91c17097a405697650576d3bb"},
+  {"path":"main.txt","size":3685,"sha256":"d2cf048a62a164b4b58bdcef45c1dbfb3edabe6c110a3cf61c495333c5c42fe6"},
   {"path":"app.icon","size":734,"sha256":"128c565fc5f7d219501bec2c2ca874a1ca37d39186294cf8caa3117ae6e18f3f"}
 ]}

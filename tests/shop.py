@@ -3,7 +3,8 @@
 
 After tools/make.sh, run python3 tests/shop.py ../humboldt/humboldt.
 Needs qemu-system-x86_64 and OVMF. Set OVMF_DIR for a custom installation.
-The only extra guest program is a test observer. Never boot this fixture for work.
+The observer fills the guest disk to test refusal both at zero free bytes and
+when only the package files fit. Never boot this fixture for work.
 """
 from pathlib import Path
 import argparse
@@ -33,18 +34,22 @@ def build(humboldt, disk):
     print("Test image", hashlib.sha256(disk.read_bytes()).hexdigest(), flush=True)
 
 
-def boot(disk, number):
-    log = disk.with_suffix(f".{number}.log")
-    nvram = disk.with_suffix(".vars")
+def guest_options(disk, nvram, log, memory=1536):
+    """Start with clean UEFI variables, a writable test disk and no network."""
     fw = Path(os.environ.get("OVMF_DIR", "/usr/share/OVMF"))
     shutil.copy(fw / "OVMF_VARS_4M.fd", nvram)
-    cmd = ["qemu-system-x86_64", "-machine", "q35", "-m", "1536", "-cpu", "max",
+    return ["qemu-system-x86_64", "-machine", "q35", "-m", str(memory), "-cpu", "max",
            "-smp", "2", "-accel", "tcg,thread=multi", "-nic", "none", "-display", "none",
            "-drive", f"if=pflash,format=raw,readonly=on,file={fw / 'OVMF_CODE_4M.fd'}",
            "-drive", f"if=pflash,format=raw,file={nvram}",
            "-drive", f"if=none,format=raw,file={disk},id=d0",
            "-device", "virtio-blk-pci,drive=d0,bootindex=0",
            "-serial", f"file:{log}", "-monitor", "stdio", "-no-reboot"]
+
+
+def boot(disk, number):
+    log = disk.with_suffix(f".{number}.log")
+    cmd = guest_options(disk, disk.with_suffix(".vars"), log)
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as vm:
         sent = False
         end = time.monotonic() + 180
