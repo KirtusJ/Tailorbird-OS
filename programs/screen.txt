@@ -25,7 +25,7 @@ const W_USED = 0
 const W_OWNER = 8
 const W_FLAGS = 16
 const W_BOX = 24        # of what the program draws
-const W_STATE = 32      # 1 hidden, 2 large
+const W_STATE = 32      # 1 hidden, 2 large, 4 half, 8 right half
 const W_OLD = 40        # its box before that
 const W_POINTER = 48
 const W_STALL = 56      # the stall its program works in, 0 for the system
@@ -98,7 +98,8 @@ fn begin_screen(s) {
     s[S_WIN] = bytes(32 * WIN)
     s[S_SHEETS] = list(32)
     s[S_TITLES] = bytes(32 * 48)
-    s[S_ORDER] = bytes(33)
+    # Stacking order followed by an independent selection while Alt is held.
+    s[S_ORDER] = bytes(67)
     s[S_N] = bytes(448)
     s[S_USER] = new_session()
     s[S_EVENTS] = bytes(128 * 528)
@@ -159,18 +160,34 @@ fn scale(s, k) {
     if k == o { return 0 }
     put_num(s, N_SCALE, k)
     looks_of(s)
-    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { rescaled(s, i, o, k) } }
+    # Set the new work area before fitting applications, even after a bar restart.
+    for pass_ in 0 .. 2 {
+        for i in 0 .. 32 {
+            if get8(s[S_WIN], i * WIN) == 0 { continue }
+            above = flags(s, i) & (ABOVE | POPUP) == ABOVE
+            if above == (pass_ == 0) { rescaled(s, i, o, k) }
+        }
+    }
     spoil(s, s[S_CANVAS][C_SIZE])
 }
 # Window i, from o quarters to k. What reaches an edge of the screen reaches it afterwards
-fn rescaled(s, i, o, k) {
-    b = wbox(s, i)
+fn scaled_box(s, b, o, k) {
     n = box(bx(b) * k / o, by(b) * k / o, bw(b) * k / o, bh(b) * k / o)
     if bx(b) == 0 and bw(b) == num(s, N_WIDE) { n = box(0, by(n), bw(b), bh(n)) }
     if by(b) == 0 and bh(b) == num(s, N_HIGH) { n = box(bx(n), 0, bw(n), bh(b)) }
+    return n
+}
+fn rescaled(s, i, o, k) {
     post(s, i, E_THEME)
-    r = i * WIN + W_STATE
-    if get8(s[S_WIN], r) & 2 { set8(s[S_WIN], r, get8(s[S_WIN], r) & -3) enlarge(s, i) } else { resize(s, i, n) }
+    t = s[S_WIN]
+    r = i * WIN
+    state = get8(t, r + W_STATE)
+    if state & 2 {
+        set8(t, r + W_OLD, scaled_box(s, get8(t, r + W_OLD), o, k))
+        if state & 4 { return half(s, i, state >> 3 & 1) }
+        return maximize(s, i)
+    }
+    resize(s, i, scaled_box(s, wbox(s, i), o, k))
 }
 fn face(i) {
     if i == 0 { return "sans" }
@@ -346,6 +363,7 @@ fn open(s, m) {
     if kind(p) != 1 { p = somewhere(s, w, h) }
     set8(t, r + W_BOX, on_screen(s, box(bx(p), by(p), w, h), flags(s, i)))
     name(s, i, arg(m, 1))
+    end_switch(s)
     insert(s, i)
     # what the desk only shows for a moment does not take the keys
     if v >> 32 & (BELOW | GHOST) == 0 and v >> 32 & (ABOVE | POPUP) != ABOVE and may_have_keys(s, i, 1) { focus(s, i) }
@@ -378,7 +396,7 @@ fn somewhere(s, w, h) {
     y = (num(s, N_HIGH) - h) / 2 + u(s, k % 4 * 32) - u(s, 20)
     if x + w > num(s, N_WIDE) - 8 { x = num(s, N_WIDE) - 8 - w }
     if y + h > num(s, N_HIGH) - 8 { y = num(s, N_HIGH) - 8 - h }
-    return box(larger(x, 4), larger(y, bar(s) + u(s, 34)), 0, 0)
+    return box(larger(x, smaller(4, num(s, N_WIDE) - w)), larger(y, bar(s) + by(usable(s))), 0, 0)
 }
 fn name(s, i, b) {
     if kind(b) != 2 { b = "" }
@@ -439,6 +457,7 @@ fn next_front(s, i) {
     return -1
 }
 fn close(s, i) {
+    end_switch(s)
     spoil(s, outer(s, i))
     take_out(s, i)
     set8(s[S_WIN], i * WIN, 0)
@@ -494,7 +513,10 @@ fn on_screen(s, b, f) {
     w = smaller(larger(bw(b), u(s, 40)), num(s, N_WIDE))
     h = smaller(larger(bh(b), least), num(s, N_HIGH))
     top = 0
-    if f & BARE == 0 { top = by(usable(s)) + bar(s) }
+    if f & BARE == 0 {
+        top = by(usable(s)) + bar(s)
+        if f & FIXED == 0 { h = smaller(h, larger(least, num(s, N_HIGH) - top)) }
+    }
     return box(larger(50 - w, smaller(bx(b), num(s, N_WIDE) - 50)), larger(top, smaller(by(b), num(s, N_HIGH) - 10)), w, h)
 }
 fn resize(s, i, b) {
@@ -519,21 +541,35 @@ fn resize(s, i, b) {
 # The part of the screen the bar at the top leaves
 fn usable(s) {
     y = 0
-    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if flags(s, i) & (ABOVE | POPUP) == ABOVE { b = wbox(s, i) if by(b) == 0 { y = larger(y, bh(b)) } } } }
+    for i in 0 .. 32 { if get8(s[S_WIN], i * WIN) != 0 { if not hidden(s, i) and flags(s, i) & (ABOVE | POPUP) == ABOVE { b = wbox(s, i) if by(b) == 0 { y = larger(y, bh(b)) } } } }
     return box(0, y, num(s, N_WIDE), num(s, N_HIGH) - y)
 }
+# A title-bar double click toggles size. Super+Up always fills the screen,
+# even when moving from a half. Down restores before minimizing.
 fn enlarge(s, i) {
     t = s[S_WIN]
     r = i * WIN
     if flags(s, i) & FIXED { return 0 }
     if get8(t, r + W_STATE) & 2 {
-        set8(t, r + W_STATE, get8(t, r + W_STATE) & -3)
+        set8(t, r + W_STATE, get8(t, r + W_STATE) & -15)
         return resize(s, i, get8(t, r + W_OLD))
     }
-    set8(t, r + W_OLD, wbox(s, i))
-    set8(t, r + W_STATE, get8(t, r + W_STATE) | 2)
+    return maximize(s, i)
+}
+fn maximize(s, i) {
+    if flags(s, i) & FIXED { return 0 }
+    t = s[S_WIN]
+    r = i * WIN
+    state = get8(t, r + W_STATE)
+    if state & 2 == 0 { set8(t, r + W_OLD, wbox(s, i)) }
+    set8(t, r + W_STATE, state & -15 | 2)
     b = usable(s)
     resize(s, i, box(0, by(b) + bar(s), bw(b), bh(b) - bar(s)))
+}
+fn up_down(s, i, up_) {
+    if up_ { return maximize(s, i) }
+    if get8(s[S_WIN], i * WIN + W_STATE) & 2 { return enlarge(s, i) }
+    return place_window(s, i, 0, HIDE)
 }
 fn windows(s) {
     o = bytes(32 * 64)
@@ -790,6 +826,7 @@ fn hot(s, i) {
     }
 }
 fn press(s, button) {
+    end_switch(s)
     i = window_at(s)
     # A click elsewhere ends menus.
     for k in 0 .. 32 { if k != i { if get8(s[S_WIN], k * WIN) != 0 { if flags(s, k) & POPUP { post(s, k, E_CLOSE) } } } }
@@ -879,8 +916,11 @@ fn half(s, i, side) {
     t = s[S_WIN]
     b = usable(s)
     if get8(t, i * WIN + W_STATE) & 2 == 0 { set8(t, i * WIN + W_OLD, wbox(s, i)) }
-    set8(t, i * WIN + W_STATE, get8(t, i * WIN + W_STATE) | 2)
-    resize(s, i, box(side * (bw(b) / 2) + 1, by(b) + bar(s), bw(b) / 2 - 2, bh(b) - bar(s) - 1))
+    set8(t, i * WIN + W_STATE, get8(t, i * WIN + W_STATE) & -15 | 6 | side << 3)
+    split = bw(b) / 2
+    width = split
+    if side { width = bw(b) - split }
+    resize(s, i, box(side * split + 1, by(b) + bar(s), width - 2, bh(b) - bar(s) - 1))
 }
 
 # ---- Screen saver
@@ -975,6 +1015,7 @@ fn key(s, k, up_) {
     if k == 219 or k == 220 { b = SUPER }
     h = num(s, N_KEYS)
     if b != 0 {
+        if b == ALT and (up_ or h & ALT == 0) { end_switch(s) }
         if up_ { h = h & -1 - b } else { h = h | b }
         put_num(s, N_KEYS, h)
         if b == SUPER {
@@ -991,13 +1032,14 @@ fn key(s, k, up_) {
         return 0
     }
     i = num(s, N_FOCUS)
-    if h & ALT and k == K_TAB { return another(s) }
+    if h & ALT and k == K_TAB { return another(s, h & SHIFT) }
+    end_switch(s)
     if h & ALT and k == 62 { if i >= 0 { post(s, i, E_CLOSE) } return 0 }
     if h & SUPER and i >= 0 {
-        if k == K_UP { return enlarge(s, i) }
+        if k == K_UP { return up_down(s, i, 1) }
         if k == K_LEFT { return half(s, i, 0) }
         if k == K_RIGHT { return half(s, i, 1) }
-        if k == K_DOWN { return place_window(s, i, 0, HIDE) }
+        if k == K_DOWN { return up_down(s, i, 0) }
     }
     if h & SUPER { return to_desk(s, E_LAUNCH | k << 8) }
     if h & CTRL and (k == 46 or k == 47 or k == 45) { put_num(s, N_CHORD, now()) put_num(s, N_CHORDIN, i) }
@@ -1025,13 +1067,30 @@ fn typed(s, k, h) {
     if up_ { return o[64 + k] }
     return c
 }
-# The window that was in front before this one comes to the front.
-fn another(s) {
+# Preserve the order for the whole Alt gesture. Each focus change reorders
+# live windows, but the next Tab must still reach the third window.
+fn end_switch(s) { s[S_ORDER][65] = 0 }
+fn another(s, reverse) {
     o = s[S_ORDER]
-    for n in 0 .. o[32] {
-        k = o[n]
-        if flags(s, k) & (BELOW | ABOVE) == 0 and k != num(s, N_FOCUS) { return focus(s, k) }
+    if o[65] == 0 {
+        n = 0
+        current = -1
+        for j in 0 .. o[32] {
+            i = o[j]
+            if flags(s, i) & (BELOW | ABOVE | POPUP | GHOST) { continue }
+            if i == num(s, N_FOCUS) { current = n }
+            o[33 + n] = i
+            n += 1
+        }
+        if n == 0 { return 0 }
+        if current < 0 { current = 0 if reverse { current = n - 1 } }
+        o[65] = n
+        o[66] = current
     }
+    step = o[65] - 1
+    if reverse { step = 1 }
+    o[66] = (o[66] + step) % o[65]
+    return focus(s, o[33 + o[66]])
 }
 
 # ---- Putting it together

@@ -1,0 +1,145 @@
+# The host has no framebuffer, session or applications. Any key that reaches
+# an application or the launcher instead of the switcher changes the trace.
+fn post(s, i, e) {
+    if e & 255 == E_DOWN { put(" down") return 0 }
+    if e & 255 == E_UP { put(" up") return 0 }
+    if e & 255 != E_FOCUS { put("stray") }
+}
+# The pointer hits the client area of window 7.
+fn window_at(s) { return 7 }
+fn part_at(s, i) { return 0 }
+fn at_pointer(s, i, e) { return e }
+fn moved_to(s) {}
+fn snap(s, i) { put("snap") }
+fn drop(sheet_) {}
+fn to_desk(s, e) { put("launcher") }
+fn body(s, i) { return 0 }
+fn outer(s, i) { return 0 }
+fn spoil(s, b) {}
+fn changed(s) {}
+fn typed(s, k, h) { return 0 }
+fn now() { return 0 }
+# This fixture models an unlocked desk. Real session handling is tested separately.
+fn session_scan(s, k, up_) { return 0 }
+fn session_busy(s) { return 0 }
+fn paint_session(s, b) {}
+fn session_key(s, k, h) { put("session") }
+fn session_lock(s) { return 0 }
+fn may_have_keys(s, i, first) { return 1 }
+fn enlarge(s, i) { put("enlarge") }
+fn up_down(s, i, up_) { put("updown") }
+fn half(s, i, side) { put("half") }
+fn resize(s, i, b) { put("resize") }
+
+fn add_window(s, i, f) {
+    set8(s[S_WIN], i * WIN, 1)
+    set8(s[S_WIN], i * WIN + W_FLAGS, f)
+    insert(s, i)
+}
+fn desktop() {
+    s = list(21)
+    s[S_N] = bytes(448)
+    s[S_ORDER] = bytes(ORDER_BYTES)
+    s[S_WIN] = bytes(32 * WIN)
+    s[S_SHEETS] = list(32)
+    put_num(s, N_HELD, -1)
+    put_num(s, N_FOCUS, -1)
+    add_window(s, 30, BELOW | BARE)
+    add_window(s, 7, 0)
+    add_window(s, 2, FIXED)
+    add_window(s, 14, 0)
+    add_window(s, 22, GHOST | BARE)
+    add_window(s, 9, ABOVE | BARE)
+    add_window(s, 13, POPUP | BARE | ABOVE | ROUND_)
+    focus(s, 14)
+    return s
+}
+fn tab_step(s) {
+    key(s, 15, 0)
+    key(s, 15, 1)
+    i = num(s, N_FOCUS)
+    put(" ", decimal(i))
+    if i >= 0 { if hidden(s, i) { put(" hidden") } }
+}
+fn release_alt(s) {
+    key(s, 56, 1)
+    if num(s, N_KEYS) != 0 { put(" stuck") }
+}
+fn main() {
+    s = desktop()
+    put("forward")
+    key(s, 56, 0)
+    for k in 0 .. 4 { tab_step(s) }
+    release_alt(s)
+
+    s = desktop()
+    put("\nreverse")
+    key(s, 56, 0)
+    key(s, 42, 0)
+    for k in 0 .. 4 { tab_step(s) }
+    key(s, 42, 1)
+    release_alt(s)
+
+    s = desktop()
+    put("\nswitch direction")
+    key(s, 56, 0)
+    tab_step(s)
+    key(s, 54, 0)
+    tab_step(s)
+    key(s, 54, 1)
+    tab_step(s)
+    tab_step(s)
+    release_alt(s)
+
+    s = desktop()
+    put("\nnew gestures")
+    for k in 0 .. 3 {
+        key(s, 56, 0)
+        tab_step(s)
+        release_alt(s)
+    }
+
+    # Leave just one ordinary window behind the launcher and ghost.
+    s = desktop()
+    take_out(s, 7)
+    take_out(s, 2)
+    put("\nsingle")
+    key(s, 56, 0)
+    tab_step(s)
+    key(s, 42, 0)
+    tab_step(s)
+    key(s, 42, 1)
+    release_alt(s)
+
+    # Closing the next candidate while Alt is held must drop its old slot.
+    s = desktop()
+    put("\nclosed")
+    key(s, 56, 0)
+    tab_step(s)
+    close(s, 7)
+    tab_step(s)
+    release_alt(s)
+
+    # A click interrupts the gesture. Continue from the clicked window.
+    s = desktop()
+    close(s, 13)
+    put("\nmouse")
+    key(s, 56, 0)
+    tab_step(s)
+    press(s, 1)
+    lift(s, 1)
+    put(" ", decimal(num(s, N_FOCUS)))
+    tab_step(s)
+    release_alt(s)
+
+    # Minimize the front maximized window. Its neighbor gains focus.
+    # Selecting the old window must clear hidden while preserving maximized.
+    s = desktop()
+    set8(s[S_WIN], 14 * WIN + W_STATE, 2)
+    place_window(s, 14, 0, HIDE)
+    put("\nrestore ", decimal(num(s, N_FOCUS)), " ", decimal(hidden(s, 14)))
+    key(s, 56, 0)
+    tab_step(s)
+    release_alt(s)
+    put(" ", decimal(get8(s[S_WIN], 14 * WIN + W_STATE)), "\n")
+}

@@ -1,0 +1,130 @@
+# Stand-ins for EDID (no physical size), drawing, focus and IPC. The
+# coordinates, scale, window records and transitions use screen.txt.
+fn fact(n) { return 0 }
+fn looks_of(s) {}
+fn spoil(s, b) {}
+fn colour(s, i) { return 0 }
+fn post(s, i, e) {}
+fn focus(s, i) {}
+fn changed(s) {}
+fn next_front(s, i) { return -1 }
+fn may_have_keys(s, i, first) { return 1 }
+
+fn window(s, i, f, b) {
+    t = s[S_WIN]
+    r = i * WIN
+    paste(t, r, bytes(WIN))
+    set8(t, r + W_USED, 1)
+    set8(t, r + W_FLAGS, f)
+    set8(t, r + W_BOX, b)
+    # Prepainted rows. No backing store is read by this test.
+    set8(t, r + W_ROWS, num(s, N_HIGH))
+}
+fn record(name, b) {
+    put(name, " ", decimal(bx(b)), " ", decimal(by(b)), " ", decimal(bw(b)), " ", decimal(bh(b)), "\n")
+}
+fn pointer(s, x, y) {
+    put_num(s, N_X, x)
+    put_num(s, N_Y, y)
+    put_num(s, N_DRAGY, num(s, N_HIGH) / 2)
+    snap(s, 1)
+}
+fn run_case(w, h, k, target) {
+    s = list(32)
+    s[S_N] = bytes(256)
+    s[S_WIN] = bytes(32 * WIN)
+    s[S_CANVAS] = list(32)
+    s[S_CANVAS][C_SIZE] = box(0, 0, w, h)
+    put_num(s, N_WIDE, w)
+    put_num(s, N_HIGH, h)
+    put_num(s, N_SCALE, 4)
+    scale(s, k)
+    initial = num(s, N_SCALE)
+    put("scale ", decimal(initial), "\n")
+    original = box(u(s, 160), u(s, 160), u(s, 480), u(s, 288))
+    window(s, 0, ABOVE | BARE, box(0, 0, w, u(s, HIGH)))
+    window(s, 1, 0, original)
+    window(s, 2, ABOVE | BARE | POPUP, box(0, 0, w, 160))
+    record("usable", usable(s))
+    set8(s[S_WIN], W_STATE, 1)
+    record("hidden_bar", usable(s))
+    set8(s[S_WIN], W_STATE, 0)
+    set8(s[S_WIN], 2 * WIN, 0)
+
+    record("oversize", on_screen(s, box(0, 0, 2 * w, 2 * h), 0))
+    p = somewhere(s, w, h)
+    record("large_open", on_screen(s, box(bx(p), by(p), w, h), 0))
+    record("left_limit", on_screen(s, box(-10000, -10000, 400, 220), 0))
+    record("right_limit", on_screen(s, box(10000, 10000, 400, 220), 0))
+    record("bare", on_screen(s, box(0, 0, w, h), BARE))
+    record("new", somewhere(s, bw(original), bh(original)))
+
+    pointer(s, 3, h / 2)
+    pointer(s, w - 4, h / 2)
+    record("inside", wbox(s, 1))
+    pointer(s, 2, h / 2)
+    record("left", body(s, 1))
+    pointer(s, w - 3, h / 2)
+    record("right", body(s, 1))
+    enlarge(s, 1)
+    record("restore", wbox(s, 1))
+    pointer(s, w / 2, by(usable(s)) + 2)
+    record("top", wbox(s, 1))
+    enlarge(s, 1)
+    record("restore_top", wbox(s, 1))
+
+    window(s, 1, FIXED, original)
+    pointer(s, 0, h / 2)
+    pointer(s, w / 2, 0)
+    half(s, 1, 1)
+    record("fixed", wbox(s, 1))
+
+    window(s, 1, 0, original)
+    half(s, 1, 0)
+    record("key_left", body(s, 1))
+    up_down(s, 1, 1)
+    record("up", wbox(s, 1))
+    up_down(s, 1, 1)
+    record("up_again", wbox(s, 1))
+    up_down(s, 1, 0)
+    record("down", wbox(s, 1))
+    put("restored_hidden ", decimal(hidden(s, 1)), "\n")
+    up_down(s, 1, 0)
+    put("minimized ", decimal(hidden(s, 1)), "\n")
+
+    window(s, 1, 0, original)
+    window(s, 2, 0, original)
+    window(s, 3, 0, original)
+    half(s, 1, 0)
+    half(s, 2, 1)
+    enlarge(s, 3)
+    scale(s, target)
+    put("new_scale ", decimal(num(s, N_SCALE)), "\n")
+    record("scaled_left", body(s, 1))
+    record("scaled_right", body(s, 2))
+    record("scaled_full", wbox(s, 3))
+    for i in 1 .. 4 { enlarge(s, i) }
+    record("from_left", wbox(s, 1))
+    record("from_right", wbox(s, 2))
+    record("from_full", wbox(s, 3))
+
+    # If a bar is created again after the applications, its slot may come
+    # last. Geometry must use the bar's new height in either slot order.
+    set8(s[S_WIN], W_USED, 0)
+    window(s, 31, ABOVE | BARE, box(0, 0, w, u(s, HIGH)))
+    half(s, 1, 0)
+    half(s, 2, 1)
+    enlarge(s, 3)
+    scale(s, initial)
+    record("late_left", body(s, 1))
+    record("late_right", body(s, 2))
+    record("late_full", wbox(s, 3))
+}
+fn main(data_) {
+    at = 0
+    while at < len(data_) {
+        put("case\n")
+        run_case(get2(data_, at), get2(data_, at + 2), data_[at + 4], data_[at + 5])
+        at += 6
+    }
+}
