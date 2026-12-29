@@ -25,10 +25,13 @@ const U_LONG = 17         # never silently shorten a name or a password
 const U_APPROVED_UNTIL = 18
 const U_HELD = 19
 const U_IGNORE = 20
+const U_POWER = 21        # only before sign-in, never over a write or a locked desktop
 const LOGIN_SECONDS = 120
+const USER_F12 = 88
 
 fn new_session() {
-    a = list(21)
+    a = list(22)
+    a[U_POWER] = 0
     a[U_APPROVED_UNTIL] = 0
     a[U_HELD] = bytes(256)
     a[U_IGNORE] = bytes(256)
@@ -123,6 +126,8 @@ fn session_order(s, m, w) {
     if w == LOCK_SCREEN or w == SCREEN_IDLE {
         if get8(m, 64) & 255 or get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
         if w == SCREEN_IDLE { return reply(m, idle_time(s)) }
+        # Startup owns shutdown. Report only a confirmed request from the pre-login view.
+        if m[40] == 1 and int(m, 0) == -2 { return reply(m, may_turn_off(a) and a[U_POWER] == 2) }
         if m[40] == 1 and int(m, 0) == -1 { return reply(m, a[U_READY]) }
         if m[40] == 1 and int(m, 0) == 0 { return reply(m, len(a[U_READY]) > 0) }
         if m[40] == 1 and (int(m, 0) < 0 or idle_time(s) < int(m, 0)) { return reply(m, 0) }
@@ -147,6 +152,8 @@ fn session_order(s, m, w) {
 }
 fn request_user(s, m, mode) {
     a = s[S_USER]
+    changing = mode == 3 and a[U_PENDING] == 8
+    a[U_POWER] = 0
     retry = mode == 2 or (mode == 5 or mode == 9) and a[U_PENDING] == mode
     # F3 fixes the selected account through both steps. Never carry an approval to another process.
     if mode == 8 or mode == 9 {
@@ -169,6 +176,7 @@ fn request_user(s, m, mode) {
         }
     } else { set_user_name(a, "") }
     if creating_user(a) { a[U_FIELD] = 0 }
+    if changing { a[U_MESSAGE] = "After restart, try your new password first." }
     if retry { a[U_MESSAGE] = "That did not work. Check the account and password." }
     a[U_CLIENT] = get8(m, 0)
     a[U_APPROVED_UNTIL] = now() + LOGIN_SECONDS * SECOND
@@ -304,7 +312,7 @@ fn session_scan(s, k, up_) {
     if a[U_IGNORE][k] { if up_ { a[U_IGNORE][k] = 0 } return 1 }
     if not session_busy(s) { return 0 }
     if up_ { return 1 }
-    if repeat and (k == K_ENTER or k == 156 or k == K_TAB or k == 58 or k == 60 or k == 61 or k == K_ESC) { return 1 }
+    if repeat and (k == K_ENTER or k == 156 or k == K_TAB or k == 58 or k == 60 or k == 61 or k == USER_F12 or k == K_ESC) { return 1 }
     if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) paint_session(s, 0) return 1 }
     if held[29] or held[157] or held[56] or held[184] or held[219] or held[220] { return 1 }
     shift = held[42] and not a[U_IGNORE][42] or held[54] and not a[U_IGNORE][54]
@@ -350,9 +358,31 @@ fn other_user(a, delta) {
     clear_passwords(a)
     a[U_MESSAGE] = ""
 }
+fn may_turn_off(a) {
+    return len(a[U_READY]) == 0 and (choosing_user(a) or a[U_MODE] == 0 or a[U_MODE] == 3)
+}
+fn user_power(s, off) {
+    a = s[S_USER]
+    if not may_turn_off(a) { return 0 }
+    if a[U_POWER] == 2 { return 0 }
+    if off and a[U_POWER] {
+        a[U_POWER] = 2
+        return paint_session(s, 0)
+    }
+    clear_passwords(a)
+    if a[U_FIELD] == 2 { a[U_FIELD] = 1 }
+    a[U_POWER] = off
+    if a[U_MODE] != 3 { a[U_MESSAGE] = "" }
+    paint_session(s, 0)
+}
 fn session_key(s, k, h) {
     a = s[S_USER]
     mode = a[U_MODE]
+    if k == USER_F12 { return user_power(s, 1) }
+    if a[U_POWER] {
+        if k == K_ESC { return user_power(s, 0) }
+        return 0
+    }
     if mode == 3 or mode == 7 { return 0 }
     if k == K_ESC {
         if can_cancel(a) { return send_user(s, bytes(1)) }
@@ -382,10 +412,16 @@ fn session_key(s, k, h) {
 }
 fn session_click(s, x, y) {
     a = s[S_USER]
-    if a[U_MODE] == 3 or a[U_MODE] == 7 { return 0 }
     b = user_card(s)
     x = x * 4 / session_scale(s) - bx(b)
     y = y * 4 / session_scale(s) - by(b)
+    if a[U_POWER] {
+        if within(box(32, 390, 468, 44), x, y) { return user_power(s, 1) }
+        if within(box(32, 442, 468, 36), x, y) { return user_power(s, 0) }
+        return 0
+    }
+    if may_turn_off(a) and within(box(170, 17, 100, 34), x, y) { return user_power(s, 1) }
+    if a[U_MODE] == 3 or a[U_MODE] == 7 { return 0 }
     if within(box(32, 390, 468, 44), x, y) { submit_user(s) }
     else if within(box(32, 442, 468, 36), x, y) {
         if choosing_user(a) and (a[U_COUNT] == 4 or x >= 266) { return send_user(s, join(bytes(1), user_field(a, 0))) }
@@ -483,16 +519,32 @@ fn paint_user_card(s, c, x, y) {
     put_sprite(c, a[U_BIRD], x, y + 21)
     left(c, box(x + 34, y + 20, 180, 28), "Tailorbird OS", 0x17617a)
     c[C_FONT] = regular
+    if may_turn_off(a) and not a[U_POWER] {
+        pill(c, box(x + 138, y + 17, 100, 34), 0xe0eeea, 9)
+        centred(c, box(x + 138, y + 17, 100, 34), "Power   F12", 0x135951)
+    }
     hint = "US keyboard"
     if num(s, N_CAPS) { hint = "Caps Lock on    /    US keyboard" }
     left(c, box(x + 468 - width(c, hint), y + 20, 160, 28), hint, 0x496268)
     c[C_FONT] = use_font(s, 1 | c[C_SCALE] * 26 + 2 >> 2 << 8, 30)
+    if a[U_POWER] == 2 { return left(c, box(x, y + 56, 468, 36), "Shutting down", 0x192f35) }
+    if a[U_POWER] {
+        left(c, box(x, y + 56, 468, 36), "Shut down this computer?", 0x192f35)
+        c[C_FONT] = regular
+        left(c, box(x, y + 112, 468, 26), "No one is signed in. The password field has been cleared.", 0x486269)
+        c[C_FONT] = strong
+        pill(c, box(x, y + 390, 468, 44), 0x13655d, 9)
+        centred(c, box(x, y + 390, 468, 44), "Shut down   (F12)", 0xffffff)
+        c[C_FONT] = regular
+        return centred(c, box(x, y + 442, 468, 36), "Cancel   (Esc)", 0x135951)
+    }
     left(c, box(x, y + 56, 468, 36), user_title(a), 0x192f35)
     c[C_FONT] = regular
     left(c, box(x, y + 95, 468, 22), user_info(a), 0x486269)
     if a[U_MODE] == 3 {
         left(c, box(x, y + 168, 468, 24), "Shut down, check the drive and restart.", 0x963728)
         left(c, box(x, y + 200, 468, 24), "Do not reformat the drive if you need its files.", 0x963728)
+        left(c, box(x, y + 232, 468, 24), a[U_MESSAGE], 0x963728)
         return 0
     }
     if a[U_MODE] == 7 {
