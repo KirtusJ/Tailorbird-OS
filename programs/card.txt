@@ -85,6 +85,13 @@ fn turn(s) {
     }
     if w < 0 { return 0 }
     if s[S_CLIENT] == 0 or get8(m, 88) != s[S_CLIENT] or get8(m, 64) & 63 != 0 { return reply(m, nil) }
+    if w == 5 {
+        # Inventory must never select an adapter, subscribe or drain its queue.
+        l = line(s, 1)
+        how = ask(USB | USB_NET_KIND << 8, nil, nil, nil)
+        if kind(how) != 1 or how < 0 or how > 3 { how = 0 }
+        return reply(m, s[S_KIND] | l[0] << 8 | how << 16)
+    }
     if w == 4 {
         mode = arg(m, 0)
         if kind(mode) != 1 or mode < 0 or mode > 3 { return reply(m, nil) }

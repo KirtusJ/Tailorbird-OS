@@ -361,6 +361,19 @@ fn at_rule(l) { at = 0 for i in 0 .. 3 { at = find(l, '|', at) + 1 } return smal
 
 # ---- Network. Adapter choice applies until the network service restarts.
 fn network(g, s) {
+    # The network panel must also work on a laptop without a supported trackpad.
+    if g[G_EVENT] == E_KEY {
+        n = s[S_ROLL]
+        step_ = larger(48, g[G_HIGH] - 64)
+        if key(g, K_PAGEUP) { n -= step_ }
+        if key(g, K_PAGEDOWN) { n += step_ }
+        if key(g, K_UP) { n -= 48 }
+        if key(g, K_DOWN) { n += 48 }
+        if key(g, K_HOME) { n = 0 }
+        if key(g, K_END) { n = s[S_LONG] }
+        n = larger(0, smaller(n, s[S_LONG] - g[G_HIGH]))
+        if n != s[S_ROLL] { s[S_ROLL] = n s[S_Y] = 24 - n again(g) }
+    }
     c = g[G_C]
     a = ask(NET | STATE << 8, nil, nil, nil)
     k = standing_of(a)
@@ -380,28 +393,36 @@ fn network(g, s) {
         t = "A network check succeeded. Individual sites may still be unavailable."
         if k == CONNECTING { t = "Checking the address, router and internet connection." }
     }
-    said(g, s, t, tint(g, T_INK))
+    # Keep the controls still when a longer status message arrives.
     if kind(mode) == 1 {
-        label(g, s, "Adapter for this session")
+        label(g, s, "Adapter for this session   ·   Ctrl+1 to Ctrl+4")
         face(g, SANS | 14 << 8)
         selected = choice(g, place(s, s[S_W], 36), "Auto\0Ethernet\0USB\0Off\0", mode)
+        if g[G_EVENT] == E_KEY and g[G_KEYS] == CTRL and g[G_KEY] >= 2 and g[G_KEY] <= 5 { selected = g[G_KEY] - 2 }
         if selected >= 0 and selected != mode {
             r = ask(NET | NET_MODE << 8, selected, nil, nil)
             s[S_SAYS] = ""
             if kind(r) != 1 or r != selected { s[S_SAYS] = "Could not switch adapters. Check the selected mode and try again." }
+            s[S_ROLL] = 0
             again(g)
         }
         if len(s[S_SAYS]) > 0 { said(g, s, s[S_SAYS], tint(g, T_CORAL)) }
-        say(g, s, "Auto prefers Ethernet and uses USB when the wired link is down. Switching networks interrupts active transfers.")
-    }
+        said(g, s, t, tint(g, T_INK))
+        say(g, s, "Auto prefers Ethernet and uses USB when the wired link is down. Switching interrupts transfers. Restarting the network service restores Auto.")
+    } else { said(g, s, t, tint(g, T_INK)) }
     if w == BY_SIGN or len(a) > 77 {
         # Never open an address supplied by DHCP. A portal API is not its sign-in page.
         say(g, s, "This network may need a sign-in. Open example.com over HTTP to check for a redirect. Verify the destination before signing in.")
-        if button(g, place(s, 224, 34), "Check for a sign-in page") { ask(DESK | LAUNCH << 8, "web", "http://example.com/", nil) }
+        if button(g, place(s, 270, 34), "Check for sign-in   ·   Ctrl+P") or chord(g, 'p') { ask(DESK | LAUNCH << 8, "web", "http://example.com/", nil) }
     }
     gap(s, 4)
-    label(g, s, "Wi-Fi and phone tethering")
+    label(g, s, "Available adapters")
     if get8(a, 65) != 0 { say(g, s, join("No driver for ", strange_card(a), ".")) }
+    info = ask(NET | NET_ADAPTERS << 8, nil, nil, nil)
+    fact(g, s, "Ethernet", wire_name(info))
+    fact(g, s, "USB network", usb_network_name(info))
+    gap(s, 4)
+    label(g, s, "Wi-Fi and phone tethering")
     say(g, s, network_help())
     if w == BY_OFF { return 0 }
     gap(s, 4)

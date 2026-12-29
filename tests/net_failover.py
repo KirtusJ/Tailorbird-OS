@@ -5,25 +5,35 @@ python3 tests/net_failover.py made.iso [virtio-net-pci|e1000|e1000e]
 Set OVMF_CODE and OVMF_VARS for a private firmware install. QMP uses stdio.
 The different subnets identify which device actually exchanged DHCP packets.
 """
+import argparse
 import os
 import json
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import time
 import tempfile
 from vm import firmware
 
 
 class Guest:
-    def __init__(self, folder, image, card):
+    def __init__(self, folder, image, card, wire=None):
         code, var = os.getenv("OVMF_CODE"), os.getenv("OVMF_VARS")
         if not code or not var:
             code, var = firmware()
         local_vars = shutil.copy(var, folder / "vars.fd")
         self.serial = folder / "serial.log"
         self.cursor = 0
+        if wire is None:
+            network = [
+                "-netdev", "user,id=cable,net=10.7.0.0/24,restrict=on",
+                "-device", f"{card},netdev=cable,id=wired,romfile=",
+                "-device", "qemu-xhci,id=x",
+                "-netdev", "user,id=phone,net=10.8.0.0/24,restrict=on",
+            ]
+        else:
+            network = ["-netdev", f"socket,id=n0,fd={wire.fileno()}",
+                       "-device", f"{card},netdev=n0,id=wired,romfile="]
         self.p = subprocess.Popen([
             "qemu-system-x86_64", "-machine", "q35", "-m", "1024", "-smp", "2",
             "-accel", os.getenv("ACCEL", "tcg,thread=multi"), "-cpu", "max",
@@ -31,13 +41,11 @@ class Guest:
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={local_vars}",
             "-drive", f"file={image},format=raw,if=virtio,snapshot=on",
-            "-netdev", "user,id=cable,net=10.7.0.0/24,restrict=on",
-            "-device", f"{card},netdev=cable,id=wired,romfile=",
-            "-device", "qemu-xhci,id=x",
-            "-netdev", "user,id=phone,net=10.8.0.0/24,restrict=on",
-        ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            *network,
+        ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+           pass_fds=() if wire is None else (wire.fileno(),))
         if not self.p.stdout.readline():
-            sys.exit("QEMU did not start")
+            raise RuntimeError("QEMU did not start")
         self.qmp("qmp_capabilities")
 
     def qmp(self, command, **args):
@@ -78,34 +86,83 @@ class Guest:
             self.p.wait(timeout=10)
 
 
-def check(g):
-    wired, usb = "network address 10.7.0.15", "network address 10.8.0.15"
-    g.wait(wired, 150)
+WIRED = "network address 10.7.0.15"
+USB = "network address 10.8.0.15"
+
+
+def check(g, cycles):
+    g.wait(WIRED, 150)
     g.plug()
     time.sleep(5)
-    if usb in g.log():
+    if USB in g.log():
         raise AssertionError("phone took precedence while Ethernet was up")
-    g.cable(False)
-    g.wait(usb)
-    g.cable(True)
-    g.wait(wired)
-    g.cable(False)
-    g.wait(usb)
-    g.qmp("device_del", id="tether")
-    g.wait("network: Not connected. The cable is out")
+    for i in range(cycles):
+        g.cable(False)
+        g.wait(USB)
+        g.cable(True)
+        g.wait(WIRED)
+        g.cable(False)
+        g.wait(USB)
+        g.qmp("device_del", id="tether")
+        g.wait("network: Not connected. The cable is out")
+        g.plug()
+        g.wait(USB)
+        g.cable(True)
+        g.wait(WIRED)
+        if " stopped:" in g.log():
+            raise AssertionError(g.log()[-1400:])
+        print(f"good  cycle {i + 1} wired preference, failover, removal and same-MAC replug", flush=True)
+
+
+def controls(g):
+    """Use real desktop shortcuts. Requires an image that opens an unlocked desk."""
+    def key(k):
+        error = g.qmp("human-monitor-command", **{"command-line": f"sendkey {k} 80"})
+        if error:
+            raise RuntimeError(error)
+        time.sleep(.5)
+
+    g.wait("ready after", 150)
+    time.sleep(4)
+    key("meta_l-n")
+    time.sleep(3)
+    key("ctrl-4")
+    g.wait("network: Not connected. Networking is off")
+    key("ctrl-3")
+    g.wait("network: Not connected. Waiting for a USB")
     g.plug()
-    g.wait(usb)
+    g.wait(USB)
+    key("ctrl-2")
+    g.wait(WIRED)
+    g.cable(False)
+    g.wait("network: Not connected. The cable is out")
+    time.sleep(3)
+    if USB in g.log()[g.cursor:]:
+        raise AssertionError("forced wired mode fell back to USB")
+    key("ctrl-1")
+    g.wait(USB)
     g.cable(True)
-    g.wait(wired)
+    g.wait(WIRED)
     if " stopped:" in g.log():
         raise AssertionError(g.log()[-1400:])
-    print("good  wired preference, failover, removal and same-MAC replug")
+    print("good  Super+N and all four keyboard choices")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image")
+    parser.add_argument("card", nargs="?", default="virtio-net-pci", choices=["virtio-net-pci", "e1000", "e1000e"])
+    parser.add_argument("--controls", action="store_true", help="use Super+N on an unlocked desktop")
+    parser.add_argument("--cycles", type=int, default=1)
+    args = parser.parse_args()
+    if args.cycles < 1 or (args.controls and args.cycles != 1):
+        parser.error("choose at least one cycle, or use --controls alone")
     with tempfile.TemporaryDirectory() as d:
-        guest = Guest(Path(d), sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "virtio-net-pci")
+        guest = Guest(Path(d), args.image, args.card)
         try:
-            check(guest)
+            if args.controls:
+                controls(guest)
+            else:
+                check(guest, args.cycles)
         finally:
             guest.close()
