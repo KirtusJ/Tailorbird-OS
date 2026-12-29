@@ -1,0 +1,49 @@
+# Disposable QEMU fixture only. Each probe requires a marked 16 MiB USB disk.
+use os, disk, words, files
+
+fn main() {
+    begin("start_", options("start", ALLRIGHTS, 1 << 28, list(0)))
+    n = 0
+    for i in 0 .. 120 {
+        n = ask(DISK | DISKS << 8, nil, nil, nil)
+        if kind(n) == 1 { if n >= 4 { break } }
+        sleep(100000000)
+    }
+    if kind(n) != 1 or n != 4 { log("MEDIA: wrong fixture count\n") return 0 }
+    b = ask(DISK | BUFFER << 8, nil, nil, nil)
+    if kind(b) != 2 { log("MEDIA: wrong buffer\n") return 0 }
+    for i in 0 .. n {
+        if ask(DISK | PLUG << 8, i, nil, nil) != 4 { continue }
+        a = ask(DISK | ABOUT << 8, i, nil, nil)
+        if kind(a) != 2 { continue }
+        if get8(a, 0) != 32768 { continue }
+        if kind(ask(DISK | READ << 8, i | 8 << 16, 400, 0)) != 1 { continue }
+        if b[0 : 18] != "TEST-ONLY-USB-2026" { continue }
+        tag = b[18]
+        status = ask(DISK | MEDIA_STATE << 8, i, nil, nil)
+        if kind(status) != 1 { continue }
+        b[19] = 77
+        ok = kind(ask(DISK | WRITE << 8, i | 8 << 16, 400, 0))
+        if ok { if kind(ask(DISK | FLUSH << 8, i, nil, nil)) != 1 { ok = 2 } }
+        if tag == 0 { check_retire(i, trim(a[8 : len(a)])) }
+        log(join("MEDIA: ", decimal(tag), " ", decimal(status), join(" ", decimal(ok), "\n")))
+    }
+    log("MEDIA: done\n")
+}
+
+# Exercise the complete route from the file service to FAT to the driver.
+fn check_retire(i, name) {
+    for tries in 0 .. 120 {
+        if host(5, 26, FILES) and host(5, 26, STICKS) { break }
+        sleep(100000000)
+    }
+    if kind(ask(FILES | VOLUMES << 8, nil, nil, nil)) != 2 { return 0 }
+    if ask(DISK | RESERVE_DISK << 8, i, nil, nil) != 1 { return 0 }
+    if kind(ask(FILES | EJECT << 8, name, i, nil)) != 0 { return 0 }
+    if ask(DISK | RELEASE_DISK << 8, i, nil, nil) != 1 { return 0 }
+    if ask(FILES | EJECT << 8, name, i, nil) != 1 { return 0 }
+    ask(DISK | DISKS << 8, nil, nil, nil)
+    if kind(ask(DISK | ABOUT << 8, i, nil, nil)) != 0 { return 0 }
+    if kind(ask(DISK | RESERVE_DISK << 8, i, nil, nil)) != 0 { return 0 }
+    log("RETIRE: blocked while reserved, released and retired\n")
+}

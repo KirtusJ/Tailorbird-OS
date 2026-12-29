@@ -1,0 +1,516 @@
+diff --git a/app/cards.txt b/app/cards.txt
+index 444c952..86cd177 100644
+--- a/app/cards.txt
++++ b/app/cards.txt
+@@ -155,7 +155,7 @@ fn ma_card_does(s, l) {
+     ma_card_gone(s)
+ }
+ fn ma_new_asked(s, t) { if ma_changed(s) and mc_width(s[W_M]) > 0 { ma_sure(s, join("=", t)) } else { ma_new(s, t) } }
+-fn ma_new(s, t) { ma_untry(s) m = s[W_M] ok = mc_do(m, t) ma_told(s, ok) if ok { ma_begun(s, nil) ma_log_tools(s) ma_log(s, t) s[W_NAME] = nil m[M_CLEAN] = m[M_AT] ma_fit(s) } }
++fn ma_new(s, t) { ma_untry(s) m = s[W_M] ok = mc_do(m, t) ma_told(s, ok) if ok { ma_copy_gone(s) ma_begun(s, nil) ma_log_tools(s) ma_log(s, t) ma_unnamed(s) m[M_CLEAN] = m[M_AT] ma_fit(s) } }
+ data MA_SIZES = "1280 800\0" "1920 1080\0" "1080 1080\0" "512 512\0" "64 64\0" "2480 3508\0"
+ data MA_SIZENAMES = "Desk\0Screen\0Square\0Icon\0Tiny\0A4\0"
+ fn ma_new_fields(s, l, x, y) {
+@@ -172,7 +172,7 @@ fn ma_card_asks(s, l, b) {
+     left(g[G_C], box(bx(b) + 16, by(b) + 42, 10, 30), "There are changes that are in no file.", Z_INK)
+     y = by(b) + bh(b) - 42
+     r = bx(b) + bw(b) - 16
+-    if ma_button(g, box(r - 388, y, 130, 28), "Throw away", 0) { ma_card_gone(s) s[W_M][M_CLEAN] = s[W_M][M_AT] ma_act(s, l[C_THEN]) return 0 }
++    if ma_button(g, box(r - 388, y, 130, 28), "Throw away", 0) { ma_card_gone(s) ma_act(s, l[C_THEN]) return 0 }
+     if ma_button(g, box(r - 190, y, 90, 28), "Cancel", 0) or key(g, K_ESC) { ma_card_gone(s) return 0 }
+     if ma_button(g, box(r - 92, y, 92, 28), "Save", 1) or key(g, K_ENTER) { ma_card_gone(s) if ma_save(s, 0) { ma_act(s, l[C_THEN]) } }
+ }
+diff --git a/app/files.txt b/app/files.txt
+index 08613e1..4152e66 100644
+--- a/app/files.txt
++++ b/app/files.txt
+@@ -3,12 +3,19 @@ fn mc_here_read(f) { return nil }
+ # Without the right to it, or on a full disk, the answer is nil
+ fn mc_here_write(f, b) { r = write(f, b) return kind(r) == 1 and r == 1 }
+ fn ma_act_file(s, w) {
+-    if w == "open" { n = ma_asked(0, "/pictures/") if kind(n) == 2 { if ma_changed(s) { ma_sure(s, "!open") } else { ma_open(s, n) } } return 1 }
++    if w == "open" and ma_changed(s) { ma_sure(s, "!replace") return 1 }
++    if w == "open" or w == "replace" {
++        n = ma_asked(0, "/pictures/")
++        if kind(n) == 2 { if ma_open(s, n) { ma_copy_gone(s) } }
++        return 1
++    }
+     if w == "place" { n = ma_asked(0, "/pictures/") if kind(n) == 2 { ma_place_in(s, n) } return 1 }
+     if w == "save" { ma_save(s, 0) return 1 }
+     if w == "saveas" { ma_save(s, 1) return 1 }
+     if w == "export" { ma_export(s) return 1 }
+-    if w == "close" { if ma_changed(s) and mc_width(s[W_M]) > 0 { ma_sure(s, "!quit") } else { ma_copy_gone(s) s[W_GO] = 0 } return 1 }
++    if w == "close" {
++        if ma_recovery_card(s) { s[W_GO] = 0 return 1 }
++        if ma_changed(s) and mc_width(s[W_M]) > 0 { ma_sure(s, "!quit") } else { ma_copy_gone(s) s[W_GO] = 0 } return 1 }
+     if w == "quit" { ma_copy_gone(s) s[W_GO] = 0 return 1 }
+     if w == "copy" { ma_copy(s) return 1 }
+     if w == "paste" { ma_paste(s) return 1 }
+@@ -16,29 +23,37 @@ fn ma_act_file(s, w) {
+     return 0
+ }
+ fn ma_asked(how, name) { return ask(DESK | CHOOSE << 8, how, name, nil) }
+-fn ma_open(s, name) {
++fn ma_problem(s, t) { ma_say(s, t) s[W_BAD] = 1 s[W_ALL] = 1 return 0 }
++fn ma_file_command(s) { return ma_problem(s, "Use Ctrl S to save the picture or Ctrl E to export it.") }
++fn ma_unnamed(s) { s[W_NAME] = nil s[W_FILE_HASH] = nil ask(DESK | HOLDS << 8, nil, nil, nil) }
++fn ma_open(s, name) { return ma_open_checked(s, name, nil) }
++fn ma_open_checked(s, name, expected) {
+     ma_untry(s)
+     b = read(name)
+     if kind(b) != 2 { ma_say(s, "This file cannot be read") s[W_BAD] = 1 return 0 }
++    digest = sha256(b)
++    if kind(expected) == 2 and digest != expected { return ma_problem(s, "This file has changed. Choose the original copy.") }
+     m = s[W_M]
+     m[M_WHY] = nil m[M_SAYS] = nil
+     ok = mc_open_file(m, b, name)
+     ma_told(s, ok)
+     if not ok { return 0 }
+     ma_name_is(s, name)
++    s[W_FILE_HASH] = digest
+     m[M_CLEAN] = m[M_AT]
+     ma_begun(s, name)
+     ma_fit(s)
+     return 1
+ }
+-fn ma_name_is(s, name) { s[W_NAME] = join(name) }
++fn ma_name_is(s, name) { s[W_NAME] = join(name) ask(DESK | HOLDS << 8, name, nil, nil) }
+ fn ma_place_in(s, name) {
+     if mc_width(s[W_M]) == 0 { return ma_open(s, name) }
+     ma_untry(s)
+     b = read(name)
+     if kind(b) != 2 { ma_say(s, "This file cannot be read") s[W_BAD] = 1 return 0 }
+-    ma_no_copy(s)
+-    ma_told(s, mc_place_file(s[W_M], b, name))
++    ok = mc_place_file(s[W_M], b, name)
++    ma_told(s, ok)
++    if ok { ma_no_copy(s) }
+ }
+ # 1 if it is in a file now
+ fn ma_save(s, other) {
+@@ -47,14 +62,24 @@ fn ma_save(s, other) {
+     n = s[W_NAME]
+     m = s[W_M]
+     if kind(n) != 2 { other = 1 n = "/pictures/Picture.ora" }
+-    # a kind without layers would lose them, so it asks for a name with .ora
+-    if not other and not mc_keeps_layers(n) and mc_layers(m) > 1 { other = 1 n = join(ma_without_end(n), ".ora") ma_say(s, "Layers need a file that ends with .ora") }
++    # Even a single layer can contain editable text, a mask or hidden points.
++    if not mc_keeps_layers(n) { other = 1 n = join(ma_without_end(n), ".ora") }
+     if other { n = ma_name_asked(n, ".ora") if kind(n) != 2 { return 0 } }
+-    ok = ma_write(s, n)
+-    if ok { ma_name_is(s, n) m[M_CLEAN] = m[M_AT] ma_copy_gone(s) ma_since_saved(s, n) }
+-    return ok
++    if not mc_keeps_layers(n) { return ma_problem(s, "Save as .ora to keep layers. Ctrl E exports a flat picture.") }
++    # The desk gives us only the most recently chosen file. Placing or
++    # exporting a picture may mean the original must be chosen again.
++    if kind(s[W_NAME]) == 2 and n == s[W_NAME] {
++        old = read(n)
++        if kind(old) != 2 { return ma_problem(s, "Choose the picture again with Save as (Ctrl Shift S).") }
++        if sha256(old) != s[W_FILE_HASH] { return ma_problem(s, "The file changed. Use Save as with another name.") }
++    }
++    if not ma_write(s, n, 1) { return 0 }
++    ma_name_is(s, n)
++    m[M_CLEAN] = m[M_AT]
++    ma_copy_gone(s)
++    ma_since_saved(s, n)
++    return 1
+ }
+-# From now on the log only has to tell what comes after this file. A kind without layers stays as it is only if there is one layer
+ # As long as it is short, a log that begins with an empty picture needs no file. A file does not hold the selection, so with one the copy has to wait
+ fn ma_since_saved(s, n) {
+     if s[W_WHOLE] and kind(s[W_BASE]) != 2 and s[W_LOGGED] < 32768 { return 0 }
+@@ -64,14 +89,22 @@ fn ma_since_saved(s, n) {
+ }
+ # A step before the one where the log begins cannot be told
+ fn ma_undone(s) { ma_log(s, "undo") if s[W_M][M_AT] < s[W_SINCE] { ma_no_copy(s) } }
+-# What was there before is kept beside it, once, until the new one is whole
+-fn ma_write(s, n) {
++# A successful return includes reading back the same bytes. It says nothing
++# about what would survive a power failure after the file service replies.
++fn ma_write(s, n, project) {
+     m = s[W_M]
+     m[M_WHY] = nil m[M_SAYS] = nil
+-    ok = mc_write(m, n)
+-    ma_told(s, ok)
+-    if ok and kind(m[M_SAYS]) != 2 { ma_say(s, join("Saved as ", n)) }
+-    return ok
++    b = mc_as_file(m, n)
++    if kind(b) != 2 { ma_told(s, 0) return 0 }
++    if not mc_here_write(n, b) { return ma_problem(s, "The file could not be written.") }
++    check = read(n)
++    if kind(check) != 2 or check != b { return ma_problem(s, "Could not verify the file. Keep this window open.") }
++    ma_told(s, 1)
++    if project {
++        s[W_FILE_HASH] = sha256(b)
++        if kind(m[M_SAYS]) != 2 { ma_say(s, join("Saved as ", n)) }
++    } else { ma_say(s, join("Exported a copy to ", n)) }
++    return 1
+ }
+ fn ma_without_end(n) { e = len(n) for i in 0 .. len(n) { if n[i] == '.' { e = i } if n[i] == '/' { e = len(n) } } return n[0 : e] }
+ # A name for saving, whose end says what kind it is. Macaw can use only the name that was picked, so without an end the question comes again with one
+@@ -92,7 +125,8 @@ fn ma_export(s) {
+     if kind(s[W_NAME]) == 2 { n = join(ma_without_end(s[W_NAME]), ".png") }
+     n = ma_name_asked(n, ".png")
+     if kind(n) != 2 { return 0 }
+-    ma_write(s, n)
++    if (kind(s[W_NAME]) == 2 and n == s[W_NAME]) or mc_keeps_layers(n) { return ma_problem(s, "Choose a separate PNG, JPEG or BMP file for the export.") }
++    ma_write(s, n, 0)
+ }
+ # The layer that is worked on, or what is selected of it, for other programs, too: as a PNG
+ fn ma_copy(s) {
+@@ -121,19 +155,26 @@ fn ma_paste(s) {
+     m = s[W_M]
+     if len(b) < 24 or mc_read_size(b) == 0 { ma_say(s, "There is no picture among what was copied") return 0 }
+     ma_untry(s)
+-    if mc_width(m) == 0 { ma_told(s, mc_open_file(m, b, "Pasted")) ma_begun(s, nil) ma_no_copy(s) ma_fit(s) return 0 }
+-    ma_no_copy(s)
+-    ma_told(s, mc_place_file(m, b, "Pasted"))
++    if mc_width(m) == 0 {
++        ok = mc_open_file(m, b, "Pasted")
++        ma_told(s, ok)
++        if ok { ma_begun(s, nil) ma_unnamed(s) m[M_CLEAN] = -1 ma_no_copy(s) ma_fit(s) }
++        return 0
++    }
++    ok = mc_place_file(m, b, "Pasted")
++    ma_told(s, ok)
++    if ok { ma_no_copy(s) }
+ }
+ # Everything that was done, as commands in a text file
+ fn ma_script(s) {
+     if s[W_LOGGED] == 0 { ma_say(s, "Nothing was done yet") return 0 }
+     n = ma_asked(1, "/pictures/Picture.macaw")
+     if kind(n) != 2 { return 0 }
++    if (kind(s[W_NAME]) == 2 and n == s[W_NAME]) or not mc_ends(n, ".macaw") { return ma_problem(s, "Choose a separate .macaw file for the commands.") }
+     if mc_here_write(n, s[W_LOG][0 : s[W_LOGGED]]) { ma_say(s, "The commands are in this file") } else { ma_say(s, "The file could not be written") }
+ }
+ # ---- If something stops in the middle
+-# Every 20 seconds the desk gets what was done since the picture was new or opened: the commands, packed. The desk keeps 64 KiB for each program. A picture
++# Every 20 seconds the desk gets what was done since the picture was new or opened: the commands, packed. The desk keeps 64 KiB for each of eight windows. A picture
+ # with parts out of the clipboard or another file cannot be made again from commands, so then there is no such copy, and the line at the bottom says so once
+ fn ma_begun(s, base) {
+     s[W_LOGGED] = 0
+@@ -145,31 +186,66 @@ fn ma_begun(s, base) {
+     for i in 0 .. T_MANY { set8(o, i * 8, -1) }
+     s[W_COPIED] = -1
+ }
+-fn ma_no_copy(s) { if s[W_WHOLE] { s[W_WHOLE] = 0 ask(DESK | KEEP << 8, "", nil, nil) } }
++fn ma_no_copy(s) {
++    if not s[W_WHOLE] { return 0 }
++    s[W_WHOLE] = 0
++    # Retain the last complete checkpoint. The next Save starts a new log.
++    return ma_problem(s, "New edits cannot be recovered. Save the picture now.")
++}
++fn ma_recovery_card(s) { return kind(s[W_CARD]) == 3 and s[W_CARD][C_KIND] == 7 }
++# A second check on replay, independent of whether each command succeeded.
++# This covers the displayed picture and layer descriptions, not undo history.
++fn ma_view_stamp(m) { return sha256(join(mc_own_lines(m), sha256(mc_shown(m)))) }
++data MA_COPY2 = "macaw two!\n"
+ fn ma_copy_made(s) {
+     s[W_COPY] = now()
+-    if not ma_changed(s) or not s[W_WHOLE] or s[W_COPIED] == s[W_LOGGED] or mc_width(s[W_M]) == 0 { return 0 }
+-    s[W_COPIED] = s[W_LOGGED]
++    if s[W_BLOCKED] or ma_recovery_card(s) or s[W_TRIED] or s[W_HAND] != J_NOTHING { return 0 }
++    if mc_width(s[W_M]) == 0 { return 0 }
++    if not ma_changed(s) { return ma_copy_gone(s) }
++    if not s[W_WHOLE] or s[W_COPIED] == s[W_LOGGED] or s[W_LOGGED] == 0 { return 0 }
+     b = "-"
+-    if kind(s[W_BASE]) == 2 { b = s[W_BASE] }
+-    t = join("macaw copy\n", b, "\n", s[W_LOG][0 : s[W_LOGGED]])
++    digest = bytes(32)
++    if kind(s[W_BASE]) == 2 { b = s[W_BASE] digest = s[W_FILE_HASH] }
++    header = join(MA_COPY2, b, "\n")
++    t = join(header, digest, ma_view_stamp(s[W_M]), s[W_LOG][0 : s[W_LOGGED]])
+     n = bytes(4)
+     set4(n, 0, len(t))
+     p = join(n, mc_packed(t))
+-    if len(p) > 65000 { ma_no_copy(s) ma_say(s, "This work has become too long for a copy. Please save it") s[W_ALL] = 1 return 0 }
+-    ask(DESK | KEEP << 8, p, nil, nil)
++    if len(p) > 65000 { return ma_no_copy(s) }
++    r = ask(DESK | KEEP << 8, p, nil, nil)
++    if kind(r) != 1 or r != 1 { return ma_problem(s, "Recovery copy failed. Save now. Macaw will retry.") }
++    s[W_PENDING] = 1
++    s[W_COPIED] = s[W_LOGGED]
++    return 1
++}
++fn ma_copy_gone(s) {
++    if not s[W_PENDING] { return 1 }
++    r = ask(DESK | KEEP << 8, "", nil, nil)
++    if kind(r) != 1 or r != 1 { return ma_problem(s, "An older recovery copy could not be removed.") }
++    s[W_PENDING] = 0
++    s[W_COPIED] = -1
++    return 1
++}
++# Return nil for a damaged or incomplete envelope. A previous release used
++# the same size and compression but did not record either digest.
++fn ma_copy_text(p) {
++    if len(p) < 5 or get4(p, 0) > 4000000 { return nil }
++    t = mc_unpacked(p[4 : len(p)], get4(p, 0))
++    if kind(t) != 2 or len(t) < 14 { return nil }
++    e = find(t, 10, 11)
++    if e < 12 or e > 73 or e + 1 >= len(t) { return nil }
++    if t[0 : 11] == MA_COPY2 { if e + 65 >= len(t) { return nil } }
++    else if t[0 : 11] != "macaw copy\n" { return nil }
++    return t
+ }
+-fn ma_copy_gone(s) { ask(DESK | KEEP << 8, "", nil, nil) s[W_COPIED] = s[W_LOGGED] }
+-# At the beginning: is there one?
+ fn ma_copy_there(s) {
+     p = ask(DESK | KEPT_ << 8, nil, nil, nil)
+-    if kind(p) != 2 { return 0 }
+-    if len(p) < 5 { return 0 }
+-    if get4(p, 0) > 4000000 { return 0 }
+-    t = mc_unpacked(p[4 : len(p)], get4(p, 0))
+-    if kind(t) != 2 { return 0 }
+-    if len(t) < 14 { return 0 }
+-    if t[0 : 11] != "macaw copy\n" { return 0 }
++    if kind(p) == 1 and p == -2 { s[W_BLOCKED] = 1 return ma_problem(s, "Cannot read a recovery copy. Save often in this window.") }
++    if kind(p) == 1 and p == -1 { s[W_BLOCKED] = 1 return ma_problem(s, "All recovery slots are busy. Save often in this window.") }
++    if kind(p) != 2 or len(p) == 0 { return 0 }
++    t = ma_copy_text(p)
++    if kind(t) != 2 { s[W_BLOCKED] = 1 return ma_problem(s, "Damaged recovery copy kept. Save often in this window.") }
++    s[W_PENDING] = 1
+     l = ma_card_new(s, 7, "Work that was not finished")
+     l[C_THEN] = t
+     return 1
+@@ -178,30 +254,52 @@ fn ma_copy_card(s, l, b) {
+     g = s[W_G]
+     t = l[C_THEN]
+     e = find(t, 10, 11)
+-    w = "Macaw was stopped while something was not saved. It can be brought back."
+-    if t[11 : e] != "-" { w = join("Macaw was stopped while ", t[11 : e], " had changes that were not saved. Choose the file again, and they come back.") }
++    w = "Bring back the last recovery copy? Later edits may be missing."
++    if t[11 : e] != "-" { w = join("Choose the original file to recover earlier edits: ", t[11 : e]) }
++    if t[0 : 11] != MA_COPY2 { w = join("Older, unverified copy. ", w) }
+     ma_paragraphs(s, w, box(bx(b) + 16, by(b) + 46, bw(b) - 32, 70))
+     y = by(b) + bh(b) - 42
+     r = bx(b) + bw(b) - 16
+-    if ma_button(g, box(r - 270, y, 130, 28), "Throw away", 0) { ma_copy_gone(s) ma_card_gone(s) return 0 }
+-    if ma_button(g, box(r - 130, y, 130, 28), "Bring it back", 1) or key(g, K_ENTER) { ma_card_gone(s) ma_copy_back(s, t, e) }
++    if ma_button(g, box(r - 270, y, 130, 28), "Throw away", 0) { if ma_copy_gone(s) { ma_card_gone(s) } return 0 }
++    if ma_button(g, box(r - 130, y, 130, 28), "Bring it back", 1) or key(g, K_ENTER) { ma_copy_back(s, t, e) }
+ }
+ fn ma_copy_back(s, t, e) {
+     m = s[W_M]
++    at = e + 1
++    expected = nil
++    stamp = nil
++    if t[0 : 11] == MA_COPY2 {
++        expected = t[at : at + 32]
++        stamp = t[at + 32 : at + 64]
++        at += 64
++    }
+     if t[11 : e] != "-" {
+         n = ma_asked(0, t[11 : e])
+         if kind(n) != 2 { return 0 }
+-        if not ma_open(s, n) { return 0 }
+-    }
+-    else { ma_begun(s, nil) }
+-    at = e + 1
++        if n != t[11 : e] { return ma_problem(s, "Choose the original file. The recovery copy is still here.") }
++        if not ma_open_checked(s, n, expected) { return 0 }
++    } else { ma_begun(s, nil) }
+     bad = 0
+-    while at < len(t) { k = mc_least(find(t, 10, at), len(t)) if k > at { if mc_guest_back(m, t[at : k]) { ma_log(s, t[at : k]) } else { bad += 1 } } at = k + 1 }
++    while at < len(t) {
++        k = mc_least(find(t, 10, at), len(t))
++        if k > at { if mc_guest_back(m, t[at : k]) { ma_log(s, t[at : k]) } else { bad += 1 } }
++        at = k + 1
++    }
++    if mc_width(m) == 0 { return ma_problem(s, "No picture recovered. The copy is still here.") }
++    ma_card_gone(s)
+     for i in 0 .. T_MANY { if i != T_STOPS { set8(s[W_HELD], i * 8, m[M_TOOL][i]) } }
+     ma_colour_seen(s)
+-    if mc_width(m) > 0 { ma_fit(s) }
+-    if bad == 0 { ma_say(s, "Here it is again") } else { ma_say(s, join("Here it is again, but not all of it: commands that did not work, ", decimal(bad))) s[W_BAD] = 1 }
+-    s[W_ALL] = 1
++    ma_fit(s)
++    m[M_CLEAN] = -1
++    s[W_COPIED] = s[W_LOGGED]
++    if bad != 0 or kind(stamp) != 2 or ma_view_stamp(m) != stamp {
++        ma_unnamed(s)
++        s[W_WHOLE] = 0
++        return ma_problem(s, "Unverified recovery. Check it and save under a new name.")
++    }
++    ma_say(s, "Recovered a checkpoint. Check it and save.")
++    return 1
+ }
++
+ # Lines out of the copy are the person's own, so they may go back, too. Files stay out of reach
+ fn mc_guest_back(m, l) { r = mc_line(l) k = mc_verb(mc_word(r)) if k == V_UNDO or k == V_REDO or k == V_NEW or k == V_SIZE or k == V_FRAME { return mc_do(m, l) } return mc_guest(m, l) }
+diff --git a/app/hand.txt b/app/hand.txt
+index b95fbd4..1f77e2e 100644
+--- a/app/hand.txt
++++ b/app/hand.txt
+@@ -124,7 +124,7 @@ fn ma_part_shown(s, r) {
+ fn ma_ring_box(s, x, y) {
+     t = s[W_TOOL]
+     if x < 0 or t < U_BRUSH or t > U_CLONE { return 0 }
+-    r = s[W_M][M_TOOL][T_SIZE] * s[W_ZOOM] / 65536 / 32 + 8
++    r = s[W_M][M_TOOL][T_SIZE] * ma_zoom(s) / 65536 / 32 + 8
+     if r > 4000 { return 0 }
+     return ma_box_of(x - r, y - r, x + r, y + r)
+ }
+@@ -148,8 +148,8 @@ fn ma_drag(s, x, y) {
+         return 0
+     }
+     if h == J_PAN {
+-        s[W_SX] = s[W_SX] - mc_quot((x - s[W_OLDX]) * 16777216, s[W_ZOOM])
+-        s[W_SY] = s[W_SY] - mc_quot((y - s[W_OLDY]) * 16777216, s[W_ZOOM])
++        s[W_SX] = s[W_SX] - mc_quot((x - s[W_OLDX]) * 16777216, ma_zoom(s))
++        s[W_SY] = s[W_SY] - mc_quot((y - s[W_OLDY]) * 16777216, ma_zoom(s))
+         s[W_OLDX] = x
+         s[W_OLDY] = y
+         ma_part_shown(s, ma_view(s))
+diff --git a/app/main.txt b/app/main.txt
+index 1919222..0a79f57 100644
+--- a/app/main.txt
++++ b/app/main.txt
+@@ -1,9 +1,9 @@
+ # Macaw, a program for Tailorbird OS: a window around the core. name: a picture to open, or nil
+-use os, gui, draw, desk, words, screen, sprite, stall
++use os, gui, draw, desk, words, screen, sprite, stall, sha
+ fn main(name) {
+-    size = ask(SCREEN | WIDTH << 8, nil, nil, nil)
++    size = screen_size()
+     # the bar of the desk and the title of the window need 68 points
+-    g = ui("Macaw", mc_least((size & 0xffff) - 40, 1500), mc_least((size >> 16) - 70, 960), 0)
++    g = ui("Macaw", mc_least((size & 0xffff) - 40, 1500), mc_least((size >> 16 & 0xffff) - 70, 960), 0)
+     s = ma_begin(g)
+     if not ma_copy_there(s) and kind(name) == 2 { ma_open(s, name) }
+     while s[W_GO] { ma_turn(s) }
+diff --git a/app/state.txt b/app/state.txt
+index a900bb7..1d84495 100644
+--- a/app/state.txt
++++ b/app/state.txt
+@@ -51,7 +51,10 @@ const W_WHOLE = 48      # 1: the log tells everything since the picture was new
+ const W_BASE = 49       # the file it was opened from, or nil
+ const W_BIRD = 50       # Rodrick, or nil
+ const W_TRYING = 51     # the command of a bar that is still held, or nil
+-const W_COUNT = 52
++const W_FILE_HASH = 52  # bytes last opened or saved
++const W_PENDING = 53    # this window has an acknowledged recovery file
++const W_BLOCKED = 54    # no slot, or a damaged copy to preserve
++const W_COUNT = 55
+
+ # The tools, in the order of the bar on the left
+ const U_MOVE = 0
+@@ -120,6 +123,7 @@ fn ma_hex(c) { h = "0123456789abcdef" o = bytes(7) o[0] = '#' for i in 0 .. 6 {
+ fn ma_do(s, l) {
+     m = s[W_M]
+     ma_untry(s)
++    if mc_verb(mc_word(mc_line(l))) == V_SAVE { return ma_file_command(s) }
+     ma_log_tools(s)
+     ok = mc_do(m, l)
+     ma_told(s, ok)
+@@ -178,7 +182,7 @@ fn ma_log(s, l) {
+     b = s[W_LOG]
+     n = s[W_LOGGED]
+     # the oldest half goes when it is full
+-    if n + len(l) + 1 > len(b) { if len(l) * 2 > len(b) { return 0 } k = find(b, 10, len(b) / 2) + 1 if k < n { t = join(b[k : n]) paste(b, 0, t) n -= k } else { n = 0 } }
++    if n + len(l) + 1 > len(b) { ma_no_copy(s) if len(l) * 2 > len(b) { return 0 } k = find(b, 10, len(b) / 2) + 1 if k < n { t = join(b[k : n]) paste(b, 0, t) n -= k } else { n = 0 } }
+     paste(b, n, l)
+     b[n + len(l)] = 10
+     s[W_LOGGED] = n + len(l) + 1
+diff --git a/app/view.txt b/app/view.txt
+index 3d7fb39..a864c81 100644
+--- a/app/view.txt
++++ b/app/view.txt
+@@ -1,9 +1,14 @@
+ # The picture on the screen
+ # From the screen to the picture, in 1/256 points, and back
+-fn ma_px(s, x) { return s[W_SX] + mc_quot((x - LEFT) * 16777216 + 8388608, s[W_ZOOM]) }
+-fn ma_py(s, y) { return s[W_SY] + mc_quot((y - TOP - OPTIONS) * 16777216 + 8388608, s[W_ZOOM]) }
+-fn ma_qx(s, x) { return LEFT + sar((x - s[W_SX]) * s[W_ZOOM] + 8388608, 24) }
+-fn ma_qy(s, y) { return TOP + OPTIONS + sar((y - s[W_SY]) * s[W_ZOOM] + 8388608, 24) }
++fn ma_px(s, x) { return s[W_SX] + mc_quot((x - LEFT) * 16777216 + 8388608, ma_zoom(s)) }
++fn ma_py(s, y) { return s[W_SY] + mc_quot((y - TOP - OPTIONS) * 16777216 + 8388608, ma_zoom(s)) }
++fn ma_qx(s, x) { return LEFT + sar((x - s[W_SX]) * ma_zoom(s) + 8388608, 24) }
++fn ma_qy(s, y) { return TOP + OPTIONS + sar((y - s[W_SY]) * ma_zoom(s) + 8388608, 24) }
++fn ma_zoom(s) { return mc_most(1, s[W_ZOOM] * 4 / s[W_G][G_C][C_SCALE]) }
++fn ma_fx(s, x) { return s[W_SX] + mc_quot((x - on(s[W_G][G_C], LEFT)) * 16777216 + 8388608, s[W_ZOOM]) }
++fn ma_fy(s, y) { return s[W_SY] + mc_quot((y - on(s[W_G][G_C], TOP + OPTIONS)) * 16777216 + 8388608, s[W_ZOOM]) }
++fn ma_gx(s, x) { return on(s[W_G][G_C], LEFT) + sar((x - s[W_SX]) * s[W_ZOOM] + 8388608, 24) }
++fn ma_gy(s, y) { return on(s[W_G][G_C], TOP + OPTIONS) + sar((y - s[W_SY]) * s[W_ZOOM] + 8388608, 24) }
+ fn ma_zoom_to(s, z, x, y) {
+     z = mc_within(z, 1024, 65536 * 40)
+     px = ma_px(s, x)
+@@ -33,6 +38,7 @@ fn ma_fit(s) {
+     w = mc_width(m)
+     h = mc_height(m)
+     if w == 0 { return 0 }
++    v = real(s[W_G][G_C], v)
+     z = mc_least((bw(v) - 40) * 65536 / w, (bh(v) - 40) * 65536 / h)
+     if z > 65536 { z = mc_least(z / 65536, 8) * 65536 }
+     s[W_ZOOM] = mc_most(z, 1024)
+@@ -40,6 +46,7 @@ fn ma_fit(s) {
+ }
+ fn ma_middle(s) {
+     v = ma_view(s)
++    v = real(s[W_G][G_C], v)
+     s[W_SX] = mc_width(s[W_M]) * 128 - bw(v) * 8388608 / s[W_ZOOM]
+     s[W_SY] = mc_height(s[W_M]) * 128 - bh(v) * 8388608 / s[W_ZOOM]
+     s[W_ALL] = 1
+@@ -47,8 +54,8 @@ fn ma_middle(s) {
+ # Where the whole picture lies on the screen: 4 numbers, which can be large
+ fn ma_edges(s) {
+     e = list(4)
+-    e[0] = ma_qx(s, 0) e[1] = ma_qy(s, 0)
+-    e[2] = ma_qx(s, mc_width(s[W_M]) * 256) e[3] = ma_qy(s, mc_height(s[W_M]) * 256)
++    e[0] = ma_gx(s, 0) e[1] = ma_gy(s, 0)
++    e[2] = ma_gx(s, mc_width(s[W_M]) * 256) e[3] = ma_gy(s, mc_height(s[W_M]) * 256)
+     return e
+ }
+ # Draws box b of the screen anew, as far as it belongs to the view
+@@ -67,7 +74,8 @@ fn ma_draw_view(s, b) {
+ fn ma_draw_picture(s, b) {
+     mc_show(s[W_M])
+     e = ma_edges(s)
+-    c = s[W_G][G_C]
++    c = plain(s[W_G][G_C])
++    b = real(s[W_G][G_C], b)
+     # a shadow below the picture
+     if e[2] > e[0] and e[3] > e[1] { veil(c, ma_box_of(e[0] + 4, e[1] + 4, e[2] + 4, e[3] + 4), 0, 120) }
+     x0 = mc_most(bx(b), e[0]) x1 = mc_least(bx(b) + bw(b), e[2])
+@@ -90,8 +98,8 @@ fn ma_view_row(s, d, xy, n) {
+     m = s[W_M]
+     p = mc_piece(m[M_S], m[M_SEEN])
+     z = s[W_ZOOM]
+-    x = ma_px(s, xy & 0xffffffff)
+-    y = ma_py(s, xy >> 32)
++    x = ma_fx(s, xy & 0xffffffff)
++    y = ma_fy(s, xy >> 32)
+     set8(n, 0, mc_width(m)) set8(n, 8, mc_height(m))
+     if z >= 65536 {
+         set8(n, 16, x * 256) set8(n, 24, mc_within(y, 0, mc_height(m) * 256 - 1) * 256) set8(n, 32, 4294967296 / z) set8(n, 40, 0) set8(n, 48, 0)
+@@ -110,7 +118,7 @@ fn ma_view_row(s, d, xy, n) {
+     while x < end {
+         k = x & -32
+         e = mc_least(k + 32, end)
+-        set8(n, 32, mc_most(ma_px(s, k) - wide / 2 + (x - k) * wide, 0))
++        set8(n, 32, mc_most(ma_fx(s, k) - wide / 2 + (x - k) * wide, 0))
+         host(5, "mc_smaller", d[i * 4 : (i + e - x) * 4], p, n)
+         i += e - x
+         x = e
+@@ -120,10 +128,10 @@ fn ma_ants_row(s, d, xy, n) {
+     m = s[W_M]
+     y = xy >> 32
+     set8(n, 0, mc_width(m))
+-    set8(n, 8, mc_most(ma_px(s, xy & 0xffffffff), 0) * 256)
++    set8(n, 8, mc_most(ma_fx(s, xy & 0xffffffff), 0) * 256)
+     set8(n, 16, 4294967296 / s[W_ZOOM])
+-    set8(n, 24, mc_within(sar(ma_py(s, y), 8), 0, mc_height(m) - 1))
+-    set8(n, 32, mc_within(sar(ma_py(s, y - 1), 8), 0, mc_height(m) - 1))
++    set8(n, 24, mc_within(sar(ma_fy(s, y), 8), 0, mc_height(m) - 1))
++    set8(n, 32, mc_within(sar(ma_fy(s, y - 1), 8), 0, mc_height(m) - 1))
+     set8(n, 40, (xy & 0xffffffff) + y)
+     host(5, "mc_ants", d, mc_piece(m[M_S], mc_d(m, D_SEL)), n)
+ }
+@@ -137,7 +145,7 @@ fn ma_draw_marks(s) {
+         b = mc_place_of(s[W_M], mc_now(s[W_M]))
+         if mc_l(s[W_M], mc_now(s[W_M]), L_KIND) == K_TEXT { ma_dashes(c, ma_box_of(ma_qx(s, mc_x(b) * 256), ma_qy(s, mc_y(b) * 256), ma_qx(s, (mc_x(b) + mc_w(b)) * 256), ma_qy(s, (mc_y(b) + mc_h(b)) * 256))) }
+     }
+-    if t >= U_BRUSH and t <= U_CLONE and s[W_OLDX] >= 0 and s[W_HAND] != J_PAN { ma_ring(c, s[W_OLDX], s[W_OLDY], s[W_M][M_TOOL][T_SIZE] * s[W_ZOOM] / 65536) }
++    if t >= U_BRUSH and t <= U_CLONE and s[W_OLDX] >= 0 and s[W_HAND] != J_PAN { ma_ring(c, s[W_OLDX], s[W_OLDY], s[W_M][M_TOOL][T_SIZE] * ma_zoom(s) / 65536) }
+     if t == U_CLONE and s[W_FROM] != -1 { x = ma_qx(s, sar(s[W_FROM] << 32, 32)) y = ma_qy(s, sar(s[W_FROM], 32)) fill(c, box(x - 6, y, 13, 1), Z_GOLD) fill(c, box(x, y - 6, 1, 13), Z_GOLD) }
+ }
+ fn ma_dashes(c, b) {

@@ -95,6 +95,10 @@ fn turn(s) {
     if kind(d) != 3 { return reply(m, nil) }
     q = buffer_of(s, m)
     if w == PLUG { return reply(m, d[D_KIND]) }
+    if w == MEDIA_STATE {
+        if d[D_KIND] != 4 { return reply(m, 0) }
+        return reply(m, ask(USB | USB_MEDIA << 8, d[D_PORT], nil, nil))
+    }
     if w == ABOUT {
         if not still_there(s, d) { return reply(m, nil) }
         o = bytes(8 + len(d[D_NAME]))

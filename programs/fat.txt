@@ -4,7 +4,7 @@
 # table, then the one entry in the folder.
 use os, disk, files, words
 const D_BUF = 0         # 1 MiB, shared with the disk driver
-const D_VOLS = 1        # up to 8
+const D_VOLS = 1        # one slot per supported disk, shared by all their FAT volumes
 const D_SEEN = 2        # so many disks were looked at
 const D_OUT = 3         # which of them were taken out by word: a byte for each number
 
@@ -40,8 +40,8 @@ const E_FROM = 3        # where its long name starts, or the same
 
 fn main() {
     s = list(4)
-    s[D_OUT] = bytes(1024)
-    s[D_VOLS] = list(8)
+    s[D_OUT] = bytes(65536)      # disk.txt gives out numbers through 65000
+    s[D_VOLS] = list(16)
     s[D_SEEN] = 0
     n = 0
     while not host(5, 26, DISK) and n < 600 { sleep(20000000) n += 1 }
@@ -56,9 +56,12 @@ fn turn(s) {
     if w < 0 { return 0 }
     n = arg(m, 0)
     if get8(m, 56) & SERVES == 0 { return reply(m, nil) }
-    if w == S_FROM { return reply(m, started_from(s)) }
-    if w == VOLUMES { return reply(m, all_volumes(s)) }
-    if w == EJECT { if kind(n) != 2 { return reply(m, nil) } return reply(m, ejected(s, n)) }
+    if w == S_FROM {
+        if kind(n) == 1 { if n == 1 { return reply(m, boot_space(s)) } }
+        return reply(m, started_from(s))
+    }
+    if w == VOLUMES { return reply(m, all_volumes(s, arg(m, 2))) }
+    if w == EJECT { if kind(n) != 2 { return reply(m, nil) } return reply(m, ejected(s, n, arg(m, 1), arg(m, 2))) }
     if kind(n) != 2 { return reply(m, nil) }
     if len(n) > 0 { n = n[1 : len(n)] }
     if len(n) == 0 {
@@ -82,7 +85,9 @@ fn order(s, v, m, n) {
         return nil
     }
     # Whoever wants to change how another system starts does that there. Here one wrong move would do it by accident
-    if v[V_GUARD] and (w == 2 or w == FOLDER or w == REMOVE or w == RENAME) { return nil }
+    if w == 2 or w == FOLDER or w == REMOVE or w == RENAME {
+        if v[V_GUARD] or media_state(v[V_DISK]) != 0 { return nil }
+    }
     if w == 2 { return store(s, v, n, arg(m, 1)) }
     if w == FOLDER { return new_folder(s, v, n) }
     e = find_it(s, v, n)
@@ -110,12 +115,12 @@ fn sectors(v, how, w, from) { return kind(ask(DISK | how << 8, v[V_DISK] | w >> 
 fn safe(v) { return kind(ask(DISK | FLUSH << 8, v[V_DISK], nil, nil)) == 1 }
 
 # ---- Which disks there are
-fn all_volumes(s) {
+fn all_volumes(s, own) {
     from = started_from(s)
     if kind(from) != 2 { from = "" }
     look(s)
     o = ""
-    for i in 0 .. 8 {
+    for i in 0 .. len(s[D_VOLS]) {
         v = s[D_VOLS][i]
         if kind(v) != 3 { continue }
         k = v[V_START]
@@ -123,20 +128,51 @@ fn all_volumes(s) {
         room = ""
         if k == 0 { if table_there(s, v) { room = join(decimal((v[V_MOST] - 2) * v[V_EACH] * 512), "|", decimal(v[V_FREE] * v[V_EACH] * 512)) } }
         if len(room) == 0 { room = join(decimal((v[V_MOST] - 2) * v[V_EACH] * 512), "|0") }
-        o = join(o, v[V_NAME], "|", decimal(k), join("|", disk_called(s, v[V_DISK]), "|", room, join("|FAT", decimal(v[V_BITS]), "|", decimal(plugged(v[V_DISK])), "\n")))
+        o = join(o, v[V_NAME], "|", decimal(k), join("|", disk_called(s, v[V_DISK]), "|", room, join("|FAT", decimal(v[V_BITS]), details(s, v[V_DISK], own, kind(v[V_TABLE]) == 2))))
     }
     # and those with nothing on them that can be read here
     for d in 0 .. s[D_SEEN] {
+        if s[D_OUT][d] { continue }
         a = ask(DISK | ABOUT << 8, d, nil, nil)
         if kind(a) != 2 { continue }
         k = 0
-        for i in 0 .. 8 { if kind(s[D_VOLS][i]) == 3 { if s[D_VOLS][i][V_DISK] == d { k = 1 } } }
-        if d < 1024 { if s[D_OUT][d] { continue } }
-        if k == 0 { o = join(o, disk_called(s, d), "|3|", disk_called(s, d), join("|", decimal(get8(a, 0) * 512), "|0|", format_of(s, d), join("|", decimal(plugged(d)), "\n"))) }
+        for i in 0 .. len(s[D_VOLS]) { if kind(s[D_VOLS][i]) == 3 { if s[D_VOLS][i][V_DISK] == d { k = 1 } } }
+        if k == 0 {
+            name = disk_called(s, d)
+            o = join(o, name, "|3|", name, join("|", decimal(get8(a, 0) * 512), "|0|", format_of(s, d), details(s, d, own, 0)))
+        }
     }
     return o
 }
-fn plugged(d) { k = ask(DISK | PLUG << 8, d, nil, nil) if kind(k) != 1 { return 0 } return k == 4 }
+fn connection(d) {
+    k = ask(DISK | PLUG << 8, d, nil, nil)
+    if kind(k) != 1 { return "Disk" }
+    if k == 1 { return "Virtio" }
+    if k == 2 { return "SATA" }
+    if k == 3 { return "NVMe" }
+    if k == 4 { return "USB" }
+    return "Disk"
+}
+# A failed query leaves the media visible, but cannot authorize a write.
+fn media_state(d) {
+    k = ask(DISK | MEDIA_STATE << 8, d, nil, nil)
+    if kind(k) != 1 { return 3 }
+    return k
+}
+# Every matching startup disk stays put, even when two look alike.
+fn protected_disk(s, d, own) {
+    if kind(own) != 1 or own == d { return 1 }
+    for i in 0 .. len(s[D_VOLS]) {
+        v = s[D_VOLS][i]
+        if kind(v) == 3 { if v[V_DISK] == d and started_here(v) { return 1 } }
+    }
+    return 0
+}
+fn details(s, d, own, ready) {
+    bus = connection(d)
+    suffix = join("|", decimal(ready), "|", decimal(media_state(d)), "\n")
+    return join("|", decimal(bus == "USB"), "|", decimal(d), join("|", decimal(protected_disk(s, d, own)), "|", bus, suffix))
+}
 fn disk_called(s, d) {
     a = ask(DISK | ABOUT << 8, d, nil, nil)
     if kind(a) != 2 { return "disk" }
@@ -147,8 +183,10 @@ fn disk_called(s, d) {
 # What a disk that cannot be read here calls its format, for a sentence about it
 fn format_of(s, d) {
     b = s[D_BUF]
+    if media_state(d) == 2 { return "" }
     if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { return "" }
-    if get2(b, 510) != 0xaa55 { return "empty" }
+    # A missing signature proves nothing about whether there is data here.
+    if get2(b, 510) != 0xaa55 { return format_at(s, d, 0) }
     h = bytes(34 * 512)
     paste(h, 0, b[0 : 34 * 512])
     o = format_at(s, d, 0)
@@ -167,32 +205,63 @@ fn format_at(s, d, first) {
     if b[3 : 11] == "NTFS    " { return "NTFS" }
     if b[3 : 11] == "EXFAT   " { return "exFAT" }
     if b[3 : 11] == "-FVE-FS-" { return "BitLocker" }
-    if get2(b, 1080) == 0xef53 { return "ext4" }
+    if get2(b, 1080) == 0xef53 { return "ext2/3/4" }
     return ""
 }
-# Everything on it is written, then nobody uses it any more. Its number is never looked at again: plugged in anew it gets another one
-fn ejected(s, n) {
+# RETIRE checks reservations, flushes and retires the disk number in one driver order.
+# A refused request cannot release any volume or fall back to a plain flush.
+fn ejected(s, n, id, own) {
     v = volume(s, n)
-    if kind(v) != 3 { return nil }
-    if v[V_NAME] == started_from(s) { return nil }
-    d = v[V_DISK]
-    for i in 0 .. 8 {
+    # Older callers only supplied a volume name. Files also sends the disk number it saw.
+    if kind(id) == 0 { if kind(v) != 3 { return nil } id = v[V_DISK] }
+    if kind(id) != 1 { return nil }
+    d = id
+    if d < 0 or d >= s[D_SEEN] { return nil }
+    if s[D_OUT][d] or connection(d) != "USB" or protected_disk(s, d, own) { return nil }
+    # A disk with no mounted volume is listed by device name. The number must still match.
+    mounted = 0
+    for i in 0 .. len(s[D_VOLS]) {
+        a = s[D_VOLS][i]
+        if kind(a) == 3 { if a[V_DISK] == d { mounted = 1 } }
+    }
+    if mounted {
+        if kind(v) != 3 { return nil }
+        if v[V_DISK] != d { return nil }
+    } else if disk_called(s, d) != n { return nil }
+    retired = ask(DISK | RETIRE << 8, d, nil, nil)
+    if kind(retired) != 1 { return nil }
+    if retired != 1 { return nil }
+    for i in 0 .. len(s[D_VOLS]) {
         v = s[D_VOLS][i]
         if kind(v) != 3 { continue }
         if v[V_DISK] != d { continue }
-        if not safe(v) { return nil }
         if kind(v[V_TABLE]) == 2 { drop(v[V_TABLE]) }
         s[D_VOLS][i] = nil
     }
-    if d < 1024 { s[D_OUT][d] = 1 }
+    s[D_OUT][d] = 1
     return 1
+}
+# Size and identity are sampled together. Count actual free entries in the
+# FAT, never the advisory count on the volume's information sector.
+fn boot_space(s) {
+    name = started_from(s)
+    if kind(name) != 2 { return nil }
+    v = volume(s, name)
+    if kind(v) != 3 { return nil }
+    if v[V_GUARD] or media_state(v[V_DISK]) != 0 { return nil }
+    if not table_there(s, v) { return nil }
+    h = bytes(24)
+    set8(h, 0, v[V_FREE])
+    set8(h, 8, v[V_EACH] * 512)
+    set8(h, 16, v[V_DISK])
+    return join(h, name)
 }
 fn started_from(s) {
     first = host(5, 20, 15)
     if first == 0 { return nil }
     look(s)
     name = nil
-    for i in 0 .. 8 {
+    for i in 0 .. len(s[D_VOLS]) {
         v = s[D_VOLS][i]
         if kind(v) != 3 { continue }
         if not started_here(v) { continue }
@@ -204,23 +273,24 @@ fn started_from(s) {
 }
 # Is this the partition the gate was read from, or one that looks the same?
 fn started_here(v) { g = v[V_SIGN] if not same_plug(v[V_DISK]) { return 0 } return host(5, 20, 15) != 0 and v[V_FIRST] == host(5, 20, 15) and get8(g, 0) == host(5, 20, 13) and get8(g, 8) == host(5, 20, 14) }
-fn volume(s, n) { for i in 0 .. 8 { v = s[D_VOLS][i] if kind(v) == 3 { if v[V_NAME] == n { return v } } } return nil }
+fn volume(s, n) { for i in 0 .. len(s[D_VOLS]) { v = s[D_VOLS][i] if kind(v) == 3 { if v[V_NAME] == n { return v } } } return nil }
 fn volumes(s) {
     look(s)
-    o = bytes(8 * 300)
+    o = bytes(len(s[D_VOLS]) * 300)
     at = 0
-    for i in 0 .. 8 { v = s[D_VOLS][i] if kind(v) == 3 { n = v[V_NAME] set2(o, at, len(n)) o[at + 2] = A_FOLDER paste(o, at + 19, n) at += 19 + len(n) } }
+    for i in 0 .. len(s[D_VOLS]) { v = s[D_VOLS][i] if kind(v) == 3 { n = v[V_NAME] set2(o, at, len(n)) o[at + 2] = A_FOLDER paste(o, at + 19, n) at += 19 + len(n) } }
     return o[0 : at]
 }
 fn look(s) {
     # those that were pulled out
-    for i in 0 .. 8 { v = s[D_VOLS][i] if kind(v) == 3 { if not sectors(v, READ, 1 << 40, 0) { if kind(v[V_TABLE]) == 2 { drop(v[V_TABLE]) } s[D_VOLS][i] = nil } } }
+    for i in 0 .. len(s[D_VOLS]) { v = s[D_VOLS][i] if kind(v) == 3 { if not sectors(v, READ, 1 << 40, 0) { if kind(v[V_TABLE]) == 2 { drop(v[V_TABLE]) } s[D_VOLS][i] = nil } } }
     n = ask(DISK | DISKS << 8, nil, nil, nil)
     if kind(n) != 1 { return 0 }
     while s[D_SEEN] < n { parts(s, s[D_SEEN]) s[D_SEEN] = s[D_SEEN] + 1 }
 }
 fn parts(s, d) {
     b = s[D_BUF]
+    if media_state(d) == 2 { return 0 }
     if kind(ask(DISK | READ << 8, d | 34 << 16, 0, 0)) != 1 { return 0 }
     h = bytes(34 * 512)
     paste(h, 0, b[0 : 34 * 512])
@@ -271,7 +341,7 @@ fn mount(s, d, first) {
     v[V_LOW] = -1
     v[V_HIGH] = -1
     named_(s, v)
-    for i in 0 .. 8 { if kind(s[D_VOLS][i]) == 0 { s[D_VOLS][i] = v return v } }
+    for i in 0 .. len(s[D_VOLS]) { if kind(s[D_VOLS][i]) == 0 { s[D_VOLS][i] = v return v } }
     return nil
 }
 # Its own name if it has one and nobody else has it, or disk 1, disk 2 ...
@@ -281,7 +351,7 @@ fn named_(s, v) {
     if v[V_BITS] == 32 { at = 71 }
     n = ""
     if b[at - 5] == 0x29 or b[at - 5] == 0x28 { n = trim(copied(b[at : at + 11])) }
-    for i in 0 .. len(n) { if n[i] < 33 or n[i] > 126 or n[i] == '/' { n[i] = '_' } }
+    for i in 0 .. len(n) { if n[i] < 33 or n[i] > 126 or n[i] == '/' or n[i] == '|' { n[i] = '_' } }
     if len(n) == 0 or n == "NO_NAME" { n = "disk" }
     k = 1
     t = n

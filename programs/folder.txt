@@ -23,6 +23,9 @@ const S_ALL = 18        # 1: also the folders of the system
 const S_SPACE = 19
 const S_LOOKED = 20
 const S_DOES = 21       # what carry.txt was asked to do
+const S_DEVICE = 22     # selected row in Disks and USB, or -1
+const S_LOST = 23       # cancel the current input when its destination goes away
+const S_NO_LIST = 24    # the disk service did not answer
 const Q_FOLDER = 1
 const Q_TEXT = 2
 const Q_NAME = 3
@@ -36,8 +39,9 @@ data OWN = " /system /settings /stalls /apps /kept /packages /secret /disks /tra
 
 fn main(first) {
     g = ui("Files", 940, 600, 0)
-    s = list(22)
-    for i in 0 .. 22 { s[i] = 0 }
+    s = list(25)
+    for i in 0 .. 25 { s[i] = 0 }
+    s[S_DEVICE] = -1
     s[S_FIELD] = line_of("", 200)
     s[S_FIND] = line_of("", 60)
     s[S_SAYS] = ""
@@ -53,7 +57,12 @@ fn main(first) {
 }
 # Waits for the next event, for news of carry.txt, or for two seconds: a stick may have been plugged in
 fn turn(g, s) {
-    if s[S_CHILD] == 0 { r = step(g, now() + 2 * SECOND) if now() - s[S_LOOKED] > 2 * SECOND { looks_for(s) } return r }
+    if s[S_CHILD] == 0 {
+        r = step(g, now() + 2 * SECOND)
+        # Do not move a different disk under a button between press and release.
+        if g[G_ACTIVE] == 0 and now() - s[S_LOOKED] > 2 * SECOND { looks_for(s) }
+        return r
+    }
     loop {
         if g[G_AGAIN] { return step(g, 0) }
         r = next_event(g)
@@ -72,19 +81,44 @@ fn turn(g, s) {
 fn looks_for(s) {
     s[S_LOOKED] = now()
     v = ask(FILES | VOLUMES << 8, nil, nil, nil)
-    if kind(v) != 2 { v = "" }
-    was = s[S_VOLUMES]
-    s[S_VOLUMES] = copied(v)
+    s[S_NO_LIST] = kind(v) != 2
+    if s[S_NO_LIST] { v = "" }
+    update_disks(s, copied(v))
     x = ask(FILES | SPACE << 8, nil, nil, nil)
     if kind(x) == 2 { s[S_SPACE] = copied(x) } else { s[S_SPACE] = bytes(17) }
-    # the stick that is shown here was pulled out
-    if starts(s[S_AT], "/disks/") { if kind(volume_line(s, disk_in(s[S_AT]))) != 2 { s[S_AT] = "/notes" s[S_SAYS] = "The USB stick was taken out." fresh(s) } }
+}
+fn update_disks(s, v) {
+    was = s[S_VOLUMES]
+    if was == v { return 0 }
+    s[S_DEVICE] = -1
+    s[S_VOLUMES] = v
+    at = 0
+    while at < len(was) {
+        e = find(was, '\n', at)
+        old = was[at : e]
+        at = e + 1
+        if column(old, 1) == "3" { continue }
+        n = column(old, 0)
+        current = volume_line(s, n)
+        if kind(current) == 2 { if column(current, 7) == column(old, 7) { continue } }
+        # Even the same volume name on a new disk cannot inherit a pending move or deletion.
+        if where_is(s[S_CUT], join("/disks/", n, "/"), 0, 0) >= 0 { s[S_CUT] = "" }
+        if where_is(s[S_BACK], join("/disks/", n, "/"), 0, 0) >= 0 or where_is(s[S_BACK], join("/disks/", n, "\0"), 0, 0) >= 0 { s[S_BACK] = "" }
+        if starts(s[S_AT], "/disks/") and disk_in(s[S_AT]) == n {
+            s[S_AT] = "/disks"
+            s[S_ROLL] = 0
+            s[S_ASKS] = 0
+            s[S_LOST] = 1
+            s[S_SAYS] = join("The disk with ", n, " is no longer available. Check the disk before continuing.")
+            fresh(s)
+        }
+    }
 }
 fn disk_in(p) { return p[7 : find(p, '/', 7)] }
 fn volume_line(s, n) {
     v = s[S_VOLUMES]
     at = 0
-    while at < len(v) { e = find(v, '\n', at) if column(v[at : e], 0) == n { return v[at : e] } at = e + 1 }
+    while at < len(v) { e = find(v, '\n', at) if column(v[at : e], 0) == n and column(v[at : e], 1) != "3" { return v[at : e] } at = e + 1 }
     return nil
 }
 fn column(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return l[at : find(l, '|', at)] }
@@ -112,7 +146,7 @@ fn is_system(s, p) { return s[S_AT] == "/" and where_is(OWN, join(" ", p, " "), 
 # Reads the folder again. Names with | or signs that do something are shown without them, and opened by their place in the list
 fn fresh(s) {
     s[S_LAST] = -1
-    if s[S_AT] == "/trash" { o = trash_list() } else {
+    if s[S_AT] == "/disks" { o = "" } else if s[S_AT] == "/trash" { o = trash_list() } else {
         l = ask(FILES | LIST << 8, s[S_AT], nil, nil)
         if kind(l) != 2 {
             # Notes, Pictures and so on are there when somebody looks for them
@@ -292,22 +326,32 @@ fn opens_it(g, s, i) {
 
 # ---- The window
 fn picture(g, s) {
+    if s[S_LOST] { s[S_LOST] = 0 g[G_EVENT] = 0 g[G_FIELD] = 0 g[G_ACTIVE] = 0 }
     if g[G_EVENT] == E_FOCUS and g[G_FOCUS] { keep_marks(s) }
     clear(g)
     c = g[G_C]
     x = SIDE + 1
     low = 30
     if s[S_CHILD] > 0 or len(s[S_SAYS]) > 0 { low += 48 }
-    rows(g, s, box(x, 136, g[G_WIDE] - x, g[G_HIGH] - 136 - low))
-    fill(c, box(x, 0, g[G_WIDE] - x, 136), tint(g, T_PAPER))
-    head(g, s, x)
-    tools(g, s, x)
-    columns(g, s, x)
-    fill(c, box(0, 0, SIDE, g[G_HIGH]), tint(g, T_SHADE))
-    fill(c, box(SIDE, 0, 1, g[G_HIGH]), tint(g, T_LINE))
-    sidebar(g, s)
+    disks = s[S_AT] == "/disks"
+    if disks {
+        if g[G_WIDE] < 550 { x = 0 }
+        g[G_FIELD] = 0
+        disk_panel(g, s, x, low)
+    } else {
+        rows(g, s, box(x, 136, g[G_WIDE] - x, g[G_HIGH] - 136 - low))
+        fill(c, box(x, 0, g[G_WIDE] - x, 136), tint(g, T_PAPER))
+        head(g, s, x)
+        tools(g, s, x)
+        columns(g, s, x)
+    }
+    if x > 0 {
+        fill(c, box(0, 0, SIDE, g[G_HIGH]), tint(g, T_SHADE))
+        fill(c, box(SIDE, 0, 1, g[G_HIGH]), tint(g, T_LINE))
+        sidebar(g, s)
+    }
     foot(g, s, box(x, g[G_HIGH] - low, g[G_WIDE] - x, low))
-    if s[S_ASKS] != 0 { question(g, s) } else { shortcuts(g, s) }
+    if s[S_ASKS] != 0 { question(g, s) } else if not disks and s[S_AT] != "/disks" { shortcuts(g, s) }
     show(g)
 }
 # Something may have changed while another window was used: the same names stay chosen
@@ -321,7 +365,7 @@ fn keep_marks(s) {
 }
 fn side_line(g, s, y, w) {
     c = g[G_C]
-    r = box(8, y, SIDE - 16, 34)
+    r = box(8, y, SIDE - 16 - 34 * w[3], 34)
     if s[S_AT] == w[0] { pill(c, r, tint(g, T_CHOSEN), 6) } else if hot(g, r) { pill(c, r, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 6) }
     if kind(w[2]) == 2 { d = host(5, 12, w[2], 0) if kind(d) == 2 { icon(c, d, box(16, y + 6, 22, 22)) } } else { sign(g, 18, y + 8, 1) }
     left(c, box(46, y, 10, 34), fitting(c, w[1], SIDE - 60 - 30 * w[3]), tint(g, T_INK))
@@ -340,10 +384,11 @@ fn sidebar(g, s) {
         at = n + 1
     }
     side_line(g, s, y, list_of4("/trash", "Trash", "trash.icon", 0))
-    y += 50
+    y += 42
+    side_line(g, s, y, list_of4("/disks", "Disks and USB", "disk.icon", 0))
+    y += 36
     v = s[S_VOLUMES]
     at = 0
-    first = 1
     while at < len(v) {
         e = find(v, '\n', at)
         l = v[at : e]
@@ -351,7 +396,7 @@ fn sidebar(g, s) {
         k = column(l, 1)
         # the part this system starts from is no place for files
         if k == "1" or k == "2" { continue }
-        if first { face(g, BOLD | 13 << 8) left(c, box(18, y, 10, 24), "USB sticks and disks", tint(g, T_FAINT)) face(g, SANS | 15 << 8) y += 28 first = 0 }
+        if y + 34 > g[G_HIGH] { break }
         y = volume(g, s, y, l)
     }
 }
@@ -362,39 +407,187 @@ fn volume(g, s, y, l) {
     p = "disk.icon"
     if usb { p = "usb.icon" }
     f = join("/disks/", n)
-    if column(l, 1) == "3" {
+    if not can_open_disk(l) {
         d = host(5, 12, p, 0)
         if kind(d) == 2 { icon(c, d, box(16, y + 6, 22, 22)) }
         left(c, box(46, y, 10, 34), fitting(c, n, SIDE - 60), tint(g, T_FAINT))
         r = box(8, y, SIDE - 16, 34)
-        if clicked(g, r) { s[S_SAYS] = not_readable(l) again(g) }
+        if clicked(g, r) and s[S_ASKS] == 0 { if s[S_AT] != "/disks" { go_to(s, "/disks") } s[S_SAYS] = not_readable(l) again(g) }
         return y + 36
     }
-    side_line(g, s, y, list_of4(f, n, p, usb))
-    if usb {
+    side_line(g, s, y, list_of4(f, n, p, can_eject_disk(l)))
+    if can_eject_disk(l) {
         # a triangle over a line, as everywhere
         r = box(SIDE - 42, y + 3, 30, 28)
         k = tint(g, T_FAINT)
         if hot(g, r) { k = tint(g, T_INK) }
         for i in 0 .. 7 { fill(c, box(SIDE - 27 - i, y + 10 + i, 2 * i + 1, 1), k) }
         fill(c, box(SIDE - 33, y + 20, 13, 2), k)
-        if clicked(g, r) and s[S_ASKS] == 0 { takes_out(s, n) again(g) }
+        if clicked(g, r) and s[S_ASKS] == 0 { takes_out(s, l) again(g) }
     }
     return y + 36
 }
 fn not_readable(l) {
     f = column(l, 5)
-    if f == "empty" { return join("The disk ", column(l, 0), " has no format yet. Tailorbird OS cannot format disks. Format it as FAT32 on another computer to use it here.") }
-    if len(f) == 0 { f = "an unknown one" }
-    return join("The disk ", column(l, 0), join(" cannot be read: its format is ", f, ", and Tailorbird OS reads FAT32 (and FAT16). Nothing on it was changed."))
+    if column(l, 11) == "2" { return "Unsupported sector size. This disk needs a system that can read its larger sectors." }
+    if len(f) == 0 { return "No readable volume was found. There may still be files on this disk. Check it on another computer before changing anything." }
+    return join("Cannot open this ", f, " volume. Check it on another computer. Tailorbird reads FAT12, FAT16 and FAT32.")
 }
-fn takes_out(s, n) {
-    n = copied(n)
-    if s[S_CHILD] > 0 { s[S_SAYS] = "Files are still being copied. Wait until that is done, then take the stick out." return 0 }
-    r = ask(FILES | EJECT << 8, n, nil, nil)
-    if starts(s[S_AT], join("/disks/", n)) { s[S_AT] = "/notes" fresh(s) }
+fn can_open_disk(l) { return column(l, 1) == "0" and column(l, 10) == "1" }
+fn can_eject_disk(l) { return column(l, 6) == "1" and len(column(l, 7)) > 0 and column(l, 8) == "0" }
+fn read_only_here(s) {
+    if not starts(s[S_AT], "/disks/") { return 0 }
+    l = volume_line(s, disk_in(s[S_AT]))
+    if kind(l) != 2 { return 1 }
+    return column(l, 11) != "0" or column(l, 1) != "0"
+}
+fn takes_out(s, l) {
+    if not can_eject_disk(l) { return 0 }
+    if s[S_CHILD] > 0 { s[S_SAYS] = "Files is still working. Wait until it finishes, then choose Eject again." return 0 }
+    id = copied(column(l, 7))
+    r = ask(FILES | EJECT << 8, column(l, 0), number(id), nil)
+    ok = kind(r) == 1
+    if ok { ok = r == 1 }
     looks_for(s)
-    if kind(r) == 1 { s[S_SAYS] = join("+You can take out ", n, " now. Everything is written to it.") } else { s[S_SAYS] = join(n, " did not confirm that everything is written. Wait a moment and try again before you take it out.") }
+    if ok { s[S_SAYS] = join("+USB disk ", id, " was ejected. You can unplug it now.") } else { s[S_SAYS] = join("Could not eject USB disk ", id, ". Do not unplug it. Wait for installs and copies, close its files and try again.") }
+}
+
+# ---- Disks and USB. The number belongs to the device, even with several volumes.
+fn shelf_text(x) {
+    if x[16] == 0 { return "Temporary storage. Files will be lost at shutdown." }
+    if x[16] == 2 { return "Read only. Copy important files to another disk." }
+    if x[16] == 3 { return "Storage disconnected. Reconnect the original disk." }
+    if x[16] == 4 { return "Temporary storage. Two startup disks look alike." }
+    return join(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0)))
+}
+fn usage_bar(g, b, total, free) {
+    if total <= 0 or free < 0 or free > total { return 0 }
+    c = g[G_C]
+    pill(c, b, tint(g, T_LINE), 3)
+    used = (total - free) * bw(b) / total
+    if used > 0 { pill(c, box(bx(b), by(b), larger(used, 6), bh(b)), tint(g, T_SEA), 3) }
+}
+fn disk_text(l) {
+    k = column(l, 1)
+    f = column(l, 5)
+    total = size_text(number(column(l, 3)))
+    if column(l, 11) == "2" { return join(total, "   Unsupported sector size. Cannot open this disk.") }
+    if k == "3" {
+        if len(f) == 0 { return join(total, "   No readable volume. This disk may still hold files.") }
+        return join(total, "   ", f, " detected. No readable volume.")
+    }
+    if k == "2" { return join(f, "   ", total, "   Tailorbird startup partition") }
+    if k == "1" { return join(f, "   ", total, "   Startup partition") }
+    if not can_open_disk(l) { return join(f, "   ", total, "   Volume unavailable") }
+    return join(f, "   ", size_text(number(column(l, 4))), " free of ", total)
+}
+fn disk_title(l) {
+    name = column(l, 0)
+    if column(l, 1) != "3" { name = join(name, "   ", column(l, 2)) }
+    tag = ""
+    if column(l, 8) == "1" { tag = "  [In use]" }
+    if column(l, 11) == "1" { tag = join(tag, "  [Read only]") }
+    if column(l, 11) == "3" { tag = join(tag, "  [Status unavailable]") }
+    return join(column(l, 9), " ", column(l, 7), tag, join("    ", name))
+}
+fn disk_button(g, r, action, selected) {
+    t = "Eject"
+    if action { t = "Open" }
+    # A button scrolled under the heading or footer must not take clicks there.
+    if r == common(r, g[G_C][C_CLIP]) { if button(g, r, t) { return 1 } }
+    if not selected { return 0 }
+    if action { return key(g, K_ENTER) }
+    return chord(g, 'e')
+}
+fn disk_card(g, s, b, row_) {
+    l = row_[0]
+    if row_[1] { pill(g[G_C], b, tint(g, T_CHOSEN), 8) }
+    face(g, SANS | 14 << 8)
+    wide = bw(b) - 24
+    yb = by(b) + 23
+    if bh(b) > 90 { yb = by(b) + 76 }
+    if can_eject_disk(l) {
+        wide -= 80
+        if disk_button(g, box(bx(b) + wide + 20, yb, 72, 34), 0, row_[1]) { takes_out(s, l) again(g) return 1 }
+    }
+    if can_open_disk(l) {
+        wide -= 80
+        if disk_button(g, box(bx(b) + wide + 20, yb, 72, 34), 1, row_[1]) { go_to(s, join("/disks/", column(l, 0))) again(g) return 1 }
+    }
+    if bh(b) > 90 { wide = bw(b) - 24 }
+    c = g[G_C]
+    x = bx(b) + 12
+    y = by(b)
+    face(g, BOLD | 15 << 8)
+    left(c, box(x, y + 7, 10, 24), fitting(c, disk_title(l), wide), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    left(c, box(x, y + 32, 10, 22), fitting(c, disk_text(l), wide), tint(g, T_FAINT))
+    if can_open_disk(l) { usage_bar(g, box(x, y + 61, wide, 6), number(column(l, 3)), number(column(l, 4))) }
+    return 0
+}
+fn disk_panel(g, s, x, low) {
+    c = g[G_C]
+    w = g[G_WIDE] - x
+    face(g, SANS | 18 << 8)
+    if link(g, box(x + 8, 10, 36, 34), "\xe2\x86\x90") or key(g, K_ESC) or key(g, K_BACK) {
+        if len(s[S_BACK]) > 0 { go_back(s) } else { go_to(s, "/notes") }
+        return again(g)
+    }
+    face(g, BOLD | 17 << 8)
+    left(c, box(x + 50, 10, 10, 34), fitting(c, "Disks and USB", w - 158), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    if button(g, box(x + w - 100, 10, 84, 34), "Refresh") or key(g, K_F5) { s[S_SAYS] = "" looks_for(s) return again(g) }
+    if g[G_HIGH] - low < 212 or w < 224 { return 0 }
+    a = s[S_SPACE]
+    k = tint(g, T_INK)
+    if a[16] != 1 { k = tint(g, T_CORAL) }
+    left(c, box(x + 20, 52, 10, 24), fitting(c, join("My files    ", shelf_text(a)), w - 40), k)
+    if a[16] == 1 { usage_bar(g, box(x + 20, 82, w - 40, 6), get8(a, 0), get8(a, 8)) }
+    t = "Close files before ejecting. Eject removes all volumes on that USB disk."
+    if w < 530 { t = "Close files first. Eject removes the whole disk." }
+    face(g, SANS | 13 << 8)
+    left(c, box(x + 20, 92, 10, 24), fitting(c, t, w - 40), tint(g, T_FAINT))
+    t = "Files on USB drives are outside account encryption."
+    if w < 375 { t = "USB files are outside account encryption." }
+    left(c, box(x + 20, 115, 10, 24), fitting(c, t, w - 40), tint(g, T_CORAL))
+    fill(c, box(x, 150, w, 1), tint(g, T_LINE))
+    disk_rows(g, s, box(x, 152, w, g[G_HIGH] - low - 152))
+}
+fn disk_rows(g, s, r) {
+    v = s[S_VOLUMES]
+    n = count(v, '\n')
+    if n == 0 {
+        t = "No disks were found. Connect a USB drive to see it here."
+        if s[S_NO_LIST] { t = "Cannot check the disks right now. Try Refresh." }
+        flowing(g, box(bx(r) + 20, by(r) + 18, bw(r) - 40, 70), t, tint(g, T_FAINT) | 20 << 32)
+        return 0
+    }
+    h = 84
+    if bw(r) < 492 { h = 122 }
+    d = (key(g, K_DOWN) - key(g, K_UP)) + (key(g, K_PAGEDOWN) - key(g, K_PAGEUP)) * larger(1, bh(r) / h)
+    if d != 0 {
+        s[S_DEVICE] = larger(0, smaller(n - 1, s[S_DEVICE] + d))
+        y = s[S_DEVICE] * h
+        s[S_ROLL] = smaller(y, larger(s[S_ROLL], y + h - bh(r)))
+    }
+    s[S_ROLL] = scroll(g, r, s[S_ROLL] + wheel(g, r) * h, n * h | bh(r) << 32)
+    draw_disks(g, s, r, h)
+}
+fn draw_disks(g, s, r, h) {
+    c = g[G_C]
+    v = s[S_VOLUMES]
+    c[C_CLIP] = r
+    at = 0
+    for i in 0 .. count(v, '\n') {
+        e = find(v, '\n', at)
+        b = box(bx(r) + 8, by(r) + 2 + i * h - s[S_ROLL], bw(r) - 24, h - 4)
+        if common(b, r) != 0 {
+            if pressed(g, common(b, r)) { s[S_DEVICE] = i }
+            if disk_card(g, s, b, two(v[at : e], s[S_DEVICE] == i)) { break }
+        }
+        at = e + 1
+    }
+    c[C_CLIP] = c[C_SIZE]
 }
 
 fn head(g, s, x) {
@@ -426,6 +619,12 @@ fn tools(g, s, x) {
         return 0
     }
     if starts(s[S_AT], "/system") { left(g[G_C], box(x + 14, 54, 10, 34), "These files belong to the system and cannot be changed.", tint(g, T_FAINT)) return 0 }
+    if read_only_here(s) {
+        if k == 1 { if next_button(g, w, "Open") { opens_it(g, s, s[S_LAST]) again(g) } }
+        if k > 0 { if next_button(g, w, "Copy") { take_names(s, 0) again(g) } }
+        left(g[G_C], box(w[0], 54, 10, 34), "Read only", tint(g, T_FAINT))
+        return 0
+    }
     if next_button(g, w, "New folder") { asks(g, s, Q_FOLDER, "New folder") }
     if next_button(g, w, "New text") { asks(g, s, Q_TEXT, "New text.txt") }
     if next_button(g, w, "Paste") { insert_here(s) again(g) }
@@ -544,6 +743,7 @@ fn foot(g, s, b) {
         all = number(column(h, 1))
         t = join(s[S_DOING], " ", column(h, 2))
         if all > 0 { t = join(t, "   ", size_text(a), " of ", size_text(all)) }
+        if len(s[S_SAYS]) > 0 { t = join(s[S_SAYS], "   ", t) }
         left(c, box(x, y + 4, 10, 24), fitting(c, t, bw(b) - 130), tint(g, T_INK))
         r = box(x, y + 32, bw(b) - 130, 8)
         pill(c, r, tint(g, T_SHADE), 4)
@@ -560,6 +760,10 @@ fn foot(g, s, b) {
     }
     fill(c, box(bx(b), y, bw(b), 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
+    if s[S_AT] == "/disks" {
+        t = "Up / Down    Select       Enter    Open       Ctrl+E    Eject       F5    Refresh"
+        return left(c, box(x, y, 10, 30), fitting(c, t, bw(b) - 28), tint(g, T_FAINT))
+    }
     left(c, box(x, y, 10, 30), counted(s), tint(g, T_FAINT))
     t = room_text(s)
     left(c, box(bx(b) + bw(b) - 14 - width(c, t), y, 10, 30), t, tint(g, T_FAINT))
@@ -576,8 +780,8 @@ fn counted(s) {
 fn room_text(s) {
     if starts(s[S_AT], "/disks/") { l = volume_line(s, disk_in(s[S_AT])) if kind(l) == 2 { return join(size_text(number(column(l, 4))), " free of ", size_text(number(column(l, 3))), " on this disk") } }
     x = s[S_SPACE]
-    if x[16] == 0 { return "No disk for your files: they are gone when the computer is shut down" }
-    return join(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0)), " on this computer")
+    if x[16] != 1 { return shelf_text(x) }
+    return join(shelf_text(x), " on this computer")
 }
 
 # ---- Questions
@@ -660,6 +864,11 @@ fn named(g, s, q) {
 }
 fn shortcuts(g, s) {
     if g[G_EVENT] != E_KEY or g[G_FIELD] != 0 { return 0 }
+    if chord(g, 'd') { go_to(s, "/disks") return again(g) }
+    if read_only_here(s) and (chord(g, 'x') or chord(g, 'v') or key(g, K_DELETE) or key(g, 60)) {
+        s[S_SAYS] = "This volume is read only. You can copy files to another disk."
+        return again(g)
+    }
     if chord(g, 'c') { take_names(s, 0) }
     if chord(g, 'x') and s[S_AT] != "/trash" { take_names(s, 1) }
     if chord(g, 'v') and s[S_AT] != "/trash" and not starts(s[S_AT], "/system") { insert_here(s) }

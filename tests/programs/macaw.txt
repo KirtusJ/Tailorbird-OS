@@ -1,0 +1,167 @@
+# Host fixture. Disk operations and compression are real. Only the desk,
+# clipboard and two deliberate write failures are simulated.
+fn test_ask(to, a, b, c) {
+    if to == DESK | CHOOSE << 8 { return read("pick") }
+    if to == DESK | KEPT_ << 8 {
+        if kind(read("busy")) == 2 { return -1 }
+        if kind(read("unreadable")) == 2 { return -2 }
+        return read("copy")
+    }
+    if to == DESK | KEEP << 8 {
+        if kind(read("reject")) == 2 { return nil }
+        if kind(read("denied")) == 2 { return -1 }
+        return write("copy", a)
+    }
+    if to == DESK | HOLDS << 8 { return 1 }
+    if to == SCREEN | PASTE << 8 { return read("paste.png") }
+    return nil
+}
+fn test_write(f, b) {
+    if f == "refused.ora" { return nil }
+    if f == "short.ora" { return write(f, b[0 : 10]) }
+    return write(f, b)
+}
+fn headless() {
+    m = mc_begin_all(16 << 20, 4 << 20)
+    m[mc_M_TOOL] = mc_tools() m[mc_M_STROKE] = mc_strokes() m[mc_M_PATH] = mc_paths()
+    m[mc_M_FONTS] = list(8)
+    mc_none(m)
+    s = list(mc_W_COUNT)
+    for i in 0 .. mc_W_COUNT { s[i] = 0 }
+    s[mc_W_M] = m
+    g = list(25)
+    g[G_C] = list(16)
+    g[G_C][C_SCALE] = 4
+    g[G_WIDE] = 1280 g[G_HIGH] = 800 g[G_FIELD] = 0
+    s[mc_W_G] = g
+    s[mc_W_ROOM] = bytes(1024) s[mc_W_SAYS] = ""
+    s[mc_W_NAME] = nil s[mc_W_CARD] = nil
+    s[mc_W_LOG] = bytes(1048576)
+    s[mc_W_HELD] = bytes(mc_T_MANY * 8)
+    s[mc_W_GO] = 1
+    ma_begun(s, nil)
+    return s
+}
+fn require(ok, why) { if not ok { stop("Macaw: ", why) } }
+fn main(mode) {
+    s = headless()
+    ma_new(s, "new 40 32 white")
+    ma_do(s, "layer new")
+    ma_do(s, "box 4 4 18 18 red")
+    require(ma_changed(s) and mc_layers(s[mc_W_M]) == 2, "fixture")
+    if mode == "flat" or mode == "refused" or mode == "short" {
+        n = join(mode, ".ora")
+        if mode == "flat" { n = "flat.png" }
+        write("pick", n)
+        ma_copy_made(s)
+        before = read("copy")
+        require(not ma_save(s, 1) and ma_changed(s), "false clean")
+        require(kind(s[mc_W_NAME]) == 0 and len(before) > 0 and before == read("copy"), "lost recovery")
+        return 0
+    }
+    if mode == "export" {
+        write("pick", "image.png")
+        ma_export(s)
+        require(ma_changed(s) and kind(s[mc_W_NAME]) == 0, "export became save")
+        return 0
+    }
+    if mode == "command" {
+        ma_do(s, "save image.png")
+        require(kind(read("image.png")) == 0, "file command bypassed the picker")
+        return 0
+    }
+    if mode == "busy" or mode == "unreadable" {
+        write(mode, "x")
+        require(not ma_copy_there(s) and s[mc_W_BAD] and s[mc_W_BLOCKED], "missing status")
+        ma_copy_made(s)
+        require(kind(read("copy")) == 0, "wrote without a slot")
+        return 0
+    }
+    if mode == "reject" or mode == "denied" {
+        write(mode, "x")
+        ma_copy_made(s)
+        require(s[mc_W_COPIED] != s[mc_W_LOGGED] and s[mc_W_BAD], "failed checkpoint acknowledged")
+        return 0
+    }
+    if mode == "paste" {
+        write("paste.png", mc_as_file(s[mc_W_M], "paste.png"))
+        x = headless()
+        ma_paste(x)
+        require(mc_width(x[mc_W_M]) == 40 and ma_changed(x), "paste marked clean")
+        ma_act_file(x, "close")
+        require(x[mc_W_GO] and x[mc_W_CARD][mc_C_KIND] == 4, "paste closed without asking")
+        return 0
+    }
+    if mode == "wrap" {
+        s[mc_W_LOG] = bytes(120)
+        s[mc_W_LOGGED] = 0
+        for i in 0 .. 14 { ma_log(s, "layer new") }
+        require(not s[mc_W_WHOLE], "truncated log offered for replay")
+        return 0
+    }
+    if mode == "cancel" {
+        ma_act_file(s, "open")
+        require(s[mc_W_CARD][mc_C_KIND] == 4, "open did not ask before picker")
+        then = s[mc_W_CARD][mc_C_THEN]
+        ma_card_gone(s)
+        ma_act(s, then)
+        require(ma_changed(s), "cancelled open marked clean")
+        return 0
+    }
+    if mode == "corrupt" {
+        write("copy", "broken")
+        x = headless()
+        require(not ma_copy_there(x) and x[mc_W_BAD], "damaged envelope")
+        ma_act_file(x, "close")
+        require(read("copy") == "broken", "damaged copy silently lost")
+        return 0
+    }
+    write("pick", "x.ora")
+    require(ma_save(s, 1) and not ma_changed(s), "initial save")
+    if mode == "save" { return 0 }
+    if mode == "conflict" {
+        ma_do(s, "layer new")
+        write("x.ora", "another program")
+        require(not ma_save(s, 0) and ma_changed(s) and read("x.ora") == "another program", "overwrote a change")
+        return 0
+    }
+    if mode == "undo" {
+        ma_do(s, "layer new")
+        ma_copy_made(s)
+        require(len(read("copy")) > 0, "no checkpoint")
+        ma_act(s, "!undo")
+        ma_copy_made(s)
+        require(not ma_changed(s) and len(read("copy")) == 0, "obsolete checkpoint")
+        ma_act(s, "!undo")
+        ma_do(s, "layer new")
+        require(ma_changed(s), "branched undo marked clean")
+        return 0
+    }
+    if mode != "unnamed" { require(ma_open(s, "x.ora"), "read back") }
+    ma_do(s, "layer new")
+    ma_copy_made(s)
+    x = headless()
+    require(ma_copy_there(x), "missing recovery prompt")
+    t = x[mc_W_CARD][mc_C_THEN]
+    e = find(t, 10, 11)
+    if mode == "dismiss" {
+        ma_act_file(x, "close")
+        require(len(read("copy")) > 0 and not x[mc_W_GO], "window close discarded recovery")
+        return 0
+    }
+    if mode == "wrong" { write("pick", "y.ora") write("y.ora", read("x.ora")) }
+    if mode == "changed" { write("x.ora", mc_as_file(s[mc_W_M], "x.ora")) }
+    if mode == "mismatch" { t[e + 33] = t[e + 33] ^ 1 }
+    ok = ma_copy_back(x, t, e)
+    if mode == "wrong" or mode == "changed" {
+        require(not ok and mc_width(x[mc_W_M]) == 0 and ma_recovery_card(x), "wrong recovery base")
+        return 0
+    }
+    if mode == "mismatch" {
+        require(not ok and ma_changed(x) and kind(x[mc_W_NAME]) == 0 and x[mc_W_BAD], "unverified replay")
+        return 0
+    }
+    require(ok and ma_changed(x) and mc_layers(x[mc_W_M]) == 3, "recovery")
+    require(mc_shown(x[mc_W_M]) == mc_shown(s[mc_W_M]), "different image")
+    return 0
+}
