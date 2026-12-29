@@ -2,7 +2,17 @@
 
 A small operating system in which a model can work, and in which you decide what stays. The kernel is written in Canary, whose checker looks at every function before it is taken. The programs are written in Humboldt. Each one lives in memory of its own and gets only what the list of programs names for it.
 
-This is Tailorbird OS 1.1.0. It is experimental and waits for testing: its makers tried it in emulated computers, and nobody has tried it on a real one yet. Nothing on the disk is encrypted, and there is no password. Do not keep the only copy of anything here.
+This is Tailorbird OS 2.0.0, an experimental build for testing with disposable data. Keep independent backups. Test first in a virtual machine. Never put your only copy here.
+
+## Before you start
+
+Open Tailorbird and type system check to see whether this session can keep files. Type system help for offline instructions. In Terminal use tailorbird system check.
+
+The live disk and external drives are outside account protection. For a fresh installation open Install Tailorbird and select a separate, blank disk. Check its number and size. Cancel if unsure. After a successful install shut down, disconnect the original media and boot the new disk. Create a local account and keep its password safe. Installed profile files are encrypted. There is no password reset that recovers them.
+
+Save your work before signing out. Lock an installed session with Ctrl+Alt+L. At the login prompt the owner can approve another account with F2. A black screen alone does not show that access is locked.
+
+Open Shop to review the included apps, their access and install options. No network is needed. Close an app before removing it. In Settings choose Desktop or press Super+B to change the background or the idle delay.
 
 ## The desk
 
@@ -49,7 +59,7 @@ Connecting | for some seconds after the cable was put in
 
 A click on it leads to the settings, where the reason stands as a sentence, with the address and the router.
 
-There is no wireless network yet. What works: a network cable at one of the common cards, and a network over USB. That can be an adapter, or an Android phone at its cable with USB tethering switched on. Such a phone brings its own Wi-Fi or mobile network along. It can be plugged in at any time, and is used if the computer has no network card of its own that this system knows.
+Direct Wi-Fi is unavailable. In Settings choose Network. Try supported Ethernet or a USB adapter. For phone tethering use a data cable and enable USB tethering on the phone. Mobile data charges may apply.
 
 ## Files
 
@@ -57,11 +67,11 @@ Your files lie in folders such as /notes and /programs. The folder /system holds
 
 If this system runs from a stick, your files are on the stick. If the bar says that files are not kept, there is no place for them, and they are gone when you switch off.
 
-A file is always whole. If the power fails while something is saved, there is either the old file or the new one.
+After a power loss, check the last saved version before continuing. If the disk reports a fault, avoid further changes and copy readable files to another disk.
 
-Another stick or a second disk with a FAT file system appears under /disks as soon as it is there. Wait until its light rests before you take it out: on FAT, a file that is half written is half there.
+In Files open Disks and USB. Browse supported FAT volumes under /disks. Save and close your work. Choose Eject and wait for confirmation before unplugging. A failed or interrupted FAT write can lose data.
 
-Files are not encrypted. Whoever has the stick can read it.
+Anyone with your live media or a regular FAT drive can read its contents. Keep backups private.
 
 ## The web
 
@@ -86,4 +96,4 @@ boot puts the new system on the disk and keeps the one before it. If the new one
 
 ## What is missing
 
-Wi-Fi, sound, sleep, the state of the battery, most trackpads that are not connected like a mouse, encryption of the disk, a password at the start, more than one person, and printing.
+Native Wi-Fi, sound, sleep, battery status, many laptop trackpads, full-disk encryption and printing. Virtual machines alone cannot establish hardware support.
