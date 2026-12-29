@@ -277,7 +277,7 @@ def exercise(humboldt, folder, program, source, driver, cases, faults=False):
         destination.mkdir(exist_ok=True)
         args = [humboldt, "run", path] + (["=" + case] if case else [])
         result = subprocess.run(args + ["--read", files, "--write", destination, "--allow", "functions",
-                                        "--allow", "log", "--allow", "time"],
+                                        "--allow", "log", "--allow", "time", "--allow", "random"],
                                 capture_output=True, timeout=30)
         if result.returncode or result.stdout != expected + b"ok":
             raise AssertionError(f"{program} {case} expected {expected + b'ok'!r}, got {result.stdout!r}\n"
@@ -323,7 +323,17 @@ def main():
         numbers = re.search(r"s\[S_N\] = (bytes\(\d+\))", screen)
         if numbers is None:
             raise ValueError("Cannot find the screen state allocation")
-        exercise(h, folder, "screen", screen, SCREEN.replace("SCREEN_NUMBERS", numbers[1]), {"": b""}, args.faults)
+        driver = SCREEN.replace("SCREEN_NUMBERS", numbers[1])
+        if "s[S_USER] = new_session()" in screen:
+            # Use the merged account implementation's own initial state. The
+            # lock-mode check covers saver refusal, not password verification.
+            driver = replace_once(driver, "    s[S_WIN] = bytes(32 * WIN)",
+                                  "    s[S_USER] = new_session()\n    s[S_WIN] = bytes(32 * WIN)")
+            driver = replace_once(driver, "    timing()", """    timing()
+    s = fixture()
+    s[S_USER][U_MODE] = 6
+    if saver_start(s, 0) { stop("preview over a locked session") }""")
+        exercise(h, folder, "screen", screen, driver, {"": b""}, args.faults)
         exercise(h, folder, "desk", desk, DESK, {
             "full": b"", "refused": b"", "saved": b"",
             "idle unavailable": b"I", "idle pending": b"I", "idle live": b"ILB",

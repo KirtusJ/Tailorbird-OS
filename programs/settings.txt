@@ -25,13 +25,17 @@ const V_ABOUT = 6
 const V_DESKTOP = 7
 const S_DAY = 12
 const S_NIGHT = 13
+const S_TAB = 14        # keyboard focus within Desktop, zero while using the pointer
+const S_REVEAL = 15     # scroll to the next focused control
 data VIEWS = "Appearance\0Keyboard\0Date and time\0Network\0Firewall\0AI access (MCP)\0About this computer\0Desktop\0"
 data WORDS_ = "look\0keyboard\0time\0network\0firewall\0mcp\0about\0desktop\0"
 
 # view: which page to begin with
 fn main(view) {
     g = ui("Settings", 800, 600, 0)
-    s = list(14)
+    s = list(16)
+    s[S_TAB] = 0
+    s[S_REVEAL] = 0
     s[S_DAY] = nil
     s[S_NIGHT] = nil
     for i in 0 .. 12 { s[i] = 0 }
@@ -48,7 +52,7 @@ fn main(view) {
         picture(g, s)
     }
 }
-fn turn_to(g, s, i) { if i != s[S_VIEW] { s[S_VIEW] = i s[S_ROLL] = 0 s[S_LONG] = 0 s[S_SAYS] = "" g[G_FIELD] = 0 } }
+fn turn_to(g, s, i) { if i != s[S_VIEW] { s[S_VIEW] = i s[S_ROLL] = 0 s[S_TAB] = 0 s[S_REVEAL] = 0 s[S_LONG] = 0 s[S_SAYS] = "" g[G_FIELD] = 0 } }
 fn page_called(w) {
     at = 0
     for i in 0 .. V_DESKTOP + 1 { e = find(WORDS_, 0, at) if WORDS_[at : e] == w { return i } at = e + 1 }
@@ -57,9 +61,19 @@ fn page_called(w) {
 fn set_to(name, v) { ask(DESK | SET << 8, name, v, nil) }
 fn picture(g, s) {
     clear(g)
+    if key(g, K_TAB) and g[G_KEYS] & CTRL {
+        i = s[S_VIEW] + 1
+        if g[G_KEYS] & SHIFT { i = s[S_VIEW] + V_DESKTOP }
+        turn_to(g, s, i % (V_DESKTOP + 1))
+        g[G_EVENT] = 0
+    }
+    if g[G_FIELD] == 0 {
+        if key(g, K_PAGEDOWN) { s[S_ROLL] = s[S_ROLL] + g[G_HIGH] * 3 / 4 }
+        if key(g, K_PAGEUP) { s[S_ROLL] = larger(0, s[S_ROLL] - g[G_HIGH] * 3 / 4) }
+    }
     c = g[G_C]
     all = box(X - 24, 0, g[G_WIDE] - X + 24, g[G_HIGH])
-    s[S_W] = smaller(600, g[G_WIDE] - X - 34)
+    s[S_W] = larger(1, smaller(600, g[G_WIDE] - X - 34))
     s[S_ROLL] = scroll(g, all, larger(0, s[S_ROLL] + wheel(g, all) * 48), s[S_LONG] | g[G_HIGH] << 32)
     s[S_Y] = 24 - s[S_ROLL]
     k = s[S_VIEW]
@@ -188,14 +202,16 @@ fn tile_word(words, i) {
 }
 fn desktop_tile(g, s, i, active) {
     c = g[G_C]
-    w = larger(50, (s[S_W] - 32) / 5)
-    b = box(X + i * (w + 8), s[S_Y], w, 92)
+    cols = desktop_cols(s)
+    w = larger(1, (s[S_W] + 8) / cols - 8)
+    b = box(X + i % cols * (w + 8), s[S_Y] + i / cols * 100, w, 92)
+    if s[S_TAB] == 1 and (active or i == 0 and starts(setting(desktop_word(4), ""), "/")) { focus_desktop(g, s, b) }
     line = tint(g, T_LINE)
     if hot(g, b) { line = tint(g, T_FAINT) }
     if active { line = tint(g, T_SEA) }
     pill(c, b, line, 8)
     if not active { pill(c, inner(b, 1), tint(g, T_FIELD), 7) }
-    swatch(g, s, box(bx(b) + 5, by(b) + 5, w - 10, 56), i)
+    if w > 10 { swatch(g, s, box(bx(b) + 5, by(b) + 5, w - 10, 56), i) }
     ink = tint(g, T_INK)
     if active { ink = tint(g, T_ONSEA) }
     face(g, SANS | 14 << 8)
@@ -204,9 +220,57 @@ fn desktop_tile(g, s, i, active) {
     return clicked(g, b) or key(g, i + 2)
 }
 # Group the captions to leave space for other pages in Humboldt's data table.
-data DESKTOP_WORDS = "wallpaper/day.soft\0wallpaper/night.soft\0Desktop\0Background\0background\0Current background is \0Auto follows the light or dark theme.\0Choose a picture  (F)\0/pictures/\0idle-lock\0no\0yes\0Lock after inactivity\0Screen saver\0saver\010\0The timer locks this account. The preview only blanks the screen.\0This session has no password lock. The timer blanks the screen and leaves apps running.\0Preview blank screen  (P)\0preview\0Release any held keys or buttons and try again.\0Press S to change the delay. Move the mouse or press a key to wake the screen.\0Could not save this change. Your previous choice is still in use.\0Could not open or save this picture. Try a smaller PNG or JPG.\0Applied for this session. Storage is temporary or unavailable.\0Saved.\0"
+data DESKTOP_WORDS = "wallpaper/day.soft\0wallpaper/night.soft\0Desktop\0Background\0background\0Current background is \0Auto follows the light or dark theme.\0Choose a picture  (F)\0/pictures/\0idle-lock\0no\0yes\0Lock after inactivity\0Screen saver\0saver\010\0The timer locks this account. The preview only blanks the screen.\0This session has no password lock. The timer blanks the screen and leaves apps running.\0Preview blank screen  (P)\0preview\0Release any held keys or buttons and try again.\0S changes the delay. Move the mouse or press a key to wake.\0Could not save this change. Your previous choice is still in use.\0Could not open or save this picture. Your background is unchanged.\0Applied for this session. Storage is temporary or unavailable.\0Saved.\0picture-status\0loading\0fallback\0Opening picture...\0Picture unavailable. Showing Mist instead of \0Tab moves focus. Use arrows to change a choice and Enter to select.\0"
 fn desktop_word(i) { return tile_word(DESKTOP_WORDS, i) }
+fn desktop_cols(s) {
+    if s[S_W] >= 460 { return 5 }
+    if s[S_W] >= 280 { return 3 }
+    if s[S_W] >= 170 { return 2 }
+    return 1
+}
+fn desktop_keys(g, s) {
+    if g[G_EVENT] == E_DOWN { s[S_TAB] = 0 s[S_REVEAL] = 0 }
+    if key(g, K_TAB) {
+        if g[G_KEYS] & SHIFT {
+            if s[S_TAB] <= 1 { s[S_TAB] = 4 } else { s[S_TAB] = s[S_TAB] - 1 }
+        } else { s[S_TAB] = 1 + s[S_TAB] % 4 }
+        s[S_REVEAL] = 1
+    }
+    if key(g, K_ESC) { turn_to(g, s, V_LOOK) again(g) }
+}
+fn focus_desktop(g, s, b) {
+    if g[G_FOCUS] {
+        frame(g[G_C], inner(b, -3), tint(g, T_INK))
+        frame(g[G_C], inner(b, -4), tint(g, T_INK))
+    }
+    if s[S_REVEAL] {
+        s[S_REVEAL] = 0
+        if by(b) < 8 { s[S_ROLL] = larger(0, s[S_ROLL] + by(b) - 8) again(g) }
+        if by(b) + bh(b) + 8 > g[G_HIGH] { s[S_ROLL] = s[S_ROLL] + by(b) + bh(b) + 8 - g[G_HIGH] again(g) }
+    }
+}
+fn arrow_choice(g, i, n) {
+    if key(g, K_RIGHT) or key(g, K_DOWN) { return (i + 1) % n }
+    if key(g, K_LEFT) or key(g, K_UP) { return (i + n - 1) % n }
+    return -1
+}
+fn desktop_button(g, s, k, t) {
+    b = place(s, 210, 36)
+    if s[S_TAB] == k { focus_desktop(g, s, b) }
+    return button(g, b, t) or s[S_TAB] == k and (key(g, K_ENTER) or key(g, 57))
+}
+fn current_picture(g, s, bg, name) {
+    if bg == "" { return say(g, s, desktop_word(6)) }
+    if name == "" {
+        name = last_of(bg)
+        state = setting(desktop_word(26), "")
+        if state == desktop_word(27) { return say(g, s, desktop_word(29)) }
+        if state == desktop_word(28) { return said(g, s, join(desktop_word(30), name, "."), tint(g, T_INK)) }
+    }
+    say(g, s, join(desktop_word(5), name, "."))
+}
 fn desktop(g, s) {
+    desktop_keys(g, s)
     c = g[G_C]
     if kind(s[S_DAY]) != 3 {
         s[S_DAY] = sample_picture(desktop_word(0))
@@ -217,17 +281,19 @@ fn desktop(g, s) {
     bg = setting(desktop_word(4), "")
     take_ = nil
     chosen_ = ""
+    j = 0
     for i in 0 .. 5 {
         value = tile_word(BACK_VALUES, i)
-        if bg == value { chosen_ = tile_word(BACK_NAMES, i) }
+        if bg == value { chosen_ = tile_word(BACK_NAMES, i) j = i }
         if desktop_tile(g, s, i, bg == value) { take_ = value }
     }
-    gap(s, 104)
-    if chosen_ == "" { chosen_ = last_of(bg) }
-    t = join(desktop_word(5), chosen_, ".")
-    if bg == "" { t = desktop_word(6) }
-    say(g, s, t)
-    if button(g, place(s, 210, 36), desktop_word(7)) or key(g, 33) {
+    if s[S_TAB] == 1 {
+        j = arrow_choice(g, j, 5)
+        if j >= 0 { take_ = tile_word(BACK_VALUES, j) s[S_REVEAL] = 1 }
+    }
+    gap(s, 104 + 4 / desktop_cols(s) * 100)
+    current_picture(g, s, bg, chosen_)
+    if desktop_button(g, s, 2, desktop_word(7)) or key(g, 33) {
         take_ = ask(DESK | CHOOSE << 8, 0, desktop_word(8), nil)
         again(g)
     }
@@ -237,24 +303,41 @@ fn desktop(g, s) {
     gap(s, 16)
     saver_options(g, s)
 }
+fn delay_choice(g, s, active) {
+    cols = 6
+    if s[S_W] < 420 { cols = 3 }
+    if s[S_W] < 200 { cols = 2 }
+    b = place(s, 544, 6 / cols * 36)
+    if s[S_TAB] == 3 { focus_desktop(g, s, b) }
+    names = "Off\01 min\05 min\010 min\015 min\030 min\0"
+    if cols == 6 { return choice(g, b, names, active) }
+    w = bw(b) / cols
+    for i in 0 .. 6 {
+        r = box(X + i % cols * w, by(b) + i / cols * 36, w, 36)
+        if chosen(g, r, fitting(g[G_C], tile_word(names, i), w - 6), active == i) { return i }
+    }
+    return -1
+}
 fn saver_options(g, s) {
     locks = setting(desktop_word(9), desktop_word(10)) == desktop_word(11)
     if locks { label(g, s, desktop_word(12)) } else { label(g, s, desktop_word(13)) }
     delay = number(setting(desktop_word(14), desktop_word(15)))
     active = 3
     for i in 0 .. 6 { if delay == MINUTES[i] { active = i } }
-    v = choice(g, place(s, 544, 36), "Off\01 min\05 min\010 min\015 min\030 min\0", active)
+    v = delay_choice(g, s, active)
+    if s[S_TAB] == 3 and v < 0 { v = arrow_choice(g, active, 6) }
     if key(g, 31) { v = (active + 1) % 6 }
     if v >= 0 { apply_desktop(g, s, desktop_word(14), decimal(MINUTES[v])) }
     if locks { say(g, s, desktop_word(16)) }
     else { say(g, s, desktop_word(17)) }
-    if button(g, place(s, 210, 36), desktop_word(18)) or key(g, 25) {
+    if desktop_button(g, s, 4, desktop_word(18)) or key(g, 25) {
         r = ask(DESK | SET << 8, desktop_word(19), "", nil)
         s[S_SAYS] = ""
         if kind(r) != 1 or r != 1 { s[S_SAYS] = desktop_word(20) }
         again(g)
     }
     say(g, s, desktop_word(21))
+    say(g, s, desktop_word(31))
     if len(s[S_SAYS]) > 0 { said(g, s, s[S_SAYS], tint(g, T_SEA)) }
 }
 fn apply_desktop(g, s, name, v) {

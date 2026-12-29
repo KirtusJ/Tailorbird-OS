@@ -6,6 +6,7 @@ const S_SAYS = 2
 const S_FIND = 3        # what to look for
 const S_SEEKS = 4       # that line is shown
 const S_ASKS = 5        # it was changed: really close?
+const S_CHOICE = 6      # focused action in the unsaved changes prompt
 
 fn main(name) {
     g = ui("Mockingbird", 760, 540, 0)
@@ -28,6 +29,10 @@ fn main(name) {
         if step(g, EVER) { picture(g, s) } else {
             if not s[S_E][E_CHANGED] { return 0 }
             s[S_ASKS] = 1
+            s[S_CHOICE] = 2
+            # A press in the editor cannot activate a newly shown button.
+            g[G_ACTIVE] = 0
+            g[G_GRAB] = 0
             g[G_EVENT] = 0
             picture(g, s)
         }
@@ -46,11 +51,15 @@ fn titled(g, s) {
 fn picture(g, s) {
     e = s[S_E]
     was = e[E_CHANGED]
-    if s[S_ASKS] == 0 { if g[G_FIELD] == 0 { edit_keys(g, e) } orders(g, s, e) }
+    # An open prompt gets the whole event, including clicks on the toolbar.
+    event = g[G_EVENT]
+    if s[S_ASKS] { g[G_EVENT] = 0 }
+    else { if g[G_FIELD] == 0 { edit_keys(g, e) } orders(g, s, e) }
     blank(g, tint(g, T_FIELD))
     c = g[G_C]
     low = 0
     if s[S_SEEKS] or s[S_ASKS] { low = 48 }
+    if s[S_ASKS] and g[G_WIDE] < 640 { low = 76 if g[G_WIDE] < 490 { low = 152 } }
     editing(g, e, box(0, 50, g[G_WIDE], g[G_HIGH] - 50 - low))
     face(g, SANS | 14 << 8)
     fill(c, box(0, 0, g[G_WIDE], 44), tint(g, T_SHADE))
@@ -66,7 +75,8 @@ fn picture(g, s) {
     a = line_start(t, e[E_AT])
     p = join4("line ", decimal(count(t[0 : a], '\n') + 1), ", ", decimal(column(t, a, e[E_AT]) + 1))
     text(c, xy(g[G_WIDE] - 14 - width(c, p), 27), p, tint(g, T_FAINT))
-    if low { lower(g, s, box(0, g[G_HIGH] - 48, g[G_WIDE], 48)) }
+    g[G_EVENT] = event
+    if low { lower(g, s, box(0, g[G_HIGH] - low, g[G_WIDE], low)) }
     if e[E_CHANGED] != was { titled(g, s) }
     show(g)
 }
@@ -83,15 +93,40 @@ fn lower(g, s, r) {
     fill(c, r, tint(g, T_SHADE))
     fill(c, box(0, by(r), bw(r), 1), tint(g, T_LINE))
     y = by(r) + 9
-    if s[S_ASKS] {
-        left(c, box(14, y, 10, 30), "This text was changed.", tint(g, T_INK))
-        if main_button(g, box(190, y, 130, 30), "Save and close") { if save(g, s, 0) { s[S_ASKS] = 2 } else { s[S_ASKS] = 0 } again(g) }
-        if button(g, box(328, y, 150, 30), "Close without saving") { s[S_ASKS] = 2 }
-        if button(g, box(486, y, 90, 30), "Go on") { s[S_ASKS] = 0 again(g) }
-        return 0
-    }
+    if s[S_ASKS] { return confirm_close(g, s, r) }
     go = field(g, box(12, y - 1, 280, 32), s[S_FIND], "Find in this text")
     if button(g, box(300, y, 70, 30), "Next") or go { if not seek(s[S_E], line_text(s[S_FIND])) { s[S_SAYS] = "It is not in this text." } again(g) }
+}
+fn confirm_close(g, s, r) {
+    if key(g, K_TAB) { s[S_CHOICE] = (s[S_CHOICE] + 1 + (g[G_KEYS] & SHIFT)) % 3 }
+    c = g[G_C]
+    y = by(r) + 9
+    x = 160
+    if bh(r) > 48 { x = 10 y += 28 }
+    left(c, box(12, by(r) + 9, 10, 30), "Unsaved changes", tint(g, T_INK))
+    w = smaller(160, (bw(r) - x - 26) / 3)
+    action = -1
+    for i in 0 .. 3 {
+        b = box(x + (w + 8) * i, y, w, 30)
+        if bh(r) == 152 { b = box(10, y + i * 38, bw(r) - 20, 30) }
+        if i == 0 and main_button(g, b, "Save and close (Ctrl+S)") { action = i }
+        if i == 1 and button(g, b, "Close without saving") { action = i }
+        if i == 2 and button(g, b, "Keep editing (Esc)") { action = i }
+        if i == s[S_CHOICE] {
+            frame(c, inner(b, -3), tint(g, T_SEA))
+            if key(g, K_ENTER) or key(g, 156) { action = i }
+        }
+    }
+    if key(g, K_ESC) { action = 2 }
+    if chord(g, 's') { action = 0 }
+    if action < 0 { return 0 }
+    # Cancelling the chooser or a failed save leaves the document open.
+    s[S_ASKS] = 0
+    g[G_ACTIVE] = 0
+    g[G_GRAB] = 0
+    if action == 1 or (action == 0 and save(g, s, 0)) { s[S_ASKS] = 2 }
+    if s[S_ASKS] == 0 { ask(DESK | KEEP_OPEN << 8, nil, nil, nil) }
+    again(g)
 }
 fn save(g, s, other_) {
     n = path_(s)
