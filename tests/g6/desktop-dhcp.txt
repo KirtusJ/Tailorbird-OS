@@ -1,13 +1,19 @@
-use words
+use words, url
 # A fixed clock and a renewal ACK for the same test address and server on each run.
 # The address is already in use so no router or connection work is required.
 fn now() { return 10 }
 fn forget_router(s) {}
+fn forget_path(s) {}
+fn restart_address(s, t) {}
 fn over(s, c) {}
 fn dhcp_out(s, k) {}
 
 fn accepted(index) {
     s = list(48)
+    s[N_UP] = 1
+    s[N_MASK] = 0
+    s[N_WAY] = 0
+    s[N_NAMES] = 0
     s[N_MAC] = "ABCDEF"
     s[N_DHCPID] = 42
     s[N_SERVER] = 0xc0000201

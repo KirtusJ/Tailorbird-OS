@@ -70,11 +70,15 @@ def main():
           ("if n > 25 { return nil }", "reserve"),
           ("if n == 64 { return reply(m, 1) }", "waiters")])
 
+    # Pull only fields used by the current DHCP handler. Renewal no longer
+    # needs the previous-address slot once the network service tracks mode.
+    dhcp = select("programs/net", "dhcp_in only_plain")
+    old = " N_OLD" if "N_OLD" in dhcp else ""
     case("NW-05", "dhcp",
          select("lib/os", "", "SECOND")
-         + select("programs/net", "dhcp_in only_plain",
+         + dhcp + select("programs/net", "",
                   "N_MAC N_IP N_MASK N_WAY N_NAMES N_DHCP N_DHCPTIME N_DHCPID N_SERVER "
-                  "N_LEASE N_END N_SIGN N_OLD N_FIRST N_T REC FREE LISTENS"),
+                  "N_LEASE N_END N_SIGN N_UP N_FIRST N_T REC FREE LISTENS" + old),
          "valid byte1 byte2 byte3 byte4",
          [(" or get4b(d, 236) != 0x63825363", "byte1 byte2 byte3 byte4")])
 
