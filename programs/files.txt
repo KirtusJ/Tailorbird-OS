@@ -1515,6 +1515,19 @@ fn rename_one(s, i, b) {
 }
 
 # ---- /system: what the machine was started with. Nobody can change it.
+# A runnable part can share its name with a source folder (macaw, store,
+# taylor). Expose the folder once to FACTS and LIST in either catalogue
+# order. A direct read by part name still returns the original bytes.
+fn part_folder(p, n) {
+    i = 0
+    while p[i] != 0 {
+        e = find(p, 0, i)
+        k = i + len(n)
+        if e > k + 1 { if p[k] == '/' and p[i : k] == n { return 1 } }
+        i = e + 1
+    }
+    return 0
+}
 fn system(s, m, w, n) {
     if w == 2 or w == REMOVE or w == RENAME or w == FOLDER { return nil }
     p = s[S_PARTS]
@@ -1535,14 +1548,19 @@ fn system(s, m, w, n) {
         e = find(p, 0, i)
         l = p[i : e]
         i = e + 1
-        if w == FACTS and l == n { return about_part(l, 1) }
+        if w == FACTS and l == n {
+            if part_folder(p, n) { return about_part(n, A_FOLDER) }
+            return about_part(l, A_FILE)
+        }
         if len(n) > 0 { if len(l) <= len(n) + 1 { continue } if l[0 : len(n)] != n or l[len(n)] != '/' { continue } l = l[len(n) + 1 : len(l)] }
         found = 1
         if w == FACTS { return about_part(l, 2) }
         k = find(l, '/', 0)
         if k < len(l) { if not in_list(o[0 : at], l[0 : k]) { at = one_line(o, at, l[0 : k], A_FOLDER) } continue }
+        part_ = whole_part(n, l)
+        if part_folder(p, part_) { continue }
         at = one_line(o, at, l, A_FILE)
-        set8(o, at - len(l) - 16, host(5, 12, whole_part(n, l), 2))
+        set8(o, at - len(l) - 16, host(5, 12, part_, 2))
     }
     if not found { return nil }
     return o[0 : at]

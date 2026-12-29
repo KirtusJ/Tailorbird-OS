@@ -118,13 +118,18 @@ If a part of the system stops or hangs, such as the network, it is started again
 
 ## Change the system
 
-The whole system can be changed from within. Copy its sources, change them, and build:
+Use an independent backup and a disposable installation with room to spare. For example, use a 1 GiB or larger test disk and check that the profile has at least 40 MB free. A small profile may have space to save documents but too little for a source copy and a new EFI image.
+
+Terminal can rebuild the system with the approved kernel and hall. Copy the sources, make a small change to an application or Guide page and build. Stop if any step fails.
 
     cp /system /mine
     build /mine
+
+Only use a trusted EFI file you have just built and checked. The boot command checks storage and readback but does not authenticate the publisher.
+
     boot /new.efi
 
-Wait for boot to confirm success before restarting. An older startup disk may lack space for a safe update. Keep the working copy. A successful update retains the previous version. If the new one does not start, choose the file BEFORE.EFI in the menu of the firmware.
+Wait for confirmation before restarting. An older startup disk may lack room for a safe update. On a successful replacement the previous loader is retained as BEFORE.EFI. Select it from the firmware menu if the new loader fails. This restores a loader only. It cannot recover deleted documents or a lost password.
 
 ## What is missing
 

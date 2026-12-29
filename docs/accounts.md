@@ -1,8 +1,8 @@
 # Accounts and private files
 
-Use a **fresh installation on a spare drive** for private files. The local sign-in screen appears on the first boot from that installation. You can set up and sign in with the network disconnected.
+Use a **fresh installation on a separate blank virtual disk** to test private files. The local sign-in screen appears on the first boot from that installation. You can set up and sign in with the network disconnected.
 
-If you went straight to the desktop, you are using a live session. A live CD may hold files only in memory. A live stick may save them without encryption. Keep sensitive work off both. Installing over a disk replaces its previous contents. Back up first and disconnect drives you do not intend to select.
+If you went straight to the desktop, you are using a live session. A live CD may hold files only in memory. A live stick may save them without encryption. Keep sensitive work off both. The installer requires a separate zero-filled disk. It refuses existing data. Back up first and disconnect drives you do not intend to select.
 
 ## First boot
 
