@@ -1,0 +1,12 @@
+PASS package digests and compilation 11227 133286
+PASS bad 0 0 0
+PASS normal 1 120 Bread 2 120 1 1 2
+PASS read 0 2
+PASS draft Unsent 1 Bread
+PASS small 1 120 Bread 2 120 1 1 2
+PASS denied 2 Milk 0
+PASS conflict 2 Milk 1
+PASS limit 40 40 One more
+PASS read 1 0
+PASS read 1 0
+PASS read 1 0

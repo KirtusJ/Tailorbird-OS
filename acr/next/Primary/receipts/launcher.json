@@ -1,0 +1,97 @@
+{
+  "image_sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "samples": [
+    {
+      "edges": 0,
+      "wallpaper": "4c4e25401bb4d291c46041638b94b7b732afb52dafaaacf948ee9afcce0e81f4",
+      "after_ready_seconds": 1.07
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 2.16
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 3.66
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 4.73
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 5.81
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 6.9
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 7.99
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 9.07
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "after_ready_seconds": 10.15
+    }
+  ],
+  "snapshot": true,
+  "network_device": false,
+  "cpu": "max",
+  "cores": 2,
+  "ram_mib": 1024,
+  "disk": "virtio",
+  "accel": "tcg",
+  "checks": [
+    "QMP overlay verified",
+    "UEFI handoff",
+    "guest disk detected",
+    "isolated network",
+    "desktop ready"
+  ],
+  "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+  "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+  "qemu": {
+    "micro": 0,
+    "minor": 1,
+    "major": 11
+  },
+  "disk_identity": "virtio disk, 97 MiB",
+  "startup.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "6837d66a8aa9ce71fb20abf406592140b4690fac5f71a0015a7c41eae7bf3389",
+    "bytes": 699985
+  },
+  "desktop.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "06851184ff85c6a752e2df88b9a942907090d969ff258f4b1cb5b7045e18b02a",
+    "bytes": 697977
+  },
+  "launcher.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "75fb75110804a90e917bd5b2ce64891f6ee53684bbd4d75c4d59cc4fcc1107b5",
+    "bytes": 672426
+  },
+  "launcher_sample": {
+    "edges": 7335,
+    "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57"
+  },
+  "seconds": 17.344,
+  "qemu_exit": 0,
+  "base_image_unchanged": true
+}

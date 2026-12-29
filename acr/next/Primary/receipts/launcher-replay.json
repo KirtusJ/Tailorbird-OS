@@ -1,0 +1,113 @@
+{
+  "image_sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "samples": [
+    {
+      "edges": 0,
+      "wallpaper": "4c4e25401bb4d291c46041638b94b7b732afb52dafaaacf948ee9afcce0e81f4",
+      "menu": "49f8919c7085a94251a723d39c428ade1bc917bcee10fb7b172c09fbaed3c3d2",
+      "after_ready_seconds": 1.1
+    },
+    {
+      "edges": 0,
+      "wallpaper": "4c4e25401bb4d291c46041638b94b7b732afb52dafaaacf948ee9afcce0e81f4",
+      "menu": "49f8919c7085a94251a723d39c428ade1bc917bcee10fb7b172c09fbaed3c3d2",
+      "after_ready_seconds": 2.17
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 3.46
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 4.59
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 5.67
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 6.74
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 7.83
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 8.91
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 9.98
+    },
+    {
+      "edges": 7335,
+      "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+      "menu": "d54e335611792a7d6197bb8aafda47da5d5072c1c6ea5a8752cb028fcc5b24e2",
+      "after_ready_seconds": 11.06
+    }
+  ],
+  "snapshot": true,
+  "network_device": false,
+  "cpu": "max",
+  "cores": 2,
+  "ram_mib": 1024,
+  "disk": "virtio",
+  "accel": "tcg",
+  "checks": [
+    "QMP overlay verified",
+    "UEFI handoff",
+    "guest disk detected",
+    "isolated network",
+    "desktop ready"
+  ],
+  "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+  "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+  "qemu": {
+    "micro": 0,
+    "minor": 1,
+    "major": 11
+  },
+  "disk_identity": "virtio disk, 97 MiB",
+  "startup.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "bfc0f211ae7f797248c7cb8dc9bd0e4965846dc151c053b639b3dc30c5c66f1b",
+    "bytes": 202275
+  },
+  "desktop.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "c7bf52addcb7f0219e82ed3392f8a3e3decadd99f33168f858b48110ecf388ff",
+    "bytes": 697851
+  },
+  "launcher.png": {
+    "width": 1280,
+    "height": 800,
+    "sha256": "4b21ba663c631b6ad6a04dc77726f54914a06b102d4802355480e039d47627c7",
+    "bytes": 672272
+  },
+  "launcher_sample": {
+    "edges": 7335,
+    "wallpaper": "95815574a0e35451f6b9bb3ded36f38cc6642b1dcad0549e2f5d7100dd329d57",
+    "menu": "2cd047437f80533c492578783ed038be87663efb6d35a38b4f1ac12acb4c42e2"
+  },
+  "seconds": 18.928,
+  "qemu_exit": 0,
+  "base_image_unchanged": true
+}

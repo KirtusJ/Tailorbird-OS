@@ -1,0 +1,5 @@
+CLOSE-O-29. The overclaim is that Shop can recover an interrupted network install. Terminal fetched the files, but the isolated recovery runs used bundled installs, and Shop has no network worker.
+
+Accept the scoped results: the next branch matched 11 pinned files (20,525 bytes), reproduced three binaries with the host compiler, and rejected 35 negative controls. QEMU confirmed exact FAT readback for the index and three Tally files fetched by Terminal over HTTPS. The retry and DHCP passes were targeted; the PNG shows only the startup wallpaper. 2.0.0 is unchanged.
+
+Decisive experiment: once Shop has a network worker, interrupt a Shop download in QEMU, restore connectivity, and verify Shop recovers to an exact install without bundled fallback.

@@ -1,0 +1,7 @@
+CLOSE-A-29
+
+**Overclaim challenged:** Claiming end-to-end app and user-control readiness is unsupported. Shop has no network worker yet, recovery only used bundled installs, and chat and DHCP only passed targeted runs with retries rather than normal user flows.
+
+**Accepted:** 2.0.0 is unchanged. The next branch verified 11 pinned GitHub files (20,525 bytes), reproduced 3 binaries with the host compiler, and rejected 35 negative controls. A QEMU guest completed Terminal HTTPS get for the index and three Tally files with exact FAT readback, and a fresh main README PNG confirms stable stock wallpaper after startup.
+
+**Decisive next experiment:** Add a Shop network worker and run an unretried, user-driven QEMU flow—DHCP boot, Shop download, and chat—plus live partial-receipt recovery without bundled installs.

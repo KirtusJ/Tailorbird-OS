@@ -1,0 +1,43 @@
+{
+  "sha": "c93619dda8752b6dc73356e0621f72eb861a9380",
+  "utc": "2026-12-29T23:43:40.740709+00:00",
+  "image": "ed65789437725ac1456e34842c095b26c47b119b9d6e3c42a4478eecf3354cb2",
+  "script": "9a7e334dfc4138593e8aea5b46272c2d64eebc8f09fc27281661eaa4e696bc1a",
+  "mode": "nvme",
+  "selected": [
+    "an_answer"
+  ],
+  "firmware": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+  "checks": [
+    "QMP-confirmed writable snapshot of console.img",
+    "wired link down before boot"
+  ],
+  "events": [
+    [
+      "console ready",
+      true,
+      5.34
+    ],
+    [
+      "link restored",
+      true,
+      6.6
+    ]
+  ],
+  "qemu": {
+    "micro": 0,
+    "minor": 1,
+    "major": 11
+  },
+  "seconds": 45.454,
+  "qemu_exit": 1,
+  "passed": false,
+  "error": "'stream'",
+  "ended": "2026-12-29T23:44:26.713257+00:00",
+  "image_unchanged": true,
+  "script_unchanged": true,
+  "disk 0:": "disk 0: QEMU NVMe Ctrl, 97 MiB",
+  "network address ": "network address 10.0.2.15",
+  "console ready": "console ready after 5058 ms",
+  "observed": "Console, first request, no answer, lease, then KeyError on stream. Original tests with only the stand-in listener restricted to loopback."
+}

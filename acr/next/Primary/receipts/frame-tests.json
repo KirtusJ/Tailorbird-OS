@@ -1,0 +1,36 @@
+{
+  "origin_main": "8af82692479d54d6aa11be3a46fb4cc280439885",
+  "old": "c93619dda8752b6dc73356e0621f72eb861a9380",
+  "checks": [
+    {
+      "label": "origin/main",
+      "sha256": "75fb75110804a90e917bd5b2ce64891f6ee53684bbd4d75c4d59cc4fcc1107b5",
+      "exit": 0,
+      "message": "edges=7335 full_stock_wallpaper=True open_stock_launcher=True"
+    },
+    {
+      "label": "origin/main with original receipt",
+      "sha256": "75fb75110804a90e917bd5b2ce64891f6ee53684bbd4d75c4d59cc4fcc1107b5",
+      "exit": 0,
+      "message": "edges=7335 full_stock_wallpaper=True open_stock_launcher=True"
+    },
+    {
+      "label": "previous preview",
+      "sha256": "285a9c6bc9c287474a17a1f26e02c1a7966d5d4a0f277e0cac7fd82a87213964",
+      "exit": 1,
+      "message": "edges=0 full_stock_wallpaper=False open_stock_launcher=True\r\nFAIL: expected the fully decoded wallpaper and open Tailorbird 2.0.0 launcher"
+    },
+    {
+      "label": "desktop without menu",
+      "sha256": "06851184ff85c6a752e2df88b9a942907090d969ff258f4b1cb5b7045e18b02a",
+      "exit": 1,
+      "message": "edges=7335 full_stock_wallpaper=True open_stock_launcher=False\r\nFAIL: expected the fully decoded wallpaper and open Tailorbird 2.0.0 launcher"
+    },
+    {
+      "label": "mismatched receipt",
+      "sha256": "285a9c6bc9c287474a17a1f26e02c1a7966d5d4a0f277e0cac7fd82a87213964",
+      "exit": 1,
+      "message": "FAIL: PNG differs from the raw QEMU capture in the receipt"
+    }
+  ]
+}

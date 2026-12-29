@@ -1,0 +1,152 @@
+{
+  "source": "c93619dda8752b6dc73356e0621f72eb861a9380",
+  "candidate_sha256": "31d67e1e3632122165c4eccae8d2660da051f6925bd58195dd9c63d80e3ced48",
+  "image": {
+    "sha": "c93619dda8752b6dc73356e0621f72eb861a9380",
+    "image": "ed65789437725ac1456e34842c095b26c47b119b9d6e3c42a4478eecf3354cb2",
+    "bytes": 101732352,
+    "parts": 300,
+    "manifest": "2ee594801ac44227f9aca395585af1f221b388372d5be8d3d3c17b5aaf4f3606",
+    "inputs": {
+      "kernel.canary": "cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd",
+      "hall.humboldt": "9127dc663e74ad7f537c1aff138b17e83e6b0c9bee12a94e5e71602abf032479",
+      "tests/talk.py": "67ea7af22628180e4cc25143e72b56b976c8a605575f56af97602427dd2f94fb",
+      "tests/console/models": "d6844e75d20304850cc69f654b6e39a77224a19ec4c446b16a1282a6644f4fdd",
+      "tests/console/start": "eb0b8cca2931c66961a090aefc2fa8a15f064957937f8b3f1041c9d8f71d6be2"
+    },
+    "checks": [
+      "Every file equals archive input or reviewed build artifact",
+      "Every program has HB03 and a translation",
+      "Both model URLs use the QEMU loopback gateway only"
+    ]
+  },
+  "tested": [
+    "an_answer",
+    "kind_by_another_name",
+    "the_official_sdk"
+  ],
+  "runner": "run_delayed.py",
+  "loopback_only_sdk_adapter": "fff0fb2965cc37ca3fa9c250e53e0149119efe911b5cffe6d78b2c1e583615f2",
+  "results": {
+    "usb": {
+      "receipt": {
+        "sha": "c93619dda8752b6dc73356e0621f72eb861a9380",
+        "utc": "2026-12-29T23:43:14.136138+00:00",
+        "image": "ed65789437725ac1456e34842c095b26c47b119b9d6e3c42a4478eecf3354cb2",
+        "script": "31d67e1e3632122165c4eccae8d2660da051f6925bd58195dd9c63d80e3ced48",
+        "mode": "usb",
+        "selected": [
+          "an_answer",
+          "kind_by_another_name",
+          "the_official_sdk"
+        ],
+        "firmware": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+        "checks": [
+          "QMP-confirmed writable snapshot of console.img",
+          "wired link down before boot"
+        ],
+        "events": [
+          [
+            "console ready",
+            true,
+            9.42
+          ],
+          [
+            "link restored",
+            true,
+            10.68
+          ],
+          [
+            "network address 10\\.0\\.2\\.\\d+\\r?\\n",
+            true,
+            10.93
+          ]
+        ],
+        "qemu": {
+          "micro": 0,
+          "minor": 1,
+          "major": 11
+        },
+        "seconds": 19.742,
+        "qemu_exit": 0,
+        "passed": true,
+        "ended": "2026-12-29T23:43:34.897716+00:00",
+        "image_unchanged": true,
+        "script_unchanged": true,
+        "disk 0:": "disk 0: QEMU USB HARDDRIVE, 97 MiB",
+        "network address ": "network address 10.0.2.15",
+        "console ready": "console ready after 8887 ms"
+      },
+      "console": [
+        "waited for console ready [True, 9.42]",
+        "waited for network address 10\\.0\\.2\\.\\d+\\r?\\n [True, 10.93]",
+        "good  an answer 0.8 s",
+        "good  kind by another name 2.1 s",
+        "good  the official sdk 5.8 s",
+        "parts that stopped: []",
+        "0 wrong"
+      ],
+      "serial_sha256": "57c048ba81a516f140802cd045dd2e3614e30b219c04fcaa5eb6e4cf314b6837"
+    },
+    "nvme": {
+      "receipt": {
+        "sha": "c93619dda8752b6dc73356e0621f72eb861a9380",
+        "utc": "2026-12-29T23:42:55.434953+00:00",
+        "image": "ed65789437725ac1456e34842c095b26c47b119b9d6e3c42a4478eecf3354cb2",
+        "script": "31d67e1e3632122165c4eccae8d2660da051f6925bd58195dd9c63d80e3ced48",
+        "mode": "nvme",
+        "selected": [
+          "an_answer",
+          "kind_by_another_name",
+          "the_official_sdk"
+        ],
+        "firmware": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+        "checks": [
+          "QMP-confirmed writable snapshot of console.img",
+          "wired link down before boot"
+        ],
+        "events": [
+          [
+            "console ready",
+            true,
+            6.79
+          ],
+          [
+            "link restored",
+            true,
+            8.05
+          ],
+          [
+            "network address 10\\.0\\.2\\.\\d+\\r?\\n",
+            true,
+            8.2
+          ]
+        ],
+        "qemu": {
+          "micro": 0,
+          "minor": 1,
+          "major": 11
+        },
+        "seconds": 16.906,
+        "qemu_exit": 0,
+        "passed": true,
+        "ended": "2026-12-29T23:43:13.117306+00:00",
+        "image_unchanged": true,
+        "script_unchanged": true,
+        "disk 0:": "disk 0: QEMU NVMe Ctrl, 97 MiB",
+        "network address ": "network address 10.0.2.15",
+        "console ready": "console ready after 6343 ms"
+      },
+      "console": [
+        "waited for console ready [True, 6.79]",
+        "waited for network address 10\\.0\\.2\\.\\d+\\r?\\n [True, 8.2]",
+        "good  an answer 1.0 s",
+        "good  kind by another name 2.4 s",
+        "good  the official sdk 5.2 s",
+        "parts that stopped: []",
+        "0 wrong"
+      ],
+      "serial_sha256": "2ea556a0a7738f785911df66f2d50a9f925f3cc4d370151c2b116db961d89121"
+    }
+  }
+}

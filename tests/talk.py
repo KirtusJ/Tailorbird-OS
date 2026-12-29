@@ -10,9 +10,12 @@ class W(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def do_GET(s): b = b'the tide is high at 14:05\n'; s.send_response(200); s.send_header('Content-Type', 'text/plain'); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
     def do_POST(s): posts.append((s.path, s.rfile.read(int(s.headers['Content-Length'])))); b = b'taken'; s.send_response(200); s.send_header('Content-Type', 'text/plain'); s.send_header('Content-Length', '5'); s.end_headers(); s.wfile.write(b)
-for port, h in ((8080, M.H), (8081, W), (8082, P.H)): threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0', port), h).serve_forever, daemon=True).start()
+for port, h in ((8080, M.H), (8081, W), (8082, P.H)): threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', port), h).serve_forever, daemon=True).start()
 v = VM(disk(image, os.environ.get('DISK', 'virtio')), name='talk')
 if not v.until('console ready', 90): sys.exit('it did not start')
+# The console can accept commands before the QEMU NIC has a DHCP lease.
+if not v.until(r'network address 10\.0\.2\.\d+\r?\n', 90):
+    sys.exit('No QEMU guest network address before Conversations\n' + v.log()[-800:])
 v.connect()
 def piece(kind, title, text, about='what it is'): return f'KIND: {kind}\nTITLE: {title}\nABOUT: {about}\n```\n{text}\n```\n'
 class Talk:
@@ -31,7 +34,10 @@ class Talk:
     def asks(t, r, wait=40): return t.see(r + r'[\s\S]*?yes, no, or all.*\n', wait)      # a whole question of the checkweighman
     def check(t, c, w): c or t.fail(w)
     def file(t, p): t.say('read ' + p); t.see(re.escape('> read ' + p) + r'\n', 5); time.sleep(.4); return re.sub(r'^trial: .*\n|^\| .*\n', '', t.log(), flags=re.M)
-def Q(i): return M.asked[i] if i < len(M.asked) else ('', {}, {'messages': [{'role': 'user', 'content': ''}], 'system': ''})
+def Q(i):
+    if i >= len(M.asked):
+        raise AssertionError(f'Expected model request {i + 1}, received {len(M.asked)}')
+    return M.asked[i]
 def talks(q): return [m['content'] for m in q[2]['messages'] if m['role'] == 'user']
 def system(q): return q[2].get('system') or q[2]['messages'][0]['content']
 ALL = []
@@ -41,7 +47,7 @@ def case(f): ALL.append(f); return f
 def an_answer(t=None):
     for model in ('home', 'claude'):
         t = Talk('an answer, ' + model, ['The capital of Yukon is Whitehorse.\n'], model); t.say('what is the capital of Yukon?'); t.see(r'^The capital of Yukon is Whitehorse'); p, h, b = Q(0)
-        t.check(p.endswith('messages') == (model == 'claude'), p); t.check(b['stream'] and 'Humboldt' in system(Q(0)), 'what it was told'); t.check(not re.search('taylor|hard hat', json.dumps(b), re.I), 'it was told who to be')
+        t.check(p.endswith('messages') == (model == 'claude'), p); t.check(b.get('stream') is True and 'Humboldt' in system(Q(0)), 'what it was told'); t.check(not re.search('taylor|hard hat', json.dumps(b), re.I), 'it was told who to be')
         t.say('and of Nunavut?'); t.see(r'^The capital'); t.check('Whitehorse' in talks(Q(1))[0] and 'capital of Yukon?' in talks(Q(1))[0], 'what was said before did not go along')
 @case
 def a_text(t=None):
@@ -169,7 +175,11 @@ def kind_by_another_name(t=None):
     for w, want in (('cake', 0), ('list', 1), ('Shopping list', 1), ('Letter', 1), ('CSV', 1)):
         t = Talk('a kind called ' + w, [piece(w, 'Breakfast', '- Bread\n- Milk'), 'I leave it.\n']); t.say('a list for breakfast')
         if want: t.asks('Put '); t.check(len(M.asked) == 1, f'asked {len(M.asked)} times'); t.say('no'); t.see('^! ')
-        else: t.see('KIND has to be one of')
+        else:
+            t.see('KIND has to be one of')
+            # The retry uses the next fixture. Finish it before Talk resets the server.
+            t.see(r'^I leave it\.')
+            t.check(len(M.asked) == 2, f'asked {len(M.asked)} times')
 @case
 def kinds_of_answers(t=None):
     for n, want in (('fails', 'it did not work: the harbour is closed'), ('asks', 'wants something answered'), ('shapes', 'inside'), ('only.data', '4.5'), ('nothing', 'no tool with this name'), ('bad_twice', 'describes this tool wrongly')): t, r = tool_talk('new', f'call new {n} {{}}'); t.check(want in r, r)

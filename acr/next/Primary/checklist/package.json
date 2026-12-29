@@ -1,0 +1,4 @@
+{"index":1,"name":"checklist","title":"Checklist","version":"1.0","kind":"app","about":"Track tasks and tick them off","more":"Add up to 40 tasks. Select a row, then press Space to check it or Enter to edit. Undo the last saved change. Your list stays in your own folder.","rights":"own","memory":64,"program":"main.txt","icon":"app.icon","by":"Tailorbird","licence":"Not specified","files":[
+  {"path":"main.txt","size":13676,"sha256":"3939bdc67019b122454111ebf8d59626332566a230bf3d20e5d008b3e89689f8"},
+  {"path":"app.icon","size":894,"sha256":"a85fb2aded1837ac35b54a443807921ff235d4cd23612750a71e778337027347"}
+]}

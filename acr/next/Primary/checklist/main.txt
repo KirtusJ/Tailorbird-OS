@@ -1,0 +1,375 @@
+# Checklist. One private, readable list. Each accepted change is read back.
+use os, gui, words, files
+data PATH_ = "checklist.txt"
+data HEAD_ = "# Checklist\n"
+const CAP = 40
+const MAX_TEXT = 88
+const DOC = 0          # last verified file, "" before first create
+const ROWS = 1
+const N = 2
+const PICK = 3
+const TOP = 4
+const DRAFT = 5
+const EDITING = 6      # a separate field, never clobbers a pending addition
+const PREV = 7
+const OLD_PICK = 8
+const BLOCKED = 9
+const NOTE = 10
+const TEMP = 11
+const ASKING = 12      # 1 remove, 2 close with a draft, 3 leave
+const REVEAL = 13
+
+fn main() {
+    g = ui("Checklist", 464, 452, FIXED)
+    s = start_list(g)
+    loop {
+        if not step(g, EVER) {
+            if not unsent(s) { return 0 }
+            prompt(g, s, 2)
+        }
+        checklist_frame(g, s)
+        if s[ASKING] == 3 { return 0 }
+    }
+}
+fn start_list(g) {
+    s = list(14)
+    s[ROWS] = list(CAP)
+    s[N] = 0 s[PICK] = -1 s[TOP] = 0 s[ASKING] = 0
+    s[DRAFT] = line_of("", MAX_TEXT)
+    g[G_FIELD] = s[DRAFT]
+    s[TEMP] = 0 s[REVEAL] = 1
+    reload_list(s)
+    return s
+}
+fn editing(s) { return kind(s[EDITING]) == 3 }
+fn field_of(s) { if editing(s) { return s[EDITING] } return s[DRAFT] }
+fn label_of(s, i) { a = s[ROWS][i] return a[6 : len(a)] }
+fn unsent(s) {
+    if s[DRAFT][L_LONG] > 0 { return 1 }
+    return editing(s) and line_text(s[EDITING]) != label_of(s, s[PICK])
+}
+fn good_text(a) {
+    if len(a) < 1 or len(a) > MAX_TEXT or trim(a) != a { return 0 }
+    i = 0
+    while i < len(a) {
+        u = character(a, i)
+        v = u & 0xffffffff
+        n = u >> 32
+        if v < 32 or v >= 127 and v < 160 or v >= 0xd800 and v <= 0xdfff or v > 0x10ffff { return 0 }
+        if utf8(v) != a[i : i + n] { return 0 }
+        i += n
+    }
+    return 1
+}
+# Only a complete successful directory reply can establish first use.
+fn snapshot() {
+    d = read(PATH_)
+    if kind(d) == 2 { if len(d) == 0 { return nil } return d }
+    l = ask(FILES | LIST << 8, "", nil, nil)
+    if kind(l) != 2 { return nil }
+    i = 0
+    while i < len(l) {
+        if len(l) - i < 19 or after(l, i) > len(l) or get2(l, i) == 0 { return nil }
+        if name_in(l, i) == PATH_ { return nil }
+        i = after(l, i)
+    }
+    return ""
+}
+fn decode_list(d) {
+    if kind(d) != 2 { return nil }
+    a = list(CAP)
+    if d == "" { return a }
+    if not starts(d, HEAD_) or len(d) > len(HEAD_) + CAP * (MAX_TEXT + 7) { return nil }
+    at = len(HEAD_)
+    n = 0
+    while at < len(d) {
+        e = find(d, '\n', at)
+        if n == CAP or e == len(d) { return nil }
+        row = d[at : e]
+        if not starts(row, "- [ ] ") and not starts(row, "- [x] ") { return nil }
+        if not good_text(row[6 : len(row)]) { return nil }
+        a[n] = row n += 1 at = e + 1
+    }
+    return a
+}
+fn accept(s, d, a, pick) {
+    s[REVEAL] = 1 s[DOC] = d s[ROWS] = a s[BLOCKED] = 0 s[NOTE] = ""
+    n = 0
+    while n < CAP and kind(a[n]) == 2 { n += 1 }
+    s[N] = n s[PICK] = smaller(n - 1, larger(0, pick))
+}
+fn block_save(s, message) { s[NOTE] = message s[BLOCKED] = 1 s[PREV] = nil return 0 }
+fn disk_okay(s) {
+    b = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(b) != 2 or len(b) < 17 { return block_save(s, "Cannot check storage. Try Reload.") }
+    s[TEMP] = b[16] == 0 or b[16] == 4
+    if s[TEMP] or b[16] == 1 { return 1 }
+    return block_save(s, "Storage unavailable. Try Reload.")
+}
+fn reload_list(s) {
+    d = snapshot()
+    a = decode_list(d)
+    if kind(a) != 3 { return block_save(s, "Cannot read the list. Check the file.") }
+    if editing(s) and d != s[DOC] { return block_save(s, "List changed. Copy edit, cancel, reload.") }
+    s[PREV] = nil
+    accept(s, d, a, s[PICK])
+    return disk_okay(s)
+}
+fn matches(s) {
+    if s[BLOCKED] or not disk_okay(s) { return 0 }
+    d = snapshot()
+    if kind(d) != 2 { return block_save(s, "Read failed. Try Reload.") }
+    if d != s[DOC] { return block_save(s, "List changed elsewhere. Reload first.") }
+    return 1
+}
+fn commit_list(s, d, pick, undo) {
+    a = decode_list(d)
+    if kind(a) != 3 or not matches(s) { return 0 }
+    old = s[DOC]
+    if old == "" { ok = ask(FILES | CREATE_ONLY << 8, PATH_, d, nil) == 1 }
+    else { ok = is_saved(PATH_, d) }
+    if not ok { s[NOTE] = "Save failed. Check free space." return 0 }
+    if read(PATH_) != d { return block_save(s, "Save unconfirmed. Reload and check.") }
+    if old == "" { old = HEAD_ }
+    s[PREV] = old s[OLD_PICK] = s[PICK]
+    if undo { s[PREV] = nil }
+    accept(s, d, a, pick)
+    return 1
+}
+# Replace one row, omit it for removal, or append at the end.
+fn replace_row(s, i, row) {
+    d = HEAD_
+    for j in 0 .. s[N] + 1 {
+        if j == i { if kind(row) == 2 { d = join(d, row, "\n") } }
+        else if j < s[N] { d = join(d, s[ROWS][j], "\n") }
+    }
+    return commit_list(s, d, i, 0)
+}
+fn flip(s, i) {
+    row = copied(s[ROWS][i])
+    if row[3] == 'x' { row[3] = ' ' } else { row[3] = 'x' }
+    return replace_row(s, i, row)
+}
+fn undo_last(s) {
+    if not editing(s) and kind(s[PREV]) == 2 { return commit_list(s, s[PREV], s[OLD_PICK], 1) }
+    return 0
+}
+fn begin_edit(g, s) {
+    if s[PICK] < 0 or s[BLOCKED] or editing(s) { return 0 }
+    s[EDITING] = line_of(label_of(s, s[PICK]), MAX_TEXT)
+    g[G_FIELD] = s[EDITING]
+}
+fn end_edit(g, s) { s[EDITING] = nil g[G_FIELD] = s[DRAFT] }
+fn submit(g, s) {
+    a = trim(line_text(field_of(s)))
+    if not good_text(a) { s[NOTE] = "Enter one line of text." return 0 }
+    if editing(s) {
+        i = s[PICK]
+        if a != label_of(s, i) and not replace_row(s, i, join(s[ROWS][i][0 : 6], a)) { return 0 }
+        end_edit(g, s)
+    } else {
+        if s[N] == CAP { s[NOTE] = "List full. Remove a task to add one." return 0 }
+        if not replace_row(s, s[N], join("- [ ] ", a)) { return 0 }
+        line_set(s[DRAFT], "")
+        g[G_FIELD] = s[DRAFT]
+    }
+    return 1
+}
+
+fn prompt(g, s, mode) {
+    s[ASKING] = mode g[G_ACTIVE] = 0 g[G_GRAB] = 0 g[G_EVENT] = 0 again(g)
+}
+fn choose_row(g, s, i) {
+    if s[N] == 0 { return 0 }
+    s[PICK] = larger(0, smaller(s[N] - 1, i))
+    g[G_FIELD] = 0
+    s[REVEAL] = 1
+}
+fn input_keys(g, s) {
+    if g[G_EVENT] != E_KEY { return 0 }
+    if g[G_KEYS] & (SUPER | ALT) { g[G_EVENT] = 0 return 0 }
+    if g[G_KEYS] == CTRL and chord(g, 'r') { reload_list(s) }
+    else if g[G_KEYS] == CTRL and chord(g, 'z') and not editing(s) {
+        if g[G_FIELD] == 0 or s[DRAFT][L_LONG] == 0 { undo_last(s) }
+    } else if key(g, K_ESC) { end_edit(g, s) }
+    else if key(g, K_TAB) and not editing(s) {
+        if g[G_FIELD] == 0 { g[G_FIELD] = s[DRAFT] }
+        else { choose_row(g, s, s[PICK]) }
+    } else if (key(g, K_DOWN) or key(g, K_UP)) and not editing(s) {
+        i = s[PICK]
+        if g[G_FIELD] == 0 { i += key(g, K_DOWN) * 2 - 1 }
+        choose_row(g, s, i)
+    } else if g[G_KEYS] == 0 and (key(g, K_ENTER) or key(g, 156)) {
+        if g[G_FIELD] == 0 { begin_edit(g, s) } else { submit(g, s) }
+    } else if g[G_FIELD] == 0 and g[G_KEYS] == 0 and s[PICK] >= 0 {
+        if key(g, K_HOME) { choose_row(g, s, 0) }
+        if key(g, K_END) { choose_row(g, s, s[N] - 1) }
+        if g[G_CHAR] == ' ' { flip(s, s[PICK]) }
+        if key(g, K_DELETE) and not s[BLOCKED] { prompt(g, s, 1) }
+    } else {
+        f = field_of(s)
+        left_ = f[L_AT] - f[L_FROM]
+        if left_ < 0 { left_ = 0 - left_ }
+        room = MAX_TEXT - f[L_LONG] + left_
+        if chord(g, 'v') {
+            t = ask(SCREEN | PASTE << 8, nil, nil, nil)
+            if kind(t) == 2 and len(t) <= room and good_text(trim(t)) and trim(t) == t { line_put(f, t) }
+            else if not s[BLOCKED] { s[NOTE] = "Paste one short line without outer spaces." }
+        } else if g[G_KEYS] & CTRL == 0 and g[G_CHAR] >= 32 and len(utf8(g[G_CHAR])) > room {
+            if not s[BLOCKED] { s[NOTE] = "Task too long. Limit is 88 bytes." }
+        } else {
+            if not s[BLOCKED] { s[NOTE] = "" }
+            return 0
+        }
+    }
+    g[G_EVENT] = 0
+    s[REVEAL] = 1
+}
+fn check_mark(g, x, y, done) {
+    c = g[G_C]
+    b = box(x, y, 20, 20)
+    if not done { plate(c, b, tint(g, T_FAINT) | tint(g, T_FIELD) << 32, 6) return 0 }
+    pill(c, b, tint(g, T_SEA), 6)
+    ink = tint(g, T_ONSEA) | 36 << 32
+    x *= 16 y *= 16
+    stroke(c, at16(x + 78, y + 162), at16(x + 139, y + 221), ink)
+    stroke(c, at16(x + 139, y + 221), at16(x + 247, y + 99), ink)
+}
+fn heading(g, s, w) {
+    c = g[G_C]
+    done = 0
+    total = s[N]
+    for i in 0 .. total { if s[ROWS][i][3] == 'x' { done += 1 } }
+    label = join(decimal(s[N] - done), " left")
+    if s[N] == 0 { label = "My tasks" }
+    else if done == s[N] { label = "All done" }
+    face(g, BOLD | 21 << 8)
+    left(c, box(16, 7, 110, 32), label, tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    if s[N] > 0 and w >= 300 {
+        left(c, box(120, 9, 120, 32), join(decimal(done), " of ", decimal(s[N]), " done"), tint(g, T_FAINT))
+    }
+    if s[BLOCKED] {
+        if button(g, box(w - 96, 7, 80, 32), "Reload") { reload_list(s) again(g) }
+    } else if not editing(s) and kind(s[PREV]) == 2 {
+        if link(g, box(w - 96, 7, 80, 32), "Undo") { undo_last(s) again(g) }
+    }
+    pill(c, box(16, 45, w - 32, 5), tint(g, T_LINE), 2)
+    if done > 0 { pill(c, box(16, 45, (w - 32) * done / total, 5), tint(g, T_SEA), 2) }
+}
+fn add_line(g, s, w) {
+    text = "New task"
+    action = "Add"
+    room = w - 115
+    if editing(s) {
+        text = "Edit task" action = "Save" room -= 71
+        if link(g, box(w - 163, 63, 67, 36), "Cancel") { end_edit(g, s) again(g) return 0 }
+    }
+    field(g, box(16, 63, room, 36), field_of(s), text)
+    if main_button(g, box(w - 90, 63, 74, 36), action) { submit(g, s) again(g) }
+}
+fn draw_row(g, s, i, b) {
+    c = g[G_C]
+    y = by(b)
+    x = bx(b)
+    w = bw(b)
+    active = i == s[PICK]
+    done = s[ROWS][i][3] == 'x'
+    if hot(g, b) { pill(c, b, tint(g, T_SHADE), 7) }
+    if active {
+        pill(c, b, tint(g, T_CHOSEN), 7)
+        if g[G_FIELD] == 0 { pill(c, box(x, y + 5, 3, 26), tint(g, T_SEA), 1) }
+    }
+    check_mark(g, x + 10, y + 8, done)
+    right = x + w - 9
+    if active and not editing(s) and not s[BLOCKED] {
+        face(g, SANS | 13 << 8)
+        right = x + w - 111
+        if link(g, box(right + 4, y + 2, 43, 32), "Edit") { begin_edit(g, s) again(g) return 0 }
+        if link(g, box(right + 48, y + 2, 61, 32), "Delete") { prompt(g, s, 1) return 0 }
+    }
+    face(g, SANS | 15 << 8)
+    t = fitting(c, label_of(s, i), right - x - 39)
+    colour = tint(g, T_INK)
+    if done { colour = tint(g, T_FAINT) }
+    left(c, box(x + 39, y, w, 36), t, colour)
+    if done { fill(c, box(x + 39, y + 18, width(c, t), 1), colour) }
+    if editing(s) { return 0 }
+    if clicked(g, box(x, y, 36, 36)) { choose_row(g, s, i) flip(s, i) again(g) }
+    else if clicked(g, box(x + 36, y, right - x - 36, 36)) { choose_row(g, s, i) again(g) }
+}
+fn rows_view(g, s, w, h) {
+    c = g[G_C]
+    seen = larger(1, (h - 150) / 39)
+    b = box(12, 111, w - 24, seen * 39)
+    if s[N] == 0 {
+        face(g, BOLD | 17 << 8)
+        y = 111 + (bh(b) - 48) / 2
+        t = "What needs doing?"
+        if s[BLOCKED] { t = "List unavailable" }
+        centred(c, box(12, y, w - 24, 24), t, tint(g, T_INK))
+        face(g, SANS | 14 << 8)
+        if not s[BLOCKED] { centred(c, box(12, y + 26, w - 24, 22), "Type a task above and press Enter.", tint(g, T_FAINT)) }
+        return 0
+    }
+    if s[REVEAL] == 1 {
+        if s[TOP] > s[PICK] { s[TOP] = s[PICK] }
+        if s[TOP] + seen <= s[PICK] { s[TOP] = s[PICK] + 1 - seen }
+        s[REVEAL] = 0
+    }
+    s[TOP] = scroll(g, b, s[TOP] + wheel(g, b), s[N] | seen << 32)
+    wide = bw(b)
+    if s[N] > seen { wide -= 12 }
+    for j in 0 .. seen {
+        i = s[TOP] + j
+        if i >= s[N] { break }
+        draw_row(g, s, i, box(12, 111 + j * 39, wide, 36))
+    }
+}
+fn notice(g, s, w, h) {
+    face(g, SANS | 13 << 8)
+    t = "Up or Down selects a task. Space checks it. Enter edits."
+    if s[N] == 0 { t = "Tasks save when you add them." }
+    if g[G_FIELD] == 0 { t = "Space checks. Enter edits. Esc returns to new task." }
+    if editing(s) { t = "Enter saves your edit. Esc cancels." }
+    k = tint(g, T_FAINT)
+    if s[TEMP] { t = "Temporary list. Lost on restart." k = tint(g, T_INK) }
+    if len(s[NOTE]) > 0 { t = s[NOTE] k = tint(g, T_CORAL) }
+    fill(g[G_C], box(16, h - 38, w - 32, 1), tint(g, T_LINE))
+    centred(g[G_C], box(10, h - 34, w - 20, 28), fitting(g[G_C], t, w - 20), k)
+}
+fn ask_view(g, s) {
+    c = g[G_C] w = g[G_WIDE] mid = w / 2
+    y = (g[G_HIGH] - 166) / 2
+    title = "Discard unsaved text?"
+    question = "Discard"
+    words_ = line_text(field_of(s))
+    if s[ASKING] == 1 {
+        title = "Delete this task?"
+        question = "Delete" words_ = label_of(s, s[PICK])
+    }
+    face(g, BOLD | 19 << 8)
+    centred(c, box(0, y, w, 34), title, tint(g, T_INK))
+    face(g, SANS | 15 << 8)
+    flowing(g, box(24, y + 41, w - 48, 66), words_, tint(g, T_INK) | 22 << 32)
+    if main_button(g, box(mid - 117, y + 125, 112, 36), "Keep") or key(g, K_ESC) { prompt(g, s, 0) }
+    else if button(g, box(mid + 5, y + 125, 112, 36), question) or key(g, K_ENTER) and s[ASKING] == 1 {
+        if s[ASKING] == 1 { replace_row(s, s[PICK], nil) prompt(g, s, 0) if s[N] == 0 { g[G_FIELD] = s[DRAFT] } }
+        else { s[ASKING] = 3 }
+    }
+}
+fn checklist_frame(g, s) {
+    clear(g)
+    if s[ASKING] { ask_view(g, s) }
+    else {
+        if g[G_EVENT] == E_FOCUS and g[G_FOCUS] { matches(s) }
+        if s[N] == 0 { g[G_FIELD] = s[DRAFT] }
+        input_keys(g, s)
+        w = g[G_WIDE] h = g[G_HIGH]
+        heading(g, s, w)
+        add_line(g, s, w)
+        rows_view(g, s, w, h)
+        notice(g, s, w, h)
+    }
+    show(g)
+}
