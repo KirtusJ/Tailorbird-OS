@@ -1,0 +1,7 @@
+TB-N1-O
+
+**Objection:** HTTPS and an immutable commit do not establish guest-side trust unless the guest has an independently trusted reference for the expected manifest. A broker could substitute both a package and its matching hash.
+
+**Acceptance test:** Boot c93619d from disposable media in a VM with a working app installed. Pull a pinned manifest listing a compatible update and an incompatible app. Verify that a substituted manifest and a corrupted package are rejected. Interrupt a valid update during staging, reboot offline, and confirm the old app still runs. Retry successfully, then verify offline launch of the update and absence of the incompatible app.
+
+**Claim:** The tested VM passed those cases; physical hardware remains unqualified.

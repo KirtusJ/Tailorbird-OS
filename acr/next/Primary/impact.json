@@ -1,0 +1,142 @@
+{
+  "generation": 1,
+  "digest": "e1cbafdd5b405e20593c32414d50b35cdca918bdb42bfb1e376daec8f16f2f92",
+  "stale": {},
+  "graph": {
+    "nodes": [
+      {
+        "id": "accept",
+        "version": 1,
+        "title": "Evidence needed",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 2,
+        "impact": -1,
+        "dependencies": 1
+      },
+      {
+        "id": "base",
+        "version": 1,
+        "title": "Accepted main",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 0,
+        "impact": -1,
+        "dependencies": 3
+      },
+      {
+        "id": "decision",
+        "version": 1,
+        "title": "Working conclusion",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 0,
+        "outgoing": 1,
+        "impact": 0,
+        "dependencies": 0
+      },
+      {
+        "id": "models",
+        "version": 1,
+        "title": "Two model critiques",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 1,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 2
+      },
+      {
+        "id": "scope",
+        "version": 1,
+        "title": "Requested work",
+        "kind": "Note",
+        "role": "Seed",
+        "historicalReview": false,
+        "cycle": false,
+        "orphan": false,
+        "unsettled": false,
+        "risk": 0,
+        "incoming": 2,
+        "outgoing": 1,
+        "impact": -1,
+        "dependencies": 2
+      }
+    ],
+    "edges": [
+      {
+        "propagate": true,
+        "to": "scope",
+        "type": "depends",
+        "version": 1,
+        "source": "accept",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "models",
+        "type": "depends",
+        "version": 1,
+        "source": "accept",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "accept",
+        "type": "depends",
+        "version": 1,
+        "source": "decision",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "scope",
+        "type": "depends",
+        "version": 1,
+        "source": "models",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      },
+      {
+        "propagate": true,
+        "to": "base",
+        "type": "depends",
+        "version": 1,
+        "source": "scope",
+        "head": 1,
+        "noCanon": false,
+        "drift": 0
+      }
+    ],
+    "root": "decision"
+  }
+}

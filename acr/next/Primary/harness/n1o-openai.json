@@ -1,0 +1,1 @@
+{"cap": 768, "input_bytes": 813, "level": "low", "model": "gpt-6.2-sol", "ms": 3203, "reported_model": "gpt-6.2-sol", "source": "parent", "success": true, "usage": {"input_tokens": 159, "output_tokens": 146, "total_tokens": 305}, "utc": "2026-12-29T23:32:09+00:00"}

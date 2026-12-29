@@ -1,0 +1,7 @@
+TB-N1-A
+
+**Strongest concrete objection:** Relying on a separate broker introduces an external HTTPS dependency and intermediary without physical-machine qualification, risking tampered pulls or broken offline fallback if interrupted.
+
+**Reproducible acceptance test:** On disposable media running c93619d, run an explicit HTTPS pull from an immutable commit via the broker, interrupt mid-transfer, and confirm offline that prior working data survives; then complete an uninterrupted pull and confirm guest verification of list, sizes, SHA-256, compatibility, and private staging.
+
+**Narrowest supported claim:** On the tested disposable media, c93619d can pull, independently verify, and privately stage compatible apps from an immutable commit while preserving prior working data across interruption and offline use—not physical-machine qualification.
