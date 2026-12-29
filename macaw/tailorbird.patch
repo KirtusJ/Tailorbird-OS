@@ -1,8 +1,8 @@
 diff --git a/app/cards.txt b/app/cards.txt
-index 444c952..86cd177 100644
+index 444c952..f317e29 100644
 --- a/app/cards.txt
 +++ b/app/cards.txt
-@@ -155,7 +155,7 @@ fn ma_card_does(s, l) {
+@@ -155,7 +155,7 @@
      ma_card_gone(s)
  }
  fn ma_new_asked(s, t) { if ma_changed(s) and mc_width(s[W_M]) > 0 { ma_sure(s, join("=", t)) } else { ma_new(s, t) } }
@@ -11,15 +11,23 @@ index 444c952..86cd177 100644
  data MA_SIZES = "1280 800\0" "1920 1080\0" "1080 1080\0" "512 512\0" "64 64\0" "2480 3508\0"
  data MA_SIZENAMES = "Desk\0Screen\0Square\0Icon\0Tiny\0A4\0"
  fn ma_new_fields(s, l, x, y) {
-@@ -172,7 +172,7 @@ fn ma_card_asks(s, l, b) {
+@@ -172,9 +172,13 @@
      left(g[G_C], box(bx(b) + 16, by(b) + 42, 10, 30), "There are changes that are in no file.", Z_INK)
      y = by(b) + bh(b) - 42
      r = bx(b) + bw(b) - 16
 -    if ma_button(g, box(r - 388, y, 130, 28), "Throw away", 0) { ma_card_gone(s) s[W_M][M_CLEAN] = s[W_M][M_AT] ma_act(s, l[C_THEN]) return 0 }
+-    if ma_button(g, box(r - 190, y, 90, 28), "Cancel", 0) or key(g, K_ESC) { ma_card_gone(s) return 0 }
+-    if ma_button(g, box(r - 92, y, 92, 28), "Save", 1) or key(g, K_ENTER) { ma_card_gone(s) if ma_save(s, 0) { ma_act(s, l[C_THEN]) } }
 +    if ma_button(g, box(r - 388, y, 130, 28), "Throw away", 0) { ma_card_gone(s) ma_act(s, l[C_THEN]) return 0 }
-     if ma_button(g, box(r - 190, y, 90, 28), "Cancel", 0) or key(g, K_ESC) { ma_card_gone(s) return 0 }
-     if ma_button(g, box(r - 92, y, 92, 28), "Save", 1) or key(g, K_ENTER) { ma_card_gone(s) if ma_save(s, 0) { ma_act(s, l[C_THEN]) } }
++    if ma_button(g, box(r - 190, y, 90, 28), "Cancel", 0) or key(g, K_ESC) { ma_card_gone(s) ma_keep_open(l) return 0 }
++    if ma_button(g, box(r - 92, y, 92, 28), "Save", 1) or key(g, K_ENTER) { ma_card_gone(s) if ma_save(s, 0) { ma_act(s, l[C_THEN]) } else { ma_keep_open(l) } }
++}
++## Only the pending close action cancels a session exit. Open and New use the same prompt.
++fn ma_keep_open(l) {
++    if l[C_THEN] == "!quit" { ask(DESK | KEEP_OPEN << 8, nil, nil, nil) }
  }
+ data MA_ABOUT = "Macaw paints with commands: whatever you do is a line of text that can be read, kept and done again.\n\nWritten in Canary and Humboldt for Tailorbird OS, by Claude for Kirtus Justus. The mascot is Rodrick, a scarlet macaw.\n\nThe letters are IBM Plex (SIL Open Font License 1.1).\n"
+ data MA_KEYTEXT = "V move   M box   L lasso   W wand   C crop\nB brush   E eraser   S clone   G bucket   U gradient\nX shape   Y line   T text   I pipette   H hand\n\n[ and ]   size of the brush\nSpace   hold the picture\nD   black and white     Q   the two colours change places\nWheel   larger and smaller     Shift and wheel   up and down\nArrows   move the layer by one point, with Shift by ten\n1 to 9, 0   opacity of the brush: 10 to 100\nCtrl Z   back     Ctrl Shift Z   forward again\nShift adds to a selection, Alt takes away\n"
 diff --git a/app/files.txt b/app/files.txt
 index 08613e1..4152e66 100644
 --- a/app/files.txt
@@ -514,3 +522,49 @@ index 3d7fb39..a864c81 100644
      if t == U_CLONE and s[W_FROM] != -1 { x = ma_qx(s, sar(s[W_FROM] << 32, 32)) y = ma_qy(s, sar(s[W_FROM], 32)) fill(c, box(x - 6, y, 13, 1), Z_GOLD) fill(c, box(x, y - 6, 1, 13), Z_GOLD) }
  }
  fn ma_dashes(c, b) {
+diff --git a/tools/gather.txt b/tools/gather.txt
+index cc89478..870fe81 100644
+--- a/tools/gather.txt
++++ b/tools/gather.txt
+@@ -10,8 +10,9 @@
+ const O_USES = 4        # what is used and stands in none of the files, each with a comma behind it
+ const O_FILES = 5
+ const O_NAMES = 6       # what the files define, each between two spaces
++const O_QUIT = 7        # first !quit reference, emitted after the existing strings
+ fn main(names) {
+-    o = list(7)
++    o = list(8) o[O_QUIT] = -1
+     o[O_NAMES] = " "
+     o[O_TEXT] = bytes(8000000) o[O_LONG] = 0
+     o[O_TABLE] = bytes(250000) o[O_WORDS] = 0
+@@ -32,8 +33,12 @@
+     put("# Made by tools/gather.txt of Macaw out of these files. Change them and not this:\n# ", names, "\n")
+     u = o[O_USES]
+     if len(u) > 0 { put("use ", u[0 : len(u) - 1], "\n") }
++    end = o[O_LONG]
++    if o[O_QUIT] >= 0 { worded(o, "!quit") }
+     if o[O_WORDS] > 0 { put("data MC_T = \"") written(o[O_TABLE][0 : o[O_WORDS]]) put("\"\n") }
+-    put(o[O_TEXT][0 : o[O_LONG]])
++    if o[O_QUIT] >= 0 {
++        put(o[O_TEXT][0 : o[O_QUIT]], o[O_TEXT][end : o[O_LONG]], o[O_TEXT][o[O_QUIT] : end])
++    } else { put(o[O_TEXT][0 : end]) }
+     return 0
+ }
+ fn say(o, s) { paste(o[O_TEXT], o[O_LONG], s) o[O_LONG] = o[O_LONG] + len(s) }
+@@ -51,6 +56,7 @@
+         }
+         c = t[i]
+         if c == 10 { new = 1 i += 1 if o[O_LONG] > 0 { if o[O_TEXT][o[O_LONG] - 1] != 10 { say(o, "\n") } } continue }
++        if starts(t, i, "## ") { e = find(t, 10, i) say(o, t[i + 1 : e]) i = e continue }
+         if c == '#' { i = find(t, 10, i) while o[O_LONG] > 0 { if o[O_TEXT][o[O_LONG] - 1] != ' ' { break } o[O_LONG] = o[O_LONG] - 1 } continue }
+         e = i + 1
+         if c == 39 { if t[e] == 92 { e += 1 } e += 2 say(o, t[i : e]) i = e continue }
+@@ -111,6 +117,8 @@
+ }
+ # A text in quotes becomes a part of the table
+ fn worded(o, s) {
++    # Keep the original table order when cards.txt refers forward to the files.txt action.
++    if s == "!quit" and o[O_QUIT] < 0 { o[O_QUIT] = o[O_LONG] return 0 }
+     s = plain(s)
+     t = o[O_TABLE][0 : o[O_WORDS]]
+     a = place(t, s)
