@@ -1,0 +1,78 @@
+LATTICE/1
+c1880dd75d0510afa36f8d82c6a9783f8a070896093cef094a388fd3f5f40960
+10
+handoff@1
+aligned
+Seed
+"G6 host handoff to Primary"
+"All 15 IDs exercised, 39 controls observed on H. Retain B's installed branch before the live growth checks. Re-run tests/g6/run.py and tests/g6/image.py made.iso with HUMBOLDT exported on the combined build. SB-09 attribution is provisional. Host evidence alone cannot establish release readiness."
+6
+3
+4
+6
+1
+2
+5
+accounting@1
+aligned
+Seed
+"Taylor and console observations"
+"Five controls cover the console log, two critic inputs, overlapping reservations and charging a partial answer. A separate subagent replayed the three cases before and after 6cb83e3. Local fixtures only."
+1
+7
+desktop@1
+aligned
+Seed
+"Windows and network transitions"
+"Seventeen cases and seven controls for ordinary window flags and capacity, lease renewals and four cookie bytes, POST and GET redirects, and incomplete HTTP responses."
+1
+7
+method@1
+aligned
+Seed
+"Detect missing repairs"
+"Observe the fixed behavior and compare a controlled variation. Distinguish an output mismatch from an unrelated compile failure. Record skips. Keep host fixtures separate from device evidence."
+0
+rebuild@1
+aligned
+Seed
+"Clean build compared with checked-in ISO"
+"Host build only. No device boot."
+1
+8
+storage@1
+aligned
+Seed
+"USB and live partition growth"
+"Sixteen controls over simulated USB completions, sense reports, partition tables, writes and mount outcomes. Primary write failure, flush failure and reread failure now reach the memory fallback. Actual GPT metadata from the host build passed 15 further cases."
+2
+7
+9
+work@1
+aligned
+Seed
+"Service and desktop behavior"
+"The file picker, time and memory boundaries, tool request, journal threshold, script naming and four install or launch cases have 11 controls. SB-09 lacks an exact mapping to the four original reports."
+1
+7
+assignment@1
+aligned
+Seed
+"G6 regression plan"
+"Check SB-01/03/06/09/10/11, accounting SB-13/16/17, network NW-05/08, storage ST-03/13/15 and windows SH-05. No live media or traffic."
+2
+8
+3
+base@1
+aligned
+Seed
+"Clean starting point"
+""
+0
+before@1
+aligned
+Seed
+"Growth after a failed final flush"
+"An independent GPT fixture ran the original growth and startup functions without the proposed helper. B and P are writes, F a flush attempt, D a mounted disk followed by its size in blocks. Startup mounted the disk in all three cases."
+1
+7

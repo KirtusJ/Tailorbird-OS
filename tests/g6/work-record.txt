@@ -1,0 +1,19 @@
+use words
+# Stand-ins return an ordinary missing value and two small records.
+# The digest service and the launcher are outside this check.
+fn record_read(f) {
+    if f == "/apps/missing/sum" { return nil }
+    if f == "/apps/other/sum" { return "00" }
+    if f == "/apps/normal/sum" { return "ab" }
+    return "sample"
+}
+fn digest(p) { return "\xab" }
+fn sheet(n) { return bytes(n) }
+fn drop(x) {}
+fn ask(a, b, c, d) {}
+fn room(s, r, x, o) { return "started" }
+fn main() {
+    put(run(nil, "missing"), "\n")
+    put(run(nil, "other"), "\n")
+    put(run(nil, "normal"))
+}

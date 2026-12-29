@@ -106,12 +106,15 @@ def growth_source(sectors=65536, old_list=32735, cases=14):
 
 
 def main():
+    barrier = "fn same_card(" in (ROOT / "programs/usb.txt").read_text()
     usb = program("usb", "scsi came_whole order said moved_ changed_card made_safe another_card "
-                  "no_store store_of store_as", "storage_usb.txt")
+                  "no_store store_of store_as" + (" same_card" if barrier else ""), "storage_usb.txt")
     usb += "\nfn sleep(ns) { return 0 }\n"
     # Complete, short, failed, nonzero write residue, short status.
     # For flushes, observe result, disappearance of the old disk ID, sense reads.
     expected = ["1", "0", "0", "0", "0", "1 0 0", "0 1 1", "0 1 1", "1 0 1", "0 0 1"]
+    if barrier:
+        expected[8] = "0 0 1"  # unsupported flush is now refused
     verify("ST-03", usb, expected, [
         (" and came_whole(v, k)", "", {1: "1"}),
         ("v[V_WHOLE] = bulk(u, v, k, v[V_DATA] | n << 40) and ",
@@ -120,6 +123,8 @@ def main():
         ("not came_whole(v, k) or ", "", {4: "1"}),
     ])
     verify("ST-13", usb, expected, [
+        ("if v[V_USED] { another_card(u, v) }", "", {6: "0 0 1", 7: "0 0 1"}),
+    ] if barrier else [
         ("if v[V_USED] and changed_card(said(v, 14)) { another_card(u, v) return 0 }\n    return said",
          "return said", {6: "0 0 1", 7: "0 0 1"}),
     ])

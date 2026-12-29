@@ -23,6 +23,24 @@ def header(data, sector, other, table, entries, last):
     return head
 
 
+def pair(data, entries, sectors):
+    mbr = bytearray(data[:512])
+    struct.pack_into("<I", mbr, 458, min(sectors - 1, 0xffffffff))
+    primary = mbr + header(data, 1, sectors - 1, 2, entries, sectors - 1) + entries
+    mirror = entries + header(data, sectors - 1, 1, sectors - 33, entries, sectors - 1)
+    return primary, mirror
+
+
+def expect(disk, sectors, result, writes=None):
+    original, backup = disk
+    alternate = struct.unpack_from("<Q", original, 544)[0]
+    code = growth_source(sectors, alternate - 32, 1)
+    primary, mirror = writes or (bytes(34 * 512), bytes(33 * 512))
+    got = run("const STARTUP = 1\n" + code, original + backup + primary + mirror)
+    if got != [result]:
+        raise AssertionError(f"{sectors} sectors, expected {result}, received {got!r}")
+
+
 def check(image):
     with image.open("rb") as f:
         original = f.read(34 * 512)
@@ -32,20 +50,41 @@ def check(image):
     entries = bytearray(original[1024:])
     index, = [i for i in range(0, len(entries), 128) if entries[i:i+16] == b"TAILORBIRD FILES"]
     first, old = struct.unpack_from("<QQ", entries, index + 32)
-    # Supply another 64 MiB and calculate the expected 1 MiB boundary.
-    sectors = alternate + 1 + 131072
-    new = ((sectors - 34) // 2048) * 2048 - 1
-    struct.pack_into("<Q", entries, index + 40, new)
-    mbr = bytearray(original[:512])
-    struct.pack_into("<I", mbr, 458, sectors - 1)
-    primary = mbr + header(original, 1, sectors - 1, 2, entries, sectors - 1) + entries
-    mirror = entries + header(original, sectors - 1, 1, sectors - 33, entries, sectors - 1)
-    code = growth_source(sectors, alternate - 32, 1)
-    got = run("const STARTUP = 1\n" + code, original + backup + primary + mirror)
-    blocks = (new - first + 1) // 8
-    if got != [f"RBFPFD{blocks}"]:
-        raise AssertionError(f"unexpected growth trace {got!r}")
-    print(f"Live image GPT passed. {(old-first+1)//8} to {blocks} blocks in memory.")
+    disk = original, backup
+    size = alternate + 1
+    blocks = (old - first + 1) // 8
+    expect(disk, size, f"RD{blocks}")
+    # Test both sides of the minimum 8 MiB growth threshold.
+    threshold = ((old + 1 + 16384 + 2047) // 2048) * 2048 + 34
+    expect(disk, threshold - 1, f"RD{blocks}")
+    sizes = (threshold, size + 131072, size + 131073, 1 << 33)
+    for sectors in sizes:
+        new = ((sectors - 34) // 2048) * 2048 - 1
+        grown = entries.copy()
+        struct.pack_into("<Q", grown, index + 40, new)
+        result = pair(original, grown, sectors)
+        count = (new - first + 1) // 8
+        expect(disk, sectors, f"RBFPFD{count}", result)
+        # Reopen the independently predicted sectors without another write.
+        expect(result, sectors, f"RD{count}")
+
+    # Both CRCs are good. A contradictory partition map still prevents use.
+    blank = next(i for i in range(0, len(entries), 128) if entries[i:i+16] == bytes(16))
+    for guid, start, end in [(b"TAILORBIRD FILES", first, old),
+                             (b"OTHER PARTITION", old - 1, old),
+                             (b"OTHER PARTITION", 2, 32),
+                             (b"OTHER PARTITION", old, old - 1),
+                             (b"OTHER PARTITION", old, alternate)]:
+        changed = entries.copy()
+        struct.pack_into("<16s16sQQ", changed, blank, guid, b"other", start, end)
+        expect(pair(original, changed, size), size + 131072, "RM")
+    if "S_INSTALLED" in growth_source():
+        # Only observe routing. The fixture cannot authenticate or mount a profile.
+        installed = entries.copy()
+        struct.pack_into("<Q", installed, index + 48, 1 << 60)
+        expect(pair(original, installed, size), size + 131072, "private")
+        print("Installed target routed to profile service before live growth.")
+    print("Live image GPT passed. Two unchanged, four growths, four reopens, five refused maps.")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,8 @@ fn bulk(u, v, k, w) {
         # A real reader can report a change once only. Clear the buffer
         # and present that one report in response to the failed flush.
         paste(m, at, bytes(18))
+        m[at] = 0x70
+        m[at + 7] = 10
         if u[SENSES] == 0 {
             m[at + 2] = 6
             m[at + 12] = 0x28
@@ -48,7 +50,7 @@ fn bulk(u, v, k, w) {
 fn main() {
     for j in 0 .. 10 {
         u = list(32)
-        v = list(22)
+        v = list(23)
         h = list(3)
         h[H_STORES] = bytes(8 * MOST_STORES)
         h[H_NEXT] = 1
