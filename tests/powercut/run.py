@@ -13,10 +13,11 @@ import time
 
 from guest import boot, prepare, require
 
-KEEP = 'Saved before either edit'
-OLD = 'First saved revision'
+# The console maps control bytes to spaces. Avoid spaces in the expected data.
+KEEP = 'Saved-before-either-edit'
+OLD = 'First-saved-revision'
 # Spans two sectors. Neither the first nor last sector alone should suffice.
-NEW = 'Second revision ' + 'flight-' * 90 + 'end'
+NEW = 'Second-revision-' + 'flight-' * 90 + 'end'
 SECTOR = 512
 
 
@@ -118,12 +119,15 @@ def check(guest, expected, retry=None):
     return saved
 
 
-def interrupt(base, disk, trace, device):
+def interrupt(base, disk, trace, device, *, first=(), retry=None):
     """Stop a live save between its data request and its journal request."""
-    shutil.copyfile(base, disk)
+    replay(base, disk, first)
+    name = 'gretry' if retry else 'gchange'
     payload = (NEW + '\n').encode().ljust(4096, b'\0')
     with boot(disk, trace=trace, device=device, slow_writes=True) as guest:
-        guest.send('write /notes/gchange ' + NEW)
+        if retry:
+            check(guest, (OLD,))
+        guest.send(f'write /notes/{name} ' + NEW)
         end = time.monotonic() + 20
         while payload not in trace.read_bytes():
             require(guest.proc.poll() is None and time.monotonic() < end,
@@ -133,16 +137,44 @@ def interrupt(base, disk, trace, device):
         time.sleep(.05)
     delivered = requests(trace, disk.stat().st_size)
     require(delivered and delivered[-1].data == payload, 'Missed live interruption point')
+    if retry:
+        require(delivered == retry, 'Live retry differs from recorded cleanup and block reuse')
     with disk.open('rb') as f:
         f.seek(delivered[-1].offset)
         require(f.read(len(payload)) == payload, 'New data missing at interruption point')
     for _ in range(2):
         with boot(disk, device=device) as guest:
             check(guest, (OLD,))
-    print('PASS live stop after data, before journal, two cold reads', flush=True)
+    print('PASS live stop', name, 'after data, before journal, two cold reads', flush=True)
 
 
-def run(image, root, device, only_live=False):
+def stop_recovery(base, disk, trace, device, first, cleanup):
+    """Stop the guest as soon as cleanup is visible, before starting any second save."""
+    require(len(cleanup) == 2 and cleanup[0] == Request(first[-1].offset, bytes(4096))
+            and not cleanup[1].data, 'Expected one rejected record to be cleared and flushed')
+    replay(base, disk, first)
+    with boot(disk, trace=trace, device=device, slow_writes=True, wait_console=False) as guest:
+        end = time.monotonic() + 150
+        # The file can grow before QEMU updates the count in its superblock.
+        while True:
+            raw = trace.read_bytes()
+            if (len(raw) >= 2 * SECTOR + len(cleanup[0].data) and
+                    struct.unpack_from('<Q', raw, 16)[0] >= 1):
+                break
+            require(guest.proc.poll() is None and time.monotonic() < end, 'Missing cleanup write')
+            time.sleep(.005)
+        time.sleep(.05)
+    delivered = requests(trace, disk.stat().st_size)
+    require(delivered and delivered == cleanup[:len(delivered)], 'Unexpected recovery trace')
+    with disk.open('rb') as f:
+        f.seek(cleanup[0].offset)
+        require(f.read(4096) == cleanup[0].data, 'Cleanup did not reach the stopped disk')
+    with boot(disk, device=device) as guest:
+        check(guest, (OLD,))
+    print('PASS live recovery stop after', ' '.join(e.label() for e in delivered), flush=True)
+
+
+def run(image, root, device, only_live=False, recovery_stops=False):
     base, disk, trace = root / 'initial.img', root / 'work.img', root / 'writes'
     shutil.copyfile(image, base)
     prepare(base, device)
@@ -156,8 +188,8 @@ def run(image, root, device, only_live=False):
         return
     shutil.copyfile(base, disk)
     with boot(disk, device=device, trace=trace) as g:
+        # No intervening guest commands between the acknowledgement and stop.
         g.save('gchange', NEW)
-        check(g, (NEW,))
     events = requests(trace, disk.stat().st_size)
     i = locate(events, 'gchange')
     # Check that an actual acknowledged save survives an abrupt VM stop.
@@ -181,6 +213,9 @@ def run(image, root, device, only_live=False):
     actual = digest(disk)
     replay(base, disk, first + retry)
     require(digest(disk) == actual, 'Retry trace did not reproduce the stopped guest disk')
+    if recovery_stops:
+        stop_recovery(base, disk, trace, device, first, retry[:j])
+        interrupt(base, disk, trace, device, first=first, retry=retry[:j + 1])
     # If the earlier record was merely ignored, it may now match the new data.
     cases = [('two-cuts', first + retry[:j + 1], (OLD,), None),
              ('retry-flushed', first + retry[:j + 3], (OLD,), NEW)]
@@ -205,7 +240,10 @@ def run(image, root, device, only_live=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', type=Path, help='Pristine live ISO (regular file, only read)')
-    parser.add_argument('--live-only', action='store_true', help='Skip modeled persistent subsets')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--live-only', action='store_true', help='Skip modeled persistent subsets')
+    mode.add_argument('--recovery-stops', action='store_true',
+                      help='Also stop during startup cleanup and after a retry reuses the block')
     parser.add_argument('--device', choices=['virtio', 'nvme', 'ahci', 'usb'], default='virtio')
     args = parser.parse_args()
     require(args.image.is_file(), 'Supply a regular ISO file')
@@ -214,7 +252,7 @@ if __name__ == '__main__':
     print(args.device, 'source SHA-256', before, flush=True)
     try:
         with tempfile.TemporaryDirectory(prefix='tb-power-') as tmp:
-            run(args.image.resolve(), Path(tmp), args.device, args.live_only)
+            run(args.image.resolve(), Path(tmp), args.device, args.live_only, args.recovery_stops)
     finally:
         require(digest(args.image) == before, 'Source image changed')
         print('Source image unchanged', flush=True)

@@ -106,7 +106,7 @@ class Guest:
 
 @contextmanager
 def boot(disk, *, desktop=False, trace=None, device='virtio', data_usb=None,
-         before_desktop=None, slow_writes=False):
+         before_desktop=None, slow_writes=False, wait_console=True):
     """Only called with a fresh copy in a TemporaryDirectory. End without guest shutdown."""
     code, store = firmware()
     root = disk.parent
@@ -157,7 +157,7 @@ def boot(disk, *, desktop=False, trace=None, device='virtio', data_usb=None,
                 while not (serial.exists() and b'ready after' in serial.read_bytes()):
                     require(proc.poll() is None and time.monotonic() < end, 'No desktop')
                     time.sleep(.1)
-            else:
+            elif wait_console:
                 guest.until(rb'^console ready after .*\n', 150)
             yield guest
             require(proc.poll() is None, 'Unexpected VM exit')
