@@ -1085,12 +1085,12 @@ fn paint_network(s, g, right) {
 fn paint_lost(s, g, right) {
     c = g[G_C]
     t = "Files will not be kept"
-    why = "No disk with room for your files was found. Everything you save is gone when the computer is shut down."
+    why = "Files are in memory only. Copy your work to another drive before you shut down or restart."
     if s[D_LASTS] == 2 { t = status_text(0) why = status_text(1) }
     if s[D_LASTS] == 3 { t = status_text(2) why = status_text(3) }
     if s[D_LASTS] == 5 { t = status_text(4) why = status_text(5) }
     if s[D_LASTS] == 6 { t = status_text(6) why = status_text(7) }
-    if s[D_LASTS] == 4 { why = "Two disks hold Tailorbird, and it cannot tell which one it was started from. Shut down, take one out, and start again." }
+    if s[D_LASTS] == 4 { why = "Two startup drives look alike. Copy your work to a separate drive before shutting down. Then remove one startup drive and restart." }
     w = width(c, t) + 34
     b = box(right - w, 3, w, 26)
     if hot(g, b) { pill(c, b, mix(tint(g, T_NIGHT), tint(g, T_SNOW), 50), 7) }
@@ -1327,13 +1327,20 @@ fn tile(s, g, l, w) {
     h = hot(g, b)
     if h or n == s[D_CHOICE] { pill(c, inner(b, 1), mix(tint(g, T_PAPER), tint(g, T_CHOSEN), 120 + h * 80), 10) }
     p = s[D_ICONS][w & 0xffffffff]
-    # its round corners show the menu
+    # Hide the square edges of the cached icon on the highlighted tile.
+    if h or n == s[D_CHOICE] { pill(c, box(bx(b) + 30, by(b) + 8, 56, 56), tint(g, T_PAPER), 10) }
     copy(c, p, box(5, 0, 42, 52), xy(bx(b) + 37, by(b) + 10))
     copy(c, p, box(0, 5, 52, 42), xy(bx(b) + 32, by(b) + 15))
-    centred(c, box(bx(b), by(b) + 64, bw(b), 24), fitting(c, piece_of(l, 1), 110), tint(g, T_INK))
+    # Measure with the current screen scale. Search still uses the complete title.
+    title = piece_of(l, 1)
+    size = 15
+    while size > 12 and width(c, title) > 110 { size -= 1 face(g, SANS | size << 8) }
+    centred(c, box(bx(b), by(b) + 64, bw(b), 24), fitting(c, title, 110), tint(g, T_INK))
     face(g, SANS | 12 << 8)
     t = piece_of(l, 2)
-    centred(c, box(bx(b), by(b) + 85, bw(b), 18), fitting(c, t[0 : find(t, '.', 0)], 112), tint(g, T_FAINT))
+    caption = t[0 : find(t, '.', 0)]
+    if width(c, caption) > 112 { face(g, SANS | 11 << 8) }
+    centred(c, box(bx(b), by(b) + 85, bw(b), 18), fitting(c, caption, 112), tint(g, T_FAINT))
     face(g, SANS | 15 << 8)
     return clicked(g, b)
 }
@@ -1342,18 +1349,24 @@ fn tile(s, g, l, w) {
 fn notify(s, t) {
     if kind(s[D_NOTE]) == 3 { note_off(s) }
     face(s[D_BAR], SANS | 14 << 8)
-    w = smaller(width(s[D_BAR][G_C], t) + 40, 600)
+    # The last sentence often explains how to save work. Wrap it before timing the message.
+    # Limit the work for unusually long notices from applications.
+    c = s[D_BAR][G_C]
+    if len(t) > 512 { t = join(t[0 : before(t, 513)], " ...") }
+    w = smaller(width(c, t) + 40, smaller(600, s[D_BAR][G_WIDE] - 28))
+    rows = larger(1, smaller(5, lines_of(c, t, w - 40)))
     y = HIGH + 12
     if kind(s[D_CARD]) == 3 { y += s[D_CARD][G_HIGH] + 12 }
-    g = ui_at("", box(s[D_BAR][G_WIDE] - w - 14, y, w, 44), BARE | ABOVE | ROUND_)
+    g = ui_at("", box(s[D_BAR][G_WIDE] - w - 14, y, w, 24 + rows * 20), BARE | ABOVE | ROUND_)
     s[D_NOTE] = g
     clear(g)
     c = g[G_C]
     fill(c, c[C_SIZE], tint(g, T_NIGHT))
     face(g, SANS | 14 << 8)
-    centred(c, c[C_SIZE], fitting(c, t, w - 30), tint(g, T_SNOW))
+    if rows == 1 { centred(c, c[C_SIZE], t, tint(g, T_SNOW)) }
+    else { flowing(g, box(20, 12, w - 40, rows * 20), t, tint(g, T_SNOW) | 20 << 32) }
     show(g)
-    s[D_NOTEEND] = now() + 5 * SECOND
+    s[D_NOTEEND] = now() + (3 + rows * 2) * SECOND
 }
 fn note_off(s) {
     g = s[D_NOTE]

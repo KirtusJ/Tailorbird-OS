@@ -1,0 +1,30 @@
+LATTICE/1
+be06fe62bcf0a2610c1337cdf446e65316afa563ef0cd5e4817f17d8bd0e6ac2
+4
+plan@1
+aligned
+Seed
+"J proposed document output checks"
+"Prove the saved text to PDF path with real compiler, independent reader and guest. Inspect cancellation, collisions, failed writes and cold persistence separately. Decline unsupported input. Coordinate internal create-only with A/B/Primary. Exclude printer drivers and PDF encryption. Release decision remains with Primary."
+1
+1
+challenge@1
+aligned
+Seed
+"What would invalidate a successful export?"
+"An external reader loses lines, a collision changes any earlier file, a refused write appears saved, or a missing glyph silently becomes a different character. A check for absence before a separate write cannot establish create-only behavior."
+2
+2
+3
+base@1
+aligned
+Seed
+"Rendezvous, 29 Dec 2026"
+"KirtusJ/Tailorbird-OS #12, Director J, director-j/v2-print from main cb269496096fc30b97993efab3ea14d5721df196. Sole integrator Codex Primary. Verified E's 23cb14a source archive 57c20b2ff523674889080772b4ffdb37ce877912cb622f5e28abc118a5a30d05. Launcher lists no PDF output tool. No physical hardware or independent review claimed."
+0
+reference@1
+aligned
+Seed
+"Daily document workflow"
+"GNOME Print to File defaults to PDF. Apple Save as PDF offers a file name and location. Win32 Save defaults to overwrite prompting. GIO create refuses existing names. See https://help.gnome.org/gnome-help/printing-to-file.html https://support.apple.com/en-me/guide/mac-help/mchlp1531/mac https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-_fileopendialogoptions https://docs.gtk.org/gio/method.File.create.html"
+0

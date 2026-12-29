@@ -25,9 +25,10 @@ fn stop_cause(r) {
 }
 # What is lost, and what still works. rights: what it may do, in the words of assets/apps.txt
 fn stop_lost(t, rights) {
-    if t[T_WHY] == SCREENLOST { return "Anything you had not saved is lost. Saved files are still there, and the system is working again." }
+    if t[T_WHY] == SCREENLOST { return "Unsaved changes may be lost. Reopen your files and check the last saved version." }
     if t[T_WHY] == 1 { return "Your files were not touched. The rest of the system is running." }
-    if t[T_WHICH][0] == '@' or holds(rights, "own") or holds(rights, "saves") or holds(rights, "files") { return "Anything you had not saved in it is lost. The rest of the system is still running." }
+    if t[T_WHICH] == "macaw" { return "Reopen Macaw to check for a recovery copy. Your most recent changes may be missing." }
+    if t[T_WHICH][0] == '@' or holds(rights, "own") or holds(rights, "saves") or holds(rights, "files") { return "Unsaved changes may be lost. Reopen the program and check the last saved version." }
     return "Your files were not touched. The rest of the system is still running."
 }
 fn stop_more(n) {
