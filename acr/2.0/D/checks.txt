@@ -1,0 +1,73 @@
+Selected output, December 29, 2026. Headings added. VM banners, paths, process ids, repeated progress and tracebacks omitted.
+
+Original 23cb14a, seventh storage query delayed. Expected failure within four seconds after cable removal.
+good  ready after (5.1s)
+good  TEST wired LAN (0.0s)
+good  TEST storage waiting (9.2s)
+AssertionError: missing 'TEST cable down'
+TEST storage waiting
+network: Not connected. The cable is out, or the other end is off.
+
+fe4803f with split readers through 32c9983, same seventh query held for nine seconds.
+good  ready after (5.8s)
+good  TEST wired LAN (0.0s)
+good  TEST storage waiting (9.0s)
+good  TEST cable down (0.7s)
+good  TEST wired LAN (0.5s)
+good  TEST storage released (7.9s)
+good  TEST storage reply (0.0s)
+good  TEST wired LAN (0.2s)
+good  real cable reports during blocked SPACE and fresh storage and LAN reports afterwards
+
+fe4803f with split readers, three supervised restarts. Each count is sampled four seconds after desk readiness.
+good  ready after (4.6s)
+good  TEST readers 1 1 live  (4.0s)
+good  TEST both reporting (0.0s)
+good  desk is started again (4.9s)
+good  ready after (0.4s)
+good  TEST readers 1 1 live  (4.1s)
+good  TEST both reporting (0.0s)
+good  desk is started again (4.8s)
+good  ready after (0.5s)
+good  TEST readers 1 1 live  (4.1s)
+good  TEST both reporting (0.0s)
+good  desk is started again (5.1s)
+good  ready after (0.5s)
+good  TEST readers 1 1 live  (4.1s)
+good  TEST both reporting (0.0s)
+good  one network and one storage reader after each of three desktop restarts
+
+Same source combination, temporary application and trust root, two private peers.
+good  TEST path 0 Ethernet (5.3s)
+good  TEST result 200 text/plain wire-1 (0.3s)
+good  TEST path 1 USB network (0.0s)
+good  TEST result 200 text/plain usb-1 (0.2s)
+good  TEST path 2 Ethernet (0.1s)
+good  TEST result 200 text/plain wire-2 (0.2s)
+good  TEST interrupted request failed cleanly (0.1s)
+good  TEST retry 200 text/plain usb-2 (0.4s)
+good  TEST done (0.0s)
+good  independent DNS and HTTPS on each path, same IPv4 address
+
+5052098, extended runs on a virtio boot disk.
+checkpoint USB only 50 passed
+checkpoint virtio-net-pci 12 mixed passed
+checkpoint virtio-net-pci keys passed
+checkpoint virtio-net-pci DHCP passed
+checkpoint e1000 12 mixed passed
+checkpoint e1000 keys passed
+checkpoint e1000 DHCP passed
+checkpoint e1000e 12 mixed passed
+checkpoint e1000e keys passed
+checkpoint e1000e DHCP passed
+
+5052098, long network state runs.
+virtio-net-pci full state OK
+e1000 full state OK
+e1000e full state OK
+
+Host USB subset, synthetic devices.
+NCM detection and setup: 108 passed
+NCM outgoing blocks: 96 passed
+NCM incoming blocks: 30 passed
+Full-speed USB bridge model: 10 passed
