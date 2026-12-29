@@ -72,7 +72,14 @@ def main():
 
     # Pull only fields used by the current DHCP handler. Renewal no longer
     # needs the previous-address slot once the network service tracks mode.
-    dhcp = select("programs/net", "dhcp_in only_plain")
+    dhcp = select("programs/net", "dhcp_in")
+    if "only_plain(" in dhcp:
+        dhcp += select("programs/net", "only_plain")
+    if "lease_times(" in dhcp:
+        dhcp += select("programs/net", "lease_times dhcp_transaction", "N_REQUESTED N_REBIND N_HELD")
+        dhcp += "fn lease_fixture(s) { s[N_REQUESTED] = now() s[N_HELD] = bytes(8 * 1640) }\n"
+    else:
+        dhcp += "fn lease_fixture(s) {}\n"
     old = " N_OLD" if "N_OLD" in dhcp else ""
     case("NW-05", "dhcp",
          select("lib/os", "", "SECOND")

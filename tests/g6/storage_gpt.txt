@@ -7,12 +7,13 @@ const PRIMARY = 63
 const BACKUP = 64
 const OLD_BACKUP = 65
 const READS_AFTER = 66
+const WRITTEN = 67
 fn io(s, op, disk, sector) {
     if op == DISKS << 8 { return 1 }
     if op == BUFFER << 8 { return bytes(34 * 512) }
     if op == ABOUT << 8 { a = bytes(8) set8(a, 0, SECTORS_) return a }
     if op == READ << 8 {
-        if sector == OLD_LIST and disk == 33 << 16 {
+        if sector == OLD_LIST and disk == 33 << 16 and s[STEP] == 0 {
             put("R")
             # A bad primary must stop growth before this request. A read
             # failure here makes omission of either primary check observable.
@@ -21,7 +22,8 @@ fn io(s, op, disk, sector) {
             return 1
         }
         if sector == SECTORS_ - 33 and disk == 33 << 16 {
-            paste(s[S_BUFFER], 0, s[BACKUP])
+            if kind(s[WRITTEN]) != 2 { return nil }
+            paste(s[S_BUFFER], 0, s[WRITTEN])
             if s[FAIL] == 12 { s[S_BUFFER][16] = 0 }
             return 1
         }
@@ -45,6 +47,7 @@ fn io(s, op, disk, sector) {
     } else { if op == FLUSH << 8 { put("F") } else { put("?") } }
     s[STEP] = s[STEP] + 1
     if s[STEP] == s[FAIL] { return nil }
+    if op == WRITE << 8 and sector == SECTORS_ - 33 { s[WRITTEN] = copied_(s[S_BUFFER][0 : 33 * 512]) }
     if op == WRITE << 8 and sector == 0 { s[IMAGE] = copied_(s[S_BUFFER]) }
     return 1
 }
@@ -70,7 +73,7 @@ fn main(gpt) {
     for i in 0 .. CASES_ {
 
         if not STARTUP and i == 7 { continue }
-        s = list(67)
+        s = list(68)
         s[READS_AFTER] = 0
         s[S_CRC] = crc_table()
         s[S_BUFFER] = bytes(34 * 512)

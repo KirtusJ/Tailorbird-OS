@@ -11,6 +11,7 @@ fn dhcp_out(s, k) {}
 fn accepted(index) {
     s = list(48)
     s[N_UP] = 1
+    lease_fixture(s)
     s[N_MASK] = 0
     s[N_WAY] = 0
     s[N_NAMES] = 0
