@@ -40,7 +40,8 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `slow_end.py FILE.iso [RATE]` | an image that was made larger on a computer that fills it with zeros first, as Windows does. Also stopped in the middle of it |
 | `other_disks.py FILE.iso` | started from a stick, in a computer with four disks of its own: not one byte of them may change |
 | `shop.py HUMBOLDT` | Four offline QEMU boots on one disposable disk with a guest observer. Checks real bundled apps, full storage, damaged files, repair, launcher, saved data and removal. |
-| `shop_service.py HALL` | Runs the actual worker and service logic with simulated file errors, launch options and permission checks. |
+| `shop_service.py HALL [--mutations]` | Checks the actual worker and service with simulated file errors, launch options and permissions. The optional pass repeats the tests with nine seeded faults. |
+| `shop_ui.py IMAGE --out NEW_FOLDER [--profile or --installed]` | Drives Shop, Terminal, the launcher and Taylor on an offline QEMU copy using English Tesseract and Pillow. With the integrated profile fixture and Python cryptography, `--profile` adds two accounts, sign-out, separate installations and a cold sign-in. Use `--installed` with a fresh installer test disk before first boot to exercise those checks after actual installation. |
 | `shop_apps.py HUMBOLDT` | Timer presets, conversion against rational arithmetic and Tally recovery with controlled input. |
 | `shop_catalog.py HUMBOLDT --image made.iso` | Regenerates the offline catalog in a temporary folder and compares bundled source, package metadata and compiled bytes inside the image. |
 | `windows.py HUMBOLDT KERNEL [--size WxH] [--press]` | every window, looked at by a machine: text that is cut off or lies over other text, buttons that do nothing. `faulty` as a name tries a window with planted faults |

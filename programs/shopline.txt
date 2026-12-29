@@ -71,5 +71,6 @@ fn lists(name) {
 fn details(e, state) {
     o = join(json_text(json_at(e, "title")), " ", json_text(json_at(e, "version")), "   ", state, "\n")
     o = join(o, json_text(json_at(e, "more")), "\nSource    Tailorbird OS image\nPublisher ", json_text(json_at(e, "by")), "\n")
+    o = join(o, "Disk      ", shop_space(e), "\n")
     return join(o, "Access    Own app data only, no network\nManifest SHA-256\n", json_text(json_at(e, "package.sha256")), "\n")
 }

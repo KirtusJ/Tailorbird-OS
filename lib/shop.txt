@@ -4,7 +4,7 @@
 use os, words, files, json, sha
 const SHOP = 0
 const SHOP_INDEX = 1    # the bundled catalogue
-const SHOP_DO = 2       # "add NAME", "remove NAME", "erase NAME". Expected completion number if queued, else a reason
+const SHOP_DO = 2       # a: "add NAME", "remove NAME", "erase NAME". b: last completion shown, or nil. Returns next completion or reason
 const SHOP_HOW = 3      # two 8-byte counts, then request|step|result|completion number. A result starting with + means success
 const SHOP_STOP = 4     # retired. A local commit cannot be safely cancelled
 const SHOP_STEP = 5     # only from this service's worker
@@ -72,6 +72,20 @@ fn shop_text(e, k) {
     for i in 0 .. len(v) { if v[i] == '|' or v[i] < 32 or v[i] == 127 { return "" } }
     return v
 }
+# Each file needs whole blocks. Include one block for the first installed
+# list, even when all three files fit into one block apiece. Repairs and
+# updates may reuse existing files. The worker measures what it will write.
+fn shop_allocated(n) { return (n + 4095) & -4096 }
+fn shop_space(e) {
+    n = json_number(json_at(e, "size"), 0)
+    manifest = json_number(json_at(e, "package.size"), 0)
+    icon_ = json_text(json_at(e, "picture"))
+    if kind(icon_) != 2 { return "Unknown" }
+    picture = len(icon_)
+    if n <= picture or picture == 0 or manifest <= 0 { return "Unknown" }
+    total = shop_allocated(n - picture) + shop_allocated(picture) + shop_allocated(manifest) + shop_allocated(1)
+    return join(decimal(total / 1024), " KiB for a fresh install")
+}
 fn shop_image(path) { return host(5, 12, path, 0) }
 fn shop_catalog() {
     d = shop_image("store/index.json")
@@ -99,6 +113,26 @@ fn shop_row(e, v) {
     if m < 1 or m > 128 or shop_text(e, "rights") != "own" or shop_text(e, "kind") != "app" { return nil }
     if shop_text(e, "program") != "main.txt" or shop_text(e, "icon") != "app.icon" { return nil }
     return join(n, "|", v, "|", t, "|app|", a, "|own|", decimal(m), "||app.icon")
+}
+# The user can edit files on the disk. Only the installed version comes from there, never labels or rights.
+fn shop_published(index, l) {
+    if kind(index) != 2 or kind(l) != 2 { return nil }
+    if len(l) > 0 and l[len(l) - 1] != '\n' { return nil }
+    o = ""
+    seen = 0
+    for i in 0 .. 150 {
+        e = json_at(index, join("packages.", decimal(i)))
+        if kind(e) != 2 { break }
+        line = shop_line(l, shop_text(e, "name"))
+        if kind(line) != 2 { continue }
+        row = shop_row(e, shop_field(line, 1))
+        if kind(row) != 2 or row != line { return nil }
+        o = join(o, row, "\n")
+        seen += 1
+    }
+    # An unknown name, duplicate or truncated record must not look like a successful empty listing.
+    if seen != count(l, '\n') { return nil }
+    return o
 }
 fn shop_hex(b) { o = bytes(len(b) * 2) for i in 0 .. len(b) { paste(o, i * 2, hex_text(b[i], 2)) } return o }
 fn shop_blob(d, path) {
@@ -138,19 +172,40 @@ fn shop_bundle(e) {
     if kind(host(5, 12, join("shop_", name), 2)) != 1 { return nil }
     return b
 }
-# A failed read of an existing registry is not permission to replace it with an empty one.
-fn shop_raw() {
-    a = ask(FILES | FACTS << 8, SHOP_LIST, nil, nil)
-    if kind(a) != 2 {
-        if kind(read(SHOP_LIST)) == 2 { return nil }
-        return ""
+# Distinguish an empty folder (0) from one that could not be read (-1).
+fn shop_contains(folder, name) {
+    l = ask(FILES | LIST << 8, folder, nil, nil)
+    if kind(l) != 2 { return -1 }
+    at = 0
+    while at < len(l) {
+        if len(l) - at < 19 or after(l, at) > len(l) { return -1 }
+        if name_in(l, at) == name { return 1 }
+        at = after(l, at)
     }
+    return 0
+}
+# A failed read of the registry or its parent is not permission to replace the registry.
+fn shop_raw() {
+    listed = shop_contains("/packages", "list")
+    if listed < 0 {
+        # The service can confirm a fresh disk. The worker cannot see the root, so it must stop on errors.
+        if shop_contains("/", "packages") == 0 { return "" }
+        return nil
+    }
+    a = ask(FILES | FACTS << 8, SHOP_LIST, nil, nil)
+    if listed == 0 and kind(a) == 0 { return "" }
+    if listed != 1 or kind(a) != 2 { return nil }
     if len(a) != 17 or a[0] != A_FILE or get8(a, 1) > 262144 { return nil }
     l = read(SHOP_LIST)
     if kind(l) != 2 or len(l) != get8(a, 1) { return nil }
     return l
 }
-fn shop_same(path, b) { d = read(path) return kind(d) == 2 and d == b }
+fn shop_same(path, b) {
+    a = ask(FILES | FACTS << 8, path, nil, nil)
+    if kind(a) != 2 or len(a) != 17 or a[0] != A_FILE or get8(a, 1) != len(b) { return 0 }
+    d = read(path)
+    return kind(d) == 2 and d == b
+}
 fn shop_complete(f, b) {
     return shop_same(join(f, SHOP_DESCRIPTION), b[0]) and shop_same(join(f, SHOP_PROGRAM), b[1]) and shop_same(join(f, SHOP_ICON), b[2])
 }

@@ -17,6 +17,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 H = Path(sys.argv[1]).resolve()
 M = 10**6
+KEYS = '''
+fn event(g, scan, char, mods) {
+    take(g, E_KEY | scan << 8 | char << 16 | mods << 48)
+}
+'''
 
 
 def exercise(work, app, driver, cases, *, read=None, write=None):
@@ -59,6 +64,23 @@ fn main(i) {
     put(decimal(left_of(s, end) / SECOND), "\\n")
 }
 ''', cases)
+    exercise(work, "focus", KEYS + r'''
+fn main(cmd) {
+    s = list(4)
+    choose_minutes(s, 0)
+    g = list(25)
+    event(g, K_LEFT, 0, 0) timer_keys(g, s, SECOND)
+    put(decimal(preset(s)), " ")
+    event(g, K_RIGHT, 0, 0) timer_keys(g, s, SECOND)
+    event(g, 57, ' ', 0) timer_keys(g, s, SECOND)
+    event(g, 57, ' ', CTRL) timer_keys(g, s, 2 * SECOND)
+    event(g, K_LEFT, 0, SUPER) timer_keys(g, s, 3 * SECOND)
+    event(g, 57, ' ', 0) timer_keys(g, s, 5 * SECOND)
+    put(decimal(preset(s)), " ", decimal(left_of(s, 7 * SECOND) / SECOND), " ")
+    event(g, 19, 'r', 0) timer_keys(g, s, 8 * SECOND)
+    put(decimal(left_of(s, 9 * SECOND) / SECOND), "\n")
+}
+''', {"keys": "4 0 56 60"})
 
 
 def conversions(work):
@@ -95,6 +117,35 @@ fn main(t) {
     return join(shown(turned(v, number(t), number(t[i + 1 : j]))), "\\n")
 }
 ''', cases)
+    # Run the normal text editor after the app's shortcuts. Selection replacement,
+    # left/right movement and typed digits must still work in every category.
+    exercise(work, "convert", KEYS + r'''
+fn edited(g, s) { unit_keys(g, s) line_keys(g, s[2]) }
+fn main(cmd) {
+    s = list(3)
+    category(s, number(cmd))
+    s[2] = line_of("1", 18)
+    s[2][L_FROM] = 0
+    g = list(25)
+    event(g, K_UP, 0, 0) edited(g, s)
+    put(decimal(s[1]), " ")
+    event(g, K_DOWN, 0, 0) edited(g, s)
+    put(decimal(s[1]), " ")
+    event(g, 3, '2', 0) edited(g, s)
+    event(g, K_LEFT, 0, 0) edited(g, s)
+    event(g, K_TAB, 9, 0) edited(g, s)
+    put(decimal(s[1]), " ")
+    event(g, K_TAB, 9, SHIFT) edited(g, s)
+    event(g, K_TAB, 9, ALT) edited(g, s)
+    event(g, K_DOWN, 0, CTRL) edited(g, s)
+    event(g, 12, '-', 0) edited(g, s)
+    event(g, K_RIGHT, 0, 0) edited(g, s)
+    event(g, 52, '.', 0) edited(g, s)
+    event(g, 6, '5', 0) edited(g, s)
+    put(decimal(s[1]), " ", line_text(s[2]), "\n")
+}
+''', {"0": "6 0 7 0 -2.5", "1": "10 7 11 7 -2.5",
+      "2": "14 11 15 11 -2.5", "3": "17 15 0 15 -2.5"})
     return len(cases)
 
 
@@ -127,6 +178,24 @@ fn main(cmd) {
     exercise(work, "tally", driver, {"start": "1 1"}, read=own)
     exercise(work, "tally", driver, {"undo": "1 1", "change": "0 7"}, read=own)
     exercise(work, "tally", driver, {"refuse": "0 7"}, read=own, write=refused)
+    exercise(work, "tally", KEYS + r'''
+fn main(cmd) {
+    s = list(4)
+    load_count(s)
+    g = list(25)
+    event(g, 57, ' ', 0) count_keys(g, s)
+    event(g, 57, ' ', CTRL) count_keys(g, s)
+    event(g, K_DOWN, 0, SUPER) count_keys(g, s)
+    put(decimal(s[COUNT_NOW]), " ")
+    event(g, K_DOWN, 0, 0) count_keys(g, s)
+    put(decimal(s[COUNT_NOW]), " ")
+    event(g, 19, 'r', CTRL) count_keys(g, s)
+    put(decimal(s[COUNT_NOW]), " ")
+    event(g, 44, 'z', CTRL) count_keys(g, s)
+    event(g, 44, 'z', CTRL) count_keys(g, s)
+    put(decimal(s[COUNT_NOW]), " ", read("count.txt"), "\n")
+}
+''', {"keys": "8 7 0 7 7"}, read=own)
     for content, expected in (("-1", "1 0"), ("999999999", "0 999999999"),
                               ("", "unreadable"), ("7.5", "unreadable"),
                               ("999999999999999999999999", "unreadable")):
@@ -145,3 +214,4 @@ if __name__ == "__main__":
         total = conversions(work)
         tally(work)
     print(f"PASS 5 timer presets, {total} conversion inputs, saved count, undo, stale and refused writes")
+    print("PASS keyboard controls, shortcut modifiers and number editing across four categories")

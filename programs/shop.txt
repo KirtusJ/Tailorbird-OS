@@ -45,12 +45,18 @@ fn answer(s, m, w) {
     if w == SHOP_HOW { return reply(m, how(s)) }
     if w == SHOP_LISTED {
         if not host(5, 26, FILES) { return reply(m, nil) }
-        return reply(m, published(s[S_INDEX], shop_raw()))
+        return reply(m, shop_published(s[S_INDEX], shop_raw()))
     }
     if get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
     if w == SHOP_STOP { return reply(m, "Local changes finish automatically.") }
     if s[S_CHILD] > 0 { return reply(m, "The Shop is busy. Wait for this change to finish.") }
-    if w == SHOP_DO { return reply(m, begins(s, a)) }
+    if w == SHOP_DO {
+        # The desktop sends the completion number its confirmation described.
+        # A terminal command starts immediately and has no pending dialog.
+        shown = arg(m, 1)
+        if kind(shown) == 1 and shown != s[S_FINISHED] { return reply(m, "The app list changed. Review the app again.") }
+        return reply(m, begins(s, a))
+    }
     if w == SHOP_RUN { return reply(m, run_app(s, a)) }
     reply(m, nil)
 }
@@ -60,30 +66,13 @@ fn how(s) {
     paste(o, 16, t)
     return o
 }
-# The user can edit files on the disk. Only the installed version comes from there, never labels or rights.
-fn published(index, l) {
-    if kind(index) != 2 or kind(l) != 2 { return nil }
-    if len(l) > 0 and l[len(l) - 1] != '\n' { return nil }
-    o = ""
-    seen = 0
-    for i in 0 .. 150 {
-        e = json_at(index, join("packages.", decimal(i)))
-        if kind(e) != 2 { break }
-        line = shop_line(l, shop_text(e, "name"))
-        if kind(line) != 2 { continue }
-        row = shop_row(e, shop_field(line, 1))
-        if kind(row) != 2 or row != line { return nil }
-        o = join(o, row, "\n")
-        seen += 1
-    }
-    # An unknown name, duplicate or truncated record must not look like a successful empty listing.
-    if seen != count(l, '\n') { return nil }
-    return o
-}
 fn begins(s, w) {
     task = shop_task(w)
     if kind(task) != 3 { return "Use add, remove or erase with a valid app name." }
     if task[0] == "back" { return "The system image has only one version of each app." }
+    # Only the service can distinguish a fresh disk from an unreadable
+    # packages folder. The worker is confined to that folder.
+    if task[0] != "add" and shop_contains("/", "packages") == 0 { return "This app is not installed." }
     if running(task[1]) != 0 { return "Close the app before changing it." }
     o = options("shopper", SYSTEM | READS | WRITES | 1 << 8 + SHOP | 1 << 8 + FILES, 1 << 26, one(w))
     paste(o, 64, "/packages")
@@ -141,7 +130,9 @@ fn app_options(name, mb, room) {
 fn run_app(s, name) {
     e = shop_entry(s[S_INDEX], name)
     if kind(e) != 2 { return "This app is unavailable in this image." }
-    line = shop_line(shop_raw(), name)
+    registry = shop_published(s[S_INDEX], shop_raw())
+    if kind(registry) != 2 { return "The installed list could not be verified. Check the disk." }
+    line = shop_line(registry, name)
     if kind(line) != 2 { return "Install this app in the Shop first." }
     v = shop_text(e, "version")
     row = shop_row(e, v)

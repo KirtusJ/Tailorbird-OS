@@ -17,13 +17,14 @@ const S_QUERY = 13
 const S_LOGO = 14
 const S_SELECTED = 15    # the first visible result in the sidebar
 const S_NEXT = 16
+const S_CLEAR = 17
 const P_NAME = 0
 const P_TITLE = 1
 const P_VERSION = 2
 const P_HAVE = 3
 const P_ABOUT = 4
 const P_MORE = 5
-const P_SIZE = 6
+const P_SPACE = 6
 const P_BY = 7
 const P_ICON = 8
 const P_LICENCE = 9
@@ -32,8 +33,8 @@ const SIDE = 272
 
 fn main(name) {
     g = ui("Shop", 880, 600, 0)
-    s = list(17)
-    for i in 0 .. 17 { s[i] = 0 }
+    s = list(18)
+    for i in 0 .. 18 { s[i] = 0 }
     s[S_NOW] = -1
     s[S_FIND] = line_of("", 60)
     g[G_FIELD] = s[S_FIND]
@@ -63,7 +64,7 @@ fn item(e) {
     p[P_HAVE] = ""
     p[P_ABOUT] = text_in(e, "about")
     p[P_MORE] = text_in(e, "more")
-    p[P_SIZE] = json_number(json_at(e, "size"), 0)
+    p[P_SPACE] = shop_space(e)
     p[P_BY] = text_in(e, "by")
     p[P_ICON] = host(5, 12, join("store/", p[P_NAME], "/app.icon"), 0)
     p[P_LICENCE] = text_in(e, "licence")
@@ -123,20 +124,26 @@ fn poll(s) {
         s[S_NOTE] = copied(shop_field(t, 2))
         if stamp != s[S_WAITING] or len(s[S_NOTE]) == 0 { s[S_NOTE] = "Shop could not confirm the result. Refresh before retrying." }
         s[S_WAITING] = 0
+        # Return to keyboard hints after a clean success. Keep failure,
+        # temporary-storage and incomplete cleanup notices until dismissed.
+        s[S_CLEAR] = 0
+        if starts(s[S_NOTE], "+") and where_is(s[S_NOTE], ". ", 0, 0) < 0 { s[S_CLEAR] = now() + 10 * SECOND }
     }
+    if s[S_CLEAR] > 0 and now() >= s[S_CLEAR] { s[S_NOTE] = "" s[S_CLEAR] = 0 }
 }
 fn act(s, w) {
     p = s[S_ROWS][s[S_NOW]]
     s[S_ASK] = 0
     s[S_NOTE] = ""
+    s[S_CLEAR] = 0
     if w == "open" {
         r = ask(SHOP | SHOP_RUN << 8, p[P_NAME], nil, nil)
     } else {
-        r = ask(SHOP | SHOP_DO << 8, join(w, " ", p[P_NAME]), nil, nil)
+        r = ask(SHOP | SHOP_DO << 8, join(w, " ", p[P_NAME]), s[S_GENERATION], nil)
     }
     if kind(r) == 2 { s[S_NOTE] = copied(r) return 0 }
     if kind(r) != 1 or r < 1 { s[S_NOTE] = "Shop could not start that action. Refresh and try again." return 0 }
-    if w == "open" { s[S_NOTE] = join("+Opening ", p[P_TITLE], ".") return 0 }
+    if w == "open" { return 0 }
     s[S_WAITING] = r
     s[S_BUSY] = 1
     s[S_STEP] = "Checking app files..."
@@ -156,9 +163,12 @@ fn store_frame(g, s) {
     # No event is ever dispatched to both a confirmation and its background.
     if s[S_ASK] {
         kind_ = g[G_EVENT]
+        focus_ = g[G_FOCUS]
+        g[G_FOCUS] = 0
         g[G_EVENT] = 0
         content(g, s)
         g[G_EVENT] = kind_
+        g[G_FOCUS] = focus_
         confirm(g, s, s[S_ROWS][s[S_NOW]])
     } else { content(g, s) }
     show(g)
@@ -266,12 +276,27 @@ fn row(g, s, i, b) {
     left(c, box(75, by(b) + 29, 10, 20), t, tint(g, T_FAINT))
 }
 
-fn pane(g, compact) {
-    if compact { return box(0, BAR, g[G_WIDE], g[G_HIGH] - 2 * BAR) }
+# On narrow windows a two-line footer can hide a warning, especially when
+# cleanup was incomplete. Reserve only the extra lines the receipt needs.
+fn foot_height(g, s) {
+    if g[G_WIDE] >= 680 or len(s[S_NOTE]) == 0 { return BAR }
+    face(g, SANS | 14 << 8)
+    t = s[S_NOTE]
+    lines = 0
+    at = 0
+    while at < len(t) and lines < 5 {
+        at += larger(1, line_fits(g[G_C], t[at : len(t)], g[G_WIDE] - 130))
+        if at < len(t) and t[at] == ' ' { at += 1 }
+        lines += 1
+    }
+    return larger(BAR, lines * 19 + 18)
+}
+fn pane(g, s, compact) {
+    if compact { return box(0, BAR, g[G_WIDE], g[G_HIGH] - BAR - foot_height(g, s)) }
     return box(SIDE + 1, 0, g[G_WIDE] - SIDE - 1, g[G_HIGH] - BAR)
 }
 fn empty_(g, s, compact) {
-    r = pane(g, compact)
+    r = pane(g, s, compact)
     face(g, BOLD | 18 << 8)
     t = "No apps match this search"
     if s[S_COUNT] == 0 { t = "No catalog available" }
@@ -286,7 +311,7 @@ fn empty_(g, s, compact) {
 }
 fn page(g, s, compact) {
     c = g[G_C]
-    r = pane(g, compact)
+    r = pane(g, s, compact)
     k = wheel(g, r) * 44
     if key(g, K_PAGEUP) { k = 0 - bh(r) + 40 }
     if key(g, K_PAGEDOWN) { k = bh(r) - 40 }
@@ -364,7 +389,7 @@ fn info(g, p, b) {
     v = p[P_VERSION]
     if len(p[P_HAVE]) > 0 { v = join(p[P_HAVE], "    Installed") }
     y = detail(g, box(x, y, w, 80), "Version", v)
-    y = detail(g, box(x, y, w, 80), "Package", size_text(p[P_SIZE]))
+    y = detail(g, box(x, y, w, 80), "Disk space", p[P_SPACE])
     if len(p[P_LICENCE]) > 0 and p[P_LICENCE] != "Not specified" { y = detail(g, box(x, y, w, 80), "Licence", p[P_LICENCE]) }
     return y
 }
@@ -375,7 +400,8 @@ fn detail(g, b, label, v) {
 }
 fn foot(g, s) {
     c = g[G_C]
-    y = g[G_HIGH] - BAR
+    height = foot_height(g, s)
+    y = g[G_HIGH] - height
     fill(c, box(0, y, g[G_WIDE], 1), tint(g, T_LINE))
     face(g, SANS | 14 << 8)
     t = s[S_NOTE]
@@ -392,7 +418,7 @@ fn foot(g, s) {
     }
     if s[S_BUSY] { t = s[S_STEP] k = tint(g, T_SEA) }
     if not s[S_STATUS] { t = "Shop is unavailable. Try Refresh." k = tint(g, T_CORAL) }
-    flowing(g, box(16, y + 9, g[G_WIDE] - 130, 42), t, k | 19 << 32)
+    flowing(g, box(16, y + 9, g[G_WIDE] - 130, height - 14), t, k | 19 << 32)
     if not s[S_BUSY] {
         if button(g, box(g[G_WIDE] - 106, y + 11, 92, 34), "Refresh") or key(g, K_F5) {
             if s[S_COUNT] == 0 { catalog(s) }
@@ -429,7 +455,7 @@ fn confirm(g, s, p) {
     }
     if k == 4 {
         title = join("Repair ", p[P_TITLE], "?")
-        t = "Reinstall from this system image. Saved app data will stay in place. Close the app first."
+        t = "Check the app against this image and restore any missing or changed files. Saved app data will stay in place. Close the app first."
     }
     face(g, BOLD | 18 << 8)
     left(c, box(x, y + 14, w, 30), fitting(c, title, w), tint(g, T_INK))

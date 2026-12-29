@@ -51,7 +51,9 @@ fn installed(name, want) {
     if kind(raw) != 2 { raw = "" }
     prefix = join("\n", name, "|")
     check((where_is(join("\n", raw), prefix, 0, 0) >= 0) == want, join(name, " on disk"))
-    line = shop_line(shop_installed(), name)
+    shown = ask(SHOP | SHOP_LISTED << 8, nil, nil, nil)
+    check(kind(shown) == 2, "installed list unavailable")
+    line = shop_line(shown, name)
     check((kind(line) == 2) == want, join(name, " registry"))
     if want { check(shop_field(line, 1) == "1.0", join(name, " version")) }
     menu = ask(DESK | APPS << 8, nil, nil, nil)
@@ -97,6 +99,7 @@ fn app(name, title, n) {
     r = row_in(listing(), p)
     room = get8(r, L_STALL) & 255
     check(get8(r, L_TOKEN) == p and room > 0, join(name, " no stall"))
+    check(called(r) == join("shop_", name), join(name, " wrong process"))
     forbidden = MANAGES | STARTS | SWITCHES | SERVES | SEES | GIVING | OPENING | HALTING | DEVICES | 1 << 8 + NET
     check((get8(r, L_RIGHTS) & forbidden) == 0, join(name, " unexpected powers"))
     report(join(title, " focused in stall ", decimal(room)))
@@ -104,6 +107,11 @@ fn app(name, title, n) {
         second_pid = ask(SHOP | SHOP_RUN << 8, name, nil, nil)
         check(kind(second_pid) == 1 and second_pid == p, "repeat open did not reuse Tally")
         check(focused_window(p, title) == w, "repeat open hid the window")
+        ask(SCREEN | PLACE << 8, w, nil, HIDE)
+        check(focused_window(p, title) < 0, "could not hide Tally")
+        raised = ask(SHOP | SHOP_RUN << 8, name, nil, nil)
+        check(kind(raised) == 1 and raised == p and focused_window(p, title) == w, "could not restore Tally")
+        report("repeat launch restored the same hidden window")
         action("erase tally", 0)
         installed(name, 1)
         check(lives(p), "active uninstall ended Tally")
@@ -124,24 +132,72 @@ fn app(name, title, n) {
     }
     check(0, join(name, " did not release its stall"))
 }
-# A real out-of-space refusal. A disposable VM disk contains only this test installation.
+# On the disposable disk reserve enough space for the three files but no
+# block for the new registry. Use the real image bytes and the shelf allocation
+# unit (programs/files.txt, BLOCK). The installer must leave these blocks free.
+const SHELF_BLOCK = 4096
+fn space_for(path) {
+    b = read(join("/system/store/tally/", path))
+    check(kind(b) == 2 and len(b) > 0, join("missing fixture input ", path))
+    return (len(b) + SHELF_BLOCK - 1) / SHELF_BLOCK * SHELF_BLOCK
+}
+fn free_bytes() {
+    s = ask(FILES | SPACE << 8, nil, nil, nil)
+    check(kind(s) == 2 and s[16] == 1, "files are not persistent")
+    return get8(s, 8)
+}
+fn release(path) { check(kind(ask(FILES | REMOVE << 8, path, nil, nil)) == 1, "could not reclaim space") }
 fn no_space() {
-    free = get8(ask(FILES | SPACE << 8, nil, nil, nil), 8)
-    check(free <= (48 << 20) and free > 4096, "unexpected fixture volume size")
+    # The first journal page is written asynchronously after the desktop
+    # starts. Wait for the initial allocation before measuring free blocks.
+    for i in 0 .. 100 {
+        pages = ask(FILES | LIST << 8, "/journal", nil, nil)
+        if kind(pages) == 2 and len(pages) > 0 { break }
+        sleep(SECOND / 20)
+    }
+    spare = space_for("main.txt") + space_for("app.icon") + space_for("package.json")
+    check(is_saved("/notes/spare", bytes(spare)), "could not reserve the install size")
+    free = free_bytes()
+    check(free <= (48 << 20) and free > SHELF_BLOCK, "unexpected fixture volume size")
     check(is_saved("/notes/full", bytes(free)), "could not fill test disk")
-    check(get8(ask(FILES | SPACE << 8, nil, nil, nil), 8) == 0, "test disk was not full")
+    check(free_bytes() == 0, "test disk was not full")
     report("zero free bytes")
+    action("remove convert", 0)
+    installed("convert", 1)
     action("add tally", 0)
     installed("tally", 0)
     launch_refused("tally")
     installed("focus", 1)
-    check(kind(ask(FILES | REMOVE << 8, "/notes/full", nil, nil)) == 1, "could not reclaim space")
+    release("/notes/spare")
+    check(free_bytes() == spare, "unexpected free space for the second attempt")
+    action("add tally", 0)
+    report(join("remaining ", decimal(free_bytes()), " of ", decimal(spare)))
+    check(kind(read("/packages/tally/1.0/app.icon")) == 0, "unlisted Tally icon")
+    check(kind(read("/packages/tally/1.0/package.json")) == 0, "unlisted Tally manifest")
+    check(kind(read(RECEIPT)) == 0, "unlisted Tally program")
+    check(free_bytes() == spare, "unlisted copy consumed the final blocks")
+    check(shop_contains("/packages", "tally") == 0, "unexpected staging directory")
+    installed("tally", 0)
+    installed("focus", 1)
+    report(join(decimal(spare), " bytes remained free after refused install"))
+    action("remove convert", 1)
+    installed("convert", 0)
+    release("/notes/full")
 }
 fn first() {
     installed("tally", 0)
     launch_refused("tally")
+    absent = ask(SHOP | SHOP_DO << 8, "remove tally", nil, nil)
+    check(kind(absent) == 2 and absent == "This app is not installed.", "fresh disk reported a storage error")
+    report("first removal correctly reported no installation")
     action("add missing", 0)
+    before = generation(status())
     action("add focus", 1)
+    stale = ask(SHOP | SHOP_DO << 8, "erase focus", before, nil)
+    check(kind(stale) == 2 and starts(stale, "The app list changed"), "accepted an obsolete confirmation")
+    installed("focus", 1)
+    report("stale confirmation refused")
+    action("add convert", 1)
     no_space()
     action("add convert", 1)
     action("add tally", 1)
@@ -198,9 +254,7 @@ fn main() {
         sleep(SECOND / 10)
     }
     check(host(5, 26, SHOP) and host(5, 26, DESK), "Shop or desktop did not start")
-    s = ask(FILES | SPACE << 8, nil, nil, nil)
-    check(kind(s) == 2, "missing disk status")
-    check(s[16] == 1, "files are not persistent")
+    free_bytes()
     saved = read(PHASE)
     n = 1
     if kind(saved) == 2 { n = number(saved) + 1 }

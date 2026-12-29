@@ -15,6 +15,7 @@ fn main() {
     while step(g, until) {
         t = now()
         if expired(s, t) { ask(DESK | NOTIFY << 8, "Focus timer finished.", nil, nil) }
+        timer_keys(g, s, t)
         draw(g, s, t)
         until = EVER
         if s[DUE] > 0 { until = smaller(s[DUE], t + SECOND / 4) }
@@ -39,6 +40,14 @@ fn start_or_pause(s, t) {
         if s[REMAINING] == 0 { reset_timer(s) }
         s[DUE] = t + s[REMAINING]
     }
+}
+fn timer_keys(g, s, t) {
+    if g[G_EVENT] != E_KEY or g[G_KEYS] & (CTRL | ALT | SUPER) { return 0 }
+    if g[G_CHAR] == ' ' { start_or_pause(s, t) }
+    if g[G_CHAR] | 32 == 'r' { reset_timer(s) }
+    n = len(MINUTES_)
+    if key(g, K_LEFT) { choose_minutes(s, (preset(s) + n - 1) % n) }
+    if key(g, K_RIGHT) { choose_minutes(s, (preset(s) + 1) % n) }
 }
 # A delayed event can finish a round only once.
 fn expired(s, t) {
@@ -65,13 +74,12 @@ fn draw(g, s, t) {
     centred(c, box(78, 165, 204, 24), status, tint(g, T_SEA))
     if s[FINISHED] > 0 { centred(c, box(78, 189, 204, 24), join("Completed ", decimal(s[FINISHED])), tint(g, T_FAINT)) }
     face(g, SANS | 15 << 8)
-    pressed_space = g[G_EVENT] == E_KEY and g[G_CHAR] == ' '
-    if main_button(g, box(32, 290, 142, 38), action) or pressed_space { start_or_pause(s, t) again(g) }
-    if button(g, box(186, 290, 142, 38), "Reset") { reset_timer(s) again(g) }
+    if main_button(g, box(32, 290, 142, 38), action) { start_or_pause(s, t) again(g) }
+    if button(g, box(186, 290, 142, 38), "Reset (R)") { reset_timer(s) again(g) }
     k = choice(g, box(32, 346, 296, 34), "1\0\x35\x0010\x0025\x0045\x00", preset(s))
     if k >= 0 and k != preset(s) { choose_minutes(s, k) again(g) }
     face(g, SANS | 13 << 8)
-    centred(c, box(20, 384, 320, 22), "Minutes    /    Space to start or pause", tint(g, T_FAINT))
+    centred(c, box(20, 384, 320, 22), "Left or Right sets minutes. Space starts or pauses.", tint(g, T_FAINT))
     show(g)
 }
 # Sixty strokes around, as on a clock. The first `n` of them are bright
