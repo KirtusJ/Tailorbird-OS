@@ -1,0 +1,92 @@
+# Synthetic disk server. Trace backup write (B), flush (F), primary write (P).
+# The input contains a GPT made independently in Python.
+const IMAGE = 40
+const STEP = 41
+const FAIL = 42
+const PRIMARY = 43
+const BACKUP = 44
+const OLD_BACKUP = 45
+const READS_AFTER = 46
+fn io(s, op, disk, sector) {
+    if op == DISKS << 8 { return 1 }
+    if op == BUFFER << 8 { return bytes(34 * 512) }
+    if op == ABOUT << 8 { a = bytes(8) set8(a, 0, SECTORS_) return a }
+    if op == READ << 8 {
+        if sector == OLD_LIST and disk == 33 << 16 {
+            put("R")
+            # A bad primary must stop growth before this request. A read
+            # failure here makes omission of either primary check observable.
+            if s[FAIL] == 5 or s[FAIL] == 6 or s[FAIL] == 9 { return nil }
+            paste(s[S_BUFFER], 0, s[OLD_BACKUP])
+            return 1
+        }
+        if sector == SECTORS_ - 33 and disk == 33 << 16 {
+            paste(s[S_BUFFER], 0, s[BACKUP])
+            if s[FAIL] == 12 { s[S_BUFFER][16] = 0 }
+            return 1
+        }
+        if disk != 34 << 16 or sector != 0 { put("?") return nil }
+        if s[STEP] == 4 {
+            s[READS_AFTER] = s[READS_AFTER] + 1
+            if s[FAIL] == 7 and s[READS_AFTER] == 2 { return nil }
+            if s[FAIL] == 13 { s[IMAGE][512 + 56] = 0 }
+        }
+        paste(s[S_BUFFER], 0, s[IMAGE])
+        return 1
+    }
+    if op == WRITE << 8 {
+        # Check locations, lengths, geometry, entries and both new CRCs.
+        if sector == SECTORS_ - 33 and disk == 33 << 16 and s[S_BUFFER][0 : 33 * 512] == s[BACKUP] {
+            put("B")
+        } else {
+            if sector == 0 and disk == 34 << 16 and s[S_BUFFER] == s[PRIMARY] { put("P") }
+            else { put("?") }
+        }
+    } else { if op == FLUSH << 8 { put("F") } else { put("?") } }
+    s[STEP] = s[STEP] + 1
+    if s[STEP] == s[FAIL] { return nil }
+    if op == WRITE << 8 and sector == 0 { s[IMAGE] = copied_(s[S_BUFFER]) }
+    return 1
+}
+# The shelf starts empty and the last sector can be reached. Neither a
+# physical device nor the Canary checksum service is used by this harness.
+fn blocks(s, how, at, from) { paste(s[S_BUFFER], 0, bytes(8192)) return 1 }
+fn walked_to(s, d, at, end) { return 1 }
+fn crc_more(t, c, b) {
+    for i in 0 .. len(b) { c = get4(t, ((c ^ b[i]) & 255) * 4) ^ c >> 8 }
+    return c
+}
+# Startup sees one boot disk. Observe the geometry offered to open_shelf
+# or the switch to a RAM shelf. No allocation of a real shelf is needed.
+fn from_here(s, d) { return 1 }
+fn open_shelf(s) { put("D", decimal(s[S_BLOCKS])) return 1 }
+fn emptied(s) { put("?") }
+fn fresh(s) { if s[S_DISK] == -1 { put("M") } else { put("?") } }
+fn sheet(n) { return bytes(1) }
+fn sleep(n) { return 0 }
+fn main(gpt) {
+    for i in 0 .. CASES_ {
+
+        if not STARTUP and i == 7 { continue }
+        s = list(47)
+        s[READS_AFTER] = 0
+        s[S_CRC] = crc_table()
+        s[S_BUFFER] = bytes(34 * 512)
+        t = copied_(gpt[0 : 34 * 512])
+        b = copied_(gpt[34 * 512 : 67 * 512])
+        s[PRIMARY] = gpt[67 * 512 : 101 * 512]
+        s[BACKUP] = gpt[101 * 512 : 134 * 512]
+        # Bad backup header CRC, valid but unrelated backup, damaged entries.
+        if i == 8 { b[16384 + 16] = b[16384 + 16] ^ 1 }
+        if i == 10 { b = gpt[134 * 512 : len(gpt)] }
+        if i == 11 { b[16] = b[16] ^ 1 }
+        s[OLD_BACKUP] = b
+        if i == 5 { t[512 + 56] = t[512 + 56] ^ 1 }
+        if i == 6 { t[1024 + 16] = t[1024 + 16] ^ 1 }
+        s[IMAGE] = t
+        s[STEP] = 0
+        s[FAIL] = i
+        if STARTUP { look(s) } else { put(decimal(grown(s, 0))) }
+        put("\n")
+    }
+}
