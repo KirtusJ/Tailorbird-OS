@@ -13,7 +13,7 @@ impl Random {
     fn next(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0.wrapping_mul(0x2545f4914f6cdd1d) }
     fn below(&mut self, n: usize) -> usize { (self.next() >> 16) as usize % n.max(1) }
 }
-type Files = BTreeMap<String, Option<Vec<u8>>>; // None is a folder
+type Files = BTreeMap<String, Option<std::rc::Rc<[u8]>>>; // None is a folder
 #[derive(Clone, Debug)]
 enum Order { Write(String, Vec<u8>), Read(String), Remove(String, bool), Rename(String, String), Folder(String), List(String), Facts(String) }
 #[derive(Clone, Debug, PartialEq)]
@@ -121,8 +121,8 @@ fn model(f: &mut Files, o: &Order) -> Answer {
     let is_folder = |f: &Files, n: &str| n.is_empty() || matches!(f.get(n), Some(None));
     let ways = |f: &mut Files, n: &str| { for p in folders(n) { if let Some(Some(_)) = f.get(&p) { return false } f.insert(p, None); } true };
     match o {
-        Order::Write(n, d) => { if is_folder(f, n) { return Answer::Nil } if !ways(f, n) { return Answer::Nil } f.insert(n.clone(), Some(d.clone())); Answer::Int(1) }
-        Order::Read(n) => match f.get(n) { Some(Some(d)) => Answer::Bytes(d.clone()), _ => Answer::Nil },
+        Order::Write(n, d) => { if is_folder(f, n) { return Answer::Nil } if !ways(f, n) { return Answer::Nil } f.insert(n.clone(), Some(std::rc::Rc::from(d.as_slice()))); Answer::Int(1) }
+        Order::Read(n) => match f.get(n) { Some(Some(d)) => Answer::Bytes(d.to_vec()), _ => Answer::Nil },
         Order::Folder(n) => { if let Some(Some(_)) = f.get(n) { return Answer::Nil } if !ways(f, n) { return Answer::Nil } f.insert(n.clone(), None); Answer::Int(1) }
         Order::Remove(n, all) => {
             if !f.contains_key(n) { return Answer::Nil }
@@ -198,7 +198,7 @@ fn look(p: &Program, w: &mut World, memory: &mut [u8], frames: &mut [Frame]) -> 
     for (o, a) in w.orders.iter().zip(w.answers.values()) {
         match (o, a) {
             (Order::List(n), Answer::Bytes(_)) => { if !n.is_empty() { f.insert(n.clone(), None); } }
-            (Order::Read(n), Answer::Bytes(d)) => { f.insert(n.clone(), Some(d.clone())); }
+            (Order::Read(n), Answer::Bytes(d)) => { f.insert(n.clone(), Some(std::rc::Rc::from(d.as_slice()))); }
             _ => panic!("{o:?} cannot be answered. {}", String::from_utf8_lossy(&w.said)),
         }
     }
@@ -318,6 +318,6 @@ fn main() {
     println!("{rounds} disks, {done} orders as the model says {kinds:?}, {full} refused because the disk was full. {cuts} power cuts, {waiting} orders were under way then. {before} times some of them had not happened, {middle} times only the folders for one had been made. {sicks} times the disk refused something. {tails} ends of files were clean.");
 }
 fn differences(a: &Files, b: &Files) -> Vec<String> {
-    a.keys().chain(b.keys()).filter(|k| a.get(*k) != b.get(*k)).map(|k| { let s = |x: Option<&Option<Vec<u8>>>| match x { None => "nothing".into(), Some(None) => "folder".into(), Some(Some(d)) => format!("{} bytes", d.len()) }; format!("{k}: {} / {}", s(a.get(k)), s(b.get(k))) }).collect()
+    a.keys().chain(b.keys()).filter(|k| a.get(*k) != b.get(*k)).map(|k| { let s = |x: Option<&Option<std::rc::Rc<[u8]>>>| match x { None => "nothing".into(), Some(None) => "folder".into(), Some(Some(d)) => format!("{} bytes", d.len()) }; format!("{k}: {} / {}", s(a.get(k)), s(b.get(k))) }).collect()
 }
 fn short(x: &impl std::fmt::Debug) -> String { format!("{x:?}").chars().take(90).collect() }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Four things that programs/files.txt has to refuse or clean up, tried with its own functions on a small disk in memory, without the rest of the
+"""Things that programs/files.txt has to refuse or clean up, tried with its own functions on a small disk in memory, without the rest of the
 system: a folder whose new name makes the table longer than its place; the end of the last block of a file that came in pieces; a file that came in
-pieces for a place where a folder is by now; a size that no disk has. usage: shelf_alone.py HUMBOLDT [FILES.txt]"""
+pieces for a place where a folder is by now; a size that no disk has, interrupted writes and disk errors. usage: shelf_alone.py HUMBOLDT [FILES.txt]"""
 import os, re, subprocess, sys, tempfile
 os.chdir(os.path.dirname(os.path.abspath(__file__)) + '/..'); H = os.path.abspath(sys.argv[1]); s = open(sys.argv[2] if len(sys.argv) > 2 else 'programs/files.txt').read()
 def replace(name, body):
@@ -17,8 +17,12 @@ replace('look', '''fn look(s) {
     fresh(s)
 }
 ''')
+# Refuse writes or the barrier on demand. Count every attempted write.
+s = s.replace('fn blocks(s, how, at, from) {', 'fn blocks(s, how, at, from) { if how == WRITE { s[63] = s[63] + 1 if s[62] == 1 { return 0 } }')
+s = s.replace('fn safe(s) {', 'fn safe(s) { if s[62] == 2 { return 0 }')
 replace('main', r'''fn main(what) {
-    s = list(39)
+    s = list(64)
+    s[62] = 0 s[63] = 0
     s[S_ID] = bytes(16)
     s[S_AWAY] = 0
     s[S_LOOKED] = 0
@@ -39,6 +43,23 @@ replace('main', r'''fn main(what) {
     look(s)
     m = bytes(200)
     set8(m, 0, 77)
+    if what == "prefix" {
+        # A durable prefix must survive cleanup and a second restart.
+        if not store(s, "/kept", "confirmed") or not make_safe(s) { return 1 }
+        if not store(s, "/lost", "unfinished") or not make_safe(s) { return 2 }
+        at = get4(s[S_ITEMS], find_item(s, "/lost") * ITEM + I_RUN)
+        paste(s[S_MEMORY], at * BLOCK, bytes(BLOCK))
+        for i in 0 .. 2 {
+            emptied(s)
+            if not open_shelf(s) or s[S_BAD] or s[S_LOG] != 1 { return 3 }
+            if find_item(s, "/lost") >= 0 or load(s, find_item(s, "/kept")) != "confirmed" { return 4 }
+            if get4(s[S_MEMORY], 3 * BLOCK) != 0 { return 5 }
+        }
+        put("kept the confirmed prefix twice")
+    }
+    if what == "cuts" { return cuts(s, "/first") }
+    if what == "reuse" { return cuts(s, "/different") }
+    if what == "refusal" { return refusal(s, m) }
     if what == "names" {
         # the table has 437 blocks here. 5500 files with short names fit, and with long ones they do not
         ok = 1
@@ -74,14 +95,84 @@ replace('main', r'''fn main(what) {
     }
     if what == "size" { put("taken ", text(kind(coming(s, m, "/x", 9223372036854775807)))) }
 }
+fn restore_block(d, at, b, i) { paste(d, at * BLOCK, b[i * BLOCK : (i + 1) * BLOCK]) }
+fn cuts(s, name) {
+    # Two journal sectors (one block each) and the two corresponding data blocks.
+    # The first attempt must be rejected. Reuse identical payloads under a new
+    # name, or repeat the first name so an old second record can match its chain.
+    d = s[S_MEMORY]
+    start = TABLES + 2 * s[S_ROOM]
+    good = 0
+    for first in 0 .. 16 {
+        if first & 5 == 5 { continue }
+        for second in 0 .. 16 {
+            paste(d, 2 * BLOCK, bytes(2 * BLOCK))
+            paste(d, start * BLOCK, bytes(2 * BLOCK))
+            emptied(s)
+            if not open_shelf(s) { return 1 }
+            if not store(s, "/first", "x") or not store(s, "/ghost", "y") or not make_safe(s) { return 2 }
+            for i in 0 .. 2 {
+                if first & (1 << i) == 0 { paste(d, (2 + i) * BLOCK, bytes(BLOCK)) }
+                if first & (4 << i) == 0 { paste(d, (start + i) * BLOCK, bytes(BLOCK)) }
+            }
+            emptied(s)
+            if not open_shelf(s) or s[S_LOG] != 0 or s[S_BAD] { return 3 }
+            log_before = copied_(d[2 * BLOCK : 4 * BLOCK])
+            data_before = copied_(d[start * BLOCK : (start + 2) * BLOCK])
+            if not store(s, name, "x") or not store(s, "/next", "y") or not make_safe(s) { return 4 }
+            for i in 0 .. 2 {
+                if second & (1 << i) == 0 { restore_block(d, 2 + i, log_before, i) }
+                if second & (4 << i) == 0 { restore_block(d, start + i, data_before, i) }
+            }
+            emptied(s)
+            if not open_shelf(s) or s[S_BAD] { return 5 }
+            a = second & 1 != 0 and (first | second) & 4 != 0
+            b = a and second & 2 != 0 and (first | second) & 8 != 0
+            if (find_item(s, name) >= 0) != a or (find_item(s, "/next") >= 0) != b { continue }
+            if find_item(s, "/ghost") >= 0 or (name != "/first" and find_item(s, "/first") >= 0) { continue }
+            if a { if load(s, find_item(s, name)) != "x" { return 6 } }
+            if b { if load(s, find_item(s, "/next")) != "y" { return 7 } }
+            good += 1
+        }
+    }
+    put("correct after two cuts ", text(good), " of 192")
+}
+fn refusal(s, m) {
+    d = s[S_MEMORY]
+    start = TABLES + 2 * s[S_ROOM]
+    ok = 0
+    for mode in 1 .. 3 {
+        s[62] = 0
+        if not store(s, "/old", "x") or not make_safe(s) { return 1 }
+        paste(d, start * BLOCK, bytes(BLOCK))
+        emptied(s)
+        s[62] = mode
+        if not open_shelf(s) { return 2 }
+        s[62] = 0
+        s[63] = 0
+        big = bytes(1 << 20)
+        big[0] = 77
+        if s[S_BAD] and not store(s, "/big", big) and not store(s, "/small", "abc") and s[63] == 0 and s[S_GN] == 0 { ok += 1 }
+        emptied(s)
+        if not open_shelf(s) or s[S_BAD] { return 3 }
+    }
+    s[63] = 0
+    emptied(s)
+    if not open_shelf(s) or s[63] != 0 { return 4 }
+    coming(s, m, "/large", 5000)
+    piece_came(s, m, bytes(5000))
+    s[62] = 2
+    if not completed(s, m) and s[S_BAD] { ok += 1 }
+    put("refusals latched ", text(ok), " of 3, clean boot writes 0")
+}
 fn text(n) { if n < 10 { b = bytes(1) b[0] = '0' + n return b } return join(text(n / 10), text(n % 10)) }
 fn join3_(a, b, c) { return join(join(a, b), c) }
 ''')
 s = s.replace('sheet(', 'bytes(').replace('host(5, 26, STICKS)', '0').replace('host(0)', '1')
-WANT = {'names': r'made 1, renamed 0, table 1, whole 5500, there after a start 5505', 'end': 'done 1, bytes of others behind its end 0', 'folder': 'done 0, still a folder 1', 'size': 'taken 0'}; bad = 0
+WANT = {'prefix': 'kept the confirmed prefix twice', 'cuts': 'correct after two cuts 192 of 192', 'reuse': 'correct after two cuts 192 of 192', 'refusal': 'refusals latched 3 of 3, clean boot writes 0', 'names': r'made 1, renamed 0, table 1, whole 5500, there after a start 5505', 'end': 'done 1, bytes of others behind its end 0', 'folder': 'done 0, still a folder 1', 'size': 'taken 0'}; bad = 0
 with tempfile.TemporaryDirectory() as d:
     for f in os.listdir('lib'): open(d + '/' + f, 'w').write(open('lib/' + f).read())
-    open(d + '/t_.txt', 'w').write(s); P = {k: subprocess.Popen([H, 'run', d + '/t_.txt', '=' + k, '--allow', 'log', '--allow', 'time', '--allow', 'functions', '--steps', '1000000000000', '--memory', '2000000000'], stdout=subprocess.PIPE, stderr=subprocess.PIPE) for k in WANT}
+    open(d + '/t_.txt', 'w').write(s); P = {k: subprocess.Popen([H, 'run', d + '/t_.txt', '=' + k, '--allow', 'log', '--allow', 'time', '--allow', 'functions', '--allow', 'random', '--steps', '1000000000000', '--memory', '2000000000'], stdout=subprocess.PIPE, stderr=subprocess.PIPE) for k in WANT}
     for k, w in WANT.items():
         o, e = P[k].communicate(); o = o.decode().strip(); ok = o == w and P[k].returncode == 0; bad += not ok; print('good ' if ok else 'WRONG', k + ':', o or e.decode()[-300:].strip())
 print(f'{bad} wrong'); sys.exit(bool(bad))
