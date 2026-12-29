@@ -1,0 +1,6 @@
+TB2-O-2245
+**Objection:** Separate QEMU passes don’t show that the installed disk boots and enforces encrypted-profile authentication while the live desktop remains unauthenticated.
+
+**Acceptance check:** In QEMU, boot 23cb14a, confirm the live desktop opens without login, and install to a separate disposable blank virtual disk. Detach the live image and cold-boot the installed disk. Verify that an encrypted profile requires authentication, then exercise Shop offline, screen saver, FAT ejection, tethering, and Taylor offline help in that installed session.
+
+**Recommendation:** Release only as an experimental preview. Require this check before claiming installed-image integration; withhold the daily-driver label pending physical-PC validation, missing hardware features, and outside review.

@@ -52,6 +52,8 @@ def inspect(data, work, manifest):
     count, length = struct.unpack_from('<QQ', data, base + 8)
     lines = [x.split(' ', 2) for x in (work / manifest).read_text(encoding='utf8').splitlines()
              if x and not x.startswith('#')]
+    if any(row[:2] == ['program', 'installer'] for row in lines):
+        lines.append(['generated', 'install.stub', ''])
     require(count == len(lines) <= 400 and 25664 <= length <= size - 12, 'parcel dimensions')
     names = set()
     counts = {}
@@ -67,6 +69,16 @@ def inspect(data, work, manifest):
         pos, n, code, m = struct.unpack_from('<QQQQ', data, record + 32)
         require(pos == at and code == ((pos + n + 15) & -16) and code + m <= length, 'part bounds ' + name)
         at = (code + m + 15) & -16
+        if kind == 'generated':
+            prefix = offset + 25664
+            require(n == prefix + 4 and not m, 'installer stub layout')
+            require(data[base + pos:base + pos + prefix] == data[efi:efi + prefix], 'installer PE prefix')
+            checksum_at = base + pos + prefix
+            stored, = struct.unpack_from('<I', data, checksum_at)
+            actual = zlib.crc32(data[efi:checksum_at])
+            actual = zlib.crc32(bytes(4), actual)
+            actual = zlib.crc32(data[checksum_at + 4:base + size], actual)
+            require(stored == actual, 'installer reconstructed image CRC')
         if kind in ('file', 'tool'):
             source = (work / path).resolve()
             require(source.is_relative_to(work.resolve()), 'asset outside source tree')

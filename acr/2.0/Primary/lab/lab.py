@@ -20,7 +20,6 @@ PINS = {
     'humboldt/humboldt':'c78645390d945f449e1641b918d857e2d8fd304234eccc57c333fe3386611294'
 }
 BASE = Path('E:/Tailorbird2/Primary')
-PC = Path.home()/'Documents/Codex/2026-12-10/new-chat/work'
 KERNEL = 'layout frames own memory process sheets message say sha journal stalls end lend begin random devices rooms power event boot doors'.split()
 HALL = ('hall','engine','macaw/kernels')
 EXCLUDE = ('.github/', 'acr/', 'docs/', 'design/', 'tailorbird.iso')
@@ -152,8 +151,10 @@ def options():
     p.add_argument('--repo',type=Path,default=BASE/'os')
     p.add_argument('--lab',type=Path,default=BASE/'lab')
     p.add_argument('--tools',type=Path,default=Path('E:/RookLab/upstream'))
-    p.add_argument('--qemu',type=Path,default=PC/'tools/qemu/qemu-system-x86_64.exe')
-    p.add_argument('--firmware',type=Path,default=PC/'vm/firmware')
+    p.add_argument('--qemu',type=Path,default=os.environ.get('TAILORBIRD_QEMU'),
+                   help='path to qemu-system-x86_64.exe, or set TAILORBIRD_QEMU')
+    p.add_argument('--firmware',type=Path,default=os.environ.get('TAILORBIRD_FIRMWARE'),
+                   help='UEFI firmware directory, or set TAILORBIRD_FIRMWARE')
     p.add_argument('--ref',default='HEAD')
     p.add_argument('--tree',action='store_true',help='read current tracked working files, including unstaged changes')
     p.add_argument('--name',required=True)
@@ -163,6 +164,9 @@ def options():
     p.add_argument('--boot-run',help='reuse a completed, hash-verified image build from this lab')
     p.add_argument('--disk',choices=['virtio','ahci','nvme','usb'],default='virtio')
     p.add_argument('--ram',type=int,choices=[512,768,1024,1536,2048],default=1024)
+    p.add_argument('--restart',action='store_true',help='require persistence after guest restart in one console overlay')
+    p.add_argument('--appearance',action='store_true',help='exercise Super+B, theme change, preview, wake')
+    p.add_argument('--profiles',action='store_true',help='exercise synthetic local profile on supported desktop installations')
     p.add_argument('--match',action='store_true',help='require the resulting model-free ISO to equal the tracked artifact')
     return p.parse_args()
 
@@ -171,8 +175,16 @@ def main():
     lab=a.lab.resolve()
     ensure(lab.drive.upper()=='E:' and not lab.is_relative_to(a.repo.resolve()),'the lab must be on E: outside the source tree')
     ensure(re.fullmatch('[a-zA-Z0-9_-]{1,48}',a.name),'choose a short unique run name')
+    ensure(not a.appearance or (a.mode in ('desktop', 'both') and not a.build_only), '--appearance needs a desktop boot')
+    ensure(not a.profiles or (a.mode in ('desktop', 'both') and not a.build_only), '--profiles needs a desktop boot')
+    ensure(not a.restart or (a.mode in ('console', 'both') and not a.build_only), '--restart needs a console boot')
     ensure(not a.boot_run or a.ref=='HEAD','--boot-run already identifies the source build')
     ensure(not a.match or a.mode in ('both','desktop'),'--match requires desktop')
+    if not a.build_only and a.mode != 'modules':
+        ensure(a.qemu and a.qemu.is_file(), 'supply --qemu or TAILORBIRD_QEMU')
+        ensure(a.firmware and a.firmware.is_dir(), 'supply --firmware or TAILORBIRD_FIRMWARE')
+        for file in ('edk2-x86_64-code.fd', 'edk2-i386-vars.fd'):
+            ensure((a.firmware / file).is_file(), 'missing firmware ' + file)
     out=lab/'runs'/a.name
     out.mkdir(parents=True)
     work=out/'source';work.mkdir()

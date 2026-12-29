@@ -1,9 +1,11 @@
 """QEMU guest controller for Tailorbird. Transport is host loopback, guest has no NIC."""
 import contextlib
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
+import secrets
 import shutil
 import socket
 import struct
@@ -26,6 +28,9 @@ def listen(stack):
 class Guest:
     def __init__(self,stack,args,folder,image,role,record):
         self.folder,self.role,self.record=folder,role,record
+        self.appearance = args.appearance and role == 'desktop'
+        self.restart = args.restart and role == 'console'
+        self.profiles = args.profiles and role == 'desktop'
         self.record.update({'snapshot':True,'network_device':False,'cpu':'max','cores':2,
                             'ram_mib':args.ram,'disk':args.disk,'accel':'tcg','checks':[]})
         self.data=bytearray()
@@ -49,6 +54,8 @@ class Guest:
              '-drive',f'if=pflash,format=raw,readonly=on,file={bios}',
              '-drive',f'if=pflash,format=raw,file={n}',
              '-drive',f'file={image},format=raw,if=none,id=d0,snapshot=on',*devices[args.disk]]
+        if self.restart:
+            cmd.remove('-no-reboot')
         self.p=subprocess.Popen(cmd,cwd=folder,stdin=subprocess.DEVNULL,stdout=err,stderr=err,creationflags=subprocess.CREATE_NO_WINDOW)
         stack.callback(self.stop)
         self.serial=stack.enter_context(wire.accept()[0])
@@ -58,8 +65,20 @@ class Guest:
         self.reader=stack.enter_context(self.mon.makefile('rb'))
         self.record['qemu']=json.loads(self.reader.readline())['QMP']['version']['qemu']
         self.control('qmp_capabilities')
+        drive = next(row['inserted'] for row in self.control('query-block') if row.get('device') == 'd0')
+        ensure(drive['drv'] == 'qcow2' and not drive['ro'], 'missing writable snapshot overlay')
+        backing = drive['image']['backing-image']
+        ensure(backing['format'] == 'raw' and Path(backing['filename']).resolve() == image.resolve(),
+               'overlay backing image differs')
+        self.record['checks'].append('QMP overlay verified')
         self.control('cont')
         self.wait('UEFI handoff',r'The gate is open\.',0)
+        disk = self.wait('guest disk detected',r'^disk 0: ([^\n]+ MiB)\n',0).group(1)
+        self.record['disk_identity'] = disk
+        if args.disk == 'usb':
+            ensure('USB' in disk, 'expected USB storage')
+        if not self.profiles:
+            self.wait('isolated network', r'(?i:no network card|no network device|no supported (?:PCI network card|network adapter))', 0)
 
     def stop(self):
         if self.p.poll() is None:
@@ -80,13 +99,13 @@ class Guest:
             ensure('return' in answer,'QMP '+verb+' failed '+str(answer))
             return answer['return']
 
-    def picture(self,filename):
+    def picture(self,filename,minimum=4000):
         path=self.folder/filename
         self.control('screendump',filename=filename,format='png')
         with path.open('rb') as f: header=f.read(24)
         ensure(header.startswith(b'\x89PNG\r\n\x1a\n'),'screenshot is not PNG')
         width,height=struct.unpack('>II',header[16:24])
-        ensure(width>=640 and height>=480 and path.stat().st_size>4000,'unexpectedly small display output')
+        ensure(width>=640 and height>=480 and path.stat().st_size>minimum,'unexpectedly small display output')
         self.record[filename]={'width':width,'height':height,'sha256':digest(path),'bytes':path.stat().st_size}
 
     def wait(self,label,pattern,at,timeout=110):
@@ -113,27 +132,127 @@ class Guest:
 
     def ask(self,line,pattern,label):
         at=len(self.data);self.send(line)
-        return self.wait(label,r'^> '+re.escape(line)+r'\n[\s\S]*?'+pattern,at)
+        return self.wait(label,r'^> '+re.escape(line)+r'\n[\s\S]*?'+pattern,at,timeout=20)
+
+    def keys(self,*codes):
+        self.control('send-key',keys=[{'type':'qcode','data':c} for c in codes], **{'hold-time':50})
+        time.sleep(.13)
+
+    def typed_line(self,value):
+        ensure(re.fullmatch('[a-z0-9]+',value),'guest key input outside lab alphabet')
+        for c in value:
+            self.keys(c)
+        self.keys('ret')
+        time.sleep(.4)
+
+    def sample(self, label):
+        # QMP's plain RGB framebuffer lets the runner check blanking without a PNG library.
+        target=self.folder/(label+'.ppm')
+        self.control('screendump',filename=target.name,format='ppm')
+        width=self.record['desktop.png']['width']
+        height=self.record['desktop.png']['height']
+        raw=target.read_bytes()
+        header=f'P6\n{width} {height}\n255\n'.encode('ascii')
+        ensure(raw.startswith(header) and len(raw)==len(header)+width*height*3,'unexpected PPM layout')
+        pixels=raw[len(header):]
+        # Sample the wallpaper away from the launcher, clock and centre panel.
+        edge=b''.join(pixels[y*width*3:y*width*3+24*3] for y in range(height//3, height-50))
+        target.unlink()
+        return (pixels.count(0)==len(pixels),edge)
+
+    def appearance_checks(self):
+        self.keys('meta_l','b')
+        time.sleep(2)
+        self.picture('settings.png')
+        blank, before=self.sample('settings')
+        ensure(not blank,'expected visible desktop')
+        self.keys('5')
+        time.sleep(2)
+        self.keys('s')
+        time.sleep(1)
+        self.picture('background.png')
+        blank, after=self.sample('background')
+        changed=sum(a!=b for a,b in zip(before,after))
+        self.record['left_edge_channels_changed']=changed
+        ensure(not blank and changed > len(after)//4,'wallpaper did not change')
+        self.record['checks'].append('visible wallpaper changed on left edge')
+        self.keys('p')
+        time.sleep(1)
+        self.picture('preview.png', minimum=1024)
+        blank,_=self.sample('preview')
+        ensure(blank,'screen saver preview did not clear every pixel')
+        self.record['checks'].append('preview black framebuffer')
+        # A key bound to a different background must wake without selecting it.
+        self.keys('2')
+        time.sleep(2)
+        self.picture('wake.png')
+        blank, awake=self.sample('wake')
+        ensure(not blank and awake==after,'wake failed or first wake key changed wallpaper')
+        self.record['checks'].append('wake key consumed and prior wallpaper restored')
 
     def desktop(self):
-        self.wait('desktop ready',r'(?m)^ready after [0-9]+ ms',0)
+        if self.profiles:
+            self.wait('first account setup ready', r'Account setup ready', 0)
+            self.wait('new account prompt', r'Account prompt 0', 0)
+            time.sleep(1)
+            self.picture('signup.png')
+            # Disposable local input exists only in this process and this snapshot.
+            marker=secrets.token_hex(10)
+            self.typed_line('labguest')
+            self.typed_line(marker)
+            self.typed_line(marker)
+        self.wait('desktop ready',r'(?m)^ready after [0-9]+ ms',0,timeout=360 if self.profiles else 110)
+        if self.profiles:
+            self.wait('isolated network', r'(?i:no network card|no network device|no supported (?:PCI network card|network adapter))', 0)
         time.sleep(2)
         self.picture('desktop.png')
-        self.control('send-key',keys=[{'type':'qcode','data':'meta_l'}])
+        self.keys('meta_l')
         time.sleep(1.5)
         self.picture('super.png')
         self.record['different_frames']=self.record['desktop.png']['sha256']!=self.record['super.png']['sha256']
-        self.control('send-key',keys=[{'type':'qcode','data':'esc'}])
+        self.keys('esc')
         time.sleep(1)
+        if self.appearance:
+            self.appearance_checks()
+        if self.profiles:
+            at=len(self.data)
+            self.keys('ctrl','alt','l')
+            self.wait('desktop locked',r'Desktop locked',at)
+            time.sleep(1)
+            self.picture('locked.png')
+            self.typed_line(marker)
+            self.wait('desktop unlocked',r'Desktop unlocked',at,timeout=360)
+            ensure(marker.encode() not in self.data,'unexpected unmasked guest input in serial log')
+            time.sleep(1)
+            self.picture('unlocked.png')
         self.control('quit')
         self.p.wait(timeout=25)
         ensure(self.p.returncode==0,'QEMU desktop did not close cleanly')
+
+    def first_day(self):
+        expectations = {
+            'help': r'Local help\..+system check.+system privacy',
+            'check': r'Tailorbird OS 2\.0\.0\. Persistent storage\..+free of.+Keep backups',
+            'storage': r'Tailorbird OS 2\.0\.0\. Persistent storage\..+free of.+Keep backups',
+            'install': r'Back up first\..+separate blank disk.+original',
+            'accounts': r'Ctrl\+Alt\+L.+owner approval.+outside account encryption',
+            'desktop': r'Super\+B.+backgrounds.+does not lock',
+            'shop': r'Shop.+review access.+offline',
+            'usb': r'Disks and USB.+Eject.+confirmation',
+            'network': r'(?=.*Wi-Fi is unavailable)(?=.*Ethernet)(?=.*tethering).+',
+            'wifi': r'(?=.*Wi-Fi is unavailable)(?=.*Ethernet)(?=.*tethering).+',
+            'privacy': r'locally.+Never type passwords or keys.+protection',
+        }
+        for help_key, pattern in expectations.items():
+            self.ask('system ' + help_key, pattern, 'Taylor local help ' + help_key)
+        self.ask('network', r'^Not connected\. No supported network adapter was found\.',
+                 'offline adapter status')
 
     def console(self,version):
         self.wait('console ready',r'console ready after [0-9]+ ms',0)
         self.ask('version',r'^Tailorbird OS '+re.escape(version)+r'\b','expected version')
         if version=='2.0.0':
-            self.ask('system check',r'Tailorbird OS 2\.0\.0\b','Taylor system check')
+            self.first_day()
         self.ask('read /notes/PrimaryProbe.txt',r'^! There is no such file\.','blank probe')
         self.ask('write /notes/PrimaryProbe.txt driftwood-41',r'^written\n','write')
         self.ask('read /notes/PrimaryProbe.txt',r'^driftwood-41\n','read after write')
@@ -143,14 +262,28 @@ class Guest:
         self.ask('remove /notes/PrimaryMoved.txt',r'^removed\n','remove')
         self.ask('read /notes/PrimaryMoved.txt',r'^! There is no such file\.','confirmed absent')
         self.ask('model',r'^No model: only the kits are used\.','offline kit selection')
-        proposal=r'^\? Put [^\n]*\n[\s\S]*?It goes to (/notes/[a-zA-Z0-9_. -]+)\n[\s\S]*?yes, no, or all'
+        proposal=(r'^\? Put [^\n]*\n[\s\S]*?It goes to (/notes/[a-zA-Z0-9_. -]+)\n'
+                  r'\s*Checksum ([0-9a-f]{64})\n[\s\S]*?yes, no, or all')
         letter='write a letter to the bank'
         path=self.ask(letter,proposal,'Taylor preview before refusal').group(1)
         self.ask('no',r'^! [^\n]+\n','Taylor decline acknowledged')
         self.ask('read '+path,r'^! There is no such file\.','no file after refusal')
-        approved=self.ask(letter,proposal,'Taylor preview before approval').group(1)
+        approved, checksum = self.ask(letter,proposal,'Taylor preview before approval').groups()
+        ensure(approved == path, 'request changed destination')
         self.ask('yes',r'^\+ '+re.escape(approved)+r'\s','Taylor approval acknowledged')
-        self.ask('read '+approved,r'(?i:bank)[\s\S]*?^With kind regards,\n\n\[your name\]\n','approved letter content')
+        contents = r'([\s\S]*?(?i:bank)[\s\S]*?^With kind regards,\n\n\[your name\]\n)\n'
+        result = self.ask('read '+approved,contents,'approved letter content').group(1)
+        ensure(hashlib.sha256(result.encode()).hexdigest()==checksum, 'approved Taylor bytes differ from preview')
+        self.record['checks'].append('Taylor preview checksum agrees')
+        if self.restart:
+            at = len(self.data)
+            self.ask('restart', r'', 'restart requested')
+            self.wait('second UEFI handoff', r'The gate is open\.', at)
+            self.wait('second console ready', r'console ready after [0-9]+ ms', at)
+            self.ask('read /notes/PrimaryMoved.txt',r'^! There is no such file\.','deletion survived restart')
+            copy = self.ask('read '+approved,contents,'letter survived restart').group(1)
+            ensure(copy == result, 'letter changed across restart')
+            self.record['checks'].append('identical contents after restart')
         self.ask('off', r'', 'guest shutdown requested')
         self.p.wait(timeout=35)
         ensure(self.p.returncode==0,'QEMU guest shutdown failed')
@@ -159,6 +292,18 @@ class Guest:
 def boot(args,image,report,console):
     role='console' if console else 'desktop'
     rec=report[role]={}
+    if args.profiles and not console:
+        script=image.parent/'source/tests/profile_media.py'
+        expected='730a6c0afdfcff05d43f0102185c235469db8306c6c90f086f22eeb5d4369fdd'
+        ensure(digest(script)==expected, 're-review the profile fixture helper before use')
+        spec=importlib.util.spec_from_file_location('profile_media',script)
+        fixture=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixture)
+        original=image
+        image=fixture.prepare(original,Path(report['_output'])/'profile-fixture.img')
+        ensure(digest(original)==report['made.iso']['sha256'],'scaffold changed the base image')
+        rec['fixture']={'helper_sha256':expected,'prepared_sha256':digest(image),
+                        'synthetic_install':True}
     before=digest(image)
     try:
         with contextlib.ExitStack() as stack:

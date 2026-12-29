@@ -1,0 +1,253 @@
+{
+  "console": {
+    "accel": "tcg",
+    "base_image_unchanged": true,
+    "checks": [
+      "QMP overlay verified",
+      "UEFI handoff",
+      "guest disk detected",
+      "isolated network",
+      "console ready",
+      "expected version",
+      "Taylor local help help",
+      "Taylor local help check",
+      "Taylor local help storage",
+      "Taylor local help install",
+      "Taylor local help accounts",
+      "Taylor local help desktop",
+      "Taylor local help shop",
+      "Taylor local help usb",
+      "Taylor local help network",
+      "Taylor local help wifi",
+      "Taylor local help privacy",
+      "offline adapter status",
+      "blank probe",
+      "write",
+      "read after write",
+      "rename",
+      "old path absent",
+      "preserved bytes",
+      "remove",
+      "confirmed absent",
+      "offline kit selection",
+      "Taylor preview before refusal",
+      "Taylor decline acknowledged",
+      "no file after refusal",
+      "Taylor preview before approval",
+      "Taylor approval acknowledged",
+      "approved letter content",
+      "Taylor preview checksum agrees",
+      "restart requested",
+      "second UEFI handoff",
+      "second console ready",
+      "deletion survived restart",
+      "letter survived restart",
+      "identical contents after restart",
+      "guest shutdown requested",
+      "guest power off"
+    ],
+    "cores": 2,
+    "cpu": "max",
+    "disk": "virtio",
+    "disk_identity": "virtio disk, 89 MiB",
+    "network_device": false,
+    "qemu": {
+      "major": 11,
+      "micro": 0,
+      "minor": 1
+    },
+    "qemu_exit": 0,
+    "ram_mib": 1024,
+    "seconds": 20.316,
+    "snapshot": true,
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968"
+  },
+  "console.img": {
+    "catalogue": {
+      "counts": {
+        "file": 227,
+        "generated": 1,
+        "hall": 1,
+        "own": 4,
+        "program": 52
+      },
+      "gpt_mirrors_crc": true,
+      "hall_payload_sha256": "19eb2b54306db3ff8167bde09de7c2e8f47d0490eea3349cdc79dd35b5f73b9b",
+      "partitions": [
+        "EFI",
+        "Tailorbird files"
+      ],
+      "parts": 285,
+      "source_files_equal": true
+    },
+    "seconds": 4.926,
+    "sha256": "a2dd6c54017b73b46159e21972c29dcfe0412cbce462befbd7838cc8c4ac8ebf",
+    "size": 93343744
+  },
+  "desktop": {
+    "accel": "tcg",
+    "background.png": {
+      "bytes": 81949,
+      "height": 800,
+      "sha256": "3f24c3b3b48fb854dc4a62b3430882321d1ae6eae72874f0bc8872daea0ba007",
+      "width": 1280
+    },
+    "base_image_unchanged": true,
+    "checks": [
+      "QMP overlay verified",
+      "UEFI handoff",
+      "guest disk detected",
+      "isolated network",
+      "desktop ready",
+      "visible wallpaper changed on left edge",
+      "preview black framebuffer",
+      "wake key consumed and prior wallpaper restored"
+    ],
+    "cores": 2,
+    "cpu": "max",
+    "desktop.png": {
+      "bytes": 202264,
+      "height": 800,
+      "sha256": "f78a60cbe69c5448406d6a0adedd688501666c4f9b950c999227a1f07bffe49c",
+      "width": 1280
+    },
+    "different_frames": true,
+    "disk": "virtio",
+    "disk_identity": "virtio disk, 89 MiB",
+    "left_edge_channels_changed": 34826,
+    "network_device": false,
+    "preview.png": {
+      "bytes": 3057,
+      "height": 800,
+      "sha256": "05713dbacb00cfa92e8cad1581147b0f1349f6ee14c97d122440aff36011bd53",
+      "width": 1280
+    },
+    "qemu": {
+      "major": 11,
+      "micro": 0,
+      "minor": 1
+    },
+    "qemu_exit": 0,
+    "ram_mib": 1024,
+    "seconds": 23.887,
+    "settings.png": {
+      "bytes": 498140,
+      "height": 800,
+      "sha256": "15d1ff2be1c0ff61da61916b5f7afcaaad837cd8db5720e8398d508df616f142",
+      "width": 1280
+    },
+    "snapshot": true,
+    "super.png": {
+      "bytes": 278345,
+      "height": 800,
+      "sha256": "b352b4910b38c489399c2e5c9f5a37bfcb8886fd0fdcd6b52932ccd9ba4ffb6e",
+      "width": 1280
+    },
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+    "wake.png": {
+      "bytes": 80909,
+      "height": 800,
+      "sha256": "e3efe9e9bf0f0897dfa9ff4f7e3e737805bd380dfb62885f64298d641a2f8984",
+      "width": 1280
+    }
+  },
+  "elapsed_seconds": 65.346,
+  "finish_utc": "2026-12-29T22:41:19.475295+00:00",
+  "hall": {
+    "cache": true,
+    "files": [
+      "hall/check.txt",
+      "hall/draw.txt",
+      "hall/password.txt",
+      "hall/scale.txt",
+      "engine/answer.txt",
+      "engine/compare.txt",
+      "engine/course.txt",
+      "macaw/kernels/1_over.txt",
+      "macaw/kernels/2_blend.txt",
+      "macaw/kernels/3_paint.txt",
+      "macaw/kernels/4_filter.txt",
+      "macaw/kernels/5_files.txt",
+      "lamp/loops.txt",
+      "lamp/rows.txt"
+    ],
+    "functions": 272,
+    "key": "ad0336de5e936d0205048c2e5fd885ffb436d060c7209c4fdec355c8be716590",
+    "seconds": 0.273,
+    "sha256": {
+      "hall.canary": "20346c836d819fd93b5aee4ab1794f3917cd911b4b51b5b64d2167cf7afd570a",
+      "hall.humboldt": "9127dc663e74ad7f537c1aff138b17e83e6b0c9bee12a94e5e71602abf032479"
+    }
+  },
+  "input": {
+    "base": "23cb14a5ebb7671024140a60672e077b2e45ef01",
+    "count": 576,
+    "manifest": "6a4bd01bce651537c79acf457406749f99ae91b6169a2240bd7babd5ebe9dab4",
+    "working_tree": false
+  },
+  "kernel": {
+    "cache": true,
+    "files": [
+      "kernel/layout.txt",
+      "kernel/frames.txt",
+      "kernel/own.txt",
+      "kernel/memory.txt",
+      "kernel/process.txt",
+      "kernel/sheets.txt",
+      "kernel/message.txt",
+      "kernel/say.txt",
+      "kernel/sha.txt",
+      "kernel/journal.txt",
+      "kernel/stalls.txt",
+      "kernel/end.txt",
+      "kernel/lend.txt",
+      "kernel/begin.txt",
+      "kernel/random.txt",
+      "kernel/devices.txt",
+      "kernel/rooms.txt",
+      "kernel/power.txt",
+      "kernel/event.txt",
+      "kernel/boot.txt",
+      "kernel/doors.txt"
+    ],
+    "functions": 209,
+    "key": "9fadc123f4422cc9d3acbcf68b0c051effc2430c219c916bb5a336b9f9291052",
+    "seconds": 0.224,
+    "sha256": {
+      "kernel.canary": "cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd"
+    }
+  },
+  "made.iso": {
+    "catalogue": {
+      "counts": {
+        "file": 226,
+        "generated": 1,
+        "hall": 1,
+        "own": 4,
+        "program": 52
+      },
+      "gpt_mirrors_crc": true,
+      "hall_payload_sha256": "19eb2b54306db3ff8167bde09de7c2e8f47d0490eea3349cdc79dd35b5f73b9b",
+      "partitions": [
+        "EFI",
+        "Tailorbird files"
+      ],
+      "parts": 284,
+      "source_files_equal": true
+    },
+    "seconds": 6.513,
+    "sha256": "ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0",
+    "size": 93343744
+  },
+  "mode": "both",
+  "start_utc": "2026-12-29T22:40:14.132876+00:00",
+  "success": true,
+  "tools": {
+    "canary.exe": "81d773005b8f7eb72d7db0a27aa603079e61eef8f84b85c097353261db3aa646",
+    "humboldt/humboldt": "c78645390d945f449e1641b918d857e2d8fd304234eccc57c333fe3386611294",
+    "humboldt/humboldt.exe": "05aeed9d3b72d90c73aeddfd677cf3e65db0643dcdb33613cab6ffabb36ac270"
+  },
+  "version": "2.0.0"
+}

@@ -1,0 +1,8 @@
+TB2-A-2245
+
+**Objection:** Separate QEMU checks do not prove the installed disk boots with all features together (installer, encrypted per-user profiles, offline Shop, screen saver, FAT ejection, tethering, Taylor help), and native Wi-Fi, sleep, battery reporting, physical PC evidence, and outside human review remain absent.
+
+**Acceptance check:** In QEMU with a disposable blank virtual drive, install from the live desktop, reboot the installed disk, enter the encrypted profile, and verify offline Shop, screen saver, FAT ejection, tethering, and Taylor help in one run.
+
+**Recommendation:** Withhold any daily-driver claim; release 2.0.0 ACR strictly as an experimental virtual preview.
+
