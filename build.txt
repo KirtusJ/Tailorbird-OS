@@ -23,10 +23,26 @@ const PARTS = 400
 const RECORDS = 64
 const FIRSTPART = 25664     # behind 400 records
 
+# The trusted copy of this text pins the complete checked kernel, including its
+# trailer, and the exact hall bytes mapped into the guest. See tools/approve_modules.py.
+data APPROVED_KERNEL = cb e3 31 7f 1a 16 53 71 f5 e2 e5 a5 5a ed 8e db 7a ba d4 cf 4d e0 f2 56 d8 06 90 a2 ea f6 f2 dd
+data APPROVED_HALL = 19 eb 2b 54 30 6d b3 ff 81 67 bd e0 9d e7 c2 e8 f4 7d 04 90 ee a3 34 9c dc 79 dd 35 b5 f7 3b 9b
+
 fn main(system, what, offset) {
     model = 0
     if kind(offset) == 2 { if what != "head" and what != "tail" { return where_is(what, number(offset)) } model = number(offset) }
-    s = list(4)
+    # Review aid for a fresh build. Outputs one digest only, never a gate or disk.
+    if kind(what) == 2 { if what == "hall-sum" {
+        d = hall(need("hall.humboldt"))
+        if kind(d) == 0 { return 1 }
+        put(sum256(d))
+        return 0
+    } }
+    s = list(7)
+    # Keep a single snapshot for the gate and the optional self-build copy.
+    s[4] = need("kernel.canary")
+    s[5] = 0
+    s[6] = 0
     # What the parts are written to, how much it is, and how many parts
     s[0] = bytes(120000000)
     s[1] = FIRSTPART
@@ -40,7 +56,7 @@ fn main(system, what, offset) {
     }
     a = s[0]
     paste(a, 0, "TAIRBOS1")
-    g = gate(need("kernel.canary"))
+    g = gate(s[4])
     if kind(g) == 0 { return 1 }
     # The installer can run from CD. It needs only the PE prefix and the
     # part index. All other bytes are available through kernel call 12.
@@ -79,17 +95,31 @@ fn line(s, l) {
     if len(l) == 0 { return 0 }
     if l[0] == '#' { return 0 }
     i = find(l, ' ', 0)
+    if i == len(l) { return fail("missing part name", l) }
     k = find(l, ' ', i + 1)
+    if k == len(l) { return fail("missing part source", l) }
     f = l[k + 1 : len(l)]
     name = l[i + 1 : k]
     how = l[0 : i]
+    if len(name) == 0 or find(name, 0, 0) != len(name) { return fail("invalid part name", name) }
+    if name == "kernel.canary" {
+        if how != "file" or f != "kernel.canary" or s[5] != 0 { return fail("invalid or duplicate kernel entry", name) }
+        s[5] = 1
+        return part(s, name, s[4], "")
+    }
+    if name == "hall" or how == "hall" {
+        if how != "hall" or name != "hall" or s[6] != 0 { return fail("invalid or duplicate hall entry", name) }
+        s[6] = 1
+    }
     if how == "program" { return program(s, name, f) }
     if how == "own" { n = number(f) if n == 8 { return part(s, name, host(6, PART, 8), "") } return part(s, name, host(6, PART, n + 1), host(6, PART, n)) }
     # on the system itself these files lie under the names of the parts
     d = read(f)
     if kind(d) == 0 { d = need(name) }
     if how == "hall" {
+        if len(d) < 4 { return fail("this hall is too short", name) }
         if d[0 : 4] == "\x7fELF" { d = hall(d) if kind(d) == 0 { return 1 } }
+        if sum256(d) != APPROVED_HALL { return fail("hall differs from reviewed build", name) }
         # it is shown to all programs as it lies there, so it begins with a page
         s[1] = s[1] + 4095 & -4096
         return part(s, name, d, "")
@@ -127,10 +157,11 @@ fn beside(a, at, d) { paste(a, at, d) return at + len(d) + 15 & -16 }
 # ---- The gate, with the kernel inside. The assembler gets the places of the functions of the kernel that the gate calls
 data CALLED = "event\0boot\0begins\0cores_in\0zero_frame\0carry_bytes\0bring_bytes\0send_bytes\0"
 fn gate(k) {
-    if k[0 : 5] != "CN02\x01" { fail("this is no module for this processor", "kernel.canary") return nil }
-    # whoever loads a module looks first whether its sum fits: rule 2.1 of Canary. The checker looked at the functions when the module was made
     if len(k) < 96 { fail("this file is too short", "kernel.canary") return nil }
+    if k[0 : 5] != "CN02\x01" { fail("this is no module for this processor", "kernel.canary") return nil }
+    # Canary rule 2.1 detects damage. A new trailer alone cannot establish approval.
     if sum256(k[0 : len(k) - 32]) != k[len(k) - 32 : len(k)] { fail("its checksum does not fit, so somebody or something changed it", "kernel.canary") return nil }
+    if sum256(k) != APPROVED_KERNEL { fail("kernel differs from reviewed build", "kernel.canary") return nil }
     # where things lie in a module: page 2 of the rules of Canary
     code = round64(64 + 4 * get4(k, 8) + 16 * get4(k, 12) + 24 * get4(k, 16) + 8 * get4(k, 20))
     n = round64(get4(k, 24)) + get4(k, 28)
@@ -213,9 +244,16 @@ fn assembled(name, w) {
 }
 # The border, and behind it the list and the code of the functions, which stand in the last part of the archive of the command
 fn hall(c) {
-    at = get8(c, 184) + 4
-    if get4(c, at - 4) != 11 { fail("this is no humboldt command", "hall") return nil }
-    for i in 0 .. 10 { at += 4 + get4(c, at) }
+    if len(c) < 192 { fail("short humboldt command", "hall") return nil }
+    at = get8(c, 184)
+    if at < 0 or at > len(c) - 8 { fail("invalid archive offset", "hall") return nil }
+    if get4(c, at) != 11 { fail("this is no humboldt command", "hall") return nil }
+    at += 4
+    for i in 0 .. 10 {
+        at += 4 + get4(c, at)
+        if at > len(c) - 4 { fail("truncated archive", "hall") return nil }
+    }
+    if get4(c, at) > len(c) - at - 4 { fail("truncated functions", "hall") return nil }
     if get4(c, at) == 0 { fail("this command has no functions", "hall") return nil }
     o = assembled("hall/hall", "")
     if kind(o) == 0 { return nil }

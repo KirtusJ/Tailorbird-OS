@@ -1,7 +1,14 @@
+#!/bin/sh
 # make.sh CANARY OUT: the kernel as one module, and what its functions promise
+set -eu
+export LC_ALL=C
 cd "$(dirname "$0")"
-F=""; for f in layout frames own memory process sheets message say sha journal stalls end lend begin random devices rooms power event boot doors; do [ -f $f.txt ] && F="$F $f.txt"; done
-# an old one must not stay, and nothing goes in that may never end: one such function would stop the whole machine
-rm -f "$2"; "$1" make $F -o "$2" || exit 1
-"$1" show "$2" > "$2.says" || { rm -f "$2" "$2.says"; exit 1; }
-cat "$2.says"; if grep -B2 "may never end" "$2.says" >&2; then echo "refused: these functions may never end" >&2; rm -f "$2" "$2.says"; exit 1; fi; rm -f "$2.says"
+out=$2
+trap 'rm -f "$out"' EXIT
+trap 'exit 1' HUP INT TERM
+rm -f "$out"
+F=""; for f in layout frames own memory process sheets message say sha journal stalls end lend begin random devices rooms power event boot doors; do F="$F $f.txt"; done
+# One function that may never end would stop the whole machine.
+"$1" make $F -o "$out"
+sh ./check.sh "$1" "$out"
+trap - EXIT
