@@ -105,12 +105,26 @@ fn turn(s) {
     # Distinct process tokens survive reuse of a process slot. A server
     # restart loses the buffer and reservation together, so INSTALL_WRITE
     # fails even if a new disk now has the same number.
-    if w == RESERVE_DISK or w == RELEASE_DISK or w == WRITE or w == INSTALL_WRITE {
+    if w == RETIRE or w == RESERVE_DISK or w == RELEASE_DISK or w == WRITE or w == INSTALL_WRITE {
         who = get8(m, 0)
         held = d[D_HOLDER]
         if held != 0 and held != who {
             if lives(held) { return reply(m, nil) }
             d[D_HOLDER] = 0
+        }
+        # A single server request serializes eject against reservation.
+        # from_usb only advertises new attachments, each with a fresh ID.
+        if w == RETIRE {
+            if d[D_KIND] != 4 or d[D_HOLDER] != 0 or not still_there(s, d) { return reply(m, nil) }
+            if not run(d, 2, 0, 0) { return reply(m, nil) }
+            for k in 0 .. MOST_DISKS {
+                e = s[S_DISKS][k]
+                if kind(e) == 3 and e[D_ID] == d[D_ID] {
+                    s[S_DISKS][k] = nil
+                    return reply(m, 1)
+                }
+            }
+            return reply(m, nil)
         }
         if w == RESERVE_DISK {
             if q < 0 or not still_there(s, d) { return reply(m, nil) }

@@ -13,6 +13,7 @@ const PLUG = 7          # disk a: how it is connected. 1 virtio, 2 AHCI, 3 NVMe,
 const RESERVE_DISK = 8
 const RELEASE_DISK = 9
 const INSTALL_WRITE = 10
+const RETIRE = 16       # flush and forget unreserved USB disk a until replug
 
 # Can disk d be the one that the system came from, as far as the plug goes? UEFI says how that one is connected. 1 also if it did not say
 fn same_plug(d) {
