@@ -9,7 +9,7 @@
 # before it, and the number up to which everything was safe when it was written: what is newer is looked at before it is believed.
 # When the log is full, the table is written to the older of its two places, and block 0 or 1 says so. All that is
 # needed to remove or rename something is there from the start, so a full disk can always be emptied again.
-use os, disk, files, stall, crypto
+use os, disk, files, stall, crypto, privateblocks, profiles
 const S_DISK = 0        # number, or -1: everything is in memory
 const S_FIRST = 1       # sector where our part starts
 const S_BLOCKS = 2      # how many it has
@@ -49,6 +49,9 @@ const S_ID = 35         # 16 bytes that no other shelf has
 const S_AWAY = 36       # the disk was pulled out, and it is waited for: what was known of it when it was last looked for, or 0
 const S_LOOKED = 37     # when that was
 const S_TWO = 38        # two disks look like the one the system came from
+const S_PRIVATE = 39    # only an unlocked profile has a 32-byte shelf key
+const S_WIRE = 40       # disk driver's shared sheet for the encrypted records
+const S_INSTALLED = 41  # the installer reserved this partition for private profiles
 const GATHERED = 1048576
 const WAITING = 64
 const FREEDS = 4096
@@ -79,7 +82,7 @@ data MARK_BEFORE = 48 55 4d 53 48 45 4c 46
 data OURS_BEFORE = 48 55 4d 42 4f 4c 44 54 20 4f 53 20 44 41 54 41
 
 fn main() {
-    s = list(39)
+    s = list(42)
     s[S_TWO] = 0
     s[S_ID] = bytes(16)
     s[S_AWAY] = 0
@@ -127,6 +130,12 @@ fn blocks(s, how, at, from) {
     n = at >> 40
     at = at & 0xffffffffff
     if at + n > s[S_BLOCKS] { return 0 }
+    if len(s) > S_PRIVATE and kind(s[S_PRIVATE]) != 0 {
+        if len(s) <= S_WIRE or kind(s[S_BUFFER]) != 2 { return 0 }
+        if from < 0 or n < 1 or from > len(s[S_BUFFER]) - n * BLOCK { return 0 }
+        q = private_disk(s[S_PRIVATE], s[S_WIRE], s[S_DISK], s[S_FIRST])
+        return private_blocks(q, how, at, s[S_BUFFER][from : from + n * BLOCK])
+    }
     if s[S_DISK] < 0 {
         m = s[S_MEMORY]
         if how == READ { paste(s[S_BUFFER], from, m[at * BLOCK : (at + n) * BLOCK]) } else { paste(m, at * BLOCK, s[S_BUFFER][from : from + n * BLOCK]) }
@@ -161,6 +170,10 @@ fn look(s) {
     for d in 0 .. n {
         if not part_of(s, d) { continue }
         if not from_here(s, d) { continue }
+        if s[S_INSTALLED] {
+            if not private_mount(s) { private_stop() }
+            return 0
+        }
         growth = grown(s, d)
         if growth < 0 { log("The partition tables could not be confirmed. Files will stay in memory.\n") break }
         if growth == 1 and not part_of(s, d) { log("The new partition could not be read. Files will stay in memory.\n") break }
@@ -185,6 +198,7 @@ fn part_of(s, d) {
     for i in 0 .. smaller_(n, 32 * 512 / size) {
         e = 1024 + i * size
         if b[e : e + 16] == OURS or b[e : e + 16] == OURS_BEFORE {
+            if len(s) > S_INSTALLED { s[S_INSTALLED] = get8(b, e + 48) & (1 << 60) }
             s[S_DISK] = d
             s[S_FIRST] = get8(b, e + 32)
             s[S_BLOCKS] = (get8(b, e + 40) - get8(b, e + 32) + 1) / 8
@@ -342,6 +356,9 @@ fn away(s) {
     return 1
 }
 fn back(s) {
+    # A different removable disk must never inherit the unlocked profile's
+    # key or be assigned its logical block range. Restart and sign in again.
+    if len(s) > S_PRIVATE and kind(s[S_PRIVATE]) == 2 { return 0 }
     n = ask(DISK | DISKS << 8, nil, nil, nil)
     if kind(n) != 1 { return 0 }
     old = s[S_DISK]
@@ -391,6 +408,103 @@ fn list_head(s, t, w, l) {
     return h
 }
 
+# The installer marks only a new Tailorbird data partition. On that path
+# neither an unreadable header nor a failed login may open a live shelf.
+fn private_stop() {
+    log("Private storage unavailable. No desktop was started.\n")
+    ask(SCREEN | PROFILE_ASK << 8, "", 3, nil)
+    loop { sleep(SECOND) }
+}
+fn private_geometry(s) {
+    # part_of has just read the primary GPT. Only the installer layout is
+    # supported. Reject unknown sector ranges and overlapping partitions.
+    b = s[S_BUFFER]
+    if get4(b, 524) != 92 or get8(b, 536) != 1 or get8(b, 584) != 2 { return 0 }
+    if get4(b, 592) != 128 or get4(b, 596) != 128 { return 0 }
+    h = copied_(b[512 : 604])
+    set4(h, 16, 0)
+    if get4(b, 528) != crc(s, h) or get4(b, 600) != crc(s, b[1024 : 17408]) { return 0 }
+    about = ask(DISK | ABOUT << 8, s[S_DISK], nil, nil)
+    if kind(about) != 2 or len(about) < 8 { return 0 }
+    end = get8(about, 0) - 1
+    if end < 34 or get8(b, 544) != end or get8(b, 552) != 34 or get8(b, 560) != end - 33 { return 0 }
+    count = 0
+    first = s[S_FIRST]
+    if first < 34 or first > end - 33 { return 0 }
+    for i in 0 .. 128 {
+        k = 1024 + i * 128
+        if b[k : k + 16] == bytes(16) { continue }
+        a = get8(b, k + 32)
+        z = get8(b, k + 40)
+        if a < 34 or a > z or z > end - 33 { return 0 }
+        if b[k : k + 16] == OURS {
+            count += 1
+            if a != first or get8(b, k + 48) & (1 << 60) == 0 { return 0 }
+        } else { if z >= first { return 0 } }
+    }
+    return count == 1
+}
+fn private_mount(s) {
+    if not private_geometry(s) { return 0 }
+    d = s[S_DISK]
+    first = s[S_FIRST]
+    count = (s[S_BLOCKS] * 8 - 8) / (PROFILE_COUNT * PB_SECTORS)
+    if kind(ask(DISK | READ << 8, d | 8 << 16, first, 0)) != 1 { return 0 }
+    raw = copied_(s[S_BUFFER][0 : 4096])
+    homes = profile_directory(raw, count)
+    if kind(homes) != 3 { return 0 }
+    pick = profile_choose(homes, count)
+    if kind(pick) != 3 { return 0 }
+    # Do not act on an old disk selection after waiting for the person.
+    if kind(ask(DISK | READ << 8, d | 8 << 16, first, 0)) != 1 { return 0 }
+    if s[S_BUFFER][0 : 4096] != raw { return 0 }
+    s[S_WIRE] = s[S_BUFFER]
+    s[S_BUFFER] = sheet(1 << 20)
+    if kind(s[S_BUFFER]) != 2 { return 0 }
+    s[S_FIRST] = first + 8 + pick[0] * count * PB_SECTORS
+    s[S_BLOCKS] = count
+    s[S_PRIVATE] = pick[1]
+    if kind(pick[2]) == 2 {
+        if not private_create(s, first, raw, pick) { return 0 }
+    } else {
+        if not open_shelf(s) or s[S_BAD] { return 0 }
+        # Finishing the second copy is safe only after unlocking the mirror.
+        k = pick[0] * 512
+        if raw[k : k + 512] != homes[pick[0]] {
+            if not profile_sector(d, s[S_WIRE], first + pick[0], homes[pick[0]]) { return 0 }
+        }
+    }
+    if kind(ask(SCREEN | PROFILE_ENTER << 8, nil, nil, nil)) != 1 { return 0 }
+    log("Private files opened\n")
+    return 1
+}
+fn private_create(s, first, raw, pick) {
+    d = s[S_DISK]
+    io = s[S_WIRE]
+    n = pick[0]
+    k = n * 512
+    if raw[k : k + 512] != profile_empty(n) { return 0 }
+    pending = profile_pending(n, s[S_BLOCKS])
+    if raw[k + 2048 : k + 2560] != pending {
+        if raw[k + 2048 : k + 2560] != bytes(512) { return 0 }
+        # Even with empty account records, never replace an existing pair of heads.
+        if kind(ask(DISK | READ << 8, d | 18 << 16, s[S_FIRST], 0)) != 1 { return 0 }
+        if io[0 : 9216] != bytes(9216) { return 0 }
+        if not profile_sector(d, io, first + n + 4, pending) { return 0 }
+    }
+    log("Preparing private files\n")
+    if not private_initialize(s[S_PRIVATE], io, d, s[S_FIRST]) or not safe(s) { return 0 }
+    fresh(s)
+    if s[S_GEN] < 1 or s[S_BAD] { return 0 }
+    # Make the first login use exactly the path used after a restart.
+    emptied(s)
+    if not open_shelf(s) or s[S_BAD] { return 0 }
+    if not profile_sector(d, io, first + n + 4, pick[2]) { return 0 }
+    if not profile_sector(d, io, first + n, pick[2]) { return 0 }
+    log("Account saved\n")
+    return 1
+}
+
 # ---- Beginning
 # 1 if our part can be used. An empty one is made ready. One with something unknown in it stays as it is.
 fn open_shelf(s) {
@@ -404,6 +518,7 @@ fn open_shelf(s) {
         if marked(h, 0) { if get4(h, 8) == crc(s, h[16 : 512]) { if get8(h, 16) > gen { gen = get8(h, 16) best = i } } }
     }
     if best < 0 {
+        if len(s) > S_PRIVATE and kind(s[S_PRIVATE]) == 2 { return 0 }
         for i in 0 .. 1024 { if get8(b, i * 8) != 0 { log("The part for files is not empty and not ours. It stays as it is.\n") return 0 } }
         log("A new shelf is made.\n")
         fresh(s)
@@ -1186,6 +1301,7 @@ fn when_safe(s, m, v) {
 }
 fn one_order(s, m) {
     w = what(m)
+    if w == 63 { return reply(m, len(s) > S_PRIVATE and kind(s[S_PRIVATE]) == 2) }
     # whoever brought a large file is gone: its place is free at once
     if w == -2 { if kind(s[S_BIG]) == 3 { if is_gone(m, s[S_BIG][0]) { given_up(s) } } }
     if w < 0 { return 0 }

@@ -1,0 +1,189 @@
+# Private installs only. The first eight sectors hold four account records and
+# their mirrors. The disk gets one random shelf key per user. Each passphrase
+# protects its user's key, never another user's. Names on the chooser are public.
+use os, disk, password, crypto
+const PROFILE_COUNT = 4
+const PROFILE_ASK = 22
+const PROFILE_ENTER = 23
+data PROFILE_MARK = "TBSETUP2"
+data PROFILE_NEW = "TBMAKE02"
+data PROFILE_ACTIVE = "TBUSER02"
+
+fn profile_name_ok(name) {
+    if len(name) < 1 or len(name) > 24 or name == "." or name == ".." { return 0 }
+    for i in 0 .. len(name) {
+        c = name[i]
+        if c >= '0' and c <= '9' or c >= 'A' and c <= 'Z' or c >= 'a' and c <= 'z' { continue }
+        if c != '.' and c != '-' and c != '_' { return 0 }
+    }
+    return 1
+}
+fn profile_name(h) { return h[25 : 25 + h[24]] }
+fn profile_header_ok(h, slot, blocks) {
+    if len(h) != 512 or h[0 : 8] != PROFILE_ACTIVE { return 0 }
+    if get4(h, 8) != slot or get4(h, 12) != PASSWORD_ROUNDS or get8(h, 16) != blocks { return 0 }
+    if h[24] > 24 or not profile_name_ok(profile_name(h)) { return 0 }
+    if h[25 + h[24] : 64] != bytes(39 - h[24]) or h[156 : 480] != bytes(324) { return 0 }
+    if h[64 : 96] == bytes(32) or h[96 : 108] == bytes(12) { return 0 }
+    return same_bytes(h[480 : 512], sha256(h[0 : 480]))
+}
+fn profile_empty(slot) {
+    h = bytes(512)
+    if slot == 0 { paste(h, 0, PROFILE_MARK) }
+    return h
+}
+# A pending slot has never been served. It can be initialized again only while
+# both the empty primary and the exact pending record are still present.
+fn profile_pending(slot, blocks) {
+    h = bytes(512)
+    paste(h, 0, PROFILE_NEW)
+    set4(h, 8, slot)
+    set8(h, 16, blocks)
+    paste(h, 480, sha256(h[0 : 480]))
+    return h
+}
+# Either two equal complete copies or an interrupted publication in which
+# only the mirror is complete. A blank owner entry is never an invitation
+# to set up an installed disk. Any malformed or ambiguous record stops boot.
+fn profile_directory(raw, blocks) {
+    if len(raw) != 4096 or blocks < 1024 or blocks > 1 << 31 { return nil }
+    homes = list(PROFILE_COUNT)
+    for i in 0 .. PROFILE_COUNT {
+        k = i * 512
+        primary = raw[k : k + 512]
+        mirror = raw[k + 2048 : k + 2560]
+        if primary == profile_empty(i) {
+            if mirror == bytes(512) or mirror == profile_pending(i, blocks) { continue }
+        } else { if primary != mirror { return nil } }
+        if not profile_header_ok(mirror, i, blocks) { return nil }
+        for j in 0 .. i {
+            if kind(homes[j]) != 2 { return nil }
+            if profile_name(homes[j]) == profile_name(mirror) { return nil }
+        }
+        homes[i] = join(mirror)
+    }
+    for i in 1 .. PROFILE_COUNT {
+        if kind(homes[i - 1]) != 2 and raw[2048 + i * 512 : 2560 + i * 512] != bytes(512) { return nil }
+    }
+    return homes
+}
+fn profile_count(homes) {
+    for i in 0 .. PROFILE_COUNT { if kind(homes[i]) != 2 { return i } }
+    return PROFILE_COUNT
+}
+fn profile_names(homes) {
+    names = ""
+    for i in 0 .. profile_count(homes) {
+        if i != 0 { names = join(names, "\n") }
+        names = join(names, profile_name(homes[i]))
+    }
+    return names
+}
+
+# The only packets accepted are the local screen's packed name and passphrase
+# or a single zero for Add / Cancel. Ignore no suffix and truncate no password.
+fn profile_input(input) {
+    if kind(input) != 2 or len(input) < 1 { return 0 }
+    n = input[0] + 1
+    if n == 1 { return len(input) == 1 }
+    if len(input) < n + 15 or len(input) > n + 96 { return 0 }
+    if not profile_name_ok(input[1 : n]) { return 0 }
+    for i in n .. len(input) { if input[i] < 32 or input[i] > 126 { return 0 } }
+    return 1
+}
+fn profile_unwrap(h, input) {
+    n = 1 + input[0]
+    if profile_name(h) != input[1 : n] { return nil }
+    k = password_key(input[n : len(input)], h[64 : 96])
+    if kind(k) != 2 { return nil }
+    key = opened(k, h[96 : 108], h[0 : 108], h[108 : 156])
+    paste(k, 0, bytes(32))
+    return key
+}
+fn profile_wrap(slot, blocks, input, key) {
+    randomness = random(44)
+    if kind(randomness) != 2 or len(randomness) != 44 { return nil }
+    if randomness[0 : 32] == bytes(32) or randomness[32 : 44] == bytes(12) { return nil }
+    h = bytes(512)
+    paste(h, 0, PROFILE_ACTIVE)
+    set4(h, 8, slot)
+    set4(h, 12, PASSWORD_ROUNDS)
+    set8(h, 16, blocks)
+    n = 1 + input[0]
+    paste(h, 24, input[0 : n])
+    paste(h, 64, randomness)
+    k = password_key(input[n : len(input)], h[64 : 96])
+    if kind(k) != 2 { return nil }
+    paste(h, 108, sealed(k, h[96 : 108], h[0 : 108], key))
+    paste(k, 0, bytes(32))
+    paste(h, 480, sha256(h[0 : 480]))
+    return h
+}
+
+# Selection = slot, unwrapped key, and a new record only for enrollment.
+# No file-system or disk operation is possible through this interface.
+fn profile_choice(homes, blocks, input, create) {
+    name = input[1 : 1 + input[0]]
+    n = profile_count(homes)
+    pick = list(3)
+    for i in 0 .. n {
+        if profile_name(homes[i]) != name { continue }
+        if create { return nil }
+        pick[0] = i
+        pick[1] = profile_unwrap(homes[i], input)
+        if kind(pick[1]) != 2 { return nil }
+        return pick
+    }
+    if not create or n >= PROFILE_COUNT { return nil }
+    key = random(32)
+    if kind(key) != 2 or len(key) != 32 or key == bytes(32) { return nil }
+    pick[0] = n
+    pick[1] = key
+    pick[2] = profile_wrap(n, blocks, input, key)
+    if kind(pick[2]) != 2 { return nil }
+    return pick
+}
+fn profile_step(homes, blocks, mode) {
+    names = profile_names(homes)
+    if mode == 5 { names = profile_name(homes[0]) }
+    input = ask(SCREEN | PROFILE_ASK << 8, names, mode, nil)
+    if not profile_input(input) { return nil }
+    if input[0] == 0 {
+        if mode == 4 or mode == 5 { return 1 }
+        if mode == 1 or mode == 2 { if profile_count(homes) < PROFILE_COUNT { return 5 } }
+        return nil
+    }
+    if mode == 5 {
+        owner = profile_unwrap(homes[0], input)
+        paste(input, 0, bytes(len(input)))
+        if kind(owner) != 2 { sleep(SECOND) return 5 }
+        paste(owner, 0, bytes(32))
+        return 4
+    }
+    pick = profile_choice(homes, blocks, input, mode == 0 or mode == 4)
+    paste(input, 0, bytes(len(input)))
+    if kind(pick) == 3 { return pick }
+    if mode == 0 or mode == 4 { return nil }
+    sleep(SECOND)
+    return 2
+}
+fn profile_choose(homes, blocks) {
+    mode = 1
+    if profile_count(homes) == 0 { mode = 0 log("Account setup ready\n") }
+    loop {
+        next = profile_step(homes, blocks, mode)
+        if kind(next) != 1 { return next }
+        mode = next
+    }
+}
+
+# Change one sector at a time. No successful publication until flush and
+# readback both agreed. The file server owns this disk driver's private sheet.
+fn profile_sector(disk, io, sector, value) {
+    paste(io, 0, value)
+    if kind(ask(DISK | WRITE << 8, disk | 1 << 16, sector, 0)) != 1 { return 0 }
+    if kind(ask(DISK | FLUSH << 8, disk, nil, nil)) != 1 { return 0 }
+    paste(io, 0, bytes(512))
+    if kind(ask(DISK | READ << 8, disk | 1 << 16, sector, 0)) != 1 { return 0 }
+    return io[0 : 512] == value
+}

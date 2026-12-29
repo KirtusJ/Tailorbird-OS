@@ -478,25 +478,28 @@ fn address(a, i) {
 }
 
 # ---- Firewall
+# Shared table avoids the per-program literal limit when all Settings pages are linked.
+data INFO_WORDS = "Firewall\0The firewall is always on. Other computers cannot start a connection to this one unless you allow it here. Your programs can reach the internet unless you block it here.\0Programs that Tailorbird is still trying out in the test area never reach the internet without asking you.\0Your rules\0Add a rule\0terminal 192.168.1.* 8080\0Add rule\0Three things, with a space between them: the program (its short name, or * for all), the other computer (a name or an address; * stands for anything), and the port (a number, or * for all).\0Delete\0You have not made any rules. The firewall works as described above.\0Not understood, so it does nothing: \0Block \0Allow \0all programs\0any computer\0, all ports\0, ping\0, port \0 to connect to \0allow \0This rule is not complete. It needs a program, another computer and a port, for example: terminal 192.168.1.* 8080\0The rules could not be saved: the disk is full, or cannot be written to. The rules are as before.\0Blocked since the computer was started\0Nothing.\0 connections. The last ones:\0AI access (MCP)\0This lets an AI model that runs on another computer work together with this one, over a standard called MCP (Model Context Protocol).\0It can read about this system, use the folder /shared, and suggest programs. Each suggestion is tried in a closed test area first, and nothing is installed without your permission. It cannot see your other files.\0The part of the system for this has stopped. Restart the computer to use it.\0Access is on\0Turn access off\0allow in mcp \0Access is off\0To turn it on, connect this computer to a network first.\0Turn access on\0Only computers in your own network (\0) will be able to connect.\0Turn it on only in a network that you trust, for example at home. The connection is not encrypted, so others in the same network could read the access code.\0What to enter on the other computer\0Address\0http://\0:7332/mcp\0Access code\0Copy the access code\0The access code is copied\0Make a new access code\0The access code (also called a token) works like a password. After you make a new one, the old one no longer works.\0About this computer\0System\0Tailorbird OS \0, experimental\0 cores\0Processor\0Memory\0, of which \0Screen\0 pixels, shown at \0Storage status unavailable. Keep a separate copy.\0Who made this\0Tailorbird OS is a project of Kirtus Justus, built with AI assistance. See /system for licences. In Tailorbird type system help for offline guidance.\0Open the guide\0Storage\0 free of \0 for your files\0Your files are not being kept. No disk with room for them was found, so they are gone when the computer is shut down.\0Your files are not being kept. More than one disk matches. Save a separate copy before shutting down. Start again with one system disk.\0Your files can only be read. The disk refused what was written to it. Copy what matters to another disk.\0The disk with your files was taken out. Put it back in to go on.\0This is all the room on the disk or USB stick that this system was started from. AI models need 1 to 7 GB.\0Do not resize installed profiles. Back up first. Use a separate blank disk for a larger installation.\0"
+fn info_word(i) { return tile_word(INFO_WORDS, i) }
 fn firewall(g, s) {
-    title(g, s, "Firewall")
-    said(g, s, "The firewall is always on. Other computers cannot start a connection to this one unless you allow it here. Your programs can reach the internet unless you block it here.", tint(g, T_INK))
-    say(g, s, "Programs that Tailorbird is still trying out in the test area never reach the internet without asking you.")
+    title(g, s, info_word(0))
+    said(g, s, info_word(1), tint(g, T_INK))
+    say(g, s, info_word(2))
     gap(s, 6)
-    label(g, s, "Your rules")
+    label(g, s, info_word(3))
     rules(g, s)
     gap(s, 8)
-    label(g, s, "Add a rule")
+    label(g, s, info_word(4))
     v = choice(g, place(s, 300, 34), "Allow\0Block\0", s[S_WAY])
     if v >= 0 { s[S_WAY] = v again(g) }
     v = choice(g, place(s, 460, 34), "Connections to this computer\0Connections from it\0", s[S_DIR])
     if v >= 0 { s[S_DIR] = v again(g) }
     face(g, SANS | 15 << 8)
     b = place(s, s[S_W], 36)
-    go = field(g, box(bx(b), by(b), bw(b) - 120, 36), s[S_FIELD], "terminal 192.168.1.* 8080")
-    if button(g, box(bx(b) + bw(b) - 110, by(b), 110, 36), "Add rule") { go = 1 }
+    go = field(g, box(bx(b), by(b), bw(b) - 120, 36), s[S_FIELD], info_word(5))
+    if button(g, box(bx(b) + bw(b) - 110, by(b), 110, 36), info_word(6)) { go = 1 }
     if len(s[S_SAYS]) > 0 { said(g, s, s[S_SAYS], tint(g, T_CORAL)) }
-    say(g, s, "Three things, with a space between them: the program (its short name, or * for all), the other computer (a name or an address; * stands for anything), and the port (a number, or * for all).")
+    say(g, s, info_word(7))
     if go { add_rule(s) again(g) }
     gap(s, 10)
     refused(g, s)
@@ -515,42 +518,42 @@ fn rules(g, s) {
             plate(c, b, tint(g, T_LINE) | tint(g, T_FIELD) << 32, 6)
             face(g, SANS | 14 << 8)
             left(c, moved(b, 12, 0), fitting(c, rule_text(d[at : e]), bw(b) - 110), tint(g, T_INK))
-            if link(g, box(bx(b) + bw(b) - 84, by(b) + 3, 80, 28), "Delete") { gone = at }
+            if link(g, box(bx(b) + bw(b) - 84, by(b) + 3, 80, 28), info_word(8)) { gone = at }
             n += 1
         }
         at = e + 1
     }
-    if n == 0 { say(g, s, "You have not made any rules. The firewall works as described above.") }
+    if n == 0 { say(g, s, info_word(9)) }
     if gone >= 0 { e = smaller(find(d, '\n', gone) + 1, len(d)) change_rules(s, join(d[0 : gone], d[e : len(d)])) again(g) }
 }
 # "allow in terminal 192.168.1.* 8080" as a sentence
 fn rule_text(l) {
-    if not a_rule(l) { return join("Not understood, so it does nothing: ", l) }
-    a = "Block "
-    if word_at(l, 0) == "allow" { a = "Allow " }
+    if not a_rule(l) { return join(info_word(10), l) }
+    a = info_word(11)
+    if word_at(l, 0) == "allow" { a = info_word(12) }
     p = word_at(l, 2)
-    if p == "*" { p = "all programs" }
+    if p == "*" { p = info_word(13) }
     o = word_at(l, 3)
-    if o == "*" { o = "any computer" }
+    if o == "*" { o = info_word(14) }
     n = word_at(l, 4)
-    if n == "*" { n = ", all ports" } else if n == "ping" { n = ", ping" } else { n = join(", port ", n) }
-    if word_at(l, 1) == "in" { return join(join(a, o, " to connect to "), p, n) }
-    return join(join(a, p, " to connect to "), o, n)
+    if n == "*" { n = info_word(15) } else if n == "ping" { n = info_word(16) } else { n = join(info_word(17), n) }
+    if word_at(l, 1) == "in" { return join(join(a, o, info_word(18)), p, n) }
+    return join(join(a, p, info_word(18)), o, n)
 }
 fn add_rule(s) {
-    w = "allow "
+    w = info_word(19)
     if s[S_WAY] { w = "deny " }
     d = "in "
     if s[S_DIR] { d = "out " }
     l = join(w, d, trim(line_text(s[S_FIELD])))
-    if not a_rule(l) { s[S_SAYS] = "This rule is not complete. It needs a program, another computer and a port, for example: terminal 192.168.1.* 8080" return 0 }
+    if not a_rule(l) { s[S_SAYS] = info_word(20) return 0 }
     s[S_SAYS] = ""
     # a new one stands before the others, so that it counts
     change_rules(s, join(l, "\n", s[S_RULES]))
     line_set(s[S_FIELD], "")
 }
 fn change_rules(s, d) {
-    if kind(write(RULES, d)) == 0 { s[S_SAYS] = "The rules could not be saved: the disk is full, or cannot be written to. The rules are as before." return 0 }
+    if kind(write(RULES, d)) == 0 { s[S_SAYS] = info_word(21) return 0 }
     s[S_RULES] = d
     ask(NET | WALL << 8, 1, nil, nil)
 }
@@ -558,9 +561,9 @@ fn refused(g, s) {
     d = ask(NET | WALL << 8, 0, nil, nil)
     if kind(d) != 2 { return 0 }
     at = find(d, '\n', 0)
-    label(g, s, "Blocked since the computer was started")
-    if number(d[0 : at]) == 0 { return say(g, s, "Nothing.") }
-    said(g, s, join(d[0 : at], " connections. The last ones:"), tint(g, T_INK))
+    label(g, s, info_word(22))
+    if number(d[0 : at]) == 0 { return say(g, s, info_word(23)) }
+    said(g, s, join(d[0 : at], info_word(24)), tint(g, T_INK))
     for i in 0 .. 6 {
         at += 1
         if at >= len(d) { return 0 }
@@ -575,11 +578,11 @@ fn refused(g, s) {
 
 # ---- The door for models elsewhere: programs/mcp.txt
 fn door(g, s) {
-    title(g, s, "AI access (MCP)")
-    said(g, s, "This lets an AI model that runs on another computer work together with this one, over a standard called MCP (Model Context Protocol).", tint(g, T_INK))
-    say(g, s, "It can read about this system, use the folder /shared, and suggest programs. Each suggestion is tried in a closed test area first, and nothing is installed without your permission. It cannot see your other files.")
+    title(g, s, info_word(25))
+    said(g, s, info_word(26), tint(g, T_INK))
+    say(g, s, info_word(27))
     d = ask(13 | 1 << 8, nil, nil, nil)
-    if kind(d) != 2 { return said(g, s, "The part of the system for this has stopped. Restart the computer to use it.", tint(g, T_CORAL)) }
+    if kind(d) != 2 { return said(g, s, info_word(28), tint(g, T_CORAL)) }
     a = ask(NET | 1 << 8, nil, nil, nil)
     if kind(a) != 2 { a = bytes(34) }
     open_ = starts(d, "open")
@@ -588,26 +591,26 @@ fn door(g, s) {
     near = join(decimal(a[10]), ".", decimal(a[11]), ".", decimal(a[12]), ".*")
     if a[10] == 10 { near = "10.*" }
     if open_ {
-        label(g, s, "Access is on")
-        if button(g, place(s, 220, 36), "Turn access off") { change_rules(s, without(s[S_RULES], "allow in mcp ")) again(g) }
+        label(g, s, info_word(29))
+        if button(g, place(s, 220, 36), info_word(30)) { change_rules(s, without(s[S_RULES], info_word(31))) again(g) }
     } else {
-        label(g, s, "Access is off")
-        if get4(a, 10) == 0 { say(g, s, "To turn it on, connect this computer to a network first.") } else {
-            if main_button(g, place(s, 220, 36), "Turn access on") { change_rules(s, join("allow in mcp ", near, " 7332\n", s[S_RULES])) again(g) }
-            say(g, s, join("Only computers in your own network (", near, ") will be able to connect."))
+        label(g, s, info_word(32))
+        if get4(a, 10) == 0 { say(g, s, info_word(33)) } else {
+            if main_button(g, place(s, 220, 36), info_word(34)) { change_rules(s, join(info_word(31), near, " 7332\n", s[S_RULES])) again(g) }
+            say(g, s, join(info_word(35), near, info_word(36)))
         }
     }
-    said(g, s, "Turn it on only in a network that you trust, for example at home. The connection is not encrypted, so others in the same network could read the access code.", tint(g, T_CORAL))
+    said(g, s, info_word(37), tint(g, T_CORAL))
     if len(s[S_SAYS]) > 0 { said(g, s, s[S_SAYS], tint(g, T_CORAL)) }
     gap(s, 8)
-    label(g, s, "What to enter on the other computer")
-    fact(g, s, "Address", join("http://", address(a, 6), ":7332/mcp"))
-    fact(g, s, "Access code", t)
+    label(g, s, info_word(38))
+    fact(g, s, info_word(39), join(info_word(40), address(a, 6), info_word(41)))
+    fact(g, s, info_word(42), t)
     gap(s, 4)
     b = place(s, 400, 36)
-    if button(g, box(bx(b), by(b), 180, 36), "Copy the access code") { ask(SCREEN | COPY << 8, t, nil, nil) ask(DESK | NOTIFY << 8, "The access code is copied", nil, nil) }
-    if button(g, box(bx(b) + 190, by(b), 210, 36), "Make a new access code") { ask(13 | 2 << 8, nil, nil, nil) again(g) }
-    say(g, s, "The access code (also called a token) works like a password. After you make a new one, the old one no longer works.")
+    if button(g, box(bx(b), by(b), 180, 36), info_word(43)) { ask(SCREEN | COPY << 8, t, nil, nil) ask(DESK | NOTIFY << 8, info_word(44), nil, nil) }
+    if button(g, box(bx(b) + 190, by(b), 210, 36), info_word(45)) { ask(13 | 2 << 8, nil, nil, nil) again(g) }
+    say(g, s, info_word(46))
 }
 fn without(d, w) {
     o = ""
@@ -618,32 +621,30 @@ fn without(d, w) {
 
 # ---- About this computer
 fn about(g, s) {
-    title(g, s, "About this computer")
-    fact(g, s, "System", join("Tailorbird OS ", OS_VERSION, ", experimental"))
+    title(g, s, info_word(47))
+    fact(g, s, info_word(48), join(info_word(49), OS_VERSION, info_word(50)))
     n = host(5, 20, 11)
-    t = " cores"
+    t = info_word(51)
     if n == 1 { t = " core" }
-    fact(g, s, "Processor", join(join(decimal(n), t, ", "), tenth(host(5, 20, 7) / 100000000, " GHz")))
-    fact(g, s, "Memory", join(size_text(host(5, 20, 6) << 12), ", of which ", size_text(host(5, 20, 5) << 12), " free"))
+    fact(g, s, info_word(52), join(join(decimal(n), t, ", "), tenth(host(5, 20, 7) / 100000000, " GHz")))
+    fact(g, s, info_word(53), join(size_text(host(5, 20, 6) << 12), info_word(54), size_text(host(5, 20, 5) << 12), " free"))
     w = ask(SCREEN | WIDTH << 8, nil, nil, nil)
-    fact(g, s, "Screen", join(join(decimal(w & 0xffff), " \xc3\x97 ", decimal(w >> 16 & 0xffff)), " pixels, shown at ", decimal((w >> 32 & 255) * 25), "%"))
+    fact(g, s, info_word(55), join(join(decimal(w & 0xffff), " \xc3\x97 ", decimal(w >> 16 & 0xffff)), info_word(56), decimal((w >> 32 & 255) * 25), "%"))
     x = ask(FILES | SPACE << 8, nil, nil, nil)
-    if kind(x) == 2 { storage(g, s, x) }
+    if kind(x) == 2 and len(x) >= 17 { storage(g, s, x) } else { said(g, s, info_word(57), tint(g, T_CORAL)) }
     gap(s, 14)
-    label(g, s, "Who made this")
-    say(g, s, "Tailorbird OS is a project of Kirtus Justus. Claude, an AI model by Anthropic, writes it with him. The licences of everything in it are in the folder /system.")
-    if button(g, place(s, 220, 36), "Open the guide") { ask(DESK | LAUNCH << 8, "guide", nil, nil) }
+    label(g, s, info_word(58))
+    say(g, s, info_word(59))
+    if button(g, place(s, 220, 36), info_word(60)) { ask(DESK | LAUNCH << 8, "guide", nil, nil) }
 }
 fn storage(g, s, x) {
-    fact(g, s, "Storage", join(size_text(get8(x, 8)), " free of ", size_text(get8(x, 0)), " for your files"))
+    fact(g, s, info_word(61), join(size_text(get8(x, 8)), info_word(62), size_text(get8(x, 0)), info_word(63)))
     k = x[16]
-    if k == 0 { said(g, s, "Your files are not being kept. No disk with room for them was found, so they are gone when the computer is shut down.", tint(g, T_CORAL)) }
-    if k == 4 { said(g, s, "Your files are not being kept. Two disks hold Tailorbird, and it cannot tell which one it was started from. Shut down, take one out, and start again.", tint(g, T_CORAL)) }
-    if k == 2 { said(g, s, "Your files can only be read. The disk refused what was written to it. Copy what matters to another disk.", tint(g, T_CORAL)) }
-    if k == 3 { said(g, s, "The disk with your files was taken out. Put it back in to go on.", tint(g, T_CORAL)) }
-    if k == 1 and get8(x, 0) < 4 << 30 { say(g, s, "This is all the room on the disk or USB stick that this system was started from. AI models need 1 to 7 GB.")
-        say(g, s, "More room on a stick: put the system on a larger one. It uses all of it.")
-        say(g, s, "More room in QEMU: shut down, make the image file larger, and start again. Your files stay. The command, with the name of your file:")
-        say(g, s, "qemu-img resize -f raw tailorbird.iso 12G")
+    if k == 0 { said(g, s, info_word(64), tint(g, T_CORAL)) }
+    if k == 4 { said(g, s, info_word(65), tint(g, T_CORAL)) }
+    if k == 2 { said(g, s, info_word(66), tint(g, T_CORAL)) }
+    if k == 3 { said(g, s, info_word(67), tint(g, T_CORAL)) }
+    if k == 1 and get8(x, 0) < 4 << 30 { say(g, s, info_word(68))
+        say(g, s, info_word(69))
     }
 }

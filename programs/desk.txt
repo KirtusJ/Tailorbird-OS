@@ -33,7 +33,7 @@ const D_HEARD = 27
 const D_STARTED = 28
 const D_NET = 29        # what it said: lib/online.txt
 const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone, 4: two disks hold this system
-const D_LEAVES = 31     # 0, or: 1 start again, 3 switch off, as soon as no window is left. 4 more: a person was told what is still open
+const D_LEAVES = 31     # 0, or: 1 restart, 2 sign out by restarting, 3 shut down. 4 more for an unsaved window. 8 awaits confirmation
 const D_UNTIL = 32      # when a person is told, and after that: when it is forgotten
 const D_READER = 33     # the program that reads the picture behind the windows, or 0
 const D_PICTURE = 34    # that picture, as large as the screen, or nil
@@ -216,6 +216,7 @@ fn one_event(s, e) {
 }
 # The key for the menu, alone or with another one
 fn shortcut(s, k) {
+    if k == 255 { return notify(s, "A live desktop has no password. Install with an account to lock the screen.") }
     if k == 49 { return launch(s, "settings", "network") }   # Super+N
     if k == 0 { return menu(s) }
     # Super with T, E, W, L: terminal, files, web, light or dark
@@ -468,25 +469,37 @@ fn kept_by(s, who, w, a) {
 }
 # Every window is asked to close first, as if its cross was clicked: a program with something unsaved asks a person.
 # Whoever says it a second time means it
+# Signing out restarts this computer. This ends every program with access to the private files.
+# Confirm that separately from any later decision to discard unsaved work.
 fn leave(s, how) {
+    if kind(how) != 1 or (how != 0 and how != 1 and how != 2) { return 0 }
+    if how == 1 and s[D_LEAVES] != 8 and s[D_LEAVES] != 6 {
+        s[D_LEAVES] = 8
+        s[D_UNTIL] = now() + 15 * SECOND
+        notify(s, "Signing out restarts this computer. Choose Sign out again to continue.")
+        s[D_NOTEEND] = s[D_UNTIL]
+        return 0
+    }
     list_windows(s)
     n = s[D_WINDOWS][2047]
-    if n == 0 or s[D_LEAVES] & 4 { return host(5, 22, how) }
+    if n == 0 or s[D_LEAVES] == how + 5 { return host(5, 22, how & 2) }
     s[D_LEAVES] = how + 1
     s[D_UNTIL] = now() + 3 * SECOND
     for i in 0 .. n { ask(SCREEN | PLACE << 8, s[D_WINDOWS][i * 64], nil, ASKCLOSE) }
 }
 fn leaving(s) {
+    if s[D_LEAVES] == 8 { if now() >= s[D_UNTIL] { s[D_LEAVES] = 0 } return 0 }
     list_windows(s)
     l = s[D_WINDOWS]
     how = s[D_LEAVES] & 3
-    if l[2047] == 0 { return host(5, 22, how - 1) }
+    if l[2047] == 0 { return host(5, 22, how - 1 & 2) }
     if now() < s[D_UNTIL] { return 0 }
     if s[D_LEAVES] & 4 { s[D_LEAVES] = 0 return 0 }
     s[D_LEAVES] = how | 4
     s[D_UNTIL] = now() + 20 * SECOND
     b = "Shut down"
     if how == 1 { b = "Restart" }
+    if how == 2 { b = "Sign out" }
     notify(s, join(l[8 : find(l, 0, 8)], " is still open. Choose ", join(b, " once more to do it without saving.", "")))
     s[D_NOTEEND] = s[D_UNTIL]
 }
@@ -1036,7 +1049,7 @@ fn menu_off(s) {
 }
 # Does line l have what is typed?
 fn small(c) { if c >= 'A' and c <= 'Z' { return c + 32 } return c }
-# What stands below the programs. -1, or how to leave: 0 restart, 2 shut down
+# What stands below the programs. -1, or how to leave: 0 restart, 1 sign out, 2 shut down, 3 lock
 fn below_tiles(s, g, n, about) {
     c = g[G_C]
     how = -1
@@ -1047,7 +1060,21 @@ fn below_tiles(s, g, n, about) {
     if (k + 56) / 112 != s[D_ROLL] { s[D_ROLL] = (k + 56) / 112 again(g) }
     fill(c, box(20, 526, 592, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
-    if n == 0 { centred(c, box(20, 80, 592, 60), join("No program fits to \"", line_text(s[D_FIND]), "\"."), tint(g, T_FAINT)) } else { flowing(g, box(24, 536, 360, 40), about, tint(g, T_FAINT) | 18 << 32) }
+    room_ = 360
+    account_ = ask(SCREEN | LOCK_SCREEN << 8, -1, nil, nil)
+    if kind(account_) == 2 and len(account_) > 0 {
+        room_ = 206
+        face(g, SANS | 11 << 8)
+        centred(c, box(236, 572, 168, 16), fitting(c, account_, 164), tint(g, T_FAINT))
+        face(g, SANS | 13 << 8)
+        if link(g, box(236, 538, 66, 34), "Lock") { how = 3 }
+        if link(g, box(306, 538, 92, 34), "Sign out") { how = 1 }
+    }
+    if n == 0 { centred(c, box(20, 80, 592, 60), join("No program fits to \"", line_text(s[D_FIND]), "\"."), tint(g, T_FAINT)) }
+    else if room_ < 360 {
+        face(g, SANS | 12 << 8)
+        flowing(g, box(24, 533, room_, 48), about, tint(g, T_FAINT) | 16 << 32)
+    } else { flowing(g, box(24, 536, room_, 40), about, tint(g, T_FAINT) | 18 << 32) }
     face(g, SANS | 11 << 8)
     centred(c, box(404, 572, 208, 16), join("Tailorbird OS ", OS_VERSION, ", experimental"), tint(g, T_FAINT))
     face(g, SANS | 13 << 8)
@@ -1110,6 +1137,13 @@ fn paint_menu(s) {
     }
     how = below_tiles(s, g, n, about)
     show(g)
+    if how == 3 {
+        menu_off(s)
+        if s[D_LEAVES] == 8 { s[D_LEAVES] = 0 note_off(s) }
+        locked = ask(SCREEN | LOCK_SCREEN << 8, nil, nil, nil)
+        if kind(locked) != 1 or locked != 1 { notify(s, "The screen could not be locked.") }
+        return 0
+    }
     if how >= 0 { menu_off(s) return leave(s, how) }
     if kind(start_) == 2 { menu_off(s) launch(s, start_, nil) }
 }

@@ -145,7 +145,6 @@ file assets/LICENSE-Lattice assets/LICENSE-Lattice
 file system.txt system.txt
 # sources
 file lib/firstday.txt lib/firstday.txt
-file lib/password.txt lib/password.txt
 file programs/lattice.txt programs/lattice.txt
 file lib/lattice.txt lib/lattice.txt
 file lib/aes.txt lib/aes.txt
@@ -253,3 +252,7 @@ file programs/netline.txt programs/netline.txt
 file programs/patience.txt programs/patience.txt
 file lib/sha.txt lib/sha.txt
 file lib/stopped.txt lib/stopped.txt
+file lib/password.txt lib/password.txt
+file lib/privateblocks.txt lib/privateblocks.txt
+file lib/profiles.txt lib/profiles.txt
+file lib/session.txt lib/session.txt
