@@ -182,6 +182,8 @@ fn colour(s, i) { return get4(s[S_COLOURS], i * 4) }
 
 # ---- One message, or time to show what has changed
 fn turn(s) {
+    due = session_deadline(s)
+    if due >= 0 and now() >= due { return session_expired(s) }
     # Whoever asks without end does not keep the picture from being shown: it is, 60 times a second, whatever else there is to do
     t = 0
     if num(s, N_DAMAGED) > 0 or num(s, N_WAITERS) > 0 { t = now() }
@@ -189,6 +191,7 @@ fn turn(s) {
     until = 0
     if num(s, N_DAMAGED) == 0 {
         until = soonest(s)
+        if due >= 0 and (until < 0 or due < until) { until = due }
         if num(s, N_WAITERS) > 0 {
             u = num(s, N_FLASH) + FRAME
             if t >= u { return shown(s) }
@@ -682,6 +685,8 @@ fn event(s, m, until) {
 # each + 0x8000, | buttons << 48. 3: the same, but x and y are places on a surface 32768 wide and high
 fn came(s, a, b) {
     if kind(b) != 1 { return 0 }
+    due = session_deadline(s)
+    if due >= 0 and now() >= due { session_expired(s) }
     if a == 1 { s[S_USER][U_ACTIVE] = now() return key(s, b & 255, b >> 8 & 1) }
     x = num(s, N_X)
     y = num(s, N_Y)
@@ -886,6 +891,7 @@ fn layout(s, i) {
     if i == 2 { o[128 + 16] = '@' o[128 + 8] = '{' o[128 + 9] = '[' o[128 + 10] = ']' o[128 + 11] = '}' o[128 + 12] = '\\' o[128 + 27] = '~' o[86] = '<' o[150] = '|' }
 }
 fn key(s, k, up_) {
+    if session_scan(s, k, up_) { return 0 }
     b = 0
     if k == 42 or k == 54 { b = SHIFT }
     if k == 29 or k == 157 { b = CTRL }
@@ -896,7 +902,7 @@ fn key(s, k, up_) {
     if b != 0 {
         if up_ { h = h & -1 - b } else { h = h | b }
         put_num(s, N_KEYS, h)
-        if b == SUPER and not session_busy(s) {
+        if b == SUPER {
             if up_ and num(s, N_ALONE) { to_desk(s, E_LAUNCH) }
             put_num(s, N_ALONE, not up_)
         }
@@ -904,8 +910,7 @@ fn key(s, k, up_) {
     }
     if up_ { return 0 }
     put_num(s, N_ALONE, 0)
-    if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) if session_busy(s) { paint_session(s, 0) } return 0 }
-    if session_busy(s) { return session_key(s, k, h) }
+    if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) return 0 }
     if k == 38 and h & (CTRL | ALT) == (CTRL | ALT) {
         if not session_lock(s) { to_desk(s, E_LAUNCH | 255 << 8) }
         return 0

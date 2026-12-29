@@ -22,8 +22,16 @@ const U_READY = 16        # signed-in user, or empty on a live desk
 
 const U_LONG = 17         # never silently shorten a name or a password
 
+const U_APPROVED_UNTIL = 18
+const U_HELD = 19
+const U_IGNORE = 20
+const LOGIN_SECONDS = 120
+
 fn new_session() {
-    a = list(18)
+    a = list(21)
+    a[U_APPROVED_UNTIL] = 0
+    a[U_HELD] = bytes(256)
+    a[U_IGNORE] = bytes(256)
     a[U_LONG] = bytes(3)
     a[U_MODE] = -1
     a[U_ACTIVE] = now()
@@ -149,6 +157,7 @@ fn request_user(s, m, mode) {
     if creating_user(a) { a[U_FIELD] = 0 }
     if retry { a[U_MESSAGE] = "That did not work. Check the account and password." }
     a[U_CLIENT] = get8(m, 0)
+    a[U_APPROVED_UNTIL] = now() + LOGIN_SECONDS * SECOND
     cover_desk(s)
     if a[U_MODE] == 3 { return reply(m, 0) }
     # Wait for physical input. Only return the result to this process token.
@@ -162,6 +171,9 @@ fn cover_desk(s) {
     paint_session(s, 1)
 }
 fn reset_input(s) {
+    # A held key belongs to the old view. Swallow its repeats through the release.
+    paste(s[S_USER][U_IGNORE], 0, s[S_USER][U_HELD])
+    put_num(s, N_LASTCLICK, 0)
     put_num(s, N_HELD, -1)
     put_num(s, N_DRAG, 0)
     put_num(s, N_BUTTONS, 0)
@@ -183,6 +195,7 @@ fn resume_desk(s) {
     c[C_CLIP] = c[C_SIZE]
     fill(c, c[C_SIZE], 0x14262c)
     spoil(s, c[C_SIZE])
+    moved_to(s)
     log("Desktop unlocked\n")
 }
 fn session_lock(s) {
@@ -220,10 +233,11 @@ fn send_user(s, credentials) {
     paint_session(s, 0)
     ok = host(5, 3, a[U_CLIENT], credentials)
     paste(credentials, 0, bytes(len(credentials)))
-    if not ok { forget_attempt(a) a[U_MODE] = 3 }
+    if not ok { forget_attempt(a) a[U_MODE] = 3 paint_session(s, 0) }
 }
 fn submit_user(s) {
     a = s[S_USER]
+    if a[U_MODE] == 4 and now() >= a[U_APPROVED_UNTIL] { return session_expired(s) }
     for i in 0 .. 3 { if a[U_LONG][i] { a[U_FIELD] = i a[U_MESSAGE] = "Too long. Press Backspace to clear the field." return 0 } }
     name_ = user_field(a, 0)
     pass = user_field(a, 1)
@@ -238,7 +252,7 @@ fn submit_user(s) {
         return 0
     }
     seed = random(32)
-    if kind(seed) != 2 { a[U_MESSAGE] = "Waiting for secure randomness. Try again." return 0 }
+    if kind(seed) != 2 or len(seed) != 32 or seed == bytes(32) { a[U_MESSAGE] = "Waiting for secure randomness. Try again." return 0 }
     a[U_SEED] = join(seed)
     a[U_TAG] = hmac(a[U_SEED], pass)
     a[U_PENDING] = a[U_MODE]
@@ -246,6 +260,39 @@ fn submit_user(s) {
     b[0] = len(name_)
     send_user(s, join(b, name_, pass))
 }
+# A granted enrollment is short-lived, even if someone else keeps typing. For all other prompts
+# discard a partially typed password after inactivity. The screen wakes at the deadline without input.
+fn session_deadline(s) {
+    a = s[S_USER]
+    if a[U_MODE] == 4 { return a[U_APPROVED_UNTIL] }
+    if a[U_LENGTH][1] or a[U_LENGTH][2] { return a[U_ACTIVE] + LOGIN_SECONDS * SECOND }
+    return -1
+}
+fn session_expired(s) {
+    a = s[S_USER]
+    if a[U_MODE] == 4 { return send_user(s, bytes(1)) }
+    clear_passwords(a)
+    a[U_FIELD] = 1
+    a[U_MESSAGE] = "The password was cleared after two minutes of inactivity."
+    paint_session(s, 0)
+}
+# Each Shift key has its own release. Modifiers crossing a prompt boundary remain suppressed, and
+# holding Enter, Caps Lock or Tab cannot confirm a second prompt, toggle repeatedly or move focus twice.
+fn session_scan(s, k, up_) {
+    a = s[S_USER]
+    held = a[U_HELD]
+    repeat = held[k]
+    held[k] = not up_
+    if a[U_IGNORE][k] { if up_ { a[U_IGNORE][k] = 0 } return 1 }
+    if not session_busy(s) { return 0 }
+    if up_ { return 1 }
+    if repeat and (k == K_ENTER or k == 156 or k == K_TAB or k == 58 or k == 60 or k == K_ESC) { return 1 }
+    if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) paint_session(s, 0) return 1 }
+    if held[29] or held[157] or held[56] or held[184] or held[219] or held[220] { return 1 }
+    session_key(s, k, held[42] | held[54])
+    return 1
+}
+
 # Passwords always use the US key map. Do not use the user's desktop layout until the shelf containing it has opened.
 fn session_character(s, k, mods) {
     if k < 58 {
@@ -287,7 +334,7 @@ fn other_user(a, delta) {
 fn session_key(s, k, h) {
     a = s[S_USER]
     mode = a[U_MODE]
-    if mode == 3 or mode == 7 or h & (CTRL | ALT | SUPER | 16) { return 0 }
+    if mode == 3 or mode == 7 { return 0 }
     if k == K_ESC {
         if mode == 4 or mode == 5 { return send_user(s, bytes(1)) }
         clear_user_field(a, a[U_FIELD])
@@ -383,7 +430,7 @@ fn user_title(a) {
 }
 fn user_info(a) {
     if a[U_MODE] == 0 { return "Keep your password safe. There is no recovery key." }
-    if a[U_MODE] == 4 { return "Your files are private. Keep your password safe. No recovery key." }
+    if a[U_MODE] == 4 { return "Each user has private files. There is no password recovery." }
     if a[U_MODE] == 5 { return "Only the owner can add users. Each user gets private files." }
     if a[U_MODE] == 6 { return "Your apps are still open. Use your password to resume." }
     if a[U_MODE] == 3 { return "The encrypted disk could not be opened safely." }
@@ -439,7 +486,7 @@ fn paint_user_card(s, c, x, y) {
     }
     if len(a[U_MESSAGE]) > 0 { left(c, box(x, y + 348, 468, 26), a[U_MESSAGE], 0x973326) }
     else if a[U_MODE] == 0 { left(c, box(x, y + 348, 468, 26), "Only the owner can add users. Tab moves between fields.", 0x486269) }
-    else if creating_user(a) { left(c, box(x, y + 348, 468, 26), "Use Tab to move between fields. Spaces count.", 0x486269) }
+    else if creating_user(a) { left(c, box(x, y + 348, 468, 26), "Add this account within two minutes. Tab moves between fields.", 0x486269) }
     c[C_FONT] = strong
     pill(c, box(x, y + 390, 468, 44), 0x13655d, 9)
     centred(c, box(x, y + 390, 468, 44), user_action(a), 0xffffff)
