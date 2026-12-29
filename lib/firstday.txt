@@ -1,0 +1,81 @@
+# The exact "system" namespace is local, even during a model question.
+# Read the profile flag separately from shelf capacity and state. Never infer encryption from a writable shelf.
+use os, files, words, plain, version
+# Literal slots are shared by every library linked into a program.
+# Keep a single string table in this module so Taylor stays within the limit.
+fn day_text(i) {
+    at = 0
+    while i > 0 { at = find(DAY_TEXT, 0, at) + 1 i -= 1 }
+    return DAY_TEXT[at : find(DAY_TEXT, 0, at)]
+}
+data DAY_TEXT = "system\0Storage status unavailable. Keep another copy before leaving.\0Memory only. Save elsewhere before you power off.\0Write failed. Read only. Copy your work to another disk.\0Disk disconnected. Keep unsaved work elsewhere. Reconnect the same disk and restart for a private profile.\0Ambiguous startup disks. Memory only. Save elsewhere before restarting with one copy attached.\0Disk full. Save elsewhere before closing your work.\0Persistent storage. \0 free of \0. Keep backups.\0system \0system check\0system storage\0Tailorbird OS \0. \0\nTry system help.\0system install\0Back up first. In Install Tailorbird select a separate blank disk. Verify its number and size before confirming. Leave the original untouched. After success shut down, disconnect the original, boot the target and set up an account.\0system accounts\0On an installed disk use Ctrl+Alt+L to lock. Save before signing out. At sign-in, F2 adds a user with owner approval. F3 changes a password. Keep your password safe. Live media and external files are outside account encryption.\0system desktop\0In Settings open Desktop or press Super+B. Try 1 to 5 for backgrounds, F for a picture, S for the idle delay and P for a preview. A blank screen alone does not lock your files.\0system shop\0Open Shop. Choose Focus, Convert or Tally, review access, then Install. Open from Shop or the launcher. Close before removal. These apps come on the image and work offline.\0system usb\0In Files open Disks and USB with Ctrl+D. Save and close files on the USB disk, choose Eject with Ctrl+E and wait for confirmation before disconnecting.\0system network\0system wifi\0Super+N opens Network. Use Ctrl+1 for Auto, Ctrl+2 for Ethernet, Ctrl+3 for USB or Ctrl+4 for Off. Direct Wi-Fi is unavailable. Phone tethering may use mobile data.\0system privacy\0System help runs locally. Never type passwords or keys here. Check the selected model before sending other requests. Backups and files on external drives need separate protection.\0Local help. Type system check, system install, system accounts, system desktop, system shop, system usb, system network or system privacy.\0\nProfile state unavailable. Treat this session as unprotected.\0\nLive session. Files here are not encrypted.\0\nPrivate profile active. External drives are outside this protection.\0"
+fn shelf_report(x) {
+    unsure = day_text(1)
+    if kind(x) != 2 or len(x) < 17 { return unsure }
+    if x[16] == 0 { return day_text(2) }
+    if x[16] == 2 { return day_text(3) }
+    if x[16] == 3 { return day_text(4) }
+    if x[16] == 4 { return day_text(5) }
+    if x[16] != 1 { return unsure }
+    total = get8(x, 0)
+    free = get8(x, 8)
+    if total <= 0 or free < 0 or free > total { return unsure }
+    if free == 0 { return day_text(6) }
+    return join(day_text(7), size_text(free), day_text(8), size_text(total), day_text(9))
+}
+fn profile_report(v) {
+    if kind(v) != 1 { return day_text(32) }
+    if v == 0 { return day_text(33) }
+    if v == 1 { return day_text(34) }
+    return day_text(32)
+}
+fn first_day(p) {
+    if p != day_text(0) and not starts(p, day_text(10)) { return nil }
+    if p == day_text(11) or p == day_text(12) {
+        x = ask(FILES | SPACE << 8, nil, nil, nil)
+        v = ask(FILES | 63 << 8, nil, nil, nil)
+        return join(day_text(13), OS_VERSION, day_text(14), shelf_report(x), join(profile_report(v), day_text(15)))
+    }
+    if p == day_text(16) { return day_text(17) }
+    if p == day_text(18) { return day_text(19) }
+    if p == day_text(20) { return day_text(21) }
+    if p == day_text(22) { return day_text(23) }
+    if p == day_text(24) { return day_text(25) }
+    if p == day_text(26) or p == day_text(27) { return day_text(28) }
+    if p == day_text(29) { return day_text(30) }
+    return day_text(31)
+}
+
+# Both ways of talking to Taylor use the same boundary. A model name must identify
+# exactly one configured destination. M_LIST adds only a final key-presence field.
+fn model_profile(lines, name) {
+    if kind(lines) != 2 or len(name) == 0 { return "" }
+    result = ""
+    at = 0
+    while at < len(lines) {
+        end = find(lines, '\n', at)
+        row = lines[at : end]
+        at = end + 1
+        if trim(row[0 : find(row, '|', 0)]) != name { continue }
+        if len(result) > 0 or count(row, '|') != 5 { return "" }
+        i = len(row)
+        while i > 0 { i -= 1 if row[i] == '|' { break } }
+        result = copied(row[0 : i])
+    }
+    return result
+}
+# Only the previous completed model exchange. Never use visible chat, the notes
+# file, a queued request, or a failed attempt to construct a follow-up.
+fn prior_text(t, limit) {
+    if len(t) <= limit { return t }
+    while limit > 0 and (t[limit] & 192) == 128 { limit -= 1 }
+    return t[0 : limit]
+}
+fn last_exchange(prompt, answer) {
+    if len(prompt) == 0 or len(answer) == 0 { return "" }
+    return join("The person: ", prior_text(prompt, 1500), "\nYou: ", prior_text(answer, 3000), "\n")
+}
+fn with_exchange(w, previous) {
+    if len(previous) == 0 { return w }
+    return join(w, "\n\nWhat was said before this, for you to know what I mean:\n", previous)
+}

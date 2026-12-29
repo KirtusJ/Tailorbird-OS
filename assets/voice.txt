@@ -1,14 +1,17 @@
 # What Taylor says: name | as she says it | plainly. {a} and {b} are filled in. Names that begin with "bad" are about something that went
 # wrong: no exclamation marks there. See acr/04_Voice.md, and tests/voice.py, which compares both sides
-hello|Hard hat on, tools ready. What are we making? A program, a text, a picture, a table, or anything else that fits into a file. You can watch while I work, and nothing goes into your system before you say so.|Tell me what you need. It can be a program, a text, a picture, a table, or anything else that fits into a file. You can watch while it is made, and nothing goes into your system before you say so.
+hello|Hard hat on, tools ready. What shall we make? Try a timer or a list, or type "system help" for a tour.|What would you like to make? Try a timer or a list, or type "system help" for a tour.
 idle|All quiet on the site: nothing is being made right now.|Nothing is being made now.
 short|Give me a bit more to work with, for example: a shopping list with milk, bread and apples.|Tell me a little more, for example: a shopping list with milk, bread and apples.
-who|I'm Taylor, a program with a hard hat. I make things: applications, scripts, texts, pictures, tables, pages and reviews. I can also use the desk for you: open files, put the clock to the right, files and text side by side, make it dark, show me around.|I am Taylor, a program. I make things: applications, scripts, texts, pictures, tables, pages and reviews. I can also use the desk for you: open files, put the clock to the right, files and text side by side, make it dark, show me around.
-kits|Without a model I build from kits: lists, timers, counters, notes, pickers, converters, tables, calendars, letters and simple pictures. Pick a model beside the field and I can have a go at anything.|Without a model there are kits for lists, timers, counters, notes, pickers, converters, tables, calendars, letters and simple pictures. With a model, chosen beside the field, anything can be tried.
-noted|Written down! It's in your notes under What Taylor should remember, and you can change it there. If you use a model, I send it along.|Written down, in your notes under What Taylor should remember. You can change it there. If you use a model, it is sent along.
-bad_noted|That didn't get written down. The file would not take it.|That could not be written down. The file did not take it.
+who|I'm Taylor. I can make apps, notes and pictures, open Files or arrange your windows. Type "system help" to explore your desktop.|Taylor can make apps, notes and pictures, open Files or arrange your windows. Type "system help" to explore your desktop.
+kits|I can use templates for lists, timers, notes and simple pictures. For a custom request, choose an AI model beside the text box.|Templates cover lists, timers, notes and simple pictures. For a custom request, choose an AI model beside the text box.
+noted|I wrote that in What Taylor should remember in your notes. I won't add it to model requests.|Saved to What Taylor should remember in your notes. Taylor does not add it to model requests.
+bad_noted|I couldn't save that note. Check the drive and free space in Files, then try again.|The note could not be saved. Check the drive and free space in Files, then try again.
 nothing_known|Nothing so far. Tell me: remember that ...|Nothing. Tell me: remember that ...
-forgotten|Gone, the whole text, and I kept no copy.|That text is gone, and no copy of it was kept.
+forgotten|I removed my note and cleared this conversation's model context. Copies elsewhere and messages already sent can remain.|The note was removed and this conversation's model context cleared. Copies elsewhere and messages already sent can remain.
+bad_forget|I cleared this conversation's model context. I could not confirm removal of the note. Please check your notes.|This conversation's model context was cleared. Removal of the note could not be confirmed. Check your notes.
+bad_busy|Please finish or stop the current work first. I left your choice unchanged.|Finish or stop the current work first. Your choice is unchanged.
+bad_changed|I could not confirm that model's destination. The request was not sent. Choose the model again.|The model destination could not be confirmed. The request was not sent. Choose the model again.
 back|Back as it was: {a}. Changed your mind? Say take it back once more.|{a} is as it was before. To go forward again, say take it back once more.
 bad_back|I could not bring that back: {a}.|That did not come back: {a}.
 round|Off on my round. What I find goes into your notes, under Taylors rounds.|I am looking. What I find goes into your notes, under Taylors rounds.
@@ -16,22 +19,22 @@ thanks|Happy to help. What's next?|Glad it helps.
 on_it|On it!|I am on it.
 bad_begin|The work could not begin.|The work could not begin.
 bad_begin_why|The work could not begin: {a}.|The work could not begin: {a}.
-stopped|Tools down. {a} programs in the stall were ended, and nothing they were allowed is worth anything any more.|Stopped. {a} programs in the stall were ended, and nothing they were allowed is worth anything any more.
-bad_stopped|I could not find out whether everything stopped. Look at the program System.|It could not be found out whether everything stopped. Look at the program System.
+stopped|Tools down. I stopped the work in the test area and cancelled its permissions. Stopped programs ({a}).|Work in the test area stopped and its permissions were cancelled. Stopped programs ({a}).
+bad_stopped|I couldn't confirm the work stopped. Open Task Manager to see what is still running.|The stop could not be confirmed. Open Task Manager to see what is still running.
 bad_ended|The work ended before it was done, and nobody said why. Nothing went into your system.|The work ended before it was done, and nobody said why. Nothing went into your system.
 repair|Not right yet, so I'm putting it right: {a}|Something was wrong, and it is being repaired: {a}
-app_done|Up and standing! It's in your list of programs now, with a stall and a folder of its own. Say: open it. Or tell me what should be different.|It is in your list of programs now, with a stall and a folder of its own. Say: open it. Or tell me what should be different.
+app_done|Ready! Your app has its own folder. Find it in the launcher or tell me "open it".|The app is installed with its own folder. Find it in the launcher or type "open it".
 file_done|All done! It's in {a} now. Say: open it. Or tell me what should be different.|It lies in {a} now. Say: open it. Or tell me what should be different.
 bad_done|Nothing went into your system this time. {a}|Nothing went into your system. {a}
 next|Noted, that comes next. I'll start on it as soon as this is done.|Noted. That comes next, as soon as this is done.
 next_full|I already have one job waiting. Let me finish that first, or say: stop.|One thing is waiting already. It comes first, or say: stop.
-every|Doing something again and again by myself isn't built yet. What I can do is make rounds: see With you, above.|Doing something again and again is not built yet. What there is are rounds: see With you, above.
-no_model|Going over my work again needs a model. Choose one first.|Going over the work again needs a model. Choose one first.
+every|I can schedule check-ups. Choose With you to set the interval. Other repeating tasks aren't available yet.|Choose With you to schedule check-ups. Other repeating tasks are not available yet.
+no_model|I need an AI model to review my work. Choose one beside the text box.|Review requires an AI model. Choose one beside the text box.
 trial|It's been running for two seconds without a fault. Its window is open: give it a try.|It has run for two seconds without a fault. Its window is open: try it.
 kept|I'm keeping the one that worked.|The one that worked is kept.
-goes_to|Your wish and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.|Your wish and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.
+goes_to|Your wish, the previous exchange with this model if any, and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.|Your wish, the previous exchange with this model if any, and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.
 goes_to_too|Your wish, what is to be changed, and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.|Your wish, what is to be changed, and the page about how things are made go to the model "{a}". Nothing else of yours does, unless you allow it.
-kit|The kit "{a}" fits this nicely. No model is used, and nothing leaves this computer.|This fits the kit "{a}". No model is used, and nothing leaves this computer.
-bad_critic|Nobody else could read it, so I go on without that.|Nobody else could read it. The work goes on without that.
-critic|A second pair of eyes found nothing serious. {a}|Somebody else has read it and found nothing serious. {a}
+kit|I'll use the "{a}" template on this computer. No AI model is needed.|The "{a}" template runs on this computer. No AI model is needed.
+bad_critic|I couldn't get a second review. Check the result yourself before you accept it.|A second review was unavailable. Check the result yourself before you accept it.
+critic|The second review found no major problems. {a}|The second review found no major problems. {a}
 ran|It ran right through without inputs, and wrote: {a}|It ran to its end without inputs, and wrote: {a}
