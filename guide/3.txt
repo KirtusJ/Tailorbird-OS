@@ -1,6 +1,6 @@
 # Write a program
 
-Open Text, write this, and save it as /programs/first.txt:
+Open Mockingbird, type the program below and save it as /programs/first.txt.
 
     fn main() {
         put("Hello\n")
