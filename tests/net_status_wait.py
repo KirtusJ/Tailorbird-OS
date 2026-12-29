@@ -103,7 +103,7 @@ def restart_fixture():
         }
     }
     log(join("TEST readers ", decimal(net_), " ", decimal(stores_), " live ", decimal(live_), "\n"))
-    if kind(s[D_NET]) == 2 and s[D_LASTS] != 5 { log("TEST both reporting\n") }
+    if kind(s[D_NET]) == 2 and len(s[D_NET]) >= 77 and s[D_LASTS] != 5 { log("TEST both reporting\n") }
     loop { turn(s) }
 """)
     supervisor = Path('programs/start.txt').read_text()

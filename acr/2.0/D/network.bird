@@ -1,42 +1,64 @@
 LATTICE/1
-ae059e6795c21881d6879cc83c0ba4763d89942dbc54ee7fd89fe9266cff9074
-7
+1705b9c412b38aa026f229a03a4ee7a2c0874f3a981ff1fc8f839a062bcbab41
+10
+D9@3
+aligned
+Seed
+"D12 decision for the integration owner"
+"Admit verified software behavior with limits in the D report. Keep D12 open. Do not advertise Wi-Fi, actual radio or physical tether acceptance. Shop catalog is offline. One xHCI controller with two devices is not one combined storage and tether device. #14 succeeded #12 as rendezvous at 22:50 UTC. Only Primary owns publication to main. Lattice validation tests consistency, not the OS."
+2
+1
+2
 D6@2
 aligned
 Seed
 "What the tests cannot establish"
 "D12 open. No native radio operations, association, authentication or SSID picker. A separately configured bridge or phone owns its upstream connection. No physical AX201, real USB device, power-state, roaming or captive-login proof. NCM 1.0 subset is provisional with 244 synthetic cases and no tested NCM hardware. DNS success is not web reachability. Offline Shop does not require networking. Session Off resets on service restart. Operational guide at docs/connectivity.md."
 1
+3
+D8@2
+aligned
+Seed
+"Two status readers and storage warning recovery"
+"Old 23cb14a desk missed cable removal during a nine-second file service delay. On fe4803f with D changes through 32c998321949874dde7672cdd86a40846a4f65fc, uninstrumented ISO aab9e0d71332dcb954b87c170b71f6e7553dc781b8e59890412ae13c7b705719, 83 storage host cases passed, USB boot controls and six USB-only cycles passed. Separate instrumented VMs confirmed accepted reports down/up before storage resumed and one live reader per service after each of three supervised desk restarts. Private two-site test also passed. D static rights 44 starts, zero wrong. No physical media timing conclusion."
 1
+4
 D5@2
 aligned
 Seed
 "Joined image and divided controls"
 "23cb14a5ebb7671024140a60672e077b2e45ef01 rebuilt with verified compiled hall from B and locally built kernel, ISO ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0. Shared xHCI storage boot and emulated USB networking with no PCI, virtio, e1000 and e1000e. Desktop control on virtio and DHCP T1, T2, NAK, address expiry. Independent test desk and temporary trust root establish fresh DNS plus TLS receipts across two same-address networks only in the modified test image. No live Internet or physical tether."
 1
-2
+5
+D7@2
+aligned
+Seed
+"Incomplete download rejected"
+"Director handoff 1bafb03def2cbd1ece1c8c32dd35e3b1a8e7b710, tested with the 23cb14a guest sources plus isolated desk and CA. Peer received a TCP acknowledgement for a TLS record containing a deliberately incomplete response. Pulling the cable caused status zero and empty application body. The retry returned usb-2, not prior content. Two DNS queries and two completed receipts per path. Five consecutive serial repeats passed. A prior parallel image build ended before VM launch, with no diagnostic code retained. Test now reports build exit code."
+1
+3
 D4@2
 aligned
 Seed
 "Cross-device switching and lease evidence"
 "Production checkpoint 5052098c3f0e0e3accb04dc90d0e3c6e22136cf2, ISO ffc1458cf4fd0000a2df717f77e56ecb3c461d44e0b632bfe0550a1abc0e265b. 50 USB-only cycles, 12 mixed cycles per virtio-net-pci, e1000 and e1000e, real desktop keys and lease timer tests on all three. Each long network-state run returned 0 wrong and no stopped process. QEMU 10.0.13, no hardware. Missing USB lease after Ethernet loss on the baseline contradicts a claim of preexisting fallback."
 1
-3
+6
 D3@2
 aligned
 Seed
 "Networking checkpoint"
 "2b549885bf197df78f82408ea49e2ada2d281b30 on director-d/v2-platform. No manifest changes. Settings Network only, USB networking only. Initial QEMU prototype passed isolated DHCP failover with virtio, e1000 and e1000e. Stock image failed the virtio fallback. A new build adds stricter lifecycle checks. Host tests exercise software only. Direct Wi-Fi, internet access and physical devices remain unverified."
 1
-4
+7
 D2@3
 aligned
 Seed
 "Disconnect and adapter changes"
 "Require fresh addressing after route changes and no stale session, portal, queued frames or DNS from a previous network. Test unplugged Ethernet plus a USB phone, detach, replug, loss and recovery."
 2
-5
-6
+8
+9
 D0@1
 aligned
 Seed
