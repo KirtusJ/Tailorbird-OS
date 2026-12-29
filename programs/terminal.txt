@@ -473,6 +473,7 @@ fn into(s, a, b) {
     return b
 }
 fn cp(s, a, b) {
+    if starts(b, "/disks/") { line(s, "Account encryption does not cover copies on this drive.") }
     x = ask(FILES | FACTS << 8, a, nil, nil)
     if kind(x) == 2 { if x[0] == A_FOLDER {
         if starts(join3(b, "/", ""), join3(a, "/", "")) { return wrong(s, "a folder cannot be copied into itself: ", b) }
