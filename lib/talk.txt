@@ -1,7 +1,7 @@
 # Tailorbird without a window: a conversation in lines. The workshop behind it is the same one, the stall, the engine, the checkweighman and the
 # grants, too. The program that uses this has a function say_line(t, text), which shows a line. t[T_PLACE] is for it. See programs/console.txt and programs/terminal.txt
 #   what begins with "*" is a step of the work, "|" a line of what is being made, "?" a question, "!" something that went wrong
-use os, stall, files, words, desk, voice
+use os, stall, files, words, desk, voice, firstday
 const T_STALL = 0       # the stall where work goes on: number | term << 8, or 0
 const T_MODEL = 1       # the name of the model, or ""
 const T_KEEP = 2        # so often it looks for something to improve
@@ -34,6 +34,8 @@ fn talk_hears(t, w) {
         if w == "no" or w == "n" { a = 0 }
         if a >= 0 { t[T_SEEN] = "" ask(WEIGH | W_ANSWER << 8, a, nil, nil) return 1 }
     }
+    local_ = first_day(plain_(w))
+    if kind(local_) == 2 { say_line(t, local_) return 1 }
     if t[T_ASKED] != 0 { host(5, 3, t[T_ASKED], w) t[T_ASKED] = 0 return 1 }
     e = find(w, ' ', 0)
     c = w[0 : e]

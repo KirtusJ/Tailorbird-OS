@@ -1,0 +1,32 @@
+# The exact "system" namespace is local, even during a model question.
+# This reads shelf capacity and state only. Never infer encryption from a writable shelf.
+use os, files, words, plain, version
+fn shelf_report(x) {
+    unsure = "Storage status unavailable. Keep another copy before leaving."
+    if kind(x) != 2 or len(x) < 17 { return unsure }
+    if x[16] == 0 { return "Memory only. Save elsewhere before you power off." }
+    if x[16] == 2 { return "Write failed. Read only. Copy your work to another disk." }
+    if x[16] == 3 { return "Disk disconnected. Do not assume recent changes were saved." }
+    if x[16] == 4 { return "Ambiguous startup disks. Memory only. Save elsewhere before restarting with one copy attached." }
+    if x[16] != 1 { return unsure }
+    total = get8(x, 0)
+    free = get8(x, 8)
+    if total <= 0 or free < 0 or free > total { return unsure }
+    if free == 0 { return "Disk full. Save elsewhere before closing your work." }
+    return join("Persistent storage. ", size_text(free), " free of ", size_text(total), ". Keep backups.")
+}
+fn first_day(p) {
+    if p != "system" and not starts(p, "system ") { return nil }
+    if p == "system check" or p == "system storage" {
+        x = ask(FILES | SPACE << 8, nil, nil, nil)
+        return join("Tailorbird OS ", OS_VERSION, ". ", shelf_report(x), " Try system help.")
+    }
+    if p == "system install" { return "Back up first. In Install Tailorbird select a separate blank disk. Verify its number and size before confirming. Leave the original untouched. After success shut down, disconnect the original, boot the target and set up an account." }
+    if p == "system accounts" { return "On an installed disk use Ctrl+Alt+L to lock. Save before signing out. At sign-in, F2 adds a user with owner approval. Keep your password safe. Live media and external files are outside account encryption." }
+    if p == "system desktop" { return "In Settings open Desktop or press Super+B. Try 1 to 5 for backgrounds, F for a picture, S for the idle delay and P for a preview. A blank screen alone does not lock your files." }
+    if p == "system shop" { return "Open Shop. Choose Focus, Convert or Tally, review access, then Install. Open from Shop or the launcher. Close before removal. These apps come on the image and work offline." }
+    if p == "system usb" { return "In Files open Disks and USB. Save and close files on the USB disk, choose Eject and wait for confirmation before disconnecting." }
+    if p == "system network" or p == "system wifi" { return "Open Settings, then Network. Direct Wi-Fi is unavailable. Try supported Ethernet or USB phone tethering. Mobile data charges may apply." }
+    if p == "system privacy" { return "System help runs locally. Never type passwords or keys here. Check the selected model before sending other requests. Backups and files on external drives need separate protection." }
+    return "Local help. Type system check, system install, system accounts, system desktop, system shop, system usb, system network or system privacy."
+}

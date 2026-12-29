@@ -144,6 +144,8 @@ file NOTICES.md NOTICES.md
 file assets/LICENSE-Lattice assets/LICENSE-Lattice
 file system.txt system.txt
 # sources
+file lib/firstday.txt lib/firstday.txt
+file lib/password.txt lib/password.txt
 file programs/lattice.txt programs/lattice.txt
 file lib/lattice.txt lib/lattice.txt
 file lib/aes.txt lib/aes.txt

@@ -1,43 +1,10 @@
-v1.1.0
-**Tailorbird OS 1.1.0 · experimental**
+v2.0.0
+**Tailorbird OS 2.0.0 · experimental baseline**
 
-Use `tailorbird.iso` for a fresh boot. Its launcher includes Surfbird, Mockingbird, Macaw and Lattice. Files has a trash folder, Settings controls display scale and the desk explains unexpected application exits. A writable image can grow to use space added before boot. Keep a backup before resizing.
+Use the [current image on main](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso) and verify its SHA-256 against the [image record](https://github.com/KirtusJ/Tailorbird-OS/blob/main/CHANGES.md). No model data is included. Keep a separate backup. Use a disposable virtual machine and synthetic accounts.
 
-The same system can also be built with model data. The default image has no bundled model. Use AI models to add one later. For a manually published bundle, the optional Qwen3.5 9B Q4_K_M data is by the Qwen team and Unsloth, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). That bundle needs AVX2 and about 12 GB of memory.
+Try Taylor's offline system check before saving anything. Installed user profiles and live media have different protections. A live disk and ordinary FAT volumes are readable to anyone who has them. Keep passwords and real service keys off test systems.
 
-## The pieces become one file
+Direct Wi-Fi, laptop sleep, battery reporting, audio, broad trackpad support and physical hardware qualification remain outstanding. Review the [integration report](https://github.com/KirtusJ/Tailorbird-OS/blob/main/docs/integration.md) before any installation. Unsupported hardware, incomplete writes and sudden power loss can cost data.
 
-- Windows: put the pieces into one folder, click into its address bar, type `cmd`, press Enter, and paste `copy /b tailorbird-qwen9b.iso.0+tailorbird-qwen9b.iso.1+tailorbird-qwen9b.iso.2 tailorbird-qwen9b.iso`
-- Linux, macOS: `cat tailorbird-qwen9b.iso.? > tailorbird-qwen9b.iso`
-
-Then compute the checksum: `certutil -hashfile FILE SHA256` in Windows, `sha256sum FILE` in Linux, `shasum -a 256 FILE` in macOS. It has to be the one beside the same name in `SHA256SUMS`. If it is not, download again.
-
-## Onto a stick, with Rufus
-
-1. A stick that may be **erased**: 1 GB, or 16 GB for the one with the model.
-2. Choose the file, press Start, and take **DD image** when Rufus asks. Your files are then kept on the stick.
-3. In the computer: UEFI, and Secure Boot switched off. Start from the stick.
-
-It is meant to write nothing to the disks of the computer unless you save something there, and in emulators it did not. Do not rely on that yet: use a computer whose disks hold nothing you need.
-
-## What to know before
-
-- **There is no Wi-Fi.** A network cable works with common cards. So does a network over USB: adapters that speak CDC-ECM, and Android phones with USB tethering (RNDIS), which bring their Wi-Fi along. An iPhone does not. It was tried with the device of the emulator, not with real ones. The bar says plainly whether you are connected, and if not, why.
-- A trackpad works only if the computer offers it as a PS/2 or USB mouse. Many new laptops do not. Take a USB mouse with you.
-- No sound, no sleep, no state of the battery, **no encryption of files and no password**: whoever has the stick can read everything on it, with your keys for models.
-- The model on the computer needs AVX2 and 8 GB of free memory for Qwen 9B, so a computer with 12 GB or more. On a rented machine with four cores it read a question in about 80 seconds and then wrote about two words a second.
-
-**Use no older one.** 0.9.0 can write to a swapped stick and to the loader of another system. 0.9.0 to 0.9.3 change a disk that holds another Tailorbird, and in 0.9.3 a program in a stall could write outside of its own memory.
-
-[Integration review](https://github.com/KirtusJ/Tailorbird-OS/blob/main/docs/integration.md) · [History](https://github.com/KirtusJ/Tailorbird-OS/blob/main/CHANGES.md)
-
-**Known gaps:**
-
-- A disk with sectors of 4,096 bytes, or a USB disk above 2 TiB, is not used.
-- If two sticks with Tailorbird are connected, it cannot tell which one it came from. Then it saves nothing on either, and the bar says so.
-- Started from a CD, or from a stick that was made with "ISO image", it keeps no files.
-- After two power cuts in a row, a change can appear that was begun and never reported as saved. No file that was reported as saved was lost in the tests.
-- A yes to send bytes to an address holds for each message, up to 64 MiB for the whole work.
-- Whoever sits in your own network can still pretend to be your router.
-- Certificates that were taken back are not noticed.
-- In one of nine rounds of random clicks and keys an earlier build stopped to react. The cause is not known.
+Earlier downloads are historical. Do not use older experimental releases to manage other drives.

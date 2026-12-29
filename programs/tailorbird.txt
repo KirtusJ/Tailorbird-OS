@@ -1,7 +1,7 @@
 # Tailorbird. Server 12. The person says what they want, and Taylor shows how it is built: each step, and each line as it is written.
 # This window belongs to the system, the work does not: it happens in a stall, and what this window shows of it is what it was told by
 # whoever works there. Whether something goes into the system is asked by another program, the checkweighman (programs/weigh.txt).
-use os, gui, icon, sprite, stall, files, words, crypto, desk, plain, shapes, voice, journal
+use os, gui, icon, sprite, stall, files, words, crypto, desk, plain, shapes, voice, journal, firstday
 const S_G = 0
 const S_TAB = 1         # 0 build, 1 applications, 2 models, 3 journal
 const S_WISH = 2        # the field
@@ -144,6 +144,8 @@ fn hear(s) {
     line_set(s[S_WISH], "")
     put_talk(s, "P", w)
     p = plain_(w)
+    local_ = first_day(p)
+    if kind(local_) == 2 { return speak(s, local_) }
     if p == "stop" or p == "stop it" or p == "stop the work" or p == "enough" { if s[S_STALL] == 0 { return voice_(s, "idle", "") } return stop_work(s, 1) }
     if about_her(s, p, w) { return 1 }
     if hands_on(s, 6, w) { return 1 }
@@ -161,6 +163,7 @@ fn remembered() { d = read(MEMORY) if kind(d) != 2 { return "" } return d }
 fn about_her(s, p, w) {
     if p == "help" or p == "what can you do" or p == "who are you" {
         voice_(s, "who", "")
+        speak(s, first_day("system help"))
         if s[S_MODEL] == 0 { voice_(s, "kits", "") }
         return 1
     }
@@ -401,6 +404,8 @@ fn hear_beside(s) {
     if starts(p, "stop") or p == "enough" { return hear(s) }
     line_set(s[S_WISH], "")
     put_talk(s, "P", w)
+    local_ = first_day(p)
+    if kind(local_) == 2 { return speak(s, local_) }
     # the model has asked something, and this is the answer
     if s[S_QUESTION] != 0 { host(5, 3, s[S_QUESTION], w) s[S_QUESTION] = 0 return mood(s, M_WORK) }
     if about_her(s, p, w) { return 1 }
