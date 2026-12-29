@@ -32,7 +32,7 @@ const D_STATUS = 26     # who tells us how the network stands (programs/status.t
 const D_HEARD = 27
 const D_STARTED = 28
 const D_NET = 29        # what it said: lib/online.txt
-const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone, 4: two disks hold this system
+const D_LASTS = 30      # 0: files lie in memory only, 1: they last, 2: the disk refused something, 3: it is gone, 4: two disks hold this system, 5: no reliable report, 6: full
 const D_LEAVES = 31     # 0, or: 1 start again, 3 switch off, as soon as no window is left. 4 more: a person was told what is still open
 const D_UNTIL = 32      # when a person is told, and after that: when it is forgotten
 const D_READER = 33     # the program that reads the picture behind the windows, or 0
@@ -52,11 +52,15 @@ const D_CARD = 45       # the window that says so, for the first of them, or nil
 const D_LAST = 46       # when each one of the list did that last
 const D_OPEN = 47       # 1: the details are shown too
 const D_WITH = 48       # by number: what it was opened with, as long as it runs
+const D_STORAGE = 49    # process reporting whether files persist
+const D_REPORT = 50     # last storage report or start time
 const CARDWIDE = 440
 
 # why: "screen" if everything that was open went with the part that draws the screen (programs/start.txt)
 fn main(why) {
-    s = list(49)
+    s = list(51)
+    s[D_STORAGE] = 0
+    s[D_REPORT] = 0
     s[D_WHEN] = bytes(1024)
     s[D_HAD] = bytes(128)
     s[D_FILE] = list(128)
@@ -75,7 +79,7 @@ fn main(why) {
     s[D_OTHERS] = ""
     s[D_LEAVES] = 0
     s[D_UNTIL] = 0
-    s[D_LASTS] = 1
+    s[D_LASTS] = 5
     s[D_STATUS] = 0
     s[D_HEARD] = now()
     s[D_STARTED] = 0
@@ -377,7 +381,16 @@ fn lower_all(a) { a = copied(a) for i in 0 .. len(a) { if a[i] >= 'A' and a[i] <
 fn answer(s, m, w) {
     a = arg(m, 0)
     b = arg(m, 1)
-    if w == STANDS { if get8(m, 0) != s[D_STATUS] or kind(a) != 2 { return reply(m, nil) } if kind(b) == 1 and b != s[D_LASTS] { s[D_LASTS] = b paint_bar(s) } network_is(s, copied(a)) return reply(m, 1) }
+    if w == STANDS {
+        if get8(m, 0) == s[D_STORAGE] {
+            s[D_REPORT] = now()
+            storage_is(s, b)
+            return reply(m, 1)
+        }
+        if get8(m, 0) != s[D_STATUS] or kind(a) != 2 { return reply(m, nil) }
+        network_is(s, copied(a))
+        return reply(m, 1)
+    }
     if w == GET {
         if kind(a) != 2 { return reply(m, nil) }
         if stall_of(m) != 0 and a != "theme" and a != "zone" and a != "clock" { return reply(m, nil) }
@@ -778,15 +791,27 @@ fn keep_other(s, p, f) {
     s[D_OTHERS] = f
 }
 
-# ---- Is there a network?
-# Nothing heard for three seconds means that nobody knows, and that is "Not connected". After five, somebody else is to ask
+# ---- Keep network and storage reports independent.
+fn storage_is(s, b) {
+    # Never erase a specific disk warning merely because the next report is late.
+    if kind(b) != 1 or b < 0 or b > 6 { b = 5 }
+    if b == 5 and s[D_LASTS] != 1 { return 0 }
+    if b != s[D_LASTS] { s[D_LASTS] = b paint_bar(s) }
+}
 fn watch_status(s) {
     t = now()
     if t - s[D_HEARD] > 3 * SECOND and kind(s[D_NET]) == 2 { network_is(s, nil) }
     if s[D_STATUS] == 0 or t - s[D_HEARD] > 5 * SECOND and t - s[D_STARTED] > 5 * SECOND {
         if s[D_STATUS] > 0 { host(5, 8, s[D_STATUS]) }
         s[D_STARTED] = t
-        s[D_STATUS] = begin("status", options("status", SYSTEM | TIMES | 1 << 8 + NET | 1 << 8 + DESK | 1 << 8 + FILES, 1 << 22, none()))
+        s[D_STATUS] = begin("status", options("status", SYSTEM | TIMES | 1 << 8 + NET | 1 << 8 + DESK, 1 << 22, one("network")))
+    }
+    # Invalidate stale good news, but let a slow file request finish before restarting the reader.
+    if t - s[D_REPORT] > 5 * SECOND { storage_is(s, 5) }
+    if s[D_STORAGE] == 0 or t - s[D_REPORT] > 30 * SECOND or s[D_STORAGE] < 0 and t - s[D_REPORT] > 5 * SECOND {
+        if s[D_STORAGE] > 0 { host(5, 8, s[D_STORAGE]) }
+        s[D_REPORT] = t
+        s[D_STORAGE] = begin("status", options("storage status", SYSTEM | TIMES | 1 << 8 + FILES | 1 << 8 + DESK, 1 << 22, one("storage")))
     }
 }
 # Every change is said aloud, but for the time right after the start and for "Connecting"
@@ -822,7 +847,9 @@ fn paint_lost(s, g, right) {
     t = "Files will not be kept"
     why = "No disk with room for your files was found. Everything you save is gone when the computer is shut down."
     if s[D_LASTS] == 2 { t = "Files cannot be saved" why = "The disk refused to save. You can still open your files. Copy the important ones to another disk." }
-    if s[D_LASTS] == 3 { t = "The disk was removed" why = "The disk with your files was taken out. Put it back in to go on. Until then, files cannot be opened or saved." }
+    if s[D_LASTS] == 3 { t = "The disk was removed" why = "Reconnect the drive. For private files, restart to sign in again. Unsaved edits can be lost." }
+    if s[D_LASTS] == 5 { t = "Storage unknown" why = "Storage has not confirmed that files can be kept. Save a separate copy before leaving." }
+    if s[D_LASTS] == 6 { t = "Disk full" why = "Save elsewhere before closing your work." }
     if s[D_LASTS] == 4 { why = "Two disks hold Tailorbird, and it cannot tell which one it was started from. Shut down, take one out, and start again." }
     w = width(c, t) + 34
     b = box(right - w, 3, w, 26)

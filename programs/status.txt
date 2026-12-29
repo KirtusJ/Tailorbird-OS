@@ -1,16 +1,30 @@
-# What the bar of the desk says about this computer. The desk may never wait for a part that hangs, so this program asks in its place, twice a
-# second, and tells the desk. If it falls silent itself, the desk says so and starts another one (watch_status in programs/desk.txt).
+# The desk can still show network changes when storage is busy, and vice versa.
+# Each reader can only report its own status. See watch_status in programs/desk.txt.
 use os, net, desk, files
-fn main() {
-    lasts = 1
-    n = 0
+# Same storage states and capacity checks as the system storage command.
+fn storage_state(f) {
+    if kind(f) != 2 or len(f) < 17 or f[16] > 4 { return 5 }
+    if f[16] != 1 { return f[16] }
+    total = get8(f, 0)
+    free = get8(f, 8)
+    if total <= 0 or free < 0 or free > total { return 5 }
+    if free == 0 { return 6 }
+    return 1
+}
+fn main(which) {
+    if which == "storage" {
+        loop {
+            f = ask(FILES | SPACE << 8, nil, nil, nil)
+            ok = ask(DESK | STANDS << 8, nil, storage_state(f), nil)
+            if kind(ok) != 1 or ok != 1 { return 0 }
+            sleep(3 * SECOND / 2)
+        }
+    }
     loop {
         a = ask(NET | STATE << 8, nil, nil, nil)
         if kind(a) != 2 { a = "" }
-        # are files kept, or do they lie in memory only, or was their stick pulled out?
-        if n == 0 { f = ask(FILES | SPACE << 8, nil, nil, nil) if kind(f) == 2 { lasts = f[16] } }
-        n = (n + 1) % 3
-        ask(DESK | STANDS << 8, a, lasts, nil)
+        ok = ask(DESK | STANDS << 8, a, nil, nil)
+        if kind(ok) != 1 or ok != 1 { return 0 }
         sleep(SECOND / 2)
     }
 }
