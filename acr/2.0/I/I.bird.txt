@@ -1,0 +1,24 @@
+LATTICE/1
+4e09b6858206c0163b237a5b5e428bd04a51b28a38c291ff35ee546d0ee3b8e9
+3
+decision@1
+aligned
+Seed
+"Director I handoff"
+"UNRESOLVED pending tests. Exercise offline help, wrapping at smaller sizes, keyboard navigation, safe end confirmation with changed process identities, cancellation, and startup services. No claim of hardware readiness."
+2
+2
+1
+baseline@1
+aligned
+Seed
+"First integration and omitted controls"
+"Source ce989ce rebuilt to ecddec30. Default Task Manager draws at most 12 process rows. Guide lacks keyboard topic navigation and find. Power telemetry and lid sleep are absent."
+1
+2
+contract@1
+aligned
+Seed
+"Laptop and desktop usability"
+"Direct user commission for a daily-driver 2.0 baseline. Issue 12. Director I handles Guide and Task Manager. Primary integrates. D11 covers keyboard access and small displays. D13 requires actual laptop evidence."
+0
