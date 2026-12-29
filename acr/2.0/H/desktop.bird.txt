@@ -1,0 +1,133 @@
+LATTICE/1
+18ed1aaa89822e6e2e90a35e6d6c703bfd6a91da98c36ff2f7ed98af62347b60
+17
+desktop-use@1
+aligned
+Seed
+"Desktop and G6 handoff to Primary"
+"Main is the only distribution. Keep the session and saver handling, the D-repeat check, I's keyboard pointer and the 67-byte switch order. Re-run the H desktop checks against the final image. G6 provides observable host cases and omission controls. The virtual trials predate the final integration. No conclusion on physical devices, long use, power failure or release readiness."
+3
+1
+2
+3
+guest@1
+aligned
+Seed
+"QEMU desktop interactions"
+"A completed QEMU snapshot on each of PC SATA with PS/2 at 1280 by 800, Q35 NVMe with PS/2 at 1920 by 1080, and Q35 virtio at 1280 by 800 with xHCI keyboard and mouse and i8042 off passed 16 screen observations. Three applications, previous window, snap, maximize, restore, minimize, taskbar click, drag, tile, show desktop and return. Early interrupted runs excluded. All virtual displays ran at 100 percent. Input layout was tested separately on the host. Read guest.txt and README.md for the precise test environment."
+2
+7
+6
+joined@1
+aligned
+Seed
+"G6 after USB service lifetime change"
+"A reported that 03faa05 introduced a new USB service lifetime in the assembled driver. The old fixture omitted that field. With the updated two-file fixture, a current attachment is recognized and a stale lifetime is refused before simulating the removal. Full G6 passed against the 03faa05 programs and libraries. The lifetime fixture also passed against H's earlier USB code."
+2
+4
+5
+method@1
+aligned
+Seed
+"Detect missing repairs"
+"Observe the fixed behavior and compare a controlled variation. Distinguish an output mismatch from an unrelated compile failure. Record skips. Keep host fixtures separate from device evidence."
+0
+growth@1
+aligned
+Seed
+"Follow-up on in-place live disk conversion"
+"A legacy same-size conversion could still mount after the backup update failed. Recheck the original metadata layout and both copies, flush and read back, and use memory on failure. The combined host driver exercised 19 metadata cases on the candidate and observed the separate installed routing stub. This does not simulate a real power cut."
+1
+12
+handoff@1
+aligned
+Seed
+"G6 host handoff to Primary"
+"All 15 IDs exercised, 39 controls observed on H. Retain B's installed branch before the live growth checks. Re-run tests/g6/run.py and tests/g6/image.py made.iso with HUMBOLDT exported on the combined build. SB-09 attribution is provisional. Host evidence alone cannot establish release readiness."
+6
+3
+11
+13
+8
+9
+12
+iso-key@1
+aligned
+Seed
+"ISO punctuation and U"
+"Desktop scan 86 reused Shift-U. Two German assignments also changed the shifted and right-Alt mappings for U. Test the extra key separately from scan 43 and scan 22. Check three layouts and return to US. The login input path is separate. Printable key checks do not establish full international input support."
+1
+10
+window-order@1
+aligned
+Seed
+"Focus order and desktop geometry"
+"With Calculator, Terminal and Mockingbird opened in that order, Alt+Tab reached Calculator on ce989ce. On fe4803f with 7ad6fb4 it reached Terminal. These are different builds. The host tests isolate the functions and cover reverse cycling, releases, close, mouse input, hidden state and nine display or scale combinations. Super+D hides and restores the visible group without changing earlier minimizes. Check a popup, a held mouse button, a closed window and a held D key."
+2
+10
+9
+accounting@1
+aligned
+Seed
+"Taylor and console observations"
+"Five controls cover the console log, two critic inputs, overlapping reservations and charging a partial answer. A separate subagent replayed the three cases before and after 6cb83e3. Local fixtures only."
+1
+14
+desktop@1
+aligned
+Seed
+"Windows and network transitions"
+"Seventeen cases and seven controls for ordinary window flags and capacity, lease renewals and four cookie bytes, POST and GET redirects, and incomplete HTTP responses."
+1
+14
+pc@1
+aligned
+Seed
+"Desktop scope and references"
+"Extend G6 to desktop PC use. Check switching among three applications, keeping the layout across a resize, and working without a PS/2 controller. GNOME documents reverse traversal. Microsoft documents showing the desktop and arranging windows. Tailorbird focuses each window immediately. These sources inform test cases and do not certify behavior."
+2
+14
+3
+rebuild@1
+aligned
+Seed
+"Clean build compared with checked-in ISO"
+"Host build only. No device boot."
+1
+15
+storage@1
+aligned
+Seed
+"USB and live partition growth"
+"Sixteen controls over simulated USB completions, sense reports, partition tables, writes and mount outcomes. Primary write failure, flush failure and reread failure now reach the memory fallback. Actual GPT metadata from the host build passed 15 further cases."
+2
+14
+16
+work@1
+aligned
+Seed
+"Service and desktop behavior"
+"The file picker, time and memory boundaries, tool request, journal threshold, script naming and four install or launch cases have 11 controls. SB-09 lacks an exact mapping to the four original reports."
+1
+14
+assignment@1
+aligned
+Seed
+"G6 regression plan"
+"Check SB-01/03/06/09/10/11, accounting SB-13/16/17, network NW-05/08, storage ST-03/13/15 and windows SH-05. No live media or traffic."
+2
+15
+3
+base@1
+aligned
+Seed
+"Clean starting point"
+""
+0
+before@1
+aligned
+Seed
+"Growth after a failed final flush"
+"An independent GPT fixture ran the original growth and startup functions without the proposed helper. B and P are writes, F a flush attempt, D a mounted disk followed by its size in blocks. Startup mounted the disk in all three cases."
+1
+14
