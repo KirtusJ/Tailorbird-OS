@@ -1,4 +1,8 @@
-"""Run the same native document engine used by the desk, with desktop Humboldt."""
+"""Exercise the desk's document reader using desktop Humboldt.
+
+python3 tests/lattice.py HUMBOLDT [WORKSPACE.json ...]
+Extra paths must be complete Lattice workspaces. Each is read without changes.
+"""
 import copy
 import json
 import os
@@ -11,7 +15,7 @@ import tempfile
 OS = Path(__file__).resolve().parents[1]
 
 
-def run(humboldt):
+def run(humboldt, workspaces=()):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for name in ('lattice', 'json', 'words'):
@@ -66,7 +70,10 @@ def run(humboldt):
             mutate(doc)
             check(doc, reject=True)
         print('PASS First Light, exact walks, assessment, append, rollback, fork, selection, baseline and 16 rejections')
+        for path in workspaces:
+            doc = check(Path(path).read_bytes())
+            print(f"PASS {path} ({len(doc['heads'])} records, {len(doc['revisions'])} revisions)")
 
 
 if __name__ == '__main__':
-    run(os.path.abspath(sys.argv[1]))
+    run(os.path.abspath(sys.argv[1]), sys.argv[2:])
