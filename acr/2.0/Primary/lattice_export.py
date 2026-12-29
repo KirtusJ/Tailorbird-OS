@@ -2,11 +2,11 @@
 import hashlib,json,sys,argparse,os
 from pathlib import Path
 home=Path(__file__).resolve().parent
-if home.drive.upper()!='E:':sys.exit('Keep the Primary Lattice on E:')
+if os.name=='nt' and home.drive.upper()!='E:':sys.exit('Keep the Primary Lattice on E:')
 stack=Path(os.environ.get('PRIMARY_LATTICE',home.parents[3]/'lattice')).resolve()
-if stack.drive.upper()!='E:':sys.exit('Use the E: Lattice stack')
+if os.name=='nt' and stack.drive.upper()!='E:':sys.exit('Use the E: Lattice stack')
 sys.path.insert(0,str(stack))
-from core import document as doc,workspace as ws
+from core import document as doc,workspace as ws,bird,query,handoff
 out=home/'Primary.workspace.json'
 def links(keys):return [dict(to=k,propagate=True) for k in keys]
 def event(k,t,b,keys=(),facts=None):
@@ -41,6 +41,11 @@ def main():
     snapshot={'generation':d['generation'],'digest':doc.digest(d),'stale':stale,'graph':graph}
     raw=doc.encoded(d)
     assert doc.digest(doc.validate(doc.loads(raw)))==snapshot['digest']
+    packet=query.packet(ws.RevisionView(d),'decision')
+    handoff.check_packet(packet,against=d)
+    sheet=bird.sheet(d,'decision')
+    (home/'Decision.packet.json').write_bytes(doc.encoded(packet))
+    (home/'Decision.bird').write_bytes(sheet)
     temp=out.with_suffix('.tmp');temp.write_bytes(raw);temp.replace(out)
     (home/'impact.json').write_text(json.dumps(snapshot,indent=2)+'\n',encoding='utf8',newline='\n')
     print(snapshot['generation'],snapshot['digest'],stale)

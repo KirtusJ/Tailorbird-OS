@@ -127,6 +127,7 @@ class Installed(Guest):
             parent=b['image']['backing-image']
             ensure(parent['format']=='raw' and Path(parent['filename']).resolve()==path.resolve(),'overlay backing differs')
         self.target_node=blocks['target']['node-name']
+        if live:self.live_node=blocks['source']['node-name']
         self.record['checks'].append('QMP confirmed all virtual disks are snapshots')
         self.control('cont')
         self.wait('UEFI handoff',r'The gate is open\.',0)
@@ -169,14 +170,16 @@ class Installed(Guest):
         print(self.role,label,transfers,flush=True)
         return transfers['target']
 
-    def export(self,name):
+    def export(self,name,live=None):
         # Copy guest-visible bytes out of an overlay after pausing. The fresh
         # raw destination is an unattached block node and cannot be booted here.
         if self.control('query-status')['running']:self.control('stop')
-        out=new_disk(self.folder/(name+'.img'))
+        out=require_local(self.folder/(name+'.img'))
+        size=live.stat().st_size if live else SIZE
+        with out.open('xb') as f:f.truncate(size)
         self.control('blockdev-add',driver='raw',file={'driver':'file','filename':str(out)},
                      **{'node-name':'exported'})
-        self.control('blockdev-backup',device=self.target_node,target='exported',sync='full',
+        self.control('blockdev-backup',device=(self.live_node if live else self.target_node),target='exported',sync='full',
                      **{'job-id':'copyjob','auto-dismiss':False})
         end=time.monotonic()+130
         while time.monotonic()<end:
@@ -189,18 +192,20 @@ class Installed(Guest):
         else:raise RuntimeError('virtual disk export timed out')
         self.control('job-dismiss',id='copyjob')
         self.control('blockdev-del',**{'node-name':'exported'})
-        self.record['export_sha256']=digest(out)
+        self.record['live_export_sha256' if live else 'export_sha256']=digest(out)
         self.record['checks'].append('exported stopped snapshot to fresh local file')
         return out
 
     def removable(self):
         at=len(self.data)
         self.control('device_add',driver='usb-storage',drive='portable',bus='media.0',id='plugged')
-        self.wait('removable disk detected after sign-in',r'^disk [0-9]+: .*USB.*MiB',at,60)
-        time.sleep(2)
+        self.wait('USB controller saw the new device',r'^usb: .*USB HARDDRIVE',at,60)
+        # Files requests VOLUMES, which drives DISKS and enumerates a hotplug.
+        # The raw USB announcement alone does not prove a disk was accepted.
         self.keys('meta_l','e')
-        time.sleep(1.5)
+        time.sleep(2)
         self.keys('ctrl','d')
+        self.wait('removable disk detected after sign-in',r'^disk [0-9]+: .*USB.*MiB',at,60)
         time.sleep(1.5)
         self.keys('pgdn')
         time.sleep(.7)
@@ -269,7 +274,17 @@ def install(args,out,report,source):
         # A writable live USB initializes its own shelf in the background.
         # Record that activity before opening the installer rather than
         # attributing the first background writes to a later confirmation.
-        time.sleep(9)
+        previous=vm.record['writes']['live']['source']
+        quiet=0
+        for i in range(36):
+            time.sleep(2)
+            label='background-'+str(i+1)
+            ensure(vm.writes(label)==0,'target changed before opening installer')
+            current=vm.record['writes'][label]['source']
+            quiet=quiet+1 if previous==current else 0
+            previous=current
+            if quiet>=6:break
+        ensure(quiet>=6,'live USB did not finish background initialization')
         ensure(vm.writes('settled')==0,'target changed while idle')
         vm.launch('install tail')
         vm.wait('installer opened',r'Installer ready',0,45)
@@ -291,12 +306,37 @@ def install(args,out,report,source):
         vm.wait('installer readback complete',r'Installer (?:verified disk [0-9]+|stopped\..+)',at,280)
         ensure(('Installer verified disk '+vm.id).encode() in vm.data[at:],'installation failed')
         ensure(vm.writes('installed')>0,'no writes to confirmed target')
-        baseline=vm.record['writes']['opened']['source']
-        ensure(all(vm.record['writes'][phase]['source']==baseline for phase in ('cancel','review','installed')),
-               'live USB writes changed during installer review or confirmation')
+        # A writable live session has its own file store. Check the actual
+        # source overlay, including both GPTs and all EFI and boot bytes.
+        counts=vm.record['writes']
+        vm.record['live_writes_during_review']=counts['review']['source']-counts['opened']['source']
+        ensure(counts['review']['source']==counts['installed']['source'],
+               'live USB writes changed during confirmed installation')
         time.sleep(1)
         vm.shot('done')
         disk=vm.export('installed')
+        copy=vm.export('live-after',source)
+        with source.open('rb') as a,copy.open('rb') as b:
+            a.seek(512+72)
+            pos=struct.unpack('<Q',a.read(8))[0]*512
+            a.seek(pos+128)
+            entry=a.read(128)
+            lo,hi=struct.unpack_from('<QQ',entry,32)
+            ensure(entry[56:].decode('utf-16-le').rstrip(chr(0))=='Tailorbird'
+                   and (lo,hi)==(133120,198655),'unexpected 2.0.0 shelf extent')
+            a.seek(0)
+            changed=[]
+            for start in range(0,source.stat().st_size,1<<20):
+                before,after=a.read(1<<20),b.read(1<<20)
+                if before==after:continue
+                for off in range(0,len(before),512):
+                    if before[off:off+512]!=after[off:off+512]:
+                        sector=(start+off)//512
+                        ensure(lo<=sector<=hi,'writable live media changed outside the shelf')
+                        changed.append(sector)
+            vm.record['live_changed_sectors']={'count':len(changed),'first':min(changed,default=None),
+                                              'last':max(changed,default=None),'shelf':[lo,hi]}
+            vm.record['checks'].append('entire writable live overlay outside its shelf matches input ISO')
     reader=read_helper(source.parent/'source/tests/installer/judge.py',
                        {'25014d2fea4a03de18099cf498f85a2278773965dda423b093df72e30a410bd1',
                         '893b0a7e94b5e752ab9f1f1f920d77f95ef9e16f8ecdd009f6537efc93b19258'})
@@ -479,4 +519,3 @@ def main():
         print('Evidence',out,flush=True)
 
 if __name__=='__main__':main()
-

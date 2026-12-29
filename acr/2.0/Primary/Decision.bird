@@ -1,0 +1,155 @@
+LATTICE/1
+c98759cc8b140747a32566be906d7bf10965a587c8c79a70c32c3a0e1a7c4331
+20
+decision@2
+aligned
+Seed
+"Daily-driver decision"
+"Experimental VM baseline. The closed-loop installed workflow and physical and outside reviews remain separate obligations."
+1
+1
+image@2
+aligned
+Seed
+"One integrated image"
+"The model-free 2.0.0 image has 298 catalogue entries and 4,113,920 bytes beyond the three-copy update budget. Independent Linux reproduction is recorded in issue 14 comment 8203078502."
+13
+13
+2
+14
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+r2@1
+aligned
+Seed
+"Second harness review"
+"OpenAI and Antigravity challenged the gap between an unauthenticated live boot and use of the installed system. Their acceptance case also requires real tethering in the same session."
+1
+18
+teamA@2
+aligned
+Seed
+"A / Storage and Macaw"
+"Storage and Macaw included at 9c93157e7d. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamB@2
+aligned
+Seed
+"B / Accounts, lock and sign-out"
+"Accounts, lock and sign-out included at b5961010b7. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamC@2
+aligned
+Seed
+"C / Offline Shop"
+"Offline Shop included at 657b6649fa. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamD@2
+aligned
+Seed
+"D / Connectivity and USB"
+"Connectivity and USB included at 9bfb860e1e. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamE@2
+aligned
+Seed
+"E / Desktop settings and session"
+"Desktop settings and session included at 1e53a55ddd. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamF@2
+aligned
+Seed
+"F / Installer and toolchain"
+"Installer and toolchain included at 64647aa44d. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamG@2
+aligned
+Seed
+"G / Write recovery"
+"Write recovery included at f288a36bed. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamH@2
+aligned
+Seed
+"H / Window and keyboard regressions"
+"Window and keyboard regressions included at 6fba228bce. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamI@1
+aligned
+Seed
+"I / Laptop input and wake"
+"Laptop input and wake included at 892990417f. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+teamJ@1
+aligned
+Seed
+"J / Print to PDF and Taylor"
+"Print to PDF and Taylor included at a4a757258a. The reviewed source contains this tip. Its workspace is byte-identical to the director export."
+1
+17
+test@2
+aligned
+Seed
+"What establishes readiness?"
+"Require a joined build, cross-feature controls and separate physical computer and human evidence."
+2
+15
+18
+vm@1
+aligned
+Seed
+"Virtual device checks"
+"Desktop booted from the image. A separate console startup variant passed 42 checks per virtual transport across four transports, including a restart."
+1
+16
+brief@1
+aligned
+Seed
+"Principal request"
+"One main, one reviewed boot image, everyday desktop and laptop readiness considered separately."
+0
+host@1
+aligned
+Seed
+"Host and builder checks"
+"41 candidate host checks and seven supplemental invocations passed. The tests cover 45 distinct scripts. The G5 run used the candidate image."
+1
+19
+input@1
+aligned
+Seed
+"Root of integration"
+"Start only at cb269496096fc30b97993efab3ea14d5721df196."
+1
+15
+r1@1
+aligned
+Seed
+"Two model responses"
+"VM evidence cannot establish physical-device operation. Test the final image and verify transfers at subsystem boundaries."
+1
+17
+ten@1
+aligned
+Seed
+"Ten additional reviews"
+"Rechecked capacity, installer publication, session cancellation, Shop, network guidance, interchange, workflows, hotplug, setup and release identity. Earlier tests retain their original scope."
+1
+13
