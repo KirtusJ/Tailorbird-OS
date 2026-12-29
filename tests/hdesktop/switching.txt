@@ -66,6 +66,18 @@ fn release_alt(s) {
     key(s, 56, 1)
     if num(s, N_KEYS) != 0 { put(" stuck") }
 }
+fn reveal(s) {
+    key(s, 219, 0)
+    key(s, 32, 0)
+    key(s, 32, 0)
+    key(s, 32, 1)
+    key(s, 219, 1)
+}
+fn state_of(s, i) { return get8(s[S_WIN], i * WIN + W_STATE) }
+fn trace_desk(s) {
+    put(" ", decimal(num(s, N_FOCUS)), " ", decimal(state_of(s, 7)), " ", decimal(state_of(s, 2)), " ", decimal(state_of(s, 14)))
+    if hidden(s, 30) or hidden(s, 22) or hidden(s, 9) or hidden(s, 13) { put(" overlay") }
+}
 fn main() {
     s = desktop()
     put("forward")
@@ -143,4 +155,58 @@ fn main() {
     tab_step(s)
     release_alt(s)
     put(" ", decimal(get8(s[S_WIN], 14 * WIN + W_STATE)), "\n")
+
+    # Keep already minimized windows hidden, preserve a right snap and
+    # ignore hardware repeats. A second tap with Super held must restore.
+    s = desktop()
+    place_window(s, 7, 0, HIDE)
+    set8(s[S_WIN], 14 * WIN + W_STATE, 14)
+    put("desktop")
+    key(s, 219, 0)
+    for k in 0 .. 2 {
+        key(s, 32, 0)
+        key(s, 32, 0)
+        key(s, 32, 1)
+        trace_desk(s)
+    }
+    key(s, 219, 1)
+
+    # Super can be released first. Repeating D must not leak to the desk.
+    s = desktop()
+    key(s, 219, 0)
+    key(s, 32, 0)
+    key(s, 219, 1)
+    key(s, 32, 0)
+    key(s, 32, 1)
+    key(s, 56, 0)
+    put("\nalt-after-desktop")
+    tab_step(s)
+    release_alt(s)
+    trace_desk(s)
+
+    # An explicit raise and minimize must remove the temporary marker.
+    s = desktop()
+    reveal(s)
+    place_window(s, 2, 0, RAISE)
+    place_window(s, 2, 0, HIDE)
+    reveal(s)
+    put("\nmanual")
+    trace_desk(s)
+
+    s = desktop()
+    put_num(s, N_HELD, 14)
+    reveal(s)
+    put("\nheld")
+    trace_desk(s)
+    put_num(s, N_HELD, -1)
+    focus(s, 13)
+    reveal(s)
+    put("\ndialog")
+    trace_desk(s)
+
+    s = desktop()
+    reveal(s)
+    close(s, 14)
+    reveal(s)
+    put("\nclosed-on-desktop ", decimal(num(s, N_FOCUS)), " ", decimal(state_of(s, 7)), " ", decimal(state_of(s, 2)), "\n")
 }

@@ -23,6 +23,12 @@ single 14 14
 closed 2 14
 mouse 2 down up 7 2
 restore 2 1 14 2
+desktop -1 1 17 31 14 1 0 14
+alt-after-desktop 14 14 17 17 0
+manual 14 0 1 0
+held 14 0 0 0
+dialog 13 0 0 0
+closed-on-desktop 2 0 0
 """
 
 
@@ -35,6 +41,7 @@ def main():
     size, = re.findall(r"s\[S_ORDER\] = bytes\(([^)]+)\)", screen)
     constants += f"\nconst ORDER_BYTES = {size}"
     extra = " end_switch" if "fn end_switch(" in screen else ""
+    extra += " show_desktop" if "fn show_desktop(" in screen else ""
     code = select("programs/screen", "num put_num flags hidden insert rank take_out focus "
                   "next_front place_window key another close press lift wbox" + extra)
     fixture = (HERE / "switching.txt").read_text()
@@ -46,7 +53,7 @@ def main():
         if p.returncode or p.stdout != EXPECTED:
             raise SystemExit(f"Window switching failed ({p.returncode})\n"
                              f"Expected\n{EXPECTED}Received\n{p.stdout}{p.stderr}")
-        print("Alt+Tab passed for held, reversed and repeated gestures with minimized restore, close and mouse resets.")
+        print("Alt+Tab and Super+D passed with held keys, mouse resets, close and minimized restore.")
 
 
 if __name__ == "__main__":
