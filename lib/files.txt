@@ -14,6 +14,7 @@ const COMING = 10       # file a will have b bytes. 1, or nil: there is no room,
 const PIECE_OF = 11     # the next bytes, a. Each piece but the last has a multiple of 4096 bytes. How many there are now
 const COMPLETE = 12     # that was the last one
 const STARTED_FROM = 13 # the disk with the system that runs, as a folder in /disks, or nil if that is not certain
+                        # a = 1 asks for a writable startup volume: 8 bytes free clusters, 8 bytes cluster size, 8 bytes disk number, then the volume name
 const VOLUMES = 14      # name|kind|device name|bytes in all|bytes free|format|USB|disk number|protected from eject|connection|free space known|media state
                         # kind: 0 a FAT volume in /disks/NAME, 1 a startup partition, 2 this system's startup partition, 3 no mounted volume
                         # media state: 0 normal, 1 read only, 2 sector size unsupported, 3 status unavailable

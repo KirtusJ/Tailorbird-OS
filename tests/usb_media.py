@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory() as directory:
     vm = VM(disk(sys.argv[1]), more=more, name="usb-media", memory=768)
     try:
         vm.until("MEDIA: (done|wrong)", 120)
+        retired = "RETIRE: blocked while reserved, released and retired" in vm.log()
         observed = sorted(re.findall(r"MEDIA: (\d+ \d+ \d+)", vm.log()))
     finally:
         vm.end()
@@ -40,4 +41,7 @@ with tempfile.TemporaryDirectory() as directory:
             sys.exit(f"Wrong final bytes on {path.name}, guest reports {observed}")
     if observed != ["0 0 1", "1 1 0", "2 2 0"]:
         sys.exit(f"Wrong media status or write result: {observed}")
+    if not retired:
+        sys.exit("Reservation, ejection or retirement was not observed")
+    print("Reserved disk stayed mounted. Ejected disk refused a new reservation.")
     print("USB writer changed exactly one byte. Protected and 4096-byte disks stayed identical.")

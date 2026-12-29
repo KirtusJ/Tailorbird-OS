@@ -56,7 +56,10 @@ fn turn(s) {
     if w < 0 { return 0 }
     n = arg(m, 0)
     if get8(m, 56) & SERVES == 0 { return reply(m, nil) }
-    if w == S_FROM { return reply(m, started_from(s)) }
+    if w == S_FROM {
+        if kind(n) == 1 { if n == 1 { return reply(m, boot_space(s)) } }
+        return reply(m, started_from(s))
+    }
     if w == VOLUMES { return reply(m, all_volumes(s, arg(m, 2))) }
     if w == EJECT { if kind(n) != 2 { return reply(m, nil) } return reply(m, ejected(s, n, arg(m, 1), arg(m, 2))) }
     if kind(n) != 2 { return reply(m, nil) }
@@ -205,7 +208,8 @@ fn format_at(s, d, first) {
     if get2(b, 1080) == 0xef53 { return "ext2/3/4" }
     return ""
 }
-# FLUSH is for the whole disk. Forget no volume until that single order succeeds.
+# RETIRE checks reservations, flushes and retires the disk number in one driver order.
+# A refused request cannot release any volume or fall back to a plain flush.
 fn ejected(s, n, id, own) {
     v = volume(s, n)
     # Older callers only supplied a volume name. Files also sends the disk number it saw.
@@ -224,9 +228,9 @@ fn ejected(s, n, id, own) {
         if kind(v) != 3 { return nil }
         if v[V_DISK] != d { return nil }
     } else if disk_called(s, d) != n { return nil }
-    flushed = ask(DISK | FLUSH << 8, d, nil, nil)
-    if kind(flushed) != 1 { return nil }
-    if flushed != 1 { return nil }
+    retired = ask(DISK | RETIRE << 8, d, nil, nil)
+    if kind(retired) != 1 { return nil }
+    if retired != 1 { return nil }
     for i in 0 .. len(s[D_VOLS]) {
         v = s[D_VOLS][i]
         if kind(v) != 3 { continue }
@@ -236,6 +240,21 @@ fn ejected(s, n, id, own) {
     }
     s[D_OUT][d] = 1
     return 1
+}
+# Size and identity are sampled together. Count actual free entries in the
+# FAT, never the advisory count on the volume's information sector.
+fn boot_space(s) {
+    name = started_from(s)
+    if kind(name) != 2 { return nil }
+    v = volume(s, name)
+    if kind(v) != 3 { return nil }
+    if v[V_GUARD] or media_state(v[V_DISK]) != 0 { return nil }
+    if not table_there(s, v) { return nil }
+    h = bytes(24)
+    set8(h, 0, v[V_FREE])
+    set8(h, 8, v[V_EACH] * 512)
+    set8(h, 16, v[V_DISK])
+    return join(h, name)
 }
 fn started_from(s) {
     first = host(5, 20, 15)

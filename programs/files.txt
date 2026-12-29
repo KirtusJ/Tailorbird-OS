@@ -1184,7 +1184,13 @@ fn one_order(s, m) {
         # The shelf knows which disk is in use, even if its startup volume cannot be read.
         return reply(m, ask(STICKS | w << 8, a, arg(m, 1), s[S_DISK]))
     }
-    if w == STARTED_FROM { if stall_of(m) != 0 { return reply(m, nil) } b = ask(STICKS | STARTED_FROM << 8, nil, nil, nil) if kind(b) == 2 { b = join("/disks/", b) } return reply(m, b) }
+    if w == STARTED_FROM {
+        if stall_of(m) != 0 { return reply(m, nil) }
+        if kind(a) == 1 { if a == 1 { return reply(m, ask(STICKS | STARTED_FROM << 8, 1, nil, nil)) } }
+        b = ask(STICKS | STARTED_FROM << 8, nil, nil, nil)
+        if kind(b) == 2 { b = join("/disks/", b) }
+        return reply(m, b)
+    }
     if w == PIECE_OF or w == COMPLETE { if stall_of(m) != 0 { return reply(m, nil) } if w == PIECE_OF { return reply(m, piece_came(s, m, a)) } r = nil if completed(s, m) { r = 1 } return reply(m, r) }
     n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER or w == COMING)
     if kind(n) == 0 { return reply(m, nil) }

@@ -2,7 +2,7 @@
 """Files → Disks and USB. Run the production decision functions with a fake disk service.
 
 python3 tests/device_panel.py ../humboldt/humboldt
-The fixture logs every cache flush, including failed ones. Real USB needs a separate VM or hardware check.
+The fixture logs each disk retirement request, including failed ones. Real USB needs a separate VM or hardware check.
 """
 from pathlib import Path
 import re
@@ -42,8 +42,9 @@ fn fake(to, a, b, c) {
     if w == PLUG { if a == 9 { return 2 } return 4 }
     if w == MEDIA_STATE { if a == 6 { return 1 } if a == 8 { return 2 } return 0 }
     if w == ABOUT { return "12345678ACME|USB" }
-    if w == FLUSH {
-        put("flush ", decimal(a), " ")
+    if w == FLUSH { put("unexpected flush ") return 1 }
+    if w == RETIRE {
+        put("retire ", decimal(a), " ")
         if a == 12 { return nil }
         if a == 13 { return 0 }
         return 1
@@ -160,9 +161,9 @@ def host(humboldt):
         'started_here': 'fn started_here(v) { return v[V_NAME] == "BOOT" }',
     })
     held = '0 0,8,15, out 0'
-    ok = 'flush 0 1 8, out 1'
-    wanted = [ok, held, held, held, 'flush 12 ' + held, 'flush 13 ' + held,
-              held, 'flush 65000 1 8, out 1', held, ok, held, 'flush 8 1 8, out 1',
+    ok = 'retire 0 1 8, out 1'
+    wanted = [ok, held, held, held, 'retire 12 ' + held, 'retire 13 ' + held,
+              held, 'retire 65000 1 8, out 1', held, ok, held, 'retire 8 1 8, out 1',
               'BAD_0_FAKE|1|6|0|USB|1|1', 'readonly 0']
     assert fat == wanted, (fat, wanted)
     folder = exercise(humboldt, 'folder', FOLDER, {})

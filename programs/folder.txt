@@ -449,7 +449,7 @@ fn takes_out(s, l) {
     ok = kind(r) == 1
     if ok { ok = r == 1 }
     looks_for(s)
-    if ok { s[S_SAYS] = join("+USB disk ", id, " was ejected. You can unplug it now.") } else { s[S_SAYS] = join("Could not eject USB disk ", id, ". Do not unplug it. Wait for copies in all windows, close its files and try again.") }
+    if ok { s[S_SAYS] = join("+USB disk ", id, " was ejected. You can unplug it now.") } else { s[S_SAYS] = join("Could not eject USB disk ", id, ". Do not unplug it. Wait for installs and copies, close its files and try again.") }
 }
 
 # ---- Disks and USB. The number belongs to the device, even with several volumes.

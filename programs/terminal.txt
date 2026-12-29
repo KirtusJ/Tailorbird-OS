@@ -510,12 +510,49 @@ fn boot(s, f) {
     if kind(d) != 2 { return wrong(s, "this cannot be read: ", f) }
     if len(d) < 1000 { return wrong(s, "this is no system: ", f) }
     if d[0 : 2] != "MZ" { return wrong(s, "this is no system: ", f) }
-    # only the disk that this system came from. Any other one with a loader is somebody else's, for instance the one inside the computer
-    o = ask(FILES | STARTED_FROM << 8, nil, nil, nil)
-    if kind(o) != 2 { return wrong(s, "it is not certain which disk this system was started from, so nothing is written", "") }
-    o = join(o, "/EFI/BOOT/BOOTX64.EFI")
-    if kind(ask(FILES | FACTS << 8, o, nil, nil)) != 2 { return wrong(s, "there is no system here: ", o) }
-    if not copy_one(o, join3(o[0 : len(o) - 11], "BEFORE.EFI", "")) or not is_saved(o, d) { return wrong(s, "it could not be written: ", o) }
+    stage_boot(s, d)
+}
+# FAT allocates a replacement before freeing the previous chain. At the
+# first peak both the current loader and its new backup must fit. At the
+# second peak only a replaced backup's clusters can have been reclaimed.
+fn boot_fits(info, current, next, before) {
+    free = get8(info, 0)
+    unit = get8(info, 8)
+    if unit < 512 or unit > 65536 or unit & (unit - 1) != 0 or free < 0 { return 0 }
+    backup = (current + unit - 1) / unit
+    incoming = (next + unit - 1) / unit
+    released = 0
+    if kind(before) == 2 {
+        if len(before) < 9 or before[0] != A_FILE { return 0 }
+        size = get8(before, 1)
+        if size < 0 or size > 0xffffffff { return 0 }
+        released = (size + unit - 1) / unit
+    } else {
+        # One spare cluster in case BOOT's directory must grow.
+        backup += 1
+    }
+    return free >= backup and free - backup + released >= incoming
+}
+fn same_start(info) {
+    now_ = ask(FILES | STARTED_FROM << 8, 1, nil, nil)
+    if kind(now_) != 2 { return 0 }
+    return len(now_) == len(info) and now_[8 : len(now_)] == info[8 : len(info)]
+}
+fn stage_boot(s, d) {
+    info = ask(FILES | STARTED_FROM << 8, 1, nil, nil)
+    if kind(info) != 2 or len(info) <= 24 { return wrong(s, "No single writable startup disk. Nothing changed.", "") }
+    base = join("/disks/", info[24 : len(info)], "/EFI/BOOT/")
+    o = join(base, "BOOTX64.EFI")
+    b = join(base, "BEFORE.EFI")
+    old = read(o)
+    if kind(old) != 2 or len(old) < 1000 or old[0 : 2] != "MZ" { return wrong(s, "Cannot back up the current system: ", o) }
+    if not boot_fits(info, len(old), len(d), ask(FILES | FACTS << 8, b, nil, nil)) {
+        return wrong(s, "Cannot fit the update and its backup. Both files are unchanged. Use a new installation disk.", "")
+    }
+    if not same_start(info) { return wrong(s, "Startup disk changed. Nothing written.", "") }
+    if not is_saved(b, old) or read(b) != old { return wrong(s, "Backup could not be verified. Update stopped: ", b) }
+    if not same_start(info) or read(o) != old { return wrong(s, "Startup disk or loader changed. Update stopped.", "") }
+    if not is_saved(o, d) or read(o) != d { return wrong(s, "Update could not be verified. Keep the backup: ", b) }
     line(s, "The next start uses it. The one before is BEFORE.EFI beside it.")
 }
 fn mv(s, a, b) { if kind(ask(FILES | RENAME << 8, a, into(s, a, b), nil)) == 0 { wrong(s, "this could not be moved: ", a) } }
