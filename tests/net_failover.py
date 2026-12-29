@@ -17,7 +17,7 @@ from vm import firmware
 
 
 class Guest:
-    def __init__(self, folder, image, card, wire=None, usb_wire=None):
+    def __init__(self, folder, image, card, wire=None, usb_wire=None, usb_boot=False):
         code, var = os.getenv("OVMF_CODE"), os.getenv("OVMF_VARS")
         if not code or not var:
             code, var = firmware()
@@ -43,14 +43,19 @@ class Guest:
             network += ["-device", "qemu-xhci,id=x",
                         "-netdev", f"socket,id=phone,fd={usb_wire.fileno()}",
                         "-device", "usb-net,netdev=phone,bus=x.0,mac=52:54:00:02:03:04"]
+        drive = ["-drive", f"file={image},format=raw,if=virtio,snapshot=on"]
+        if usb_boot:
+            if "qemu-xhci,id=x" not in network:
+                raise ValueError("USB boot requires the test xHCI controller")
+            drive = ["-drive", f"file={image},format=raw,if=none,id=osdisk,snapshot=on",
+                     "-device", "usb-storage,bus=x.0,drive=osdisk,bootindex=0"]
         self.p = subprocess.Popen([
             "qemu-system-x86_64", "-machine", "q35", "-m", "1024", "-smp", "2",
             "-accel", os.getenv("ACCEL", "tcg,thread=multi"), "-cpu", "max",
             "-display", "none", "-serial", f"file:{self.serial}", "-qmp", "stdio", "-no-reboot",
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={local_vars}",
-            "-drive", f"file={image},format=raw,if=virtio,snapshot=on",
-            *network,
+            *network, *drive,
         ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
            pass_fds=tuple(w.fileno() for w in (wire, usb_wire) if w is not None))
         if not self.p.stdout.readline():
@@ -176,12 +181,13 @@ if __name__ == "__main__":
     parser.add_argument("image")
     parser.add_argument("card", nargs="?", default="virtio-net-pci", choices=["virtio-net-pci", "e1000", "e1000e", "none"])
     parser.add_argument("--controls", action="store_true", help="use Super+N on an unlocked desktop")
+    parser.add_argument("--usb-boot", action="store_true", help="boot via the same xHCI controller as the phone")
     parser.add_argument("--cycles", type=int, default=1)
     args = parser.parse_args()
     if args.cycles < 1 or (args.controls and (args.cycles != 1 or args.card == "none")):
         parser.error("choose at least one cycle, or use --controls alone")
     with tempfile.TemporaryDirectory() as d:
-        guest = Guest(Path(d), args.image, args.card)
+        guest = Guest(Path(d), args.image, args.card, usb_boot=args.usb_boot)
         try:
             if args.controls:
                 controls(guest)
