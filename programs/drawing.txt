@@ -60,7 +60,8 @@ fn question(g, s, c) {
     left(c, box(14, 11, 10, 30), "This drawing was changed.", tint(g, T_INK))
     if main_button(g, box(210, 11, 130, 30), "Save and close") { s[S_ASKS] = save(s) * 2 again(g) }
     if button(g, box(348, 11, 170, 30), "Close without saving") { s[S_ASKS] = 2 }
-    if button(g, box(526, 11, 90, 30), "Go on") { s[S_ASKS] = 0 again(g) }
+    if button(g, box(526, 11, 90, 30), "Go on") or key(g, K_ESC) { s[S_ASKS] = 0 again(g) }
+    if s[S_ASKS] == 0 { ask(DESK | KEEP_OPEN << 8, nil, nil, nil) }
 }
 fn draw_to(s, x, y) {
     s[S_CHANGED] = 1

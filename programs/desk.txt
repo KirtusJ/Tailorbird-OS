@@ -494,7 +494,8 @@ fn cancel_exit(s, k) {
     if not s[D_LEAVES] { return 0 }
     a = app(s, get8(s[D_KIDS], k * 16 + 8))
     if kind(a) != 2 { return nil }
-    if piece_of(a, 0) != "text" { return nil }
+    who = piece_of(a, 0)
+    if who != "text" and who != "drawing" and who != "macaw" { return nil }
     s[D_LEAVES] = 0
     s[D_UNTIL] = 0
     note_off(s)

@@ -6787,8 +6787,12 @@ fn ma_card_asks(s, l, b) {
     y = by(b) + bh(b) - 42
     r = bx(b) + bw(b) - 16
     if ma_button(g, box(r - 388, y, 130, 28), MC_T[6415 : 6425], 0) { ma_card_gone(s) ma_act(s, l[mc_C_THEN]) return 0 }
-    if ma_button(g, box(r - 190, y, 90, 28), MC_T[5690 : 5696], 0) or key(g, K_ESC) { ma_card_gone(s) return 0 }
-    if ma_button(g, box(r - 92, y, 92, 28), MC_T[6425 : 6429], 1) or key(g, K_ENTER) { ma_card_gone(s) if ma_save(s, 0) { ma_act(s, l[mc_C_THEN]) } }
+    if ma_button(g, box(r - 190, y, 90, 28), MC_T[5690 : 5696], 0) or key(g, K_ESC) { ma_card_gone(s) ma_keep_open(l) return 0 }
+    if ma_button(g, box(r - 92, y, 92, 28), MC_T[6425 : 6429], 1) or key(g, K_ENTER) { ma_card_gone(s) if ma_save(s, 0) { ma_act(s, l[mc_C_THEN]) } else { ma_keep_open(l) } }
+}
+# Only the pending close action cancels a session exit. Open and New use the same prompt.
+fn ma_keep_open(l) {
+    if l[mc_C_THEN] == MC_T[7486 : 7491] { ask(DESK | KEEP_OPEN << 8, nil, nil, nil) }
 }
 data MA_ABOUT = "Macaw paints with commands: whatever you do is a line of text that can be read, kept and done again.\n\nWritten in Canary and Humboldt for Tailorbird OS, by Claude for Kirtus Justus. The mascot is Rodrick, a scarlet macaw.\n\nThe letters are IBM Plex (SIL Open Font License 1.1).\n"
 data MA_KEYTEXT = "V move   M box   L lasso   W wand   C crop\nB brush   E eraser   S clone   G bucket   U gradient\nX shape   Y line   T text   I pipette   H hand\n\n[ and ]   size of the brush\nSpace   hold the picture\nD   black and white     Q   the two colours change places\nWheel   larger and smaller     Shift and wheel   up and down\nArrows   move the layer by one point, with Shift by ten\n1 to 9, 0   opacity of the brush: 10 to 100\nCtrl Z   back     Ctrl Shift Z   forward again\nShift adds to a selection, Alt takes away\n"
