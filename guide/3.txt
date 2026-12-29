@@ -41,6 +41,25 @@ Start it with
     --steps 1000000                    it stops after so many steps
     --output result.txt                what it writes goes to a file
 
+## Canary, Humboldt and Emperor
+
+Open Terminal. Type canary to see the offline commands. This first example builds a module, checks it, shows its contract and doubles a number.
+
+    canary make /system/tools/twice.txt -o /notes/twice.canary
+    canary check /notes/twice.canary
+    canary show /notes/twice.canary
+    canary call /notes/twice.canary twice 21
+
+The result is 42. Use a fresh name after -o. Without -o, make shows the checked contract. To see the source, type cat /system/tools/twice.txt. The command canary page opens the language reference in Terminal.
+
+Here, call interprets small, straight-line u64 arithmetic functions with up to three numbers. The checker accepts a wider range of programs. Unsupported calls stop with an explanation. To run a native Canary colour function already included in the system, type canary demo.
+
+Try a Humboldt program too.
+
+    run /system/tools/hello.txt =Tailorbird
+
+Humboldt compiles the program and translates it to machine code. The Emperor EH02 receiver checks the instructions before the program runs. A successful check alone cannot tell whether the answer is correct.
+
 ## The language on one page
 
 The next part is the page that comes with the language.

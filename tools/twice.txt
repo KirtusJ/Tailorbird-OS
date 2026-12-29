@@ -1,0 +1,3 @@
+fn twice(a) -> u64
+    b = a + a
+    return b

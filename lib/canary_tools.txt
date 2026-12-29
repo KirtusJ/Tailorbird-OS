@@ -1,0 +1,93 @@
+# The offline Canary command. Each part is portable Humboldt, translated
+# locally and run through the normal Emperor EH02 receiver. The instruction
+# tables and bytecode come from the same pinned build as the native CLI.
+use sha, canary_scalar
+data PACK_HASH = b9 90 fc 63 c5 c7 42 93 bc fb 3c e8 a2 3a 9f 2f 9b 02 45 c6 59 f1 7a ca f4 b9 62 74 fe 23 63 41
+const ROWS = 0
+const SCOUT = 1
+const CHECK = 2
+const SHOW = 3
+const TABLE = 4
+const PAGE = 5
+
+fn canary_tool(action, input, pack, request) {
+    if kind(pack) != 2 or len(pack) != 158994 or sha256(pack) != PACK_HASH {
+        return refused("tool files do not match this build")
+    }
+    chunks = list(6)
+    at = 6
+    for i in 0 .. 6 {
+        n = get4(pack, at)
+        chunks[i] = pack[at + 4 : at + 4 + n]
+        at += 4 + n
+    }
+    if action == "page" { return chunks[PAGE] }
+    if action == "demo" {
+        # This goes to the checked Canary hall already mapped by the kernel.
+        # 50 percent of red over blue, exactly the arithmetic in hall/draw.txt.
+        pixel = host(5, "over", 255, 16711680, 128)
+        if pixel != 8323199 { return refused("unexpected colour from the shared function") }
+        return join("Native Canary hall   over(255, 16711680, 128) = ", decimal(pixel), "\nHumboldt programs use the Emperor EH02 receiver.\n")
+    }
+    if kind(input) != 2 or len(input) > 4194304 { return refused("expected a file of at most 4 MiB") }
+    m = input
+    if action == "make" or action == "inspect" {
+        draft = tool(chunks[ROWS], input, "1")
+        if kind(draft) != 2 { return 1 }
+        m = tool(chunks[SCOUT], chunks[TABLE], draft)
+        if kind(m) != 2 { return 1 }
+        if len(m) < 96 { return refused("no module was produced") }
+        paste(m, len(m) - 32, sha256(m[0 : len(m) - 32]))
+    }
+    if len(m) < 96 or m[0 : 4] != "CN02" { return refused("expected a CN02 module") }
+    if sha256(m[0 : len(m) - 32]) != m[len(m) - 32 : len(m)] { return refused("module checksum mismatch") }
+    facts = tool(chunks[CHECK], chunks[TABLE], m)
+    if kind(facts) != 2 { return 1 }
+    if len(facts) < 9 or facts[0 : 9] != "accepted\n" { return refused("no checker verdict") }
+    if action == "make" { return m }
+    if action == "check" { return "accepted\n" }
+    if action == "show" or action == "inspect" {
+        text = tool(chunks[SHOW], m, facts)
+        if kind(text) != 2 { return 1 }
+        return text
+    }
+    if action == "call" { return scalar_call(m, request) }
+    return refused("unknown action")
+}
+fn refused(t) { put("Canary refused. ", t, "\n") return 1 }
+fn fresh_tool() {
+    limits = bytes(40)
+    set8(limits, 0, 1 << 29)
+    set8(limits, 8, 4000)
+    set8(limits, 16, 0x0ffffff0)
+    set8(limits, 24, 1 << 34)
+    host(6, 6, limits)
+}
+fn take_output() {
+    d = host(6, 10)
+    if kind(d) != 2 { return nil }
+    b = bytes(len(d))
+    paste(b, 0, d)
+    return b
+}
+fn tool(program, a, b) {
+    fresh_tool()
+    host(6, 0, program)
+    host(6, 1, "\0\x02\0")
+    if host(6, 7, 4) != 0 or kind(host(6, 8)) == 1 { refused("translation stopped") return nil }
+    code = take_output()
+    if kind(code) != 2 { refused("no translated program") return nil }
+    fresh_tool()
+    host(6, 5, program)
+    host(6, 0, a)
+    host(6, 1, b)
+    ended = host(6, 7, code)
+    answer = host(6, 8)
+    out = take_output()
+    if ended != 0 or kind(answer) != 1 or answer != 0 or kind(out) != 2 {
+        if kind(out) == 2 and len(out) > 0 { put(out, "\n") }
+        else { refused("a tool could not finish") }
+        return nil
+    }
+    return out
+}

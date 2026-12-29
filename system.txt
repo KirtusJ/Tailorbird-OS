@@ -51,6 +51,11 @@ program macaw macaw/macaw.txt
 own make 6
 own x64 4
 own page.txt 8
+program canary programs/canary.txt
+file tools/canary.pack tools/canary.pack
+file tools/twice.txt tools/twice.txt
+file tools/hello.txt tools/hello.txt
+file tools/Canary-LICENSE tools/Canary-LICENSE
 file pages/1.txt guide/1.txt
 file pages/2.txt guide/2.txt
 file pages/3.txt guide/3.txt
@@ -255,3 +260,6 @@ file lib/sha.txt lib/sha.txt
 file lib/stopped.txt lib/stopped.txt
 file lib/installer.txt lib/installer.txt
 file programs/installer.txt programs/installer.txt
+file lib/canary_scalar.txt lib/canary_scalar.txt
+file programs/canary.txt programs/canary.txt
+file lib/canary_tools.txt lib/canary_tools.txt

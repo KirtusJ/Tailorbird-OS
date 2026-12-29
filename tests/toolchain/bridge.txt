@@ -1,0 +1,7 @@
+use canary_tools
+fn main(action, input, pack, request) {
+    result = canary_tool(action, input, pack, request)
+    if kind(result) != 2 { return 1 }
+    put(result)
+    return 0
+}

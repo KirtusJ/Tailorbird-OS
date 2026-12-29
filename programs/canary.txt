@@ -1,0 +1,57 @@
+# Terminal sends words separated by NUL and the working directory.
+# The compiler and checker run in separate cells without file access.
+use os, files, words, canary_tools
+data CANARY_HELP = "\x03Canary\x01   Offline tools for x86-64\n  canary demo                           call a native shared function\n  canary page                           language reference\n  canary make SOURCE [-o NEW]           check rows and save or show a module\n  canary check MODULE                   check the module and its checksum\n  canary show MODULE                    read the checked contracts\n  canary call MODULE NAME [NUMBERS]     interpret straight-line u64 arithmetic\n\nTry these in order\n  canary make /system/tools/twice.txt -o /notes/twice.canary\n  canary call /notes/twice.canary twice 21\n  run /system/tools/hello.txt =Tailorbird\n\nUse -o NEW to save a result. Choose a new file each time.\n"
+fn path_at(folder, name) {
+    if starts(name, "/") { return name }
+    return inside_of(folder, name)
+}
+fn usage() { put(CANARY_HELP) return 0 }
+fn failed(action, message) {
+    if len(message) > 0 { put(message, "\n") }
+    log(join("Canary ", action, " refused\n"))
+    return 1
+}
+fn main(args, folder) {
+    n = count(args, 0)
+    if n == 0 or n > 8 { return usage() }
+    w = list(n)
+    at = 0
+    for i in 0 .. n {
+        e = find(args, 0, at)
+        w[i] = args[at : e]
+        at = e + 1
+    }
+    action = w[0]
+    if action != "demo" and action != "page" and action != "check" and action != "show" and action != "make" and action != "call" { return usage() }
+    out = ""
+    if n >= 3 and w[n - 2] == "-o" {
+        if len(w[n - 1]) == 0 { return usage() }
+        out = path_at(folder, w[n - 1])
+        n -= 2
+    }
+    input = ""
+    request = ""
+    if action == "demo" or action == "page" {
+        if n != 1 { return usage() }
+    } else {
+        if action == "call" {
+            if n < 3 or n > 6 { return usage() }
+            for i in 2 .. n { request = join(request, w[i], "\0") }
+        } else { if n != 2 { return usage() } }
+        input = read(path_at(folder, w[1]))
+        if kind(input) != 2 { return failed(action, join("Cannot read ", w[1])) }
+    }
+    mode = action
+    if mode == "make" and len(out) == 0 { mode = "inspect" }
+    data_ = canary_tool(mode, input, host(5, 12, "tools/canary.pack", 0), request)
+    if kind(data_) != 2 { return failed(action, "") }
+    if len(out) > 0 {
+        if kind(ask(FILES | FACTS << 8, out, nil, nil)) == 2 { return failed(action, join("Choose a new file. Already present  ", out)) }
+        if starts(out, "/disks/") { put("Files on external disks are outside account encryption.\n") }
+        if not is_saved(out, data_) or read(out) != data_ { return failed(action, join("Could not verify the saved file  ", out)) }
+        put("Saved ", out, "   ", decimal(len(data_)), " bytes\n")
+    } else { put(data_) }
+    log(join("Canary ", action, " OK\n"))
+    return 0
+}

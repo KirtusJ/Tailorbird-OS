@@ -109,6 +109,9 @@ fn start(c, a, w) {
     c[M_ANSWER] = nil
     c[M_HOW] = 0
     if get8(r, 0) == 1 { return 3 }
+    # A language-level stop carries a diagnostic, including a syntax error
+    # raised by the Canary rows compiler. Preserve that output as a failure.
+    if get8(r, 0) == 42 { put_in(c, M_OUT, r[32 : len(r)]) }
     if get8(r, 0) != 0 { c[M_ANSWER] = get8(r, 8) | get8(r, 0) return 1 }
     if get8(r, 16) == 1 { c[M_ANSWER] = get8(r, 8) }
     put_in(c, M_OUT, r[32 : len(r)])
