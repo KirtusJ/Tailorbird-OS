@@ -214,7 +214,7 @@ fn smaller_(a, b) { if a < b { return a } return b }
 fn grown(s, d) {
     b = s[S_BUFFER]
     a = ask(DISK | ABOUT << 8, d, nil, nil)
-    if kind(a) != 2 { return -1 }
+    if kind(a) != 2 or len(a) < 8 { return -1 }
     end = get8(a, 0)
     # a disk that is not ours to change: our part has something unknown in it
     if not blocks(s, READ, 2 << 40, 0) { return -1 }
@@ -265,9 +265,9 @@ fn grown(s, d) {
     c = crc(s, t[1024 : 1024 + 16384])
     paste(b, 0, t[1024 : 1024 + 16384])
     paste(b, 16384, list_head(s, t, two_(end - 1, 1), two_(end - 33, c)))
-    if kind(ask(DISK | WRITE << 8, d | 33 << 16, end - 33, 0)) != 1 { return 0 }
+    if kind(ask(DISK | WRITE << 8, d | 33 << 16, end - 33, 0)) != 1 { return -1 }
     # the first one is only touched when the second one is surely there
-    if kind(ask(DISK | FLUSH << 8, d, nil, nil)) != 1 { return 0 }
+    if kind(ask(DISK | FLUSH << 8, d, nil, nil)) != 1 { return -1 }
     paste(t, 512, list_head(s, t, two_(1, end - 1), two_(2, c)))
     if not matching_backup(s, d, t, end) { return -1 }
     paste(b, 0, t)
@@ -284,6 +284,7 @@ fn grown(s, d) {
 # before writing anything. Only the layout made by this system is grown.
 fn matching_backup(s, d, t, end) {
     a = get8(t, 512 + 32)
+    if get8(t, 512 + 40) != 34 { return 0 }
     if a < 67 or a >= end or get8(t, 512 + 48) != a - 33 { return 0 }
     if t[512 : 520] != "EFI PART" or get8(t, 512 + 72) != 2 { return 0 }
     if kind(ask(DISK | READ << 8, d | 33 << 16, a - 32, 0)) != 1 { return 0 }

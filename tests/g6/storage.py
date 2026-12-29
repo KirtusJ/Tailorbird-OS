@@ -133,15 +133,15 @@ def main():
     # R reads the original backup. B and P mean byte-exact backup and
     # primary writes, F a flush. Damaged primaries stop before any R.
     verify("ST-15", "const STARTUP = 0\n" + files,
-           ["RBFPF1", "RB0", "RBF0", "RBFP-1", "RBFPF-1", "-1", "-1", "R-1", "R-1", "R-1", "R-1", "RBF-1", "RBFPF-1"], [
-        ("if kind(io(s, WRITE << 8, d | 33 << 16, end - 33)) != 1 { return 0 }",
-         "io(s, WRITE << 8, d | 33 << 16, end - 33)", {1: "RBFPF1"}),
-        ("if kind(io(s, FLUSH << 8, d, nil)) != 1 { return 0 }",
-         "io(s, FLUSH << 8, d, nil)", {2: "RBFPF1"}),
+           ["RBFPF1", "RB-1", "RBF-1", "RBFP-1", "RBFPF-1", "-1", "-1", "R-1", "R-1", "R-1", "R-1", "RBF-1", "RBFPF-1"], [
+        ("if kind(io(s, WRITE << 8, d | 33 << 16, end - 33)) != 1 { return -1 }",
+         "io(s, WRITE << 8, d | 33 << 16, end - 33)", {1: "RBF-1"}),
+        ("if kind(io(s, FLUSH << 8, d, nil)) != 1 { return -1 }\n    paste(t, 512,",
+         "io(s, FLUSH << 8, d, nil)\n    paste(t, 512,", {2: "RBFPF1"}),
         ("if kind(io(s, WRITE << 8, d | 34 << 16, 0)) != 1 { return -1 }",
          "io(s, WRITE << 8, d | 34 << 16, 0)", {3: "RBFPF-1"}),
-        ("if kind(io(s, FLUSH << 8, d, nil)) != 1 { return -1 }",
-         "io(s, FLUSH << 8, d, nil)", {4: "RBFPF1"}),
+        ("if kind(io(s, FLUSH << 8, d, nil)) != 1 { return -1 }\n    # Confirm",
+         "io(s, FLUSH << 8, d, nil)\n    # Confirm", {4: "RBFPF1"}),
         ("if crc(s, h[0 : k]) != get4(t, 512 + 16) { return -1 }", "", {5: "R-1"}),
         ("if crc(s, t[1024 : 1024 + 16384]) != get4(t, 512 + 88) { return -1 }", "", {6: "R-1"}),
         ("if not known or not matching_backup(s, d, t, end) {", "if not known or not matching_backup(s, d, t, end) and 0 {",
@@ -149,11 +149,10 @@ def main():
         ("if not matching_backup(s, d, t, end) { return -1 }", "", {11: "RBFPF1"}),
         ("if b[0 : 17408] != t { return -1 }", "", {12: "RBFPF1"}),
     ], disk_image())
-    # Startup may use the old partition after a failed backup. Once the primary
-    # may have changed, a failed write, flush or reread must force RAM fallback.
+    # A failed table write, flush or reread must force RAM fallback.
     verify("ST-15 startup", "const STARTUP = 1\n" + files,
-           ["RBFPFD7680", "RBD3835", "RBFD3835", "RBFPM", "RBFPFM", "M", "M", "RBFPFM", "RM", "RM", "RM", "RM", "RBFM", "RBFPFM"], [
-        ("if growth < 0 {", "if 0 {", {3: "RBFPD3835", 4: "RBFPFD3835",
+           ["RBFPFD7680", "RBM", "RBFM", "RBFPM", "RBFPFM", "M", "M", "RBFPFM", "RM", "RM", "RM", "RM", "RBFM", "RBFPFM"], [
+        ("if growth < 0 {", "if 0 {", {1: "RBD3835", 2: "RBFD3835", 3: "RBFPD3835", 4: "RBFPFD3835",
             5: "D3835", 6: "D3835", 8: "RD3835", 9: "RD3835", 10: "RD3835",
             11: "RD3835", 12: "RBFD3835", 13: "RBFPFD3835"}),
         ("if growth == 1 and not part_of(s, d) {", "if growth == 1 and not part_of(s, d) and 0 {",

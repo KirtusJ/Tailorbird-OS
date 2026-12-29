@@ -78,13 +78,26 @@ def check(image):
         changed = entries.copy()
         struct.pack_into("<16s16sQQ", changed, blank, guid, b"other", start, end)
         expect(pair(original, changed, size), size + 131072, "RM")
+    # Same-size upgrade of an older live partition overwrites its backup in
+    # place. Neither a failed backup write nor a failed flush may mount it.
+    legacy = entries.copy()
+    legacy[index:index+16] = b"HUMBOLDT OS DATA"
+    front, rear = pair(original, legacy, size)
+    src = growth_source(size, alternate - 32, 3)
+    got = run("const STARTUP = 1\n" + src, front + rear + original + backup)
+    if got != [f"RBFPFD{blocks}", "RBM", "RBFM"]:
+        raise AssertionError(f"legacy upgrade traces {got!r}")
+
+    contradictory = bytearray(original)
+    struct.pack_into("<Q", contradictory, 512 + 40, first + 1)
+    expect(pair(contradictory, entries, size), size + 131072, "M")
     if "S_INSTALLED" in growth_source():
         # Only observe routing. The fixture cannot authenticate or mount a profile.
         installed = entries.copy()
         struct.pack_into("<Q", installed, index + 48, 1 << 60)
         expect(pair(original, installed, size), size + 131072, "private")
         print("Installed target routed to profile service before live growth.")
-    print("Live image GPT passed. Two unchanged, four growths, four reopens, five refused maps.")
+    print("Live image GPT passed. Two unchanged, four growths, four reopens, six refused maps, three legacy cases.")
 
 
 if __name__ == "__main__":
