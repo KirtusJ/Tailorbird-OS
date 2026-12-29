@@ -4,9 +4,10 @@ use os, disk
 const INSTALL_MIN = 262144                 # 128 MiB in 512-byte sectors
 const INSTALL_MAX = 4294967296             # 2 TiB
 const ESP_FIRST = 2048
-const ESP_LENGTH = 114688
+const ESP_LENGTH = 131072                  # 64 MiB for current, previous and staged loader
+const FAT_SECTORS = 1024
 const DATA_FIRST = ESP_FIRST + ESP_LENGTH
-const EFI_FIRST = 1820                     # relative to the start of the ESP
+const EFI_FIRST = 32 + 2 * FAT_SECTORS + 4 # cluster 6 relative to the start of the ESP
 const INDEX_BYTES = 25664
 data ESP_TYPE = 28 73 2a c1 1f f8 d2 11 ba 4b 00 a0 c9 3e c9 3b
 data DATA_TYPE = "TAILORBIRD FILES"
@@ -131,7 +132,7 @@ fn install_tables(t, sectors, ids) {
 
 # Fresh FAT32 on the EFI system partition. As in build.txt, 512 bytes per
 # cluster, directories in clusters 2 to 4 and BOOTX64.EFI in 6 onwards.
-# Keep only the first 1820 sectors in memory, followed on disk by the EFI.
+# Keep only the FAT metadata and directories in memory, followed on disk by the EFI.
 fn install_fat(size, serial) {
     if size < 512 or size & 511 != 0 or size > (ESP_LENGTH - EFI_FIRST) * 512 { return nil }
     f = bytes(EFI_FIRST * 512)
@@ -146,7 +147,7 @@ fn install_fat(size, serial) {
     set2(b, 26, 255)
     set4(b, 28, ESP_FIRST)
     set4(b, 32, ESP_LENGTH)
-    set4(b, 36, 892)
+    set4(b, 36, FAT_SECTORS)
     set4(b, 44, 2)
     set2(b, 48, 1)
     set2(b, 50, 6)
@@ -161,14 +162,14 @@ fn install_fat(size, serial) {
     set4(f, 512 + 492, 0xffffffff)
     set4(f, 512 + 508, 0xaa550000)
     paste(f, 6 * 512, f[0 : 1024])
-    fat = f[32 * 512 : 924 * 512]
+    fat = f[32 * 512 : (32 + FAT_SECTORS) * 512]
     set4(fat, 0, 0x0ffffff8)
     for i in 1 .. 5 { set4(fat, 4 * i, 0x0fffffff) }
     n = size / 512
     for i in 6 .. 5 + n { set4(fat, 4 * i, i + 1) }
     set4(fat, 4 * (5 + n), 0x0fffffff)
-    paste(f, 924 * 512, fat)
-    d = f[1816 * 512 : len(f)]
+    paste(f, (32 + FAT_SECTORS) * 512, fat)
+    d = f[(EFI_FIRST - 4) * 512 : len(f)]
     fat_entry(d, 0, "TAILORBIRD ", 8)
     fat_entry(d, 32, "EFI        ", 16 | 3 << 8)
     fat_entry(d, 512, ".          ", 16 | 3 << 8)
@@ -269,11 +270,12 @@ fn add_drive(s, id) {
     row[DRIVE_INFO] = info
     row[DRIVE_BUS] = bus
     row[DRIVE_REASON] = drive_reason(s, row)
-    # Two otherwise indistinguishable possible targets need isolation.
+    # Compare what can be distinguished on every display. Device names
+    # can be shortened, absent or repeated. Never rely on them alone.
     if len(row[DRIVE_REASON]) == 0 {
         for i in 0 .. s[I_COUNT] {
             old = s[I_ROWS][i]
-            if old[DRIVE_INFO] == info and old[DRIVE_BUS] == bus and (old[DRIVE_REASON] == "" or old[DRIVE_REASON] == "Same details") {
+            if disk_count(old) >> 11 == disk_count(row) >> 11 and old[DRIVE_BUS] == bus and (old[DRIVE_REASON] == "" or old[DRIVE_REASON] == "Same details") {
                 old[DRIVE_REASON] = "Same details"
                 row[DRIVE_REASON] = "Same details"
             }
@@ -381,7 +383,7 @@ fn write_install(s, t, e, ids) {
     row = s[I_PICK]
     total = disk_count(row)
     if s[I_PHASE] != WRITE_DISK or not s[I_HOLD] or s[I_AT] != total { return 0 }
-    if kind(e) != 2 or kind(ids) != 2 { return install_stop(s, "The running system could not be verified or new disk IDs were unavailable.") }
+    if kind(e) != 2 or kind(ids) != 2 or len(ids) != 48 { return install_stop(s, "The running system could not be verified or new disk IDs were unavailable.") }
     tables = install_tables(t, total, ids)
     fat = install_fat(len(e), get4(ids, 0))
     if kind(tables) != 3 or kind(fat) != 2 { return install_stop(s, "This disk or system size is unsupported.") }

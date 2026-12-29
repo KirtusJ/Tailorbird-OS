@@ -14,7 +14,7 @@ from zlib import crc32
 
 SECTOR = 512
 ESP = 2048
-ESP_SIZE = 114688
+ESP_SIZE = 131072
 FILES = ESP + ESP_SIZE
 ESP_TYPE = UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b").bytes_le
 ZERO = bytes(1 << 20)
