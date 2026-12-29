@@ -52,6 +52,15 @@ fn find_all(s) {
 fn from_usb(s) {
     n = ask(USB | USB_COUNT << 8, nil, nil, nil)
     if kind(n) != 1 { return 0 }
+    if n < 65536 { return 0 }
+    if s[11] >> 16 != n >> 16 {
+        # New USB service, new attachments. Never reuse a public disk number or reservation.
+        for k in 0 .. MOST_DISKS {
+            d = s[S_DISKS][k]
+            if kind(d) == 3 { if d[D_KIND] == 4 { s[S_DISKS][k] = nil } }
+        }
+        s[11] = n & -65536
+    }
     while s[11] < n {
         b = ask(USB | USB_ABOUT << 8, s[11], nil, nil)
         if kind(b) == 2 {
@@ -95,6 +104,10 @@ fn turn(s) {
     if kind(d) != 3 { return reply(m, nil) }
     q = buffer_of(s, m)
     if w == PLUG { return reply(m, d[D_KIND]) }
+    if w == MEDIA_STATE {
+        if d[D_KIND] != 4 { return reply(m, 0) }
+        return reply(m, ask(USB | USB_MEDIA << 8, d[D_PORT], nil, nil))
+    }
     if w == ABOUT {
         if not still_there(s, d) { return reply(m, nil) }
         o = bytes(8 + len(d[D_NAME]))
@@ -196,7 +209,7 @@ fn again(d) {
 fn run_(d, how, at, w) {
     if d[D_KIND] == 1 { return virtio_run(d, how, at, w) }
     if d[D_KIND] == 2 { return ahci_run(d, how, at, w) }
-    if d[D_KIND] == 4 { return kind(ask(USB | USB_RUN << 8, d[D_PORT] | how << 16 | (w & 0xffffffff) << 24, at, w >> 32)) == 1 }
+    if d[D_KIND] == 4 { return kind(ask(USB | USB_RUN << 8, d[D_PORT], at, w | how << 16)) == 1 }
     return nvme_run(d, how, at, w)
 }
 # Waits a little: first awake, then asleep.

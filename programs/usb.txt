@@ -34,6 +34,7 @@ const U_ME = 25         # and which of them this is
 const H_CONTROLS = 0    # up to 4 controllers
 const H_STORES = 1      # MOST_STORES times: number + 1 | controller << 16 | slot << 24, or 0
 const H_NEXT = 2        # the next number
+const H_LIFE = 3        # start of this service, shifted above the attachment number
 const MOST_STORES = 16
 
 const V_SLOT = 0
@@ -57,6 +58,8 @@ const V_TT = 17         # for slow things behind a fast hub: its slot | port << 
 const V_BULK = 18       # of a disk: the ring that comes from it. The next one goes there
 const V_DATA = 19       # and where its data is
 const V_WHOLE = 21      # of the last order: all of its data went over the line, and the disk said that it took it
+const V_PROTECTED = 23  # write protect bit returned by MODE SENSE
+const V_FLUSHED = 22    # this medium accepted SYNCHRONIZE CACHE before any write
 const V_USED = 20       # it was read or written already, so another card in it is another disk
 
 const RING = 48
@@ -74,10 +77,12 @@ data KEYS = 00 00 00 00 1e 30 2e 20 12 21 22 23 17 24 25 26 32 31 18 19 10 13 1f
 data SHIFTS = 1d 2a 38 db 9d 36 b8 dc
 
 fn main() {
-    h = list(3)
+    h = list(4)
     h[H_CONTROLS] = list(4)
     h[H_STORES] = bytes(MOST_STORES * 8)
     h[H_NEXT] = 0
+    # Monotonic milliseconds since boot. The supervisor waits 100 ms before a restart.
+    h[H_LIFE] = (now() / 1000000 + 1) << 16
     # each controller of its own: a laptop has one for its sockets and often another one for Thunderbolt
     p = pci_next(0)
     n = 0
@@ -387,7 +392,8 @@ fn thing(u, w, parent) {
     c = ring_order(u, 0, 9 << 10)
     i = c >> 8
     if c & 255 != 1 or i > 32 or i < 1 { return 0 }
-    v = list(22)
+    v = list(24)
+    v[V_FLUSHED] = 0
     v[V_USED] = 0
     v[V_WHOLE] = 0
     v[V_SLOT] = i
@@ -976,6 +982,7 @@ fn scsi(u, v, c, w) {
     if not bulk(u, v, k, v[V_B] + at + 64 | 13 << 40) { if not bulk(u, v, k, v[V_B] + at + 64 | 13 << 40) { return 0 } }
     if not came_whole(v, k) or m[at + 64 : at + 68] != "USBS" or get4(m, at + 68) != v[V_TAG] { return 0 }
     # what a disk did not take it says here. (What it did not send was seen on the line, and some count wrongly)
+    if get4(m, at + 72) > n { return 0 }
     if not in and get4(m, at + 72) != 0 { v[V_WHOLE] = 0 }
     return m[at + 76] == 0
 }
@@ -986,12 +993,26 @@ fn store(u, v, k) {
     v[V_BULK] = k
     v[V_DATA] = v[V_B] + PAGE + 2048
     if not scsi(u, v, order(0x12, 36), 36 | 1 << 32) { return 0 }
-    if said(v, 1)[0] & 31 != 0 { return 0 }
+    if not v[V_WHOLE] or said(v, 1)[0] & 31 != 0 { return 0 }
     # a disk may need a moment
     n = 0
     while not scsi(u, v, order(0, 0), 0) { scsi(u, v, order(3, 18), 18 | 1 << 32) n += 1 if n > 20 { return 0 } sleep(100000000) }
-    if not scsi(u, v, order(0x25, 0), 8 | 1 << 32) { return 0 }
+    v[V_PROTECTED] = write_protected(u, v)
+    if not scsi(u, v, order(0x25, 0), 8 | 1 << 32) or not v[V_WHOLE] { return 0 }
     return store_as(u, v)
+}
+# MODE SENSE(6), all pages, just the four-byte header. Some devices lack
+# this command. An absent answer leaves protection unknown, never confirmed.
+fn write_protected(u, v) {
+    c = order(0x1a, 4)
+    c[2] = 0x3f
+    if not scsi(u, v, c, 4 | 1 << 32) {
+        scsi(u, v, order(3, 18), 18 | 1 << 32)
+        return 0
+    }
+    if not v[V_WHOLE] { return 0 }
+    h = said(v, 4)
+    return h[0] >= 3 and h[2] & 128 != 0
 }
 # Its size stands in the answer. It gets the next number
 fn store_as(u, v) {
@@ -1021,20 +1042,22 @@ fn no_store(u, i) {
 }
 # The controller and the slot of disk a, or -1: it is gone
 fn store_of(h, a) {
+    if a & -65536 != h[H_LIFE] { return -1 }
+    a = a & 0xffff
     t = h[H_STORES]
     for k in 0 .. MOST_STORES { w = get8(t, k * 8) if w & 0xffff == a + 1 { return w >> 16 } }
     return -1
 }
 fn answer(h, n, m, w) {
     if get8(m, 56) & DEVICES == 0 or n == 0 { return reply(m, nil) }
-    if w >= USB_NET {
+    if w >= USB_NET and w != USB_MEDIA {
         # the first one with a network has it
         u = h[H_CONTROLS][0]
         for i in 0 .. n { if kind(h[H_CONTROLS][i][U_NET]) == 3 { u = h[H_CONTROLS][i] break } }
         return net_answer(u, m, w)
     }
-    if w == USB_COUNT { return reply(m, h[H_NEXT]) }
-    i = store_of(h, int(m, 0) & 0xffff)
+    if w == USB_COUNT { return reply(m, h[H_LIFE] | h[H_NEXT]) }
+    i = store_of(h, int(m, 0))
     if i < 0 { return reply(m, nil) }
     return store_answer(h[H_CONTROLS][i & 255], m, w | i << 8)
 }
@@ -1051,6 +1074,10 @@ fn store_answer(u, m, w) {
     a = int(m, 0)
     w = w & 255
     if v[V_SECTORS] == 0 { return reply(m, nil) }
+    if w == USB_MEDIA {
+        if v[V_SHIFT] != 0 { return reply(m, 2) }
+        return reply(m, v[V_PROTECTED])
+    }
     if w == USB_ABOUT {
         o = bytes(16 + len(v[V_NAME]))
         set8(o, 0, v[V_SECTORS])
@@ -1059,25 +1086,38 @@ fn store_answer(u, m, w) {
         return reply(m, o)
     }
     if w != USB_RUN { return reply(m, nil) }
-    how = a >> 16 & 255
-    n = a >> 24
+    transfer = int(m, 2)
+    how = transfer >> 16 & 0xffff
+    n = transfer & 0xffff
     s = v[V_SHIFT]
     at = int(m, 1)
-    if a < 0 { return reply(m, nil) }
+    if a < 0 or how > 2 { return reply(m, nil) }
     if how == 2 { if made_safe(u, v) { return reply(m, 1) } return reply(m, nil) }
     if n < 1 or n > 1024 or at < 0 or at > v[V_SECTORS] - n or (at | n) & (1 << s) - 1 != 0 { return reply(m, nil) }
-    v[V_DATA] = int(m, 2)
+    # Larger logical sectors need different partition and volume addressing.
+    if how == 1 and (s != 0 or v[V_PROTECTED]) { return reply(m, nil) }
+    # A failed first barrier must leave even the first sector untouched.
+    if how == 1 and not v[V_FLUSHED] { if not made_safe(u, v) { return reply(m, nil) } }
+    v[V_DATA] = transfer >> 32
     if moved_(u, v, at >> s | (how == 1) << 40, n) { return reply(m, 1) }
     return reply(m, nil)
 }
-# Not all of them know this order. Those say so themselves (sense key 5), and have written everything already. Any other no is a no
+# A refused or unsupported cache flush tells us nothing about durability.
+# Ask why even on failure. A card change may only be announced once.
 fn made_safe(u, v) {
-    if scsi(u, v, order(0x35, 0), 0) { return 1 }
+    if scsi(u, v, order(0x35, 0), 0) { v[V_FLUSHED] = 1 return 1 }
+    v[V_FLUSHED] = 0
+    same_card(u, v)
+    return 0
+}
+fn same_card(u, v) {
     v[V_DATA] = v[V_B] + PAGE + 2048
-    if not scsi(u, v, order(3, 18), 18 | 1 << 32) { return 0 }
-    # This reason is said only once, so whoever hears it has to do what it means
-    if v[V_USED] and changed_card(said(v, 14)) { another_card(u, v) return 0 }
-    return said(v, 3)[2] & 15 == 5
+    # Do not interpret bytes left by a previous command after a short reply.
+    paste(v[V_M], PAGE + 2048, bytes(18))
+    ok = scsi(u, v, order(3, 18), 18 | 1 << 32)
+    if ok and v[V_WHOLE] { if not changed_card(said(v, 18)) { return 1 } }
+    if v[V_USED] { another_card(u, v) }
+    return 0
 }
 # at: first sector of its own size | 1 << 40 to write
 fn moved_(u, v, at, n) {
@@ -1094,19 +1134,33 @@ fn moved_(u, v, at, n) {
         v[V_DATA] = d
         if scsi(u, v, c, n * 512 | in << 32) { v[V_USED] = 1 if v[V_WHOLE] { return 1 } continue }
         # In a reader somebody may have changed the card, and then this is another disk, which nobody may take for the one that was there
-        v[V_DATA] = v[V_B] + PAGE + 2048
-        if scsi(u, v, order(3, 18), 18 | 1 << 32) { if v[V_USED] and changed_card(said(v, 14)) { another_card(u, v) return 0 } }
+        if not same_card(u, v) { return 0 }
     }
     return 0
 }
 # The medium may have changed (6, 28), or there is none (2 or 6, 3a)
-fn changed_card(s) { k = s[2] & 15 return k == 6 and s[12] == 0x28 or (k == 2 or k == 6) and s[12] == 0x3a }
+# Fixed and descriptor sense data have different offsets. Unknown formats
+# cannot establish that a retry still addresses the same card.
+fn changed_card(s) {
+    code = s[0] & 127
+    if code == 0x70 or code == 0x71 {
+        if s[7] < 6 { return 1 }
+        k = s[2] & 15
+        a = s[12]
+    } else if code == 0x72 or code == 0x73 {
+        k = s[1] & 15
+        a = s[2]
+    } else { return 1 }
+    return k == 6 and a == 0x28 or (k == 2 or k == 6) and a == 0x3a
+}
 fn another_card(u, v) {
     log("usb: another card in ") log(v[V_NAME]) log("\n")
     no_store(u, v[V_SLOT])
+    v[V_FLUSHED] = 0
     v[V_USED] = 0
     v[V_DATA] = v[V_B] + PAGE + 2048
     n = 0
     while not scsi(u, v, order(0, 0), 0) { scsi(u, v, order(3, 18), 18 | 1 << 32) n += 1 if n > 20 { return 0 } sleep(50000000) }
-    if scsi(u, v, order(0x25, 0), 8 | 1 << 32) { store_as(u, v) }
+    v[V_PROTECTED] = write_protected(u, v)
+    if scsi(u, v, order(0x25, 0), 8 | 1 << 32) and v[V_WHOLE] { store_as(u, v) }
 }
