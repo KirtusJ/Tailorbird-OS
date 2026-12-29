@@ -87,7 +87,7 @@ fn protected_rows() {
     event("receiver", not may_end(add_task(t, 383, "receiver"), 383))
     event("monitor", not may_end(add_task(t, 320, "monitor"), 320))
     event("status", not may_end(add_task(t, 320, "status"), 320))
-    event("storage_status", not may_end(add_task(t, 320, "storage status"), 320))
+    event("storage_status", not may_end(add_task(t, 320, "storestatus"), 320))
     event("backdrop", not may_end(add_task(t, 320, "backdrop"), 320))
     event("installer", not may_end(add_task(t, 320, "installer"), 320))
 }

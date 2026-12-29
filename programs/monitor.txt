@@ -131,7 +131,7 @@ fn may_end(r, id) {
     if id & 255 == 0 or id & 255 >= 127 or get8(r, L_TOKEN) != id or not task_live(r) { return 0 }
     if get8(r, L_LEVEL) < 2 or get8(r, L_PARENT) <= 1 or get8(r, L_RIGHTS) & (SERVES | DEVICES | 1 << 8 + DISK) { return 0 }
     name = called(r)
-    return name != "monitor" and name != "status" and name != "storage status" and name != "backdrop" and name != "installer"
+    return name != "monitor" and name != "status" and name != "storestatus" and name != "backdrop" and name != "installer"
 }
 fn request_end(s, t, confirm) {
     id = s[S_CHOSEN]
