@@ -1,4 +1,5 @@
 """Run python3 tests/brand/taylor.py IMAGE with Pillow, QEMU and OVMF.
+Append --short to drag the window down to a 510 by 400 client area and check settings.
 The snapshot is offline. OUT receives screenshots for visual review and a serial log.
 """
 import re
@@ -25,7 +26,7 @@ def has_submit(frame):
 
 
 def main(image):
-    v = vm.VM(vm.disk(image), name='taylor-brand', memory=704, vga='none',
+    v = vm.VM(vm.disk(image), name='taylor-brand', memory=448, vga='none',
               more='-device VGA,xres=1024,yres=768,vgamem_mb=64 -nic none')
     v.x, v.y = 512, 384
 
@@ -41,7 +42,33 @@ def main(image):
         time.sleep(2)
         desktop = shot('desktop')
         v.open('tailorbird')
+        # Opening can take another frame under TCG.
+        time.sleep(1.8)
         full = shot('app')
+        if '--short' in sys.argv:
+            v.drag(1002, 725, 512, 465)
+            shot('resized')
+            v.click(372, 96)
+            models = shot('models')
+            v.click(508, 447)
+            bottom = shot('models-bottom')
+            # Keep it is the teal button at the foot of the form.
+            def keep(frame):
+                area = frame.crop((18, 399, 177, 451))
+                return sum(n for n, (r, g, b) in area.getcolors(area.width * area.height)
+                           if r < 100 and 160 < g < 210 and b > 190)
+            assert keep(models) < 100 and keep(bottom) > 3000, 'model settings inaccessible'
+            v.click(250, 94)
+            presence = shot('presence')
+            v.click(508, 447)
+            motion = shot('motion')
+            assert changed(presence, motion, (20, 150, 490, 440)) > 15000, 'presence page stuck'
+            v.click(190, 94)
+            v.key('meta_l-left')
+            assert has_submit(shot('back')), 'did not return to Taylor'
+            assert v.on() and 'does not answer' not in v.log(), v.log()
+            print('Taylor short settings and return passed', v.name)
+            return
         v.key('meta_l-left')
         half = shot('half')
         v.click(106, 206)  # Check storage
