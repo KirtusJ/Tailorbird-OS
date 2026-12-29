@@ -1,0 +1,8 @@
+4 packages, list number 3
+Building a temporary synthetic image with the supplied build.txt.
+PASS 14 store files, serial 3, focus, convert, tally, pause
+PASS 13 matching image files and 4 compiled programs present
+PASS 4 bytecode and native pairs reproduced
+PASS 35 negative controls rejected
+PASS old pin correctly refuses updated store
+PASS extra file refused

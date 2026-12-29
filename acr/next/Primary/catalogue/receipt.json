@@ -1,0 +1,101 @@
+{
+  "compiled_pairs_verified": 3,
+  "compiler_sha256": "05aeed9d3b72d90c73aeddfd677cf3e65db0643dcdb33613cab6ffabb36ac270",
+  "controls_rejected": [
+    "duplicate key",
+    "nonfinite",
+    "boolean",
+    "float",
+    "trailing JSON",
+    "bad UTF-8",
+    "listing b'../name'",
+    "listing b'index'",
+    "listing b'list'",
+    "listing b'aaaaaaaaaaaaa'",
+    "listing b'name\\nname'",
+    "extra file",
+    "missing icon",
+    "source length",
+    "source hash",
+    "metadata rights",
+    "metadata version",
+    "metadata memory",
+    "metadata name",
+    "metadata kind",
+    "metadata title",
+    "file from",
+    "file inside",
+    "file path",
+    "catalogue picture",
+    "catalogue size",
+    "catalogue package",
+    "duplicate mapping",
+    "incorrect mapping",
+    "stale image file",
+    "missing executable",
+    "extra image file",
+    "truncated response",
+    "oversized response",
+    "different response"
+  ],
+  "files": {
+    "store/convert/app.icon": {
+      "sha256": "f38131ac5e1bfe96dee7f0aad3a132667c080f387395206f30779ff6e89aece3",
+      "size": 755
+    },
+    "store/convert/main.txt": {
+      "sha256": "a1c419a85e50f105b3f0e17b7ec9fed7ec5dd4d73b6f4a06e4f3bc47a7a92aa3",
+      "size": 5067
+    },
+    "store/convert/package.json": {
+      "sha256": "8c196e9e372b8eb86d1cbaf32f48949b78ba3c34749889fdaffc2fa083d065e7",
+      "size": 567
+    },
+    "store/focus/app.icon": {
+      "sha256": "128c565fc5f7d219501bec2c2ca874a1ca37d39186294cf8caa3117ae6e18f3f",
+      "size": 734
+    },
+    "store/focus/main.txt": {
+      "sha256": "d2cf048a62a164b4b58bdcef45c1dbfb3edabe6c110a3cf61c495333c5c42fe6",
+      "size": 3685
+    },
+    "store/focus/package.json": {
+      "sha256": "bbb1f36ccbe93ccfa56c6285b65b821cc013eaed4b1150946aede1f2e5586e6a",
+      "size": 570
+    },
+    "store/index.json": {
+      "sha256": "a548a7f1e11e29a8f26e0587ebab2851c2de4d232d9fdd464c7778fc6cb37ca1",
+      "size": 3747
+    },
+    "store/packages": {
+      "sha256": "dc30f42497fd9d401c733c370ccc9d40c8effc75a5bda17bffb846d67ad30939",
+      "size": 111
+    },
+    "store/tally/app.icon": {
+      "sha256": "10899725c7d8b3b36d9c8fa2cc0417aa04b4dcc283c2316a06570a308a9221fc",
+      "size": 725
+    },
+    "store/tally/main.txt": {
+      "sha256": "b2aee289de9155271ec7fae3e584827c10eeb22b7fca6ea8212299bdf1fc750b",
+      "size": 3979
+    },
+    "store/tally/package.json": {
+      "sha256": "52d74b6e886b020cd8e43e1e407768994e4cb461e509f8d1905b47d0ef5d9bdb",
+      "size": 585
+    }
+  },
+  "image_files": 10,
+  "image_programs": 3,
+  "image_sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "packages": [
+    "focus",
+    "convert",
+    "tally"
+  ],
+  "pinned_store_revision": "c93619dda8752b6dc73356e0621f72eb861a9380",
+  "remote": "https://raw.githubusercontent.com/KirtusJ/Tailorbird-OS/c93619dda8752b6dc73356e0621f72eb861a9380/store/",
+  "remote_files_compared": 11,
+  "serial": 2,
+  "store_sha256": "f041d58ff6f773b9c8ba7fe4a6504187f9bed7123fb455d69c8c89f1cad1e6d7",
+  "system_sha256": "b69e69a9b5efbddf06168332181ff8017f8886b7ac8a8832fb9fc719511527d1"
+}

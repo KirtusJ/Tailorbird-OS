@@ -53,6 +53,7 @@ jobs:
           t taylor python3 tests/firstday.py
           t taylor-privacy python3 tests/taylor_privacy.py
           t catalogue python3 tests/shop_catalog.py "$HUMBOLDT" --image made.iso
+          t repo-store python3 tests/shop_repository.py --image made.iso --self-test --humboldt "$HUMBOLDT"
           t applications python3 tests/shop_apps.py "$HUMBOLDT"
           t shop-service python3 tests/shop_service.py "$H"
           t system-folders python3 tests/system_tree.py "$HUMBOLDT"
