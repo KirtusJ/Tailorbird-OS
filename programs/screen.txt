@@ -285,7 +285,16 @@ fn answer(s, m, w) {
     if w == WIDTH { return reply(m, num(s, N_WIDE) | num(s, N_HIGH) << 16 | num(s, N_SCALE) << 32) }
     if w == SCALE { if boss and kind(a) == 1 { scale(s, a) } return reply(m, num(s, N_SCALE)) }
     if w == LAYOUT { if boss and kind(a) == 1 { layout(s, a) } return reply(m, 1) }
-    if w == COPYOF { if boss { return lend_to_read(m, s[S_CANVAS][C_BUF]) } return reply(m, nil) }
+    if w == COPYOF {
+        if not boss { return reply(m, nil) }
+        # A permitted capture still needs the latest windows. present()
+        # keeps the physical screen blank during this composition.
+        if num(s, N_SAVER) == 2 {
+            compose(s, s[S_CANVAS][C_SIZE])
+            put_num(s, N_SAVER, 1)
+        }
+        return lend_to_read(m, s[S_CANVAS][C_BUF])
+    }
     # The rest is about a window of whoever asks, or of anybody for those who see all.
     if kind(a) != 1 { return reply(m, nil) }
     if a < 0 or a > 31 { return reply(m, nil) }
@@ -926,8 +935,8 @@ fn half(s, i, side) {
 }
 
 # ---- Screen saver
-# The screen keeps composing windows, answering waiters and tracking changes behind the blank
-# front buffer. Only real input wakes it. A locked session has its own input and drawing rules.
+# The live saver leaves applications running. Value 1 means blank and
+# 2 means blank with deferred work. A locked session paints its own view.
 const N_SAVER = 384
 const N_WAKE_BUTTONS = 392
 const N_WAKE_KEYS = 400      # four words, one bit for each key being swallowed until its release
@@ -946,7 +955,9 @@ fn saver_start(s, delay) {
     return 1
 }
 fn wake_screen(s) {
+    changed = num(s, N_SAVER) == 2
     put_num(s, N_SAVER, 0)
+    if changed { return compose(s, s[S_CANVAS][C_SIZE]) }
     present(s, s[S_CANVAS][C_SIZE])
 }
 fn saver_motion(s, a, b) {
@@ -970,8 +981,11 @@ fn saver_input(s, a, b) {
         mask = 1 << (k & 63)
         s[S_USER][U_ACTIVE] = now()
         if b & 256 {
-            # The release from a keyboard preview must not immediately dismiss it.
-            if num(s, i) & mask { put_num(s, i, num(s, i) & (-1 - mask)) return 1 }
+            # A preview can start with a key down, and a repeat can
+            # wake it. Clear physical state for either consumed release.
+            swallowed = num(s, i) & mask
+            if blanked or swallowed { session_scan(s, k, 1) }
+            if swallowed { put_num(s, i, num(s, i) & (-1 - mask)) return 1 }
             return blanked
         }
         if blanked or wake_keys(s) {
@@ -1213,7 +1227,10 @@ fn spoil(s, b) {
 fn flush(s) {
     n = num(s, N_DAMAGED)
     put_num(s, N_DAMAGED, 0)
-    for i in 0 .. n { compose(s, get8(s[S_DAMAGE], i * 8)) }
+    # Collapse invisible redraws into one refresh on wake. Do not delay
+    # acknowledgements to programs synchronizing with the display.
+    if n > 0 and num(s, N_SAVER) { put_num(s, N_SAVER, 2) }
+    else { for i in 0 .. n { compose(s, get8(s[S_DAMAGE], i * 8)) } }
     t = now()
     put_num(s, N_DREW, t)
     if num(s, N_WAITERS) > 0 and t >= num(s, N_FLASH) + FRAME { shown(s) }
