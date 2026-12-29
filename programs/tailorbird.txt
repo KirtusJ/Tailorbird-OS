@@ -375,9 +375,8 @@ fn draw(s) {
     k = s[S_TAB]
     if k == 0 { building(s) }
     if k == 1 { applications(s) }
-    if k == 2 { models(s) }
+    if k == 2 or k == 4 { settings_page(s, k) }
     if k == 3 { journal(s) }
-    if k == 4 { with_you(s) }
     show(g)
 }
 fn tab(s, i, t, x) {
@@ -844,12 +843,39 @@ fn made_do(s, k, l) {
 }
 
 # ---- How she is with the person: only when she is called, always, or now and then
+# Allow short windows to reach the last control. Clip both painting and
+# pointer input to this page so a click on a tab cannot also edit a setting.
+fn settings_page(s, page) {
+    g = s[S_G]
+    c = g[G_C]
+    w = g[G_WIDE]
+    area = box(0, 60, w, g[G_HIGH] - 60)
+    pen(s, SANS, 14)
+    info = "A model gets your wish and a language guide. Follow-ups include the previous exchange with the same model. Notes stay local unless shared separately. Check the address before sending."
+    high = 440
+    if page == 2 {
+        rows = model_count(s) + count(s[S_PARTNERS], '\n')
+        high = 178 + smaller(6, lines_in(c, info, w - 40)) * 21 + rows * 54
+        if w < 750 { high += 88 }
+        if w < 490 { high += 44 }
+    } else if starts(setting("taylor", "call"), "rounds ") { high += 80 }
+    s[S_SCROLL] = scroll(g, area, s[S_SCROLL] + wheel(g, area) * 44, high | bh(area) << 32)
+    old = c[C_CLIP]
+    event = g[G_EVENT]
+    c[C_CLIP] = common(area, old)
+    if event == E_DOWN or event == E_UP {
+        if g[G_Y] < 60 or by(g[G_ACTIVE]) < 60 { g[G_EVENT] = 0 }
+    }
+    if page == 2 { models(s, info) } else { with_you(s) }
+    g[G_EVENT] = event
+    c[C_CLIP] = old
+}
 fn with_you(s) {
     g = s[S_G]
     c = g[G_C]
     v = setting("taylor", "call")
     pen(s, SANS, 14)
-    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 44), "Choose when Taylor appears on your desktop.", QUIET | 20 << 32) + 14
+    y = flowing(g, box(20, 66 - s[S_SCROLL], g[G_WIDE] - 40, 44), "Choose when Taylor appears on your desktop.", QUIET | 20 << 32) + 14
     y = a_way(s, y, texts3("call", "When I call her", "Taylor stays here until you ask her to use the desktop."))
     y = a_way(s, y, texts3("stay", "Stay with me", "Click Taylor on the desktop to send her back here."))
     y = a_way(s, y, texts3("rounds 60", "Run check-ups", "Taylor checks your computer and saves a report in Notes. No AI model is used."))
@@ -935,11 +961,11 @@ fn model_line(s, i) { l = s[S_MODELS] at = 0 while i > 0 { at = find(l, '\n', at
 fn piece_(l, n) { at = 0 while n > 0 { at = find(l, '|', at) + 1 n -= 1 } if at > len(l) { return "" } return trim(l[at : find(l, '|', at)]) }
 fn model_name(s) { if s[S_MODEL] == 0 { return "" } return piece_(model_line(s, s[S_MODEL] - 1), 0) }
 fn model_label(s) { if s[S_MODEL] == 0 { return "Templates only" } return join("Model: ", model_name(s)) }
-fn models(s) {
+fn models(s, info) {
     g = s[S_G]
     c = g[G_C]
     pen(s, SANS, 14)
-    y = flowing(g, box(20, 66, g[G_WIDE] - 40, 126), "A model gets your wish and a language guide. Follow-ups include the previous exchange with the same model. Notes stay local unless shared separately. Check the address before sending.", QUIET | 21 << 32) + 12
+    y = flowing(g, box(20, 66 - s[S_SCROLL], g[G_WIDE] - 40, 126), info, QUIET | 21 << 32) + 12
     n = model_count(s)
     f = s[S_FIELDS]
     for i in 0 .. n { model_row(s, i, y) y += 54 }
