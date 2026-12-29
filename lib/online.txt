@@ -1,7 +1,7 @@
 # Is there a network? One of three answers, and never something in between. They come from what was heard, and not from what ought to be:
 #
 #    Connected       the line is up, there is an address, recent router reply and evidence from DNS or off-network TCP
-#    No internet     the router was heard, and nobody behind it
+#    No internet     no route or DNS, failed probe, apparent sign-in or blocked check
 #    Not connected   no card, no line, no address, or a router that is silent
 #
 # "Connecting" is said for some seconds after a line came up, and then becomes one of those. `net` decides (standing), everybody else shows it.
@@ -22,7 +22,7 @@ const BY_ROUTER = 5     # it is silent
 const BY_NO_WAY = 6     # the network has no router
 const BY_NO_NAMES = 7   # it names nobody who knows names
 const BY_SILENCE = 8    # who should know names is silent
-const BY_NOBODY = 9     # and here he says that he reaches nobody
+const BY_NOBODY = 9     # DNS server returned an error
 const BY_SIGN = 10      # it wants somebody to sign in first
 const BY_WALL = 11      # the firewall lets nobody ask
 const BY_OFF = 12
@@ -62,7 +62,7 @@ fn standing_why(a) {
     if k == BY_NO_WAY { return "This network has no router, so it leads nowhere else." }
     if k == BY_NO_NAMES { return "The router does not say who knows the names of other computers." }
     if k == BY_SILENCE { return "The router answers. Who should know the names of other computers does not." }
-    if k == BY_NOBODY { return "The router answers, but it reaches nobody outside." }
+    if k == BY_NOBODY { return "The router answers. The DNS check failed. Try the service you need or ask your network operator." }
     if k == BY_SIGN { if len(a) > 77 { return "This network advertises a sign-in service. Access may be limited." } return "This network seems to want you to sign in first, on a page of its own." }
     if k == BY_WALL { return "The firewall does not let this system ask whether anybody is outside." }
     return ""
