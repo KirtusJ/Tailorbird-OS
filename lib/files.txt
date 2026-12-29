@@ -21,6 +21,7 @@ const VOLUMES = 14      # name|kind|device name|bytes in all|bytes free|format|U
 const EJECT = 15        # USB disk by name a and disk number b from VOLUMES. A name alone works for mounted volumes. 1 if the whole disk was ejected.
 const A_FILE = 1
 const A_FOLDER = 2
+const CREATE_ONLY = 16  # a new file on the internal shelf only. a path, b contents. Refuse an existing or incoming name.
 fn list_of(name) { l = ask(FILES | LIST << 8, name, nil, nil) if kind(l) != 2 { return "" } return l }
 # Where the next one begins
 fn after(l, at) { return at + 19 + get2(l, at) }
