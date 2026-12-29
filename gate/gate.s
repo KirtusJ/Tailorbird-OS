@@ -287,12 +287,36 @@ picture:
     push  rsi
     push  rdi
     sub   rsp, 56
+    mov   dword ptr [rsp + 32], 0        # ordinary mode selection
     mov   rbp, [r12 + 24]               # mode
     mov   rax, [rbp + 8]
     cmp   dword ptr [rax + 4], 1024
     jb    1f
     cmp   dword ptr [rax + 12], 1
-    jbe   8f
+    ja    1f
+    # OVMF on QEMU standard VGA advertises 1366 x 768, stride 1366.
+    # The adapter rounds XRES down to 1360. Ask for an aligned mode
+    # instead of changing the stride beneath a valid GOP framebuffer.
+    # Keep native laptop panels and padded scan lines untouched.
+    cmp   dword ptr [rax + 4], 1366
+    jne   8f
+    cmp   dword ptr [rax + 8], 768
+    jne   8f
+    cmp   dword ptr [rax + 32], 1366
+    jne   8f
+    mov   eax, 1
+    cpuid
+    test  ecx, ecx                       # hypervisor present
+    jns   8f
+    mov   eax, 0x40000000
+    cpuid
+    cmp   ebx, 0x54474354                # TCGTCGTCGTCG
+    jne   8f
+    cmp   ecx, 0x43544743
+    jne   8f
+    cmp   edx, 0x47435447
+    jne   8f
+    mov   dword ptr [rsp + 32], 1
 1:  xor   ebx, ebx                      # mode by mode
     xor   esi, esi                      # the most points so far
     or    edi, -1
@@ -310,7 +334,17 @@ picture:
     ja    4f
     mov   eax, [rcx + 4]
     mov   edx, [rcx + 8]
-    cmp   eax, 1920
+    cmp   dword ptr [rsp + 32], 0
+    je    3f
+    cmp   eax, 1360
+    ja    4f
+    cmp   edx, 768
+    ja    4f
+    test  eax, 7
+    jnz   4f
+    cmp   [rcx + 32], eax
+    jb    4f
+3:  cmp   eax, 1920
     ja    4f
     cmp   edx, 1200
     ja    4f

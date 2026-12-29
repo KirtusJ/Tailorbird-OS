@@ -16,6 +16,8 @@ Page Up / Down | Scroll under the pointer.
 
 Release Ctrl and Alt to type again. A supported USB mouse also works.
 
+In Tailorbird, type system laptop to see these shortcuts offline.
+
 ## Before you start
 
 Type system check in Tailorbird to see whether this session can keep files. Type system help for local instructions, even offline. In Terminal use tailorbird system check.
@@ -70,6 +72,7 @@ on the exact revision you selected. To rename a workspace use Baselines.
 Super | open the list of programs
 Super + T  E  W | terminal, files, web
 Super + L | light or dark
+Super + D | Show the desktop. Press again to bring the windows back.
 Super + Left / Right | use half the screen
 Super + Up / Down | maximize, restore or minimize
 Alt + Tab | return to the previous window. Hold Alt and tap Tab to cycle. Shift reverses direction.
