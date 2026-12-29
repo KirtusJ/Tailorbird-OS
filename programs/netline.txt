@@ -12,8 +12,11 @@ fn main(w) {
 fn net_state() {
     x = ask(NET | STATE << 8, nil, nil, nil)
     o = join(standing_word(x), ". ", standing_why(x), "\n")
-    if kind(x) != 2 { return o }
+    if kind(x) != 2 or len(x) < 77 { return o }
+    o = join(o, "mode         ", mode_name(ask(NET | NET_MODE << 8, nil, nil, nil)), "\npath         ", path_name(x), "\n")
+    if get8(x, 65) != 0 { o = join(o, "unsupported  ", strange_card(x), "\n") }
+    if x[35] != BY_OFF and get4(x, 6) == 0 { o = join(o, network_help(), "\n") }
     o = join(o, "address      ", dotted(x, 6), join("\nrouter       ", dotted(x, 10), "\nname server  ", dotted(x, 14)))
-    return join(o, "\nreceived     ", size_text(get8(x, 18)), join("\nsent         ", size_text(get8(x, 26)), "\nadapter      ", hex_text(get4(x, 0), 8), "\n"))
+    return join(o, "\nreceived     ", size_text(get8(x, 18)), join("\nsent         ", size_text(get8(x, 26)), "\n"))
 }
-fn dotted(b, at) { return join(decimal(b[at]), ".", decimal(b[at + 1]), join(".", decimal(b[at + 2]), ".", decimal(b[at + 3]))) }
+fn dotted(b, at) { if get4(b, at) == 0 { return "none" } return join(decimal(b[at]), ".", decimal(b[at + 1]), join(".", decimal(b[at + 2]), ".", decimal(b[at + 3]))) }

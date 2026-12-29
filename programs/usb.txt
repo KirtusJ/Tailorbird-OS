@@ -21,13 +21,15 @@ const U_ROOT = 13       # the slot at each port, 0: none
 const U_KEY = 16        # the key that is held down, or 0
 const U_AGAIN = 17      # when it counts once more
 const U_NET = 18        # a network over USB: an adapter or a phone. Its record, or nil
-const U_NETHOW = 19     # 1 CDC-ECM, 2 RNDIS
+const U_NETHOW = 19     # 1 CDC-ECM, 2 RNDIS, 3 CDC-NCM
 const U_MAC = 20
 const U_QUEUE = 21      # packets that came, each with 2 bytes of length in front
 const U_QUEUED = 22     # bytes in it
 const U_NETWHO = 23     # who is told that something came: a token, or 0
 const U_ALL = 24        # what all controllers of this machine share
 const U_ME = 25         # and which of them this is
+const U_LAYOUT = 26     # NCM transmit table | first frame << 16
+const U_SEQ = 27        # next NCM block number
 
 # A disk gets a number when it comes, and nobody else ever gets that number again: whoever still asks for a disk that was pulled out hears no,
 # and never reaches the one that was plugged in after it
@@ -96,7 +98,7 @@ fn main() {
 # What came is gone when this returns. In a loop of `main` every message would stay until the part itself ends
 fn nobody_here() { m = wait(-1) if what(m) >= 0 { reply(m, nil) } }
 fn control_of(h, p, n) {
-    u = list(26)
+    u = list(28)
     u[U_ALL] = h
     u[U_ME] = n
     u[U_NET] = nil
@@ -765,15 +767,23 @@ const W_IN = 6
 const W_OUT = 7
 fn net_way(u, v, many) {
     found = nil
+    ncm = nil
     for i in 0 .. least_(many, 4) {
+        # A short reply must never borrow a preceding configuration's endpoints.
+        paste(v[V_M], PAGE + 2048, bytes(9))
         if control(u, v, 0x80 | 6 << 8 | 0x200 + i << 16 | 9 << 48) {
             n = least_(get2(said(v, 9), 2), 2048)
+            if n < 9 { continue }
+            paste(v[V_M], PAGE + 2048, bytes(n))
             if control(u, v, 0x80 | 6 << 8 | 0x200 + i << 16 | n << 48) {
-                w = net_in(copy_(said(v, n)))
+                c = copy_(said(v, n))
+                w = net_in(c)
+                if kind(w) == 0 and kind(ncm) == 0 { ncm = ncm_in(c) }
                 if kind(w) == 3 { if w[W_HOW] == 1 { return w } if kind(found) == 0 { found = w } }
             }
         }
     }
+    if kind(found) == 0 { return ncm }
     return found
 }
 fn net_in(c) {
@@ -809,19 +819,112 @@ fn net_in(c) {
     if w[W_HOW] == 0 or kind(w[W_IN]) != 2 or kind(w[W_OUT]) != 2 { return nil }
     return w
 }
+# NCM 1.0 mode. A composite USB device may expose several unrelated data
+# interfaces. Only pair the interface identified by this function's CDC Union.
+const W_CAPS = 8
+fn ncm_in(c) {
+    if len(c) < 9 or c[0] != 9 or c[1] != 2 or get2(c, 2) != len(c) { return nil }
+    w = list(9)
+    w[W_ALL] = c
+    w[W_HOW] = 3
+    w[W_TALK] = -1
+    w[W_DATA] = -1
+    w[W_CAPS] = -1
+    w[W_MAC] = 0
+    talk = 0
+    data_ = 0
+    idle = 0
+    at = 9
+    while at < len(c) {
+        n = c[at]
+        if n < 2 or at + n > len(c) { return nil }
+        t = c[at + 1]
+        if t == 4 {
+            if n < 9 { return nil }
+            k = c[at + 5] << 16 | c[at + 6] << 8 | c[at + 7]
+            talk = k == 0x020d00 and c[at + 3] == 0
+            if talk {
+                if w[W_TALK] != -1 { return nil }
+                w[W_TALK] = c[at + 2]
+            }
+            data_ = 0
+            if k == 0x0a0001 and c[at + 2] == w[W_DATA] {
+                if c[at + 3] == 0 and c[at + 4] == 0 { idle = 1 }
+                if c[at + 3] == 1 and c[at + 4] == 2 and idle { data_ = 1 w[W_ALT] = 1 }
+            }
+        }
+        if talk and t == 0x24 and n >= 3 {
+            f = c[at + 2]
+            if f == 6 {
+                if n != 5 or c[at + 3] != w[W_TALK] or c[at + 4] == w[W_TALK] or w[W_DATA] != -1 { return nil }
+                w[W_DATA] = c[at + 4]
+            }
+            if f == 15 {
+                if n < 13 or get2(c, at + 8) < NCM_FRAME or w[W_MAC] != 0 { return nil }
+                w[W_MAC] = c[at + 3]
+            }
+            if f == 26 {
+                if n < 6 or get2(c, at + 3) != 0x0100 or w[W_CAPS] != -1 { return nil }
+                w[W_CAPS] = c[at + 5]
+            }
+        }
+        if data_ and t == 5 {
+            if n < 7 or c[at + 3] & 3 != 2 or c[at + 2] & 15 == 0 { return nil }
+            size = get2(c, at + 4)
+            if size < 8 or size > 1024 or size & (size - 1) != 0 { return nil }
+            which = W_OUT
+            if c[at + 2] & 128 { which = W_IN }
+            if kind(w[which]) != 0 { return nil }
+            w[which] = c[at : len(c)]
+        }
+        at += n
+    }
+    if w[W_CAPS] < 0 or w[W_MAC] == 0 or kind(w[W_IN]) != 2 or kind(w[W_OUT]) != 2 { return nil }
+    return w
+}
+
+# Negotiate while the data interface is still at alternate setting zero.
+# SET_NTB_FORMAT and SET_CRC_MODE are conditional (USB-IF CDC NCM 1.1 §7).
+fn ncm_start(u, v, w) {
+    part = w[W_TALK] << 32
+    paste(v[V_M], PAGE + 2048, bytes(28))
+    if not control(u, v, 0xa1 | 0x80 << 8 | part | 28 << 48) { return 0 }
+    p = said(v, 28)
+    layout = ncm_layout(p)
+    if layout == 0 { return 0 }
+    if p[2] & 2 { if not control(u, v, 0x21 | 0x84 << 8 | part) { return 0 } }
+    if w[W_CAPS] & 16 { if not control(u, v, 0x21 | 0x8a << 8 | part) { return 0 } }
+    if w[W_CAPS] & 8 {
+        set2(v[V_M], PAGE + 2048, NCM_FRAME)
+        if not control(u, v, 0x21 | 0x88 << 8 | part | 2 << 48) { return 0 }
+    }
+    set4(v[V_M], PAGE + 2048, NCM_SLOT)
+    if not control(u, v, 0x21 | 0x86 << 8 | part | 4 << 48) { return 0 }
+    u[U_LAYOUT] = layout
+    u[U_SEQ] = 0
+    return 1
+}
 fn net_opened(u, v, w) {
     if kind(u[U_NET]) == 3 { return 0 }
+    if w[W_HOW] == 3 { if not ncm_start(u, v, w) { return 0 } }
     if w[W_ALT] != 0 or w[W_HOW] == 1 { if not control(u, v, 1 | 11 << 8 | w[W_ALT] << 16 | w[W_DATA] << 32) { return 0 } }
-    if w[W_HOW] == 1 { a = mac_from(name_of(u, v, w[W_MAC])) }
+    if w[W_HOW] == 1 or w[W_HOW] == 3 { a = mac_from(name_of(u, v, w[W_MAC])) }
     else { a = rndis(u, v, w[W_TALK]) }
     if kind(a) != 2 { return 0 }
+    if w[W_HOW] == 3 and (a[0] & 1 or count(a, 0) == 6) { return 0 }
     v[V_NOW] = 1
     if not opened(u, v, w[W_IN], 6) { return 0 }
     v[V_NOW] = 2
     if not opened(u, v, w[W_OUT], 5) { return 0 }
     # what is meant for us, for all, and for groups
     if w[W_HOW] == 1 { control(u, v, 0x21 | 0x43 << 8 | 14 << 16 | w[W_TALK] << 32) }
-    u[U_MAC] = a
+    if w[W_HOW] == 3 and w[W_CAPS] & 1 { if not control(u, v, 0x21 | 0x43 << 8 | 14 << 16 | w[W_TALK] << 32) { return 0 } }
+    # A replacement can have exactly the same address. Include the time of attachment
+    # and controller number so requests for the old adapter cannot reach this one.
+    u[U_MAC] = bytes(14)
+    paste(u[U_MAC], 0, a)
+    set8(u[U_MAC], 6, (now() + 1) << 2 | u[U_ME])
+    u[U_NETWHO] = 0
     u[U_NETHOW] = w[W_HOW]
     u[U_QUEUED] = 0
     u[U_NET] = v
@@ -852,6 +955,17 @@ fn packet_came(u, v, w) {
         n = 2048 - least_(w >> 16, 2048)
         b = v[V_M][4 * PAGE : 4 * PAGE + n]
         if u[U_NETHOW] == 1 { queued(u, b) }
+        else if u[U_NETHOW] == 3 {
+            # Keep the validated table and data stable until all frames are copied.
+            block = copy_(b)
+            entries = ncm_entries(block)
+            if kind(entries) == 2 {
+                for i in 0 .. len(entries) / 4 {
+                    start = get2(entries, i * 4)
+                    queued(u, block[start : start + get2(entries, i * 4 + 2)])
+                }
+            }
+        }
         else {
             at = 0
             while at + 44 <= n {
@@ -881,6 +995,13 @@ fn net_send(u, d) {
     v = u[U_NET]
     if kind(v) != 3 or len(d) > 1600 { return 0 }
     at = 4 * PAGE + 2048
+    if u[U_NETHOW] == 3 {
+        b = ncm_out(u[U_LAYOUT], u[U_SEQ], get8(v[V_RINGS], 2 * RING + R_SIZE), d)
+        if kind(b) != 2 { return 0 }
+        paste(v[V_M], at, b)
+        u[U_SEQ] = u[U_SEQ] + 1 & 65535
+        return bulk(u, v, 2, v[V_B] + at | len(b) << 40)
+    }
     n = len(d)
     if u[U_NETHOW] == 2 {
         paste(v[V_M], at, bytes(44))
@@ -1040,6 +1161,7 @@ fn answer(h, n, m, w) {
 }
 fn net_answer(u, m, w) {
     if w == USB_NET { u[U_NETWHO] = int(m, 0) if u[U_QUEUED] > 0 and u[U_NETWHO] != 0 { host(5, 25, u[U_NETWHO], 2) } return reply(m, u[U_MAC]) }
+    if kind(u[U_MAC]) != 2 or int(m, 1) != get8(u[U_MAC], 6) { return reply(m, nil) }
     if w == USB_SEND { d = arg(m, 0) if kind(d) != 2 { return reply(m, nil) } return reply(m, net_send(u, d)) }
     if w == USB_TAKE { events(u) n = u[U_QUEUED] u[U_QUEUED] = 0 return reply(m, u[U_QUEUE][0 : n]) }
     return reply(m, nil)

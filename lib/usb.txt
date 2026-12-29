@@ -4,6 +4,82 @@ const USB_COUNT = 1     # how many disks there have been. They are 0 to that, an
 const USB_ABOUT = 2     # of disk a: 8 bytes sectors of 512 bytes, 8 how much larger its own are, name. nil if it is gone
 const USB_RUN = 3       # a: disk | how << 16 | sectors << 24, how: 0 read, 1 write, 2 make safe. b: first. c: physical address
 # A network over USB, asked for by `card`
-const USB_NET = 4       # its address, 6 bytes, or nil if there is none. a: who is to be told when something comes
-const USB_SEND = 5      # a: a packet
-const USB_TAKE = 6      # what came: for each packet its length, u16, and the packet
+const USB_NET = 4       # 6 bytes address + 8 bytes attachment number, or nil. a: who to tell when packets come
+const USB_SEND = 5      # a: a packet. b: attachment number returned by USB_NET
+const USB_TAKE = 6      # b: same number. Returns each packet with its length (u16) before it
+
+# USB-IF CDC NCM 1.1, sections 3 and 7. Use the 1.0 mode with 16-bit blocks,
+# one pointer table, no CRC. The existing receive and transmit slots are 2048 bytes each.
+const NCM_SLOT = 2048
+const NCM_FRAME = 1514
+
+# Table 7-3. Choose positions for the table and one outgoing Ethernet frame.
+# It is the *payload* after the 14-byte Ethernet header that must be aligned.
+fn ncm_layout(p) {
+    if len(p) != 28 or get2(p, 0) != 28 or (p[2] & 1) == 0 { return 0 }
+    if get4(p, 4) < NCM_SLOT or get4(p, 16) < NCM_SLOT { return 0 }
+    a = get2(p, 24)
+    d = get2(p, 20)
+    r = get2(p, 22)
+    if a < 4 or a & (a - 1) != 0 or d == 0 or r >= d { return 0 }
+    table = (12 + a - 1) / a * a
+    first = table + 16
+    frame = first + (d + r - (first + 14) % d) % d
+    # Leave room for a short final packet even on an exact packet boundary.
+    if frame + NCM_FRAME >= NCM_SLOT { return 0 }
+    return table | frame << 16
+}
+
+# Build one complete NTB. Zero all padding, including between the table and frame.
+fn ncm_out(layout, seq, size, d) {
+    table = layout & 65535
+    frame = layout >> 16
+    if table < 12 or frame < table + 16 or frame >= NCM_SLOT or size <= 0 { return nil }
+    if len(d) < 14 or len(d) > NCM_FRAME { return nil }
+    n = frame + len(d)
+    if n % size == 0 { n += 1 }
+    if n > NCM_SLOT { return nil }
+    b = bytes(n)
+    paste(b, 0, "NCMH")
+    set2(b, 4, 12)
+    set2(b, 6, seq & 65535)
+    set2(b, 8, n)
+    set2(b, 10, table)
+    paste(b, table, "NCM0")
+    set2(b, table + 4, 16)
+    set2(b, table + 8, frame)
+    set2(b, table + 10, len(d))
+    paste(b, frame, d)
+    return b
+}
+
+# Return only the entries after checking the whole table. No partial delivery if the
+# last frame is bad. The byte map bounds work and rules out duplicate or overlapping frames.
+fn ncm_entries(b) {
+    n = len(b)
+    if n < 28 or n > NCM_SLOT { return nil }
+    if b[0 : 4] != "NCMH" or get2(b, 4) != 12 { return nil }
+    l = get2(b, 8)
+    if l != n and (l != 0 or n == NCM_SLOT) { return nil }
+    t = get2(b, 10)
+    if t < 12 or t % 4 != 0 or t + 16 > n { return nil }
+    if b[t : t + 4] != "NCM0" or get2(b, t + 6) != 0 { return nil }
+    size = get2(b, t + 4)
+    if size < 16 or size % 4 != 0 or t + size > n { return nil }
+    used = bytes(n)
+    at = t + 8
+    while at < t + size {
+        start = get2(b, at)
+        count_ = get2(b, at + 2)
+        if start == 0 and count_ == 0 {
+            if at == t + 8 or count(b[at : t + size], 0) != t + size - at { return nil }
+            return b[t + 8 : at]
+        }
+        end = start + count_
+        if start < 12 or count_ < 14 or count_ > NCM_FRAME or end > n { return nil }
+        if start < t + size and end > t { return nil }
+        for i in start .. end { if used[i] != 0 { return nil } used[i] = 1 }
+        at += 4
+    }
+    return nil
+}

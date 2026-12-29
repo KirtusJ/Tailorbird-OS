@@ -1,0 +1,30 @@
+LATTICE/1
+5a037e74f2f9a4086d312ecc8057ab0f22af76c52c681991b611c5f4082c0933
+4
+D3@2
+aligned
+Seed
+"Networking checkpoint"
+"2b549885bf197df78f82408ea49e2ada2d281b30 on director-d/v2-platform. No manifest changes. Settings Network only, USB networking only. Initial QEMU prototype passed isolated DHCP failover with virtio, e1000 and e1000e. Stock image failed the virtio fallback. A new build adds stricter lifecycle checks. Host tests exercise software only. Direct Wi-Fi, internet access and physical devices remain unverified."
+1
+1
+D2@3
+aligned
+Seed
+"Disconnect and adapter changes"
+"Require fresh addressing after route changes and no stale session, portal, queued frames or DNS from a previous network. Test unplugged Ethernet plus a USB phone, detach, replug, loss and recovery."
+2
+2
+3
+D0@1
+aligned
+Seed
+"Starting point"
+"KirtusJ/Tailorbird-OS cb269496096fc30b97993efab3ea14d5721df196 · issue #12. Network scope. No physical radio or hardware tests. Baseline emulator boots using the tracked image."
+0
+D1@1
+aligned
+Seed
+"Laptop connectivity requirements"
+"Windows and GNOME offer network discovery, choice, credentials and feedback. Android may offer USB sharing, potentially metered. Native 802.11 is a separate open requirement. https://help.gnome.org/gnome-help/net-wireless-connect.html https://support.microsoft.com/en-us/windows/experience/connectivity-networking/connect-to-a-wi-fi-network-in-windows https://support.google.com/android/answer/9059108/"
+0
