@@ -50,7 +50,7 @@ fn main(p, x) {
     check("profile", "unavailable", bytes([2]))
     check("missing", "unavailable")
     for topic, marker in {"storage": "Persistent storage", "install": "separate blank disk",
-                          "accounts": "Ctrl+Alt+L", "shop": "offline", "desktop": "Super+B",
+                          "accounts": "Ctrl+Alt+L", "shop": "offline", "desktop": "Super+B", "laptop": "Battery level",
                           "usb": "Eject", "wifi": "unavailable", "privacy": "locally",
                           "unknown": "Local help", "help": "Local help"}.items():
         check("system " + topic, marker)

@@ -246,6 +246,8 @@ fn answer(s, m, w) {
     if w == INPUT {
         reply(m, 1)
         if get8(m, 56) & DEVICES {
+            if kind(a) != 1 or kind(b) != 1 { return 0 }
+            if a == 1 and b == 313 { put_num(s, N_SPACE, 0) }  # Space up, even during lock or saver
             if not session_busy(s) { if saver_input(s, a, b) { return 0 } }
             came(s, a, b)
         }
@@ -1005,6 +1007,47 @@ fn layout(s, i) {
     paste(o, 64, b)
     if i == 2 { o[128 + 16] = '@' o[128 + 8] = '{' o[128 + 9] = '[' o[128 + 10] = ']' o[128 + 11] = '}' o[128 + 12] = '\\' o[128 + 27] = '~' o[86] = '<' o[150] = '|' }
 }
+# Laptop pointer. Hold Ctrl+left Alt. Nothing stays in a special mode.
+# The physical Space release clears the latch even across a screen lock.
+const N_SPACE = 248       # 0 up, 1 typing, 2 already handled as a button
+fn pointer_key(s, k, h, up_) {
+    if up_ { return 0 }
+    chord_ = h == (CTRL | ALT) or h == (CTRL | ALT | SHIFT)
+    if k == 57 {
+        old = num(s, N_SPACE)
+        if old == 2 { return 1 }
+        if not chord_ { put_num(s, N_SPACE, 1) return 0 }
+        if old { return 1 }
+        put_num(s, N_SPACE, 2)
+    } else {
+        if not chord_ { return 0 }
+        if k != K_LEFT and k != K_RIGHT and k != K_UP and k != K_DOWN and k != K_PAGEUP and k != K_PAGEDOWN { return 0 }
+    }
+    # A hardware press owns its drag and release. Do not mix the two.
+    if num(s, N_BUTTONS) or num(s, N_DRAG) or num(s, N_HELD) >= 0 { return 1 }
+    put_num(s, N_KEYS, 0)
+    if k == 57 {
+        b = 1 + (h & SHIFT)
+        if b == 2 { put_num(s, N_LASTCLICK, 0) }
+        put_num(s, N_BUTTONS, b)
+        press(s, b)
+        put_num(s, N_BUTTONS, 0)
+        lift(s, b)
+        if b == 2 { put_num(s, N_LASTCLICK, 0) }
+    } else if k == K_PAGEUP or k == K_PAGEDOWN {
+        i = num(s, N_OVER)
+        if i >= 0 { post(s, i, at_pointer(s, i, E_WHEEL) | (127 + 2 * (k == K_PAGEDOWN)) << 40) }
+    } else {
+        step_ = u(s, 24)
+        if h & SHIFT { step_ = 1 }
+        x = num(s, N_X) + step_ * ((k == K_RIGHT) - (k == K_LEFT))
+        y = num(s, N_Y) + step_ * ((k == K_DOWN) - (k == K_UP))
+        move_pointer(s, larger(0, smaller(x, num(s, N_WIDE) - 1)), larger(0, smaller(y, num(s, N_HIGH) - 1)))
+        moved_to(s)
+    }
+    put_num(s, N_KEYS, h)
+    return 1
+}
 fn key(s, k, up_) {
     if session_scan(s, k, up_) { return 0 }
     b = 0
@@ -1024,6 +1067,7 @@ fn key(s, k, up_) {
         }
         return 0
     }
+    if pointer_key(s, k, h, up_) { return 0 }
     if up_ { return 0 }
     put_num(s, N_ALONE, 0)
     if k == 58 { put_num(s, N_CAPS, not num(s, N_CAPS)) return 0 }
