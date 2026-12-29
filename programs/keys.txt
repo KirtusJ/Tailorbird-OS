@@ -3,7 +3,7 @@ use os, devices
 const K = 0             # bytes of a key so far: 1 after 0xe0
 const N = 8             # bytes of the mouse so far
 const M = 16            # those bytes
-const WHEEL = 24        # it sends 4, not 3
+const WHEEL = 24        # 0 for a three-byte mouse, otherwise its device ID
 const DX = 32
 const DY = 40
 const DZ = 48
@@ -13,62 +13,102 @@ const SENT = 64
 fn main() {
     s = bytes(128)
     r = ready()
-    if r == 0 { log("There is no old keyboard.\n") return 0 }
-    set8(s, WHEEL, r == 2)
-    a = host(5, 19)
-    b = host(5, 19)
-    route(1, a)
-    route(12, b)
-    while port_in(0x64) & 1 { port_in(0x60) }
-    order_(0x60)
-    data_(0x47)
-    order_(0xae)
-    loop {
-        m = wait(-1)
-        gather(s)
-    }
+    if r == 0 { log("PS/2 controller unavailable.\n") return 0 }
+    if r >= 3 { set8(s, WHEEL, r) }
+    route(1, host(5, 19))
+    if r > 1 { route(12, host(5, 19)) }
+    if not activate(r) { log("PS/2 controller did not respond.\n") return 0 }
+    if r == 1 { log("PS/2 keyboard only.\n") }
+    pending = 0
+    loop { pending = turn(s, pending) }
+}
+# Each interrupt carries a message. Release its storage on every return.
+fn turn(s, pending) {
+    until = -1
+    if pending { until = now() + 2000000 }
+    m = wait(until)
+    return gather(s)
 }
 fn slow() { for i in 0 .. 50000 { if port_in(0x64) & 2 == 0 { return 1 } } return 0 }
-fn order_(v) { slow() port_out(0x64, v) }
-fn data_(v) { slow() port_out(0x60, v) }
-# What it answers within a tenth of a second, or -1
+fn order_(v) { if not slow() { return 0 } port_out(0x64, v) return 1 }
+fn data_(v) { if not slow() { return 0 } port_out(0x60, v) return 1 }
+# A controller that never empties should not keep a core busy forever.
+fn drain() {
+    for i in 0 .. 64 {
+        if port_in(0x64) & 1 == 0 { return 1 }
+        port_in(0x60)
+    }
+    return port_in(0x64) & 1 == 0
+}
+# Only the auxiliary port can answer a mouse command. Discard stale bytes
+# from the keyboard while its clock is disabled. Reject transmission errors.
 fn hear() {
     t = now() + 100000000
-    while now() < t { if port_in(0x64) & 1 { return port_in(0x60) } }
+    for i in 0 .. 50000 {
+        if now() >= t { return -1 }
+        v = port_in(0x64)
+        if v == 0xff { return -1 }
+        if v & 1 {
+            b = port_in(0x60)
+            if v & 0x20 {
+                if v & 0xc0 { return -1 }
+                return b
+            }
+        }
+    }
     return -1
 }
 fn mouse(v) {
-    order_(0xd4)
-    data_(v)
-    return hear()
+    for i in 0 .. 3 {
+        if not order_(0xd4) or not data_(v) { return -1 }
+        b = hear()
+        if b != 0xfe { return b }
+    }
+    return -1
 }
-# 0: there is none, 1: there is, 2: and its mouse has a wheel
+fn rate(v) { return mouse(0xf3) == 0xfa and mouse(v) == 0xfa }
+# 0 unavailable, 1 keyboard only, 2 standard mouse, 3 or 4 wheel mouse.
 fn ready() {
     if port_in(0x64) == 0xff { return 0 }
-    order_(0xad)
-    order_(0xa7)
-    while port_in(0x64) & 1 { port_in(0x60) }
-    order_(0x60)
-    data_(0x44)
-    order_(0xa8)
-    mouse(0xf6)
-    # A mouse with a wheel wants to be asked in a special way.
-    for i in 0 .. 3 { mouse(0xf3) mouse("\xc8\x64\x50"[i]) }
-    mouse(0xf2)
-    wheel = hear() == 3
-    mouse(0xf3)
-    mouse(100)
-    mouse(0xf4)
-    return 1 + wheel
+    if not order_(0xad) or not order_(0xa7) or not drain() { return 0 }
+    if not order_(0x60) or not data_(0x74) { return 0 }
+    # A laptop can have a PS/2 keyboard but no PS/2 pointing device.
+    if not order_(0xa8) or mouse(0xf6) != 0xfa { return 1 }
+    # Some basic devices refuse the wheel sequence. Restore defaults and
+    # check the resulting packet format before accepting their reports.
+    rates = rate(200) and rate(100) and rate(80)
+    if not rates and mouse(0xf6) != 0xfa { return 1 }
+    id = mouse(0xf2)
+    # Some devices send the ID directly, without a separate acknowledgement.
+    if id == 0xfa { id = hear() }
+    if id != 0 and id != 3 and id != 4 { return 1 }
+    if rates and not rate(100) { return 1 }
+    if mouse(0xf4) != 0xfa { return 1 }
+    if id == 0 { return 2 }
+    return id
+}
+fn activate(r) {
+    if not order_(0xa7) or not drain() { return 0 }
+    # IRQ1 and translated scan codes. Leave the second port off if absent.
+    mode = 0x65
+    if r > 1 { mode = 0x47 }
+    if not order_(0x60) or not data_(mode) { return 0 }
+    return order_(0xae)
 }
 fn gather(s) {
-    loop {
+    for i in 0 .. 96 {
         v = port_in(0x64)
+        if v == 0xff { return 0 }
         if v & 1 == 0 { break }
         b = port_in(0x60)
+        if v & 0xc0 {
+            if v & 0x20 { set8(s, N, 0) } else { set8(s, K, 0) }
+            continue
+        }
         if v & 0x20 { mouse_byte(s, b) } else { key_byte(s, b) }
     }
     if get8(s, DX) != 0 or get8(s, DY) != 0 or get8(s, DZ) != 0 or get8(s, BUTTONS) != get8(s, SENT) { tell(s) }
+    return port_in(0x64) & 1
 }
 fn tell(s) {
     b = get8(s, BUTTONS)
@@ -93,15 +133,23 @@ fn mouse_byte(s, b) {
     s[M + n] = b
     n += 1
     set8(s, N, n)
-    if n < 3 + get8(s, WHEEL) { return 0 }
+    mode = get8(s, WHEEL)
+    if n < 3 + (mode != 0) { return 0 }
     set8(s, N, 0)
     f = s[M]
     if f & 0xc0 == 0 {
         set8(s, DX, get8(s, DX) + s[M + 1] - (f >> 4 & 1) * 256)
         set8(s, DY, get8(s, DY) - s[M + 2] + (f >> 5 & 1) * 256)
     }
-    z = s[M + 3] & 15
-    if z > 7 { z -= 16 }
+    # IntelliMouse sends the full signed byte. Explorer reserves bits for
+    # side buttons and horizontal movement, which the screen cannot report.
+    z = 0
+    if mode == 3 { z = signed(s[M + 3], 8) }
+    if mode == 4 {
+        w = s[M + 3]
+        if w & 0xc0 == 0x80 { z = signed(w, 6) }
+        else if w & 0xc0 != 0x40 { z = signed(w, 4) }
+    }
     set8(s, DZ, get8(s, DZ) + z)
     if get8(s, BUTTONS) != f & 7 { set8(s, BUTTONS, f & 7) tell(s) }
 }
