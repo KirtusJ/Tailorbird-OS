@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory() as folder:
         shutil.copyfile(ROOT / "lib" / (name + ".txt"), tmp / (name + ".txt"))
     (tmp / "os.txt").write_text("""const FILES = 1
 fn ask(to, a, b, c) {
+    if to == (1 | 63 << 8) { return 0 }
     if to != (1 | 8 << 8) { return nil }
     r = bytes(17)
     set8(r, 0, 2000)
@@ -26,6 +27,8 @@ fn ask(to, a, b, c) {
 """)
     (tmp / "trial.txt").write_text("""use firstday
 fn main(p, x) {
+    if p == "profile" { put(profile_report(x[0])) return 0 }
+    if p == "missing" { put(profile_report(nil)) return 0 }
     if p == "status" { put(shelf_report(x)) return 0 }
     r = first_day(plain_(p))
     if kind(r) == 2 { put(r) }
@@ -42,6 +45,10 @@ fn main(p, x) {
         checks += 1
     check("Taylor, PLEASE System  Check?", "Tailorbird OS " + (ROOT / "RELEASE").read_text().splitlines()[0][1:])
     check("system check", "500 B free")
+    check("system check", "Live session. Files here are not encrypted.")
+    check("profile", "Private profile active", bytes([1]))
+    check("profile", "unavailable", bytes([2]))
+    check("missing", "unavailable")
     for topic, marker in {"storage": "Persistent storage", "install": "separate blank disk",
                           "accounts": "Ctrl+Alt+L", "shop": "offline", "desktop": "Super+B",
                           "usb": "Eject", "wifi": "unavailable", "privacy": "locally",

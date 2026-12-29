@@ -68,6 +68,27 @@ def gpt(data):
     return ids, parts
 
 
+def update_capacity(data, esp, efi_bytes):
+    """Count space available for the two additional EFI copies used in a boot update.
+
+    Read the geometry from the disk, never from a release-specific partition size.
+    This is a space check only. The existing FAT chain is checked separately.
+    """
+    first, last = esp
+    table = (first + 32) * SECTOR
+    fat_sectors = word(data, first * SECTOR + 36)
+    clusters = last - first + 1 - 32 - 2 * fat_sectors
+    check(clusters > 0 and (clusters + 2) * 4 <= fat_sectors * SECTOR,
+          "FAT32 does not cover the data area")
+    available = sum((word(data, table + 4 * number) & 0x0fffffff) == 0
+                    for number in range(2, clusters + 2))
+    missing = 2 * ((efi_bytes + SECTOR - 1) // SECTOR) - available
+    return {"esp_bytes": (last - first + 1) * SECTOR,
+            "efi_free_bytes": available * SECTOR,
+            "update_margin_bytes": -missing * SECTOR,
+            "room_for_three_efi_copies": missing <= 0}
+
+
 def fat_efi(data, esp):
     first, last = esp
     boot = first * SECTOR
@@ -160,7 +181,24 @@ def parcel(data, location):
         entries[name] = (data[start + at:start + at + amount], run)
         cursor = (code + run + 15) & ~15
     check(cursor == length, "parcel endpoint")
+    if "installer" in entries:
+        check(name == "install.stub" and not run and amount == relative + DIRECTORY_END + 4,
+              "installer stub placement")
+        check(size == relative + space and length + 12 <= space, "installer EFI extent")
+        prefix = entries[name][0][:-4]
+        check(data[base:base + len(prefix)] == prefix, "installer stub prefix")
+        # build.txt embeds the source EFI prefix and a CRC over all EFI bytes,
+        # computed with the last four bytes of the generated field zeroed.
+        pos = start + at + len(prefix)
+        chunk = memoryview(data)
+        crc = crc32(chunk[base:pos])
+        crc = crc32(bytes(4), crc)
+        crc = crc32(chunk[pos + 4:base + size], crc)
+        check(word(data, pos) == crc, "installer EFI checksum")
+    else:
+        check("install.stub" not in entries, "orphan installer stub")
     return entries
+
 
 def compare(root, entries, kernel):
     seen, programs = set(), set()
@@ -186,6 +224,9 @@ def compare(root, entries, kernel):
         elif kind in ("program", "tool"):
             check(payload and run, "empty program " + name)
             programs.add(name)
+    check("install.stub" not in seen, "generated stub listed in manifest")
+    if "installer" in programs:
+        seen.add("install.stub")
     check(seen == set(entries), "unlisted image entries " + ", ".join(sorted(set(entries) - seen)))
     check("kernel.canary" in seen and entries["kernel.canary"][0], "kernel payload")
     return files, programs
@@ -230,7 +271,25 @@ def controls(raw, entries, programs, esp, ids):
     reject(lambda: launcher(entries, set()), "missing or invalid launcher entry")
     reject(lambda: launcher(dict(entries, **{"apps.txt": (b"", 0)}), programs), "empty launcher")
     reject(lambda: distinct(ids, raw), "installed disk reused")
-    return 7
+    total = 7
+    # Changing even a plausible FAT geometry must not hide unaddressable clusters.
+    pos = esp[0] * SECTOR + 36
+    damaged[pos:pos + 4] = (1).to_bytes(4, "little")
+    location = fat_efi(raw, esp)
+    reject(lambda: update_capacity(damaged, esp, location[1]), "FAT32 does not cover")
+    damaged[pos:pos + 4] = raw[pos:pos + 4]
+    total += 1
+    if "installer" in entries:
+        prefix = entries["install.stub"][0][:-4]
+        off = raw.index(prefix, location[0] + 1, sum(location))
+        for position, why in [(off, "installer stub prefix"),
+                              (off + len(prefix), "installer EFI checksum"),
+                              (sum(location) - 1, "installer EFI checksum")]:
+            damaged[position] ^= 1
+            reject(lambda: parcel(damaged, location), why)
+            damaged[position] ^= 1
+            total += 1
+    return total
 
 
 def distinct(source, target):
@@ -248,6 +307,8 @@ def main():
                         help="also check GPTs and uniqueness of GUIDs on raw lab disk copies")
     parser.add_argument("--version", help="require this version in the parcel")
     parser.add_argument("--require-app", action="append", default=[], help="require a launcher id")
+    parser.add_argument("--require-update-room", action="store_true",
+                        help="require free FAT32 space for two more same-size EFI copies")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     root = args.root
@@ -270,7 +331,11 @@ def main():
         "kernel_copy_compared": args.kernel is not None, "launcher": apps,
         "compiled_bytes_rebuilt": False, "boot_exercised": False,
     }
+    summary["installer_stub_checked"] = "install.stub" in entries
+    summary.update(update_capacity(raw, esp, location[1]))
     issues = []
+    if args.require_update_room and not summary["room_for_three_efi_copies"]:
+        issues.append("insufficient free FAT32 space for two additional EFI copies")
     if args.version and version != args.version:
         issues.append("expected " + args.version + ", found " + version)
     missing = set(args.require_app) - apps.keys()
