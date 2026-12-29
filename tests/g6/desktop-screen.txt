@@ -4,6 +4,7 @@ fn colour(s, i) { return 0 }
 fn somewhere(s, w, h) { return 0 }
 fn name(s, i, b) {}
 fn insert(s, i) {}
+fn end_switch(s) {}
 fn may_have_keys(s, i, first) { return 0 }
 fn focus(s, i) {}
 fn spoil(s, b) {}
