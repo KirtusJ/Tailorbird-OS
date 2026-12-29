@@ -1,24 +1,54 @@
 LATTICE/1
-4e09b6858206c0163b237a5b5e428bd04a51b28a38c291ff35ee546d0ee3b8e9
+3fe84d08bb2509f11b29d77faa3c5ea45e375a983e55e8b1191903ad48ae09e4
+7
+decision@2
+aligned
+Seed
+"Director I laptop handoff"
+"Selected laptop controls SUPPORTED_IN_SCOPE on the joined guest. General daily-driver readiness REFUTED_IN_SCOPE for native battery and sleep requirements. D13 hardware qualification UNRESOLVED. Primary integrates at issue 14."
 3
-decision@1
-aligned
-Seed
-"Director I handoff"
-"UNRESOLVED pending tests. Exercise offline help, wrapping at smaller sizes, keyboard navigation, safe end confirmation with changed process identities, cancellation, and startup services. No claim of hardware readiness."
-2
-2
-1
-baseline@1
-aligned
-Seed
-"First integration and omitted controls"
-"Source ce989ce rebuilt to ecddec30. Default Task Manager draws at most 12 process rows. Guide lacks keyboard topic navigation and find. Power telemetry and lid sleep are absent."
 1
 2
+3
 contract@1
 aligned
 Seed
 "Laptop and desktop usability"
 "Direct user commission for a daily-driver 2.0 baseline. Issue 12. Director I handles Guide and Task Manager. Primary integrates. D11 covers keyboard access and small displays. D13 requires actual laptop evidence."
 0
+guest@1
+aligned
+Seed
+"Two offline QEMU laptop tests"
+"At 1360 x 768 pointer motion and wheel reversed exactly. Keyboard and PS/2 clicks opened the same topic. At 1024 x 768 Guide search, narrow layouts, cancel, repeat and confirmed stop passed. Only Calculator stopped."
+2
+5
+4
+limits@1
+aligned
+Seed
+"Open laptop gates"
+"No physical laptop. No battery, charging, power loss, sleep, lid wake, audio, direct Wi-Fi or general I2C touchpad qualification. Observed skew on QEMU VGA 1366 x 768. Explicit 1360 x 768 worked."
+1
+1
+help@1
+aligned
+Seed
+"Read and recover without a mouse"
+"Six Guide topics now reflow, search and navigate by keyboard. Task Manager can reach all ordinary slots. A changed process identity cancels the pending end request."
+1
+6
+input@1
+aligned
+Seed
+"Keyboard pointer and PS/2 compatibility"
+"Ctrl + left Alt with arrows, Space or Page Up/Down works without a keypad. Shift selects single-pixel movement or secondary click. Real desktop target, typed text, lock, wake and repeats were separately tested."
+1
+6
+baseline@1
+aligned
+Seed
+"First integration and omitted controls"
+"Source ce989ce rebuilt to ecddec30. Default Task Manager draws at most 12 process rows. Guide lacks keyboard topic navigation and find. Power telemetry and lid sleep are absent."
+1
+1
