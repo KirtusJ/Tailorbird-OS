@@ -1,0 +1,118 @@
+LATTICE/1
+1647e7a495373016908c969abfa067fa5af7a2ec3903f0ba4ca54891071ae7df
+16
+handoff@4
+aligned
+Seed
+"Director C | D07 offline lifecycle and D08 source boundary"
+"Workspace handoff to Primary at GitHub issue 14, superseding coordination at 12. Source c757e7034db32612b4fe3bcd8e9030617ea97fac. Supported for three bundled apps on the named builds. Remote sources, an online marketplace, publisher identity, background updates, rollback to previous releases, power loss at every install step, physical laptops and external accessibility review remain outside the demonstrated result. Retest the integrated and released image. Primary alone integrates and decides release readiness."
+3
+2
+3
+1
+cold@2
+aligned
+Seed
+"Four cold starts on one disposable volume"
+"Observer image 2ec1d6a97ce22904146e5ea6b90031c0f8eaaa6030fb037d5c83f546b051ff33, no NIC. Tested 0 and 12288 bytes free, no Tally folder or files left, a second app removal requiring 4 KiB and succeeding after space returned, stale confirmation refusal, active-app refusal, hidden-window reuse, Tally saved 1 then 2, damaged file repair, keep, explicit deletion and reboot. Earlier global free-block assertion failed once. Unrelated journal writes were observed in follow-up trials. Wait for journal creation, test for residue explicitly and keep the strict count. Original timing cause remains unconfirmed."
+1
+4
+controls@2
+aligned
+Seed
+"Keyboard and screen observations"
+"2026-12-29, 22:56:39 to 22:57:41 UTC. At 1024 by 768, q35, two max CPUs, 512 MiB, no network, disposable snapshot. Enter left the erase confirmation pixel-identical. Ctrl+Delete removed Tally and data. Reinstall reopened at zero. Focus counted down from 45 minutes, Convert showed 32 Fahrenheit, 0 Celsius and 273.15 kelvin. ISO digest unchanged. The 1024 display run used ordinary QEMU inputs and manual screen assessment."
+1
+5
+installed@2
+aligned
+Seed
+"Installer through two private accounts"
+"Local combination of 23cb14a5ebb7671024140a60672e077b2e45ef01 and C d0e73d2. ISO 7af6697a078112e55eadd17e9487f646fc051f8d430467bee8d47268f8224050. Actual installer with an unrelated synthetic disk. Before consent QEMU counts 0 0 0. After consent 0 0 25. First-boot disk 339e12856ab1d349afea3540de41a1aa82e0583768cd0d3210c701cbf8fd5d5a. Three 896 MiB offline boots. Reinstalled while GUI confirmation was pending, restored count 1. Taylor opened Shop. Enter left the deletion prompt unchanged. User two saw no installed apps, installed Focus, and signed out. Independent profile file checks confirmed disjoint markers. Returning owner saw only Tally installed and reopened at 1. Earlier local UI run lost its emulator monitor. The smaller fresh installation test completed."
+1
+4
+branch@2
+aligned
+Seed
+"C source and build checks"
+"Director C d0e73d2f99a3036a891620aa046398a4da608dcc. C-only ISO c65259735b2def67e8548b9d8699d3fec37c2ba2adca6f1a7de29ada9d4641b0. Host tests passed for 13 catalog rejections, serial 2 reproducibility, 10 bundled files, 3 bytecode and 3 machine-code comparisons, 9/9 seeded worker faults, 5 timer presets, 1002 conversion inputs and refused or stale saves. No claim that seeded cases exhaust possible failures."
+1
+6
+polish@2
+aligned
+Seed
+"Final Shop source and Terminal alias"
+"C source c757e7034db32612b4fe3bcd8e9030617ea97fac. Terminal accepts open shop and shop, and mismatched files point directly to Repair. Host, catalog and image checks repeated on ISO 752380aa9cd702190fd5ca61bed21fe755d75bb6c2c52e5bdca809a34812cb47. Terminal open shop reached Shop on 1024 by 768 and 1920 by 1200. The latter was a firmware fallback from requested 800 by 600. Its monitor stopped later, so it is only a partial UI result. Actual 800 by 600 and assistive reading are unverified."
+1
+4
+review@2
+aligned
+Seed
+"Independent follow-up review"
+"Three additional agents reviewed actual guest screens, operations and the user guide. On the first integrated candidate a reviewer confirmed Tally 0 then 1 after reinstall and 1 after return, and identical deletion prompts before and after Enter. Criticism included persistent success text, old confirmation across clients, misleading no-op repair, absent-install handling and unhelpful advice on a full disk. Follow-up code and tests address these points. These reviews are related agent checks, with no independent external operator."
+1
+7
+repairs@2
+aligned
+Seed
+"Failure handling and app lifecycle"
+"Serial 2. Service, window and worker use one installed-list validator. Check real file sizes and count whole 4096-byte blocks including registry publication. Keep saved data by default. On a full disk with several apps, require one free block before removing an app. Treat a displayed confirmation as referring to the completion number the person saw. Keep explicit erasure separate. Reuse and restore a hidden window. New keyboard hints and shortcuts in all three bundled apps."
+1
+8
+trials@2
+aligned
+Seed
+"Counterexamples from direct execution"
+"The first working image still consumed the three free 4 KiB blocks before an install could publish the list. A no-space test alone missed this. The service could reject a malformed yet readable list while the installer proceeded via Terminal. Reproduced with truncated, duplicate and relabelled records. A first host mutation pass detected six of eight defects. Missing cases were same-size file changes and a missing compiled app."
+1
+9
+contract@4
+aligned
+Seed
+"Shop interoperability and assessment contract"
+"Issue 12. Primary is sole integrator. Target server 0, service slot 15 after files ready. Store client, terminal and launcher share catalog and launch policy. Built-in Focus, Convert and Tally in kernel stalls. Match rights and versions to the boot image. Keep own data on uninstall by default, make deliberate erasure separate, refuse removal while open. Refresh across clients. Check UI, app actions, reboot and failure handling before release. Remote installation is unavailable without publisher trust."
+3
+11
+12
+10
+baseline@2
+aligned
+Seed
+"Verified starting point"
+"cb269496096fc30b97993efab3ea14d5721df196. Rebuilt with Humboldt 32e42db and Canary 40454ed, compared against the checked-in 93,343,744-byte ISO and SHA-256 5b178fb25a585c72bb4ea0cff87d6b9310c54e753808ee01e460a12beb569533. 251 entries with no Shop. Launched in disconnected QEMU 10.0.13, q35/OVMF, virtio. Search showed no result, Taylor without a model did not open the Shop. Existing manifest, version, rights and Taylor parser checks passed despite the missing feature."
+1
+13
+brief@4
+aligned
+Seed
+"C · Offline Shop construction"
+"ACR Core 1.0 focused, partial. Kirtus Justus selected ACR. Director C implements and checks the Shop with catalog, service and QA AI assistants on a shared checkout. No blinded or external review. Exclude publishing releases, arbitrary remote installs, and disk writes outside disposable test media. Check access to source, discoverability, correct permissions, verified bundled apps, launch in stalls, safe reinstall/removal, runtime errors and retention across cold starts. Check that main has the same code and label limitations. A public marketplace is a wider requirement and remains separately assessed. NO_DIRECTIONAL_EXPECTATION."
+3
+14
+13
+15
+challenges@2
+aligned
+Seed
+"Discriminating checks"
+"The strongest case is a fully usable preloaded offline collection without trusting unsigned feeds. Alternatives to test include an empty list, inert button, stale launch, stale memory-only receipt, replacing files on reinstall, erasing while running, escaping the intended data scope, stale settings after a session change or an unbuildable manifest. Check source and compiled image, compare receipts to actual launcher and windows, verify removal and re-opening against independent files. VM limitations remain explicit."
+1
+11
+evidence@1
+aligned
+Seed
+"Baseline and distribution boundary"
+"No Shop in the 1.1.0 boot manifest, empty store/index.json, explicit tests/sources.py exclusion. Joined review excludes unsigned network packages and unstalled applications. This baseline makes no claim of daily usability. Verify independent of the old downloader. No publisher signing authority provided."
+0
+mandate@1
+aligned
+Seed
+"Shop on one main baseline"
+"Kirtus Justus commissioned an ACR hackathon for a working daily-driver Shop. Subject cb269496096fc30b97993efab3ea14d5721df196 plus Director C changes only. Primary integrates. Clock 22:20:56–23:30:56 UTC, 29 Dec 2026. Target a usable and verifiable offline catalog, install, launch, removal and reboot. Challenge false availability, loss of work, package substitutions, permissions and release overclaims. GUI tests and VM evidence required for a user-facing pass. No independent or physical computer claims."
+0
+standards@1
+aligned
+Seed
+"Desktop acceptance checks"
+"Ubuntu App Center documents finding installed apps, removal confirmation and authentication. Apple recommends closing an app before uninstall and retaining created files. Windows WinGet show exposes publisher, source, installer digest and offline metadata. Ubuntu desktop certification exercises repeated suspend/resume and peripheral behavior, beyond a VM launch. References in Director C handoff. No claim of compatibility or certification."
+0

@@ -1,0 +1,265 @@
+Director C • selected run outputs • UTC • local scratch paths shortened
+
+First near-full failure before forecasting the block for the list
+
+Test image 75466d86e29fcefb8c5adc72e00701eaeff802383000bf381ff40cb9bc4c7b53
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST add missing - No such app in this image.
+SHOPTEST add focus - +Focus 1.0 is installed.
+SHOPTEST zero free bytes
+SHOPTEST add tally - Could not save this change. Check the disk and available space.
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST add tally - Could not confirm the install. Refresh the list and check the disk.
+SHOPTEST FAIL unlisted copy consumed the final blocks
+
+Global free-space assertion on a later intermediate working tree, 2026-12-29 22:49 UTC
+
+Test image 52dd260ef67a0b7ddda6b00c54c1f2fa7c6af277809114c4bcfb0f9076d752b9
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST add missing - No such app in this image.
+SHOPTEST add focus - +Focus 1.0 is installed.
+SHOPTEST zero free bytes
+SHOPTEST add tally - Could not save this change. Check the disk and available space.
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST add tally - Could not save this change. Check the disk and available space.
+SHOPTEST FAIL unlisted copy consumed the final blocks
+
+Subsequent instrumented starts with logging of low-space writes, 22:50 UTC
+Test image 888a5d2d2f9163e54369d5f09af549f64e44f86c3178883aaaa2835fa754340d
+Foreground journal
+SHOPTEST remaining 12288 of 12288
+boot complete 0
+Foreground journal
+SHOPTEST remaining 12288 of 12288
+boot complete 1
+Foreground journal
+SHOPTEST remaining 12288 of 12288
+boot complete 2
+Foreground journal
+SHOPTEST remaining 12288 of 12288
+boot complete 3
+Foreground journal
+SHOPTEST remaining 12288 of 12288
+boot complete 4
+Foreground journal
+SHOPTEST remaining 12288 of 12288
+boot complete 5
+
+================================================================
+C d0e73d2 | host and image | 2026-12-29 22:51:55 to 22:52:04 UTC
+
+Tue Dec 29 22:51:55 UTC 2026
+Tue Dec 29 22:51:55 UTC 2026
+c65259735b2def67e8548b9d8699d3fec37c2ba2adca6f1a7de29ada9d4641b0  C5.iso
+cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd  kernel.canary
+Tue Dec 29 22:51:57 UTC 2026
+PASS Shop catalogue, 3 apps, 13 rejected inputs, source mutation and stable regeneration
+PASS image matches 10 bundle files, 3 Humboldt programs and 3 native code sections
+PASS displayed install space includes per-file block rounding and the registry
+PASS missing fields, invalid requests and launch before installation
+PASS malformed registries block launch, install, remove and erase without changing bytes
+PASS directory and metadata errors, 12 KiB preflight leaves no payload
+PASS all four write failures and unreadable registry preserve the active list
+PASS full-disk removal explains the list block and preserves app data
+PASS all three apps, scoped launch options, idempotent reinstall and repair
+PASS disk labels cannot set display names or authorize launches
+PASS missing image program and same-size changes to all three bundled files
+PASS mismatched receipts and unsupported rights, version or program are refused
+PASS temporary storage warning, failed deactivation and explicit cleanup refusal
+DETECTED skip storage forecast
+DETECTED report failed deletion as successful
+DETECTED skip installed payload comparison
+DETECTED publish over a changed registry
+DETECTED write a readable but malformed registry
+DETECTED treat a failed read as an empty registry
+DETECTED check size alone
+DETECTED remove saved data instead of the app
+DETECTED allow a missing boot program
+9 of 9 seeded faults detected
+PASS 5 timer presets, 1002 conversion inputs, saved count, undo, stale and refused writes
+PASS keyboard controls, shortcut modifiers and number editing across four categories
+42 documents, every link and every named file is there
+22 sentences about the desk, 23 about something else: 0 wrong
+47 starts of 45 programs, 0 wrong
+Tue Dec 29 22:52:04 UTC 2026
+
+================================================================
+C d0e73d2 | observer | 2026-12-29 22:51:22 to 22:51:51 UTC
+
+Test image 2ec1d6a97ce22904146e5ea6b90031c0f8eaaa6030fb037d5c83f546b051ff33
+Boot 1
+disk 0: virtio disk, 89 MiB
+There is no network card this system knows.
+network: Not connected. This computer has no network card.
+A new shelf is made.
+ready after 4556 ms
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST first removal correctly reported no installation
+SHOPTEST add missing - No such app in this image.
+SHOPTEST add focus - +Focus 1.0 is installed.
+SHOPTEST stale confirmation refused
+SHOPTEST add convert - +Convert 1.0 is installed.
+SHOPTEST zero free bytes
+SHOPTEST remove convert - Free 4 KiB for the updated app list, then retry removal.
+SHOPTEST add tally - Could not save this change. Check the disk and available space.
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST add tally - Could not save this change. Check the disk and available space.
+SHOPTEST remaining 12288 of 12288
+SHOPTEST 12288 bytes remained free after refused install
+SHOPTEST remove convert - +Convert was removed. Saved data kept.
+SHOPTEST add convert - +Convert 1.0 is installed.
+SHOPTEST add tally - +Tally 1.0 is installed.
+SHOPTEST Focus focused in stall 1
+SHOPTEST Focus closed and stall released
+SHOPTEST Convert focused in stall 1
+SHOPTEST Convert closed and stall released
+SHOPTEST Tally focused in stall 1
+SHOPTEST repeat launch restored the same hidden window
+SHOPTEST erase tally refused - Close the app before changing it.
+SHOPTEST SPACE
+SHOPTEST Tally saved 1
+SHOPTEST Tally closed and stall released
+SHOPTEST DONE 1
+Boot 2
+disk 0: virtio disk, 89 MiB
+There is no network card this system knows.
+network: Not connected. This computer has no network card.
+ready after 3897 ms
+SHOPTEST tally refused - The installed files changed. Reinstall this app in the Shop.
+SHOPTEST add tally - +Tally was repaired.
+SHOPTEST remove tally - +Tally was removed. Saved data kept.
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST remove focus - +Focus was removed. Saved data kept.
+SHOPTEST DONE 2
+Boot 3
+disk 0: virtio disk, 89 MiB
+There is no network card this system knows.
+network: Not connected. This computer has no network card.
+ready after 3947 ms
+SHOPTEST focus refused - Install this app in the Shop first.
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST add tally - +Tally 1.0 is installed.
+SHOPTEST Tally focused in stall 1
+SHOPTEST repeat launch restored the same hidden window
+SHOPTEST erase tally refused - Close the app before changing it.
+SHOPTEST SPACE
+SHOPTEST Tally saved 2
+SHOPTEST Tally closed and stall released
+SHOPTEST erase tally - +Tally and its saved data were deleted.
+SHOPTEST DONE 3
+Boot 4
+disk 0: virtio disk, 89 MiB
+There is no network card this system knows.
+network: Not connected. This computer has no network card.
+ready after 3991 ms
+SHOPTEST tally refused - Install this app in the Shop first.
+SHOPTEST Convert focused in stall 1
+SHOPTEST Convert closed and stall released
+SHOPTEST remove convert - +Convert was removed. Saved data kept.
+SHOPTEST DONE 4
+PASS Shop offline install, isolated windows, repair, removal and data across four boots
+
+================================================================
+Primary 23cb14a + C d0e73d2 | installer | 2026-12-29 22:52:53 to 22:53:08 UTC
+
+Installer source 7af6697a078112e55eadd17e9487f646fc051f8d430467bee8d47268f8224050
+QEMU write operations (CD, unrelated, target) (0, 0, 0)
+QEMU write operations (CD, unrelated, target) (0, 0, 0)
+QEMU write operations (CD, unrelated, target) (0, 0, 25)
+source.iso SHA-256 unchanged 7af6697a078112e55eadd17e9487f646fc051f8d430467bee8d47268f8224050
+other.img SHA-256 unchanged 82cac3658221e61a9021382f69cf4c2d004dcf109bcc9d15e14d7683962bee38
+Independent reader rejected 14 damaged copies
+Verified the installed EFI and partition layout before first boot
+Installed disk 339e12856ab1d349afea3540de41a1aa82e0583768cd0d3210c701cbf8fd5d5a
+
+================================================================
+Installed disk | first user, second user and return | 2026-12-29 22:53:13 to 22:55:46 UTC
+
+Input SHA-256 339e12856ab1d349afea3540de41a1aa82e0583768cd0d3210c701cbf8fd5d5a
+PASS 01-catalog Available offline Focus Convert Tally
+PASS 02-access Keep count own data network 16 KiB for a fresh install
+PASS 03-install Install Tally documents
+PASS 04-cancel Available offline Keep count Install
+PASS 05-installed Tally 1.0 is installed Repair Remove
+PASS 06-remove Remove Tally keep its data
+PASS 07-open Current count Subtract Add
+PASS 08-keep Remove Tally keep its data
+PASS 09-removed Tally was removed data kept
+PASS 09-pending Install Tally Cancel
+PASS 10-terminal Type help
+PASS 11-reinstall Tally 1.0 is installed
+PASS 12-list Bundled apps tally Installed Keep count
+PASS 12-refresh Installed Open Repair Remove
+PASS 13-launcher Current count 1 Reset
+PASS 14-taylor Taylor Models Journal
+PASS 15-shop Available offline Focus Convert Tally Installed
+PASS 16-erase Delete app data too cannot be undone
+PASS 17-no-default Delete app data too cannot be undone
+PASS 18-repair Repair Tally Saved app data
+PASS 19-intact Tally is installed and needs no repair Open Repair
+Owner after sign out {'slot': 0, 'blocks': 7622, 'authenticated': 272, 'generation': 1, 'journal': 42, 'files': 12, 'markers': 2}
+PASS 20-separate Bundled apps tally Available focus Available
+PASS 21-second Focus 1.0 is installed
+Other after sign out {'slot': 1, 'blocks': 7622, 'authenticated': 270, 'generation': 1, 'journal': 19, 'files': 10, 'markers': 1}
+Owner still intact {'slot': 0, 'blocks': 7622, 'authenticated': 272, 'generation': 1, 'journal': 42, 'files': 12, 'markers': 2}
+PASS 22-return tally Installed focus Available
+PASS 23-reopen Current count 1 Reset
+PASS two profiles, separate installations and owner cold sign-in
+PASS production-image Shop keyboard, Terminal, launcher and Taylor smoke
+
+================================================================
+C c757e70 | host and image after Terminal alias | 2026-12-29 22:55:46 to 22:56:00 UTC
+
+Tue Dec 29 22:55:46 UTC 2026
+Tue Dec 29 22:55:46 UTC 2026
+752380aa9cd702190fd5ca61bed21fe755d75bb6c2c52e5bdca809a34812cb47  C6.iso
+cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd  kernel.canary
+Tue Dec 29 22:55:48 UTC 2026
+PASS Shop catalogue, 3 apps, 13 rejected inputs, source mutation and stable regeneration
+PASS image matches 10 bundle files, 3 Humboldt programs and 3 native code sections
+PASS displayed install space includes per-file block rounding and the registry
+PASS missing fields, invalid requests and launch before installation
+PASS malformed registries block launch, install, remove and erase without changing bytes
+PASS directory and metadata errors, 12 KiB preflight leaves no payload
+PASS all four write failures and unreadable registry preserve the active list
+PASS full-disk removal explains the list block and preserves app data
+PASS all three apps, scoped launch options, idempotent reinstall and repair
+PASS disk labels cannot set display names or authorize launches
+PASS missing image program and same-size changes to all three bundled files
+PASS mismatched receipts and unsupported rights, version or program are refused
+PASS temporary storage warning, failed deactivation and explicit cleanup refusal
+DETECTED skip storage forecast
+DETECTED report failed deletion as successful
+DETECTED skip installed payload comparison
+DETECTED publish over a changed registry
+DETECTED write a readable but malformed registry
+DETECTED treat a failed read as an empty registry
+DETECTED check size alone
+DETECTED remove saved data instead of the app
+DETECTED allow a missing boot program
+9 of 9 seeded faults detected
+PASS 5 timer presets, 1002 conversion inputs, saved count, undo, stale and refused writes
+PASS keyboard controls, shortcut modifiers and number editing across four categories
+42 documents, every link and every named file is there
+22 sentences about the desk, 23 about something else: 0 wrong
+47 starts of 45 programs, 0 wrong
+Tue Dec 29 22:56:00 UTC 2026
+
+
+C c757e70 | QEMU desktop size and unmodified input check | 2026-12-29 22:56:39 to 22:57:41 UTC
+
+Source image 752380aa9cd702190fd5ca61bed21fe755d75bb6c2c52e5bdca809a34812cb47
+home (1024, 768)
+details (1024, 768)
+confirm (1024, 768)
+installed (1024, 768)
+one (1024, 768)
+erase (1024, 768)
+safe (1024, 768)
+removed (1024, 768)
+reset (1024, 768)
+timer (1024, 768)
+paused (1024, 768)
+units (1024, 768)
+Process status before quit None
+Unchanged source image 752380aa9cd702190fd5ca61bed21fe755d75bb6c2c52e5bdca809a34812cb47
