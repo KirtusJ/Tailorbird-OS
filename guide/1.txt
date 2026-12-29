@@ -1,22 +1,53 @@
 # Tailorbird OS
 
-A small operating system in which a model can work, and in which you decide what stays. The kernel is written in Canary, whose checker looks at every function before it is taken. The programs are written in Humboldt. Each one lives in memory of its own and gets only what the list of programs names for it.
+Use disposable data with this experimental 2.0.0 build. Try it in a virtual machine first. Keep independent backups.
 
-This is Tailorbird OS 2.0.0, an experimental build for testing with disposable data. Keep independent backups. Test first in a virtual machine. Never put your only copy here.
+Press Ctrl+F to find a word on this page. Enter finds the next match. Esc closes Find. Left and Right switch pages. Home and End jump to the top and bottom.
+
+## Using a laptop
+
+Tailorbird cannot read the battery level or warn you when power runs low. Connect power before installing or updating. Save often. Closing the lid does not put this system to sleep. Shut down before packing your laptop.
+
+If your trackpad does not respond, hold Ctrl and left Alt and use these keys. No number pad is needed.
+
+Arrows | Move the pointer. Add Shift to move one pixel at a time.
+Space | Click once. Add Shift to right-click.
+Page Up / Down | Scroll under the pointer.
+
+Release Ctrl and Alt to type again. A supported USB mouse also works.
 
 ## Before you start
 
-Open Tailorbird and type system check to see whether this session can keep files. Type system help for offline instructions. In Terminal use tailorbird system check.
+Type system check in Tailorbird to see whether this session can keep files. Type system help for local instructions, even offline. In Terminal use tailorbird system check.
 
-The live disk and external drives are outside account protection. For a fresh installation open Install Tailorbird and select a separate, blank disk. Check its number and size. Cancel if unsure. After a successful install shut down, disconnect the original media and boot the new disk. Create a local account and keep its password safe. Installed profile files are encrypted. There is no password reset that recovers them.
+Open Install Tailorbird and select a separate blank disk. Check the disk number and size. Cancel if unsure. After installation, shut down, disconnect the original media and start from the new disk.
 
-Save your work before signing out. Lock an installed session with Ctrl+Alt+L. At the login prompt the owner can approve another account with F2. A black screen alone does not show that access is locked.
+## Accounts and files
 
-Open Shop to review the included apps, their access and install options. No network is needed. Close an app before removing it. In Settings choose Desktop or press Super+B to change the background or the idle delay.
+Set up the first account offline. Use 15 to 96 printable characters on the US keyboard layout. Keep your password safe. No recovery key can restore access if you forget it. Installed profiles encrypt their files. The live disk and files on ordinary USB drives remain readable outside the account.
+
+At sign-in, press F2 to add a user with the owner's approval. F3 changes the selected user's password with the current password. Save before signing out. Sign out restarts the computer.
+
+Press Ctrl+Alt+L to lock an installed session. A blank screen alone does not prove that the session is locked.
+
+## Desktop and Shop
+
+Press Super+B to open Desktop settings.
+
+1 to 5 | Choose Auto, Day, Night, Mist or Sea.
+F | Choose a picture.
+S | Change the idle delay. It blanks a live desktop and locks an installed session.
+P | Preview screen blanking.
+
+Open Shop to review the included apps and their access. They install offline. Close an app before removing it.
 
 ## The desk
 
 The bird in the upper left corner opens the list of programs. Type a few letters and press Enter to start one. Windows are moved by their title and made larger or smaller at their edges. At the top edge of the screen a window fills it, and at the left or right edge it takes one half.
+
+## If an app stops responding
+
+Try Alt+F4 first. If the app still hangs, open Task Manager. Use the arrows, Page Up, Page Down or the first letter to select a process. Press Delete and check the name and number. Esc cancels. Enter forces the program to stop and can lose unsaved work. Some system processes cannot be ended here.
 
 ## Lattice
 
@@ -39,8 +70,9 @@ on the exact revision you selected. To rename a workspace use Baselines.
 Super | open the list of programs
 Super + T  E  W | terminal, files, web
 Super + L | light or dark
-Super + arrows | fill the screen, take a half, hide
-Alt + Tab | the window before this one
+Super + Left / Right | use half the screen
+Super + Up / Down | maximize, restore or minimize
+Alt + Tab | return to the previous window. Hold Alt and tap Tab to cycle. Shift reverses direction.
 Alt + F4 | close a window
 Ctrl + C  X  V | copy, cut, insert
 Ctrl + Z  Y | take back, do again
@@ -50,16 +82,14 @@ Super is the key with a window or a command sign on it. With Super held down, a 
 
 ## Are you connected?
 
-The bar says it in words, beside a mark. It is asked again twice a second, and nothing is said that was not found out.
+Press Super+N to open Network. Ctrl+1 selects Auto, Ctrl+2 Ethernet, Ctrl+3 USB and Ctrl+4 Off. Off lasts until the network service restarts.
 
-Connected | somebody in the internet has answered
-No internet | your router answers, and nobody behind it
-Not connected | no card, no cable, no address, or a silent router
-Connecting | for some seconds after the cable was put in
+Connected | A network check passed. Individual sites may still be unavailable.
+No internet | The network check could not confirm internet access.
+Not connected | Check the adapter, cable and router.
+Connecting | Wait for an address.
 
-A click on it leads to the settings, where the reason stands as a sentence, with the address and the router.
-
-Direct Wi-Fi is unavailable. In Settings choose Network. Try supported Ethernet or a USB adapter. For phone tethering use a data cable and enable USB tethering on the phone. Mobile data charges may apply.
+Direct Wi-Fi is unavailable. Try supported Ethernet or a USB adapter. For phone tethering use a data cable and enable USB tethering on the phone. Mobile data charges may apply.
 
 ## Files
 
@@ -69,7 +99,7 @@ If this system runs from a stick, your files are on the stick. If the bar says t
 
 After a power loss, check the last saved version before continuing. If the disk reports a fault, avoid further changes and copy readable files to another disk.
 
-In Files open Disks and USB. Browse supported FAT volumes under /disks. Save and close your work. Choose Eject and wait for confirmation before unplugging. A failed or interrupted FAT write can lose data.
+In Files press Ctrl+D to open Disks and USB. Browse supported FAT volumes under /disks. Save and close your work. Choose Eject or press Ctrl+E and wait for confirmation before unplugging. A failed or interrupted FAT write can lose data.
 
 Anyone with your live media or a regular FAT drive can read its contents. Keep backups private.
 
@@ -90,10 +120,9 @@ The whole system can be changed from within. Copy its sources, change them, and 
     cp /system /mine
     build /mine
     boot /new.efi
-    restart
 
-boot puts the new system on the disk and keeps the one before it. If the new one does not start, choose the file BEFORE.EFI in the menu of the firmware.
+Wait for boot to confirm success before restarting. An older startup disk may lack space for a safe update. Keep the working copy. A successful update retains the previous version. If the new one does not start, choose the file BEFORE.EFI in the menu of the firmware.
 
 ## What is missing
 
-Native Wi-Fi, sound, sleep, battery status, many laptop trackpads, full-disk encryption and printing. Virtual machines alone cannot establish hardware support.
+Native Wi-Fi, sound, sleep, battery status, many laptop trackpads, full-disk encryption and hardware printing. Virtual machines alone cannot establish hardware support.

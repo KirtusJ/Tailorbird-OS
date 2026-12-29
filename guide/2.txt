@@ -1,6 +1,14 @@
 # Tailorbird
 
-Say what you need, in your own words. Taylor builds it, writes it, looks for it, or answers. You watch each step, and nothing goes into your system before you have said yes.
+Type system help for offline guidance or system check for the current storage status. These commands stay local. Do not type a password or an API key into a request.
+
+## What Taylor remembers
+
+Type remember followed by a note to keep it locally. Ask what do you remember to review it. The command forget everything requests deletion of that note. If the disk refuses, Taylor reports the failure. This does not recall messages sent to a model.
+
+Check the selected model before sending a request. A follow-up can include the previous completed exchange with the same model. Saved notes stay local unless you share them separately.
+
+## Things to try
 
 a shopping list with milk and bread | a small program, from a kit, without any model
 a timer for 25 minutes | the same

@@ -1,0 +1,268 @@
+# Synthetic process table using the real 128-byte ABI. The stop hook only
+# prints its argument. No desktop, files or running processes are touched.
+fn event(name, passed) {
+    put(name, " ", decimal(passed), "\n")
+}
+fn note_stop(id) {
+    put("stop ", decimal(id), "\n")
+    return id != 320
+}
+fn add_task(t, id, name) {
+    r = row_in(t, id)
+    paste(r, 0, bytes(128))
+    set8(r, L_TOKEN, id)
+    set8(r, L_STATE, 2)
+    set8(r, L_LEVEL, 2)
+    set8(r, L_PARENT, 9)
+    paste(r, L_NAME, name)
+    return r
+}
+fn navigate() {
+    t = bytes(16384)
+    s = task_state()
+    move_selection(s, K_END, 12, roster(s, t))
+    event("empty", s[S_COUNT] == 0 and s[S_CHOSEN] == 0 and s[S_AT] == 0)
+    # The kernel receiver in slot 127 is never a user task.
+    for i in 1 .. 128 { add_task(t, 256 + i, "entry") }
+    move_selection(s, K_END, 12, roster(s, t))
+    event("end", s[S_COUNT] == 126 and s[S_CHOSEN] == 382 and s[S_AT] == 114)
+    move_selection(s, K_DOWN, 12, roster(s, t))
+    event("bottom", s[S_CHOSEN] == 382)
+    move_selection(s, K_HOME, 12, roster(s, t))
+    event("home", s[S_CHOSEN] == 257 and s[S_AT] == 0)
+    move_selection(s, K_UP, 12, roster(s, t))
+    event("top", s[S_CHOSEN] == 257)
+    move_selection(s, K_PAGEDOWN, 12, roster(s, t))
+    event("page-down", s[S_CHOSEN] == 269 and s[S_AT] > 0)
+    move_selection(s, K_PAGEUP, 12, roster(s, t))
+    event("page-up", s[S_CHOSEN] == 257 and s[S_AT] == 0)
+    ok = 1
+    for i in 2 .. 127 {
+        move_selection(s, K_DOWN, 5, roster(s, t))
+        if s[S_CHOSEN] != 256 + i or s[S_AT] >= i or s[S_AT] + 5 < i { ok = 0 }
+    }
+    event("all-rows", ok)
+    request_end(s, t, 0)
+    s[S_AT] = 0
+    visible_selection(s, roster(s, t), 5)
+    event("scrolled-away", s[S_CHOSEN] == 0 and s[S_ASK] == 0)
+    # Remaining slots have gaps. Moving up one row skips all missing slots.
+    t = bytes(16384)
+    add_task(t, 320, "first")
+    add_task(t, 638, "two")
+    move_selection(s, K_END, 5, roster(s, t))
+    move_selection(s, K_UP, 5, roster(s, t))
+    event("sparse", s[S_COUNT] == 2 and s[S_CHOSEN] == 320 and s[S_AT] == 0)
+    add_task(t, 337, "Orchard")
+    add_task(t, 341, "other")
+    add_task(t, 350, "Text")
+    roster(s, t)
+    event("initial", by_initial(s, t, 'O', 0) == 1 and by_initial(s, t, 'o', 1) == 2 and by_initial(s, t, 'o', 2) == 1)
+    event("no-match", by_initial(s, t, 'z', -1) == -1 and by_initial(s, t, '3', 0) == -1)
+}
+fn protected_rows() {
+    t = bytes(16384)
+    r = add_task(t, 320, "Text")
+    event("app", may_end(r, 320))
+    event("stale", not may_end(r, 576))
+    set8(r, L_LEVEL, 1)
+    event("core", not may_end(r, 320))
+    set8(r, L_LEVEL, 2)
+    set8(r, L_PARENT, 1)
+    event("startup", not may_end(r, 320))
+    set8(r, L_PARENT, 9)
+    set8(r, L_RIGHTS, SERVES)
+    event("service", not may_end(r, 320))
+    set8(r, L_RIGHTS, DEVICES)
+    event("devices", not may_end(r, 320))
+    set8(r, L_RIGHTS, 1 << 8 + DISK)
+    event("disk", not may_end(r, 320))
+    set8(r, L_RIGHTS, 0)
+    set8(r, L_STATE, 5)
+    event("ended", not may_end(r, 320))
+    set8(r, L_STATE, 7)
+    event("released", not may_end(r, 320))
+    set8(r, L_STATE, 0)
+    event("absent", not may_end(r, 320))
+    event("receiver", not may_end(add_task(t, 383, "receiver"), 383))
+    event("monitor", not may_end(add_task(t, 320, "monitor"), 320))
+    event("status", not may_end(add_task(t, 320, "status"), 320))
+    event("storage_status", not may_end(add_task(t, 320, "storage status"), 320))
+    event("backdrop", not may_end(add_task(t, 320, "backdrop"), 320))
+    event("installer", not may_end(add_task(t, 320, "installer"), 320))
+}
+fn confirm_end() {
+    s = task_state()
+    t = bytes(16384)
+    add_task(t, 320, "Text")
+    add_task(t, 575, "Guide")
+    move_selection(s, K_END, 5, roster(s, t))
+    request_end(s, t, 1)
+    request_end(s, t, 0)
+    event("ask", s[S_ASK] == 320)
+    move_selection(s, K_ESC, 5, roster(s, t))
+    request_end(s, t, 1)
+    event("cancel", s[S_ASK] == 0)
+    move_selection(s, K_END, 5, roster(s, t))
+    request_end(s, t, 0)
+    move_selection(s, K_UP, 5, roster(s, t))
+    request_end(s, t, 1)
+    event("changed-row", s[S_ASK] == 0 and s[S_CHOSEN] == 575)
+    # Confirming a different selection without a new question must do nothing.
+    s[S_ASK] = 320
+    request_end(s, t, 1)
+    event("other-token", s[S_ASK] == 0 and s[S_CHOSEN] == 575)
+    # Simulate replacement after the question, immediately before confirm.
+    request_end(s, t, 0)
+    add_task(t, 831, "Guide")
+    request_end(s, t, 1)
+    roster(s, t)
+    event("replaced", s[S_CHOSEN] == 0 and s[S_ASK] == 0)
+    move_selection(s, K_END, 5, roster(s, t))
+    request_end(s, t, 0)
+    set8(row_in(t, 320), L_STATE, 5)
+    roster(s, t)
+    event("finished", s[S_CHOSEN] == 0 and s[S_ASK] == 0)
+    move_selection(s, K_HOME, 5, roster(s, t))
+    request_end(s, t, 0)
+    event("ready", s[S_ASK] == 831)
+    ok = request_end(s, t, 1)
+    request_end(s, t, 1)
+    event("cleared", ok == 1 and s[S_ASK] == 0 and s[S_CHOSEN] == 0)
+    # The kernel reports that the task ended between listing and dispatch.
+    add_task(t, 320, "Text")
+    move_selection(s, K_END, 5, roster(s, t))
+    request_end(s, t, 0)
+    ok = request_end(s, t, 1)
+    event("declined", ok == 0 and s[S_ASK] == 0 and s[S_CHOSEN] == 0)
+}
+fn sample_cpu() {
+    s = task_state()
+    t = bytes(16384)
+    r = add_task(t, 382, "Text")
+    set8(r, L_TIME, SECOND)
+    measure(s, t)
+    event("first-sample", get8(s[S_SHARE], 126 * 8) == 0)
+    set8(r, L_TIME, SECOND * 3 / 2)
+    measure(s, t)
+    event("cpu", get8(s[S_SHARE], 126 * 8) == 500 and s[S_ALL] == 250)
+    # A new task in the same slot may already have used more CPU time.
+    set8(r, L_TOKEN, 638)
+    set8(r, L_TIME, SECOND * 2)
+    measure(s, t)
+    event("new-token", get8(s[S_SHARE], 126 * 8) == 0 and s[S_ALL] == 0)
+    set8(r, L_TIME, SECOND * 9 / 4)
+    measure(s, t)
+    event("resampled", get8(s[S_SHARE], 126 * 8) == 250)
+}
+fn main() {
+    navigate()
+    protected_rows()
+    confirm_end()
+    sample_cpu()
+    interactions()
+}
+
+# Record which row bears the last visible task and where the End button is.
+# Other drawing calls are inert. Hit testing, scrolling and buttons are real.
+fn face(g, a) {}
+fn fill(c, b, k) {}
+fn pill(c, b, k, r) {}
+fn plate(c, b, k, r) {}
+fn text(c, at, t, k) {}
+fn tint(g, i) { return 0 }
+fn fitting(c, t, n) { return t }
+fn left(c, b, t, k) { if t == "Last" { c[0] = by(b) } }
+fn centred(c, b, t, k) {
+    if t == "End program" { c[1] = b }
+    if t == "End (Enter)" { c[2] = b }
+}
+fn clear(g) { set8(g[G_HOTS], 0, 0) g[G_C][0] = 0 }
+fn show(g) { if g[G_EVENT] == E_UP { g[G_ACTIVE] = 0 g[G_GRAB] = 0 } }
+fn memory(g, s, t) {}
+fn the_log(g, s) {}
+fn send_event(g, s, kind_, key_) {
+    g[G_EVENT] = kind_
+    g[G_KEY] = key_
+    if kind_ == E_DOWN { g[G_ACTIVE] = box(g[G_X], g[G_Y], 1, 1) }
+    picture(g, s)
+}
+fn tap(g, s, b) {
+    g[G_X] = bx(b) + bw(b) / 2
+    g[G_Y] = by(b) + bh(b) / 2
+    g[G_BUTTON] = 1
+    send_event(g, s, E_DOWN, 0)
+    send_event(g, s, E_UP, 0)
+}
+# A second click anywhere on End program must never hit the confirmation.
+fn separate_buttons(g, s, w) {
+    g[G_WIDE] = w
+    send_event(g, s, E_KEY, K_END)
+    a = g[G_C][1]
+    send_event(g, s, E_KEY, K_DELETE)
+    g[G_C][2] = 0
+    send_event(g, s, 0, 0)
+    b = g[G_C][2]
+    send_event(g, s, E_KEY, K_ESC)
+    bounds = box(0, 0, w, g[G_HIGH])
+    return a != 0 and b != 0 and common(a, b) == 0 and common(bounds, a) == a and common(bounds, b) == b
+}
+fn interactions() {
+    g = list(26)
+    for i in 0 .. len(g) { g[i] = 0 }
+    g[G_HOTS] = bytes(2048)
+    g[G_C] = list(3)
+    g[G_WIDE] = 640
+    g[G_HIGH] = 480
+    s = task_state()
+    t = bytes(16384)
+    g[25] = t
+    for i in 1 .. 30 { add_task(t, 256 + i, "entry") }
+    add_task(t, 382, "Last")
+    g[G_X] = 40
+    g[G_Y] = 120
+    g[G_BUTTON] = 129
+    send_event(g, s, E_WHEEL, 0)
+    event("wheel", s[S_AT] == 3)
+    send_event(g, s, E_KEY, K_END)
+    y = g[G_C][0]
+    event("draw-last", y >= 84 and y + 28 <= g[G_HIGH] - 72)
+    send_event(g, s, E_KEY, K_UP)
+    tap(g, s, box(32, y, 32, 28))
+    event("hit-last", s[S_CHOSEN] == 382)
+    b = g[G_C][1]
+    tap(g, s, b)
+    event("click-ask", s[S_ASK] == 382)
+    tap(g, s, b)
+    event("repeated-click", s[S_ASK] == 0 and s[S_CHOSEN] == 382)
+    send_event(g, s, E_KEY, K_DELETE)
+    event("delete", s[S_ASK] == 382)
+    send_event(g, s, E_KEY, K_DELETE)
+    event("repeat-delete", s[S_ASK] == 382)
+    send_event(g, s, E_FOCUS, 0)
+    event("focus", s[S_ASK] == 0)
+    send_event(g, s, E_KEY, K_DELETE)
+    send_event(g, s, E_SIZE, 0)
+    event("resize", s[S_ASK] == 0)
+    send_event(g, s, E_KEY, K_DELETE)
+    send_event(g, s, E_KEY, K_TAB)
+    event("tab", s[S_VIEW] == 1 and s[S_CHOSEN] == 0 and s[S_ASK] == 0)
+    g[G_KEYS] = SHIFT
+    send_event(g, s, E_KEY, K_TAB)
+    g[G_KEYS] = 0
+    event("back", s[S_VIEW] == 0)
+    send_event(g, s, E_KEY, K_END)
+    send_event(g, s, E_KEY, K_DELETE)
+    g[25] = bytes(128)
+    send_event(g, s, E_KEY, K_ENTER)
+    event("invalid-list", s[S_CHOSEN] == 0 and s[S_ASK] == 0)
+    g[25] = t
+    event("wide-buttons", separate_buttons(g, s, 640) and separate_buttons(g, s, 480))
+    g[G_HIGH] = 210
+    event("narrow-buttons", separate_buttons(g, s, 479) and separate_buttons(g, s, 300))
+    send_event(g, s, E_KEY, K_END)
+    send_event(g, s, E_KEY, K_DELETE)
+    event("narrow", s[S_ASK] == 382 and g[G_C][0] == 84)
+    send_event(g, s, E_KEY, K_ENTER)
+    event("confirmed", s[S_CHOSEN] == 0 and s[S_ASK] == 0)
+}
