@@ -1,0 +1,171 @@
+# Test-only startup observer. Shop, its worker, the desktop and apps run as shipped.
+use os, words, files, screen, desk, shop, net, online, http
+const REPOSITORY_TEST = 0
+data STEP_FILE = "/settings/recovery-step"
+data TALLY_COUNT = "/packages/tally/files/count.txt"
+
+fn mark(msg) { log(join("RECOVERY ", msg, "\n")) }
+fn expect(ok, msg) {
+    if ok { return 0 }
+    mark(join("FAIL ", msg))
+    loop { sleep(SECOND) }
+}
+fn progress(step_) { expect(is_saved(STEP_FILE, step_), "save phase") }
+fn change_app(command, success) {
+    token = ask(SHOP | SHOP_DO << 8, command, nil, nil)
+    if kind(token) == 2 { expect(0, join(command, " refused: ", token)) }
+    expect(kind(token) == 1 and token > 0, "no operation number")
+    for i in 0 .. 1200 {
+        h = ask(SHOP | SHOP_HOW << 8, nil, nil, nil)
+        expect(kind(h) == 2 and len(h) >= 20, "missing status")
+        if h[16] == '|' {
+            info = h[16 : len(h)]
+            expect(number(shop_field(info, 3)) == token, "stale result")
+            answer_ = shop_field(info, 2)
+            expect(len(answer_) > 0 and starts(answer_, "+") == success, join(command, " result: ", answer_))
+            return mark(join(command, " finished"))
+        }
+        sleep(SECOND / 20)
+    }
+    expect(0, join(command, " timed out"))
+}
+fn bundled(name) {
+    e = shop_entry(shop_catalog(), name)
+    b = shop_bundle(e)
+    expect(kind(b) == 3, join(name, " bundle"))
+    v = shop_text(e, "version")
+    expect(shop_complete(shop_folder(name, v), b), join(name, " staged bytes"))
+    return join(shop_row(e, v), "\n")
+}
+# Compare raw publication order, service view, launcher and all installed bytes.
+fn inspect_apps() {
+    raw = shop_raw()
+    expect(kind(raw) == 2, "registry unreadable")
+    old = bundled("tally")
+    added = raw != old
+    if added { expect(raw == join(old, bundled("convert")), "partial or duplicate registry") }
+    shown = ask(SHOP | SHOP_LISTED << 8, nil, nil, nil)
+    published = shop_published(shop_catalog(), raw)
+    expect(kind(shown) == 2 and shown == published, "service disagrees with disk")
+    menu = ask(DESK | APPS << 8, nil, nil, nil)
+    expect(kind(menu) == 2, "no launcher")
+    expect(where_is(join("\n", menu), "\n+tally|", 0, 0) >= 0, "Tally missing")
+    expect((where_is(join("\n", menu), "\n+convert|", 0, 0) >= 0) == added, "Convert visibility")
+    expect(shop_same(TALLY_COUNT, "1"), "Tally data lost")
+    if REPOSITORY_TEST == 2 { expect(shop_same("/packages/catalog.json", shop_catalog()), "catalogue changed") }
+    return added
+}
+fn open_convert() {
+    p = ask(SHOP | SHOP_RUN << 8, "convert", nil, nil)
+    expect(kind(p) == 1 and p > 0, "Convert launch")
+    for i in 0 .. 200 {
+        windows = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
+        expect(kind(windows) == 2 and lives(p), "Convert disappeared")
+        for j in 0 .. len(windows) / 64 {
+            k = j * 64
+            if get4(windows, k + 4) == (p & 127) and (windows[k + 2] & 3) == 2 {
+                ask(SCREEN | PLACE << 8, windows[k], nil, ASKCLOSE)
+                return mark("Convert opened")
+            }
+        }
+        sleep(SECOND / 20)
+    }
+    expect(0, "no focused Convert window")
+}
+fn tally(n) {
+    p = ask(SHOP | SHOP_RUN << 8, "tally", nil, nil)
+    expect(kind(p) == 1 and p > 0, "Tally launch failed")
+    for i in 0 .. 400 {
+        windows = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
+        expect(kind(windows) == 2 and lives(p), "Tally disappeared")
+        for j in 0 .. len(windows) / 64 {
+            k = j * 64
+            if get4(windows, k + 4) == (p & 127) and (windows[k + 2] & 3) == 2 {
+                sleep(SECOND / 2)
+                mark("SPACE")
+                for tries in 0 .. 200 {
+                    if shop_same(TALLY_COUNT, decimal(n)) {
+                        ask(SCREEN | PLACE << 8, windows[k], nil, ASKCLOSE)
+                        return mark(join("Tally saved ", decimal(n)))
+                    }
+                    sleep(SECOND / 20)
+                }
+                expect(0, "wrong Tally count")
+            }
+        }
+        sleep(SECOND / 20)
+    }
+    expect(0, "no focused Tally window")
+}
+fn wait_path(label) {
+    for i in 0 .. 400 {
+        a = ask(NET | STATE << 8, nil, nil, nil)
+        if standing_of(a) == CONNECTED and path_name(a) == label { return mark(label) }
+        sleep(SECOND / 20)
+    }
+    expect(0, join("no link on ", label))
+}
+# Mode 1 checks the actual network client separately from the offline service.
+# Mode 2 requires a matching repository-aware Shop and exercises its own worker.
+fn refresh_test(success) {
+    if REPOSITORY_TEST == 2 { return change_app("refresh", success) }
+    o = fetch("https://link.test/store/index.json", "GET", "", nil)
+    if success {
+        expect(o[H_STATUS] == 200 and o[H_BODY] == shop_catalog(), "wrong catalogue body")
+        return mark("exact index")
+    }
+    expect(o[H_STATUS] == 0 and len(o[H_BODY]) == 0, "incomplete result returned")
+    mark("incomplete response discarded")
+}
+fn main() {
+    p = begin("start_", options("start", ALLRIGHTS, 1 << 28, none()))
+    expect(p > 0, "startup")
+    for i in 0 .. 600 {
+        if host(5, 26, DESK) and host(5, 26, SHOP) { break }
+        sleep(SECOND / 10)
+    }
+    expect(host(5, 26, DESK) and host(5, 26, SHOP), "services unavailable")
+    storage = ask(FILES | SPACE << 8, nil, nil, nil)
+    expect(kind(storage) == 2 and storage[16] == 1, "no persistent disk")
+    phase = read(STEP_FILE)
+    if kind(phase) == 0 {
+        change_app("add tally", 1)
+        tally(1)
+        if REPOSITORY_TEST {
+            wait_path("Ethernet")
+            refresh_test(1)
+        }
+        expect(not inspect_apps(), "seed")
+        progress("ready")
+        mark("seeded")
+    } else if phase == "ready" {
+        expect(not inspect_apps(), "seed changed on restart")
+        if REPOSITORY_TEST {
+            wait_path("Ethernet")
+            refresh_test(0)
+            expect(not inspect_apps(), "failed refresh changed installation")
+            wait_path("USB network")
+            refresh_test(1)
+            expect(not inspect_apps(), "retry changed installation")
+        }
+        progress("recover")
+        if REPOSITORY_TEST == 2 { change_app("pull convert", 1) }
+        else { change_app("add convert", 1) }
+        expect(inspect_apps(), "commit missing")
+        mark("published")
+    } else {
+        expect(phase == "recover", "wrong phase")
+        if inspect_apps() { mark("new list") }
+        else {
+            mark("old list")
+            refused = ask(SHOP | SHOP_RUN << 8, "convert", nil, nil)
+            expect(kind(refused) == 2 and len(refused) > 0, "unpublished app started")
+            change_app("add convert", 1)
+            expect(inspect_apps(), "retry did not publish")
+        }
+        open_convert()
+        tally(2)
+        mark("restored")
+    }
+    loop { sleep(SECOND) }
+}
