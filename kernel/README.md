@@ -3,10 +3,10 @@
 Texts in rows, one behind the other, make one module:
 
 ```
-sh kernel/make.sh CANARY OUT.canary
+sh kernel/make.sh "$PWD/canary.made" "$PWD/kernel.canary"
 ```
 
-`CANARY` is the command of Canary from its branch `compiled` (at least `023aed6`): named numbers, several files and some of what the scout finds came for this kernel. It takes about 10 seconds and says what each function promises.
+Use the Canary revision pinned in the [check workflow](../.github/workflows/check.yml). The script accepts absolute paths for the compiler and output module. It prints the report for every function.
 
 | File | What is in it |
 |---|---|
@@ -26,4 +26,6 @@ sh kernel/make.sh CANARY OUT.canary
 | [`event.txt`](event.txt), [`boot.txt`](boot.txt) | the way in, and the start |
 | [`doors.txt`](doors.txt) | the copying that the gate calls |
 
-208 functions. The checker accepted each, and each always ends; `make.sh` refuses a module where that is not so. That says that none reaches memory it was not given and that all return. The tables that keep programs apart are part of the memory the kernel was given, so that they are right rests on the decisions and on the tests, and not on the checker. That the doors of the gate come back is a promise of the gate (`layout.txt` says for which two it does not hold). **It does not say that a decision is right.** For that there are [tests](../tests/README.md).
+Canary accepted all 209 functions and reported termination under its model. The [shell check](check.sh) requires a complete report. The checker reasons about access to the memory each function is given. Choices within that memory, such as the contents of process isolation tables, still need [tests](../tests/README.md). The gate must honor the return contracts in [layout.txt](layout.txt).
+
+The [builder](../build.txt) checks the complete module against its reviewed SHA-256 digest before copying code into the gate. The [review procedure](../acr/2.0/Primary/G5/README.md) also checks for vector instructions and verifies the assembled hall. Rebuild the inputs and review the proposed digests together whenever either module changes.

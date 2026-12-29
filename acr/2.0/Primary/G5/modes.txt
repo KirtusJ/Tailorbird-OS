@@ -1,0 +1,7 @@
+image 93343744
+catalogue 284 correct checked kernel, builder and hall
+head 59768832
+tail 34621440
+efi 19837952
+catalogue 284 correct checked kernel, builder and hall
+gate 204800

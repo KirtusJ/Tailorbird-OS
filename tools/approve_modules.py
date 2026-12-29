@@ -24,12 +24,14 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def arguments(proposals=False):
+def arguments(proposals=False, image=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--canary", required=True, type=Path)
     parser.add_argument("--humboldt", required=True, type=Path, help="native, unextended Humboldt")
     parser.add_argument("--elf", type=Path, help="Linux Humboldt for linking when the host uses an .exe")
     parser.add_argument("--hall-module", type=Path, default=ROOT / (HALL + ".canary"))
+    if image:
+        parser.add_argument("--image", type=Path, default=ROOT / "made.iso", help="fresh ISO from tools/make.sh")
     if proposals:
         parser.add_argument("--propose", action="store_true", help="rebuild and print candidate pins for review")
     args = parser.parse_args()

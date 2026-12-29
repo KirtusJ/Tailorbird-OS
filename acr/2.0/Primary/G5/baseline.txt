@@ -1,0 +1,12 @@
+clean cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd Canary 0 accepted Humboldt 0 204800 
+stale be293af3f8387f304df867cac505d2141722c929da9819f325318d1fed52f110 Canary 1 canary: this module is damaged: its checksum does not fit Humboldt 1 0 its checksum does not fit, so somebody or something changed it: kernel.canary
+
+resummed 6e261c7d4e2962737f90b45f6fafa68fef0820eef9644a46f7d4fcf18bb8b954 Canary 0 accepted Humboldt 0 204800 
+loop status 0 
+accepted, for x86-64
+
+fn pending(x) -> u64
+  # 12 bytes, may never end
+host 0 410624 81216 d78ccd40394b2669e32c42972a3083559ba67ff27b423f9807e80a31f7815c92
+system 0 410624 81216 d78ccd40394b2669e32c42972a3083559ba67ff27b423f9807e80a31f7815c92
+changed 0 410624 81216 02dafe9188fdd8b396ff0fb9244e3058d28496d3ba2476f64314ccc3e9cb6684

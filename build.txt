@@ -33,14 +33,17 @@ fn main(system, what, offset) {
     if kind(offset) == 2 { if what != "head" and what != "tail" { return where_is(what, number(offset)) } model = number(offset) }
     # Review aid for a fresh build. Outputs one digest only, never a gate or disk.
     if kind(what) == 2 { if what == "hall-sum" {
-        d = hall(need("hall.humboldt"))
+        c = read("hall.humboldt")
+        if kind(c) == 0 { return fail("this file is missing", "hall.humboldt") }
+        d = hall(c)
         if kind(d) == 0 { return 1 }
         put(sum256(d))
         return 0
     } }
     s = list(7)
     # Keep a single snapshot for the gate and the optional self-build copy.
-    s[4] = need("kernel.canary")
+    s[4] = read("kernel.canary")
+    if kind(s[4]) == 0 { return fail("this file is missing", "kernel.canary") }
     s[5] = 0
     s[6] = 0
     # What the parts are written to, how much it is, and how many parts
