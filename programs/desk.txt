@@ -443,26 +443,39 @@ fn kept_by(s, who, w, a) {
 }
 # Every window is asked to close first, as if its cross was clicked: a program with something unsaved asks a person.
 # Whoever says it a second time means it
+# Signing out restarts this computer. This ends every program with access to the private files.
+# Confirm that separately from any later decision to discard unsaved work.
 fn leave(s, how) {
+    if kind(how) != 1 or (how != 0 and how != 1 and how != 2) { return 0 }
+    if s[D_LEAVES] >= 5 and now() >= s[D_UNTIL] { s[D_LEAVES] = 0 s[D_UNTIL] = 0 }
+    if how == 1 and s[D_LEAVES] != 8 and s[D_LEAVES] != 6 {
+        notify(s, "Signing out restarts this computer. Choose Sign out again to continue.")
+        s[D_LEAVES] = 8
+        s[D_UNTIL] = now() + 15 * SECOND
+        s[D_NOTEEND] = s[D_UNTIL]
+        return 0
+    }
     list_windows(s)
     n = s[D_WINDOWS][2047]
-    if n == 0 or s[D_LEAVES] & 4 { return host(5, 22, how) }
+    if n == 0 or s[D_LEAVES] == how + 5 { return host(5, 22, how & 2) }
     s[D_LEAVES] = how + 1
     s[D_UNTIL] = now() + 3 * SECOND
     for i in 0 .. n { ask(SCREEN | PLACE << 8, s[D_WINDOWS][i * 64], nil, ASKCLOSE) }
 }
 fn leaving(s) {
+    if s[D_LEAVES] == 8 { if now() >= s[D_UNTIL] { s[D_LEAVES] = 0 } return 0 }
     list_windows(s)
     l = s[D_WINDOWS]
     how = s[D_LEAVES] & 3
-    if l[2047] == 0 { return host(5, 22, how - 1) }
+    if l[2047] == 0 { return host(5, 22, how - 1 & 2) }
     if now() < s[D_UNTIL] { return 0 }
     if s[D_LEAVES] & 4 { s[D_LEAVES] = 0 return 0 }
-    s[D_LEAVES] = how | 4
-    s[D_UNTIL] = now() + 20 * SECOND
     b = "Shut down"
     if how == 1 { b = "Restart" }
+    if how == 2 { b = "Sign out" }
     notify(s, join(l[8 : find(l, 0, 8)], " is still open. Choose ", join(b, " once more to do it without saving.", "")))
+    s[D_LEAVES] = how | 4
+    s[D_UNTIL] = now() + 20 * SECOND
     s[D_NOTEEND] = s[D_UNTIL]
 }
 # The clock changes with the place. Whoever asks for "zone" gets the minutes that count now
@@ -1074,6 +1087,12 @@ fn notify(s, t) {
     s[D_NOTEEND] = now() + (3 + rows * 2) * SECOND
 }
 fn note_off(s) {
+    # A second click may discard changes only while its warning is visible.
+    # notify removes the old notice before leave or leaving arms the next one.
+    if s[D_LEAVES] >= 5 and s[D_NOTEEND] > 0 and s[D_NOTEEND] == s[D_UNTIL] {
+        s[D_LEAVES] = 0
+        s[D_UNTIL] = 0
+    }
     g = s[D_NOTE]
     s[D_NOTE] = nil
     s[D_NOTEEND] = 0
