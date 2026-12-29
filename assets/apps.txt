@@ -11,7 +11,7 @@ lattice|Lattice|Project workbench. Keep decisions, evidence and saved baselines 
 macaw|Macaw|Image editor. Paint, and change photos with layers, filters and letters|own models|1024
 pictures|Pictures|Photo viewer. Look at photos and other images|own|512
 drawing|Drawing|Sketch pad. Draw freely with the mouse or the trackpad|own|256
-installer|Install Tailorbird|New installation. Set up a separate blank disk and leave your current files where they are|single|192
+installer|Install Tailorbird|New installation. Set up a separate blank disk. Save live-session work separately|single|192
 calculator|Calculator|Do sums. Calculate with whole numbers and fractions|single|32
 clock|Clock|Time and dates. A clock, a calendar and a stopwatch|single|32
 ice|Thin Ice|Puzzle game. Cross the ice before it breaks|single|64

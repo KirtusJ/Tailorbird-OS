@@ -1,0 +1,244 @@
+# A disk is only the chunks written to it. The fixture also checks the
+# order of all reads, writes and flushes against the independent plan.
+const F_MODE = 0
+const F_FAIL = 1
+const F_PLAN = 2
+const F_NEXT = 3
+const F_HELD = 4
+const F_SCAN = 5
+const F_SAVED = 6
+const F_ZERO = 7
+const SECTORS = 262145
+
+fn install_crc(t, b) {
+    c = 0xffffffff
+    for i in 0 .. len(b) { c = get4(t, ((c ^ b[i]) & 255) * 4) ^ c >> 8 }
+    return c ^ 0xffffffff
+}
+fn fault(f, why) { stop(f[F_MODE], " at event ", decimal(f[F_FAIL] / 8), " next ", decimal(f[F_NEXT] / 8), " ", why) }
+fn disk_request(pair, a, b, c) {
+    s = pair[0]
+    op = pair[1]
+    f = s[len(s) - 1]
+    mode = f[F_MODE]
+    if op == BUFFER { return bytes(1 << 20) }
+    if op == DISKS { return 2 }
+    phase = s[I_PHASE]
+    if phase != CHOOSE_DISK and a & 65535 != 1 { fault(f, "wrong disk") }
+    if op == ABOUT {
+        info = join(bytes(8), "disk")
+        set8(info, 0, SECTORS)
+        if mode == "rounded" and a == 0 { set8(info, 0, SECTORS + 1) info[8] = 'x' }
+        if mode == "small" { set8(info, 0, 262143) }
+        if mode == "large" { set8(info, 0, 4294967297) }
+        if phase == REVIEW_DISK and mode == "missing" { return nil }
+        if phase == WRITE_DISK and mode == "changed" { info[8] = 'x' }
+        return info
+    }
+    if op == PLUG { if phase == REVIEW_DISK and mode == "bus" { return 2 } return 1 }
+    if op == RESERVE_DISK {
+        if phase != REVIEW_DISK or f[F_HELD] != 0 { fault(f, "unexpected reservation") }
+        if mode == "busy" { return nil }
+        f[F_HELD] = 1
+        return 1
+    }
+    if op == RELEASE_DISK {
+        if f[F_HELD] != 1 or phase == FINISHED { fault(f, "unexpected release") }
+        f[F_HELD] = 2
+        return 1
+    }
+    n = a >> 16
+    if op != FLUSH and (c != 0 or n <= 0 or n > 2048) { fault(f, "bad transfer") }
+    if phase == CHOOSE_DISK {
+        if op != READ { fault(f, "write during discovery") }
+        paste(s[I_BUFFER], 0, f[F_ZERO][0 : n * 512])
+        if a & 65535 == 0 and mode != "twins" and mode != "rounded" { s[I_BUFFER][0] = 1 }
+        return 1
+    }
+    if f[F_HELD] != 1 or not s[I_HOLD] { fault(f, "I/O without reservation") }
+    if phase == CHECK_DISK {
+        if op != READ or b != f[F_SCAN] or b + n > SECTORS { fault(f, "bad blank scan") }
+        f[F_SCAN] = b + n
+        if mode == "short" and b + n == SECTORS { return nil }
+        paste(s[I_BUFFER], 0, f[F_ZERO][0 : n * 512])
+        if mode == "occupied" and b + n == SECTORS - 1 { s[I_BUFFER][n * 512 - 1] = 1 }
+        return 1
+    }
+    if phase != WRITE_DISK or f[F_SCAN] != SECTORS { fault(f, "scan incomplete") }
+    return planned(s, op, b, n)
+}
+fn planned(s, op, at, n) {
+    f = s[len(s) - 1]
+    p = f[F_PLAN]
+    i = f[F_NEXT]
+    if i >= len(p) or i > f[F_FAIL] { fault(f, "continued after fault or end") }
+    if op != p[i] or n != get2(p, i + 2) { fault(f, "operation or length") }
+    if op != FLUSH and at != get4(p, i + 4) { fault(f, "wrong sector") }
+    f[F_NEXT] = i + 8
+    if i == f[F_FAIL] and f[F_MODE] == "error" { return nil }
+    slot = p[i + 1]
+    b = s[I_BUFFER]
+    if op == INSTALL_WRITE { f[F_SAVED][slot] = join(b[0 : n * 512]) }
+    if op == READ {
+        saved = f[F_SAVED][slot]
+        if kind(saved) == 0 { saved = f[F_ZERO][0 : n * 512] }
+        paste(b, 0, saved)
+        if i == f[F_FAIL] { b[n * 512 - 1] = b[n * 512 - 1] ^ 1 }
+    }
+    return 1
+}
+
+fn trial(plan, mode, fail) {
+    f = list(8)
+    f[F_MODE] = mode f[F_FAIL] = fail f[F_PLAN] = plan f[F_NEXT] = 0
+    f[F_HELD] = 0 f[F_SCAN] = 0 f[F_SAVED] = list(9) f[F_ZERO] = bytes(1 << 20)
+    s = install_state(f)
+    discover_drives(s)
+    if s[I_COUNT] != 2 or s[I_INDEX] != -1 { fault(f, "discovery") }
+    s[I_PICK] = s[I_ROWS][1]
+    s[I_PHASE] = REVIEW_DISK
+    if confirm_disk(s, "install 0") or f[F_HELD] or s[I_PHASE] != REVIEW_DISK { fault(f, "wrong consent") }
+    ok = confirm_disk(s, "install 1")
+    if mode == "twins" or mode == "rounded" or mode == "small" or mode == "large" {
+        if s[I_ROWS][0][DRIVE_REASON] == "" { fault(f, "first disk selectable") }
+        if ok or f[F_HELD] or s[I_PHASE] != REVIEW_DISK { fault(f, "ineligible disk") }
+        return 1
+    }
+    if mode == "missing" or mode == "bus" or mode == "busy" {
+        if ok or f[F_HELD] or s[I_PHASE] != STOPPED_INSTALL { fault(f, "changed or busy") }
+        return 1
+    }
+    if not ok or s[I_PHASE] != CHECK_DISK { fault(f, "no scan") }
+    while s[I_PHASE] == CHECK_DISK { check_sectors(s) }
+    t = install_table()
+    e = bytes(2049 * 512)
+    e[0] = 'M' e[len(e) - 1] = 'Z'
+    ids = install_ids("0123456789abcdef0123456789abcdeg0123456789abcdeh")
+    if mode == "entropy" { ids = install_ids(nil) }
+    if mode == "malformed" { ids = bytes(3) }
+    if mode == "image" { e = nil }
+    result = write_install(s, t, e, ids)
+    if s[I_HOLD] or f[F_HELD] != 2 { fault(f, "reservation not released") }
+    if mode == "good" {
+        if not result or s[I_PHASE] != FINISHED or f[F_NEXT] != len(plan) { fault(f, "incomplete success") }
+    } else {
+        if result or s[I_PHASE] != STOPPED_INSTALL or f[F_NEXT] != fail + 8 { fault(f, "fault ignored or not reached") }
+    }
+    if write_install(s, t, e, ids) { fault(f, "transaction replay") }
+    return 1
+}
+fn trials(plan) {
+    reservations()
+    if kind(install_ids(bytes(47))) or kind(install_ids(bytes(48))) or kind(install_ids(bytes(49))) { stop("bad ID material") }
+    if kind(install_ids("0123456789abcdef0123456789abcdef0123456789abcdef")) { stop("repeated IDs") }
+    trial(plan, "twins", -8) trial(plan, "rounded", -8)
+    trial(plan, "small", -8) trial(plan, "large", -8)
+    trial(plan, "missing", -8) trial(plan, "bus", -8) trial(plan, "busy", -8)
+    trial(plan, "changed", -8) trial(plan, "occupied", -8) trial(plan, "short", -8)
+    trial(plan, "entropy", -8) trial(plan, "malformed", -8) trial(plan, "image", -8)
+    trial(plan, "good", len(plan))
+    flips = 0
+    for i in 0 .. len(plan) / 8 {
+        trial(plan, "error", i * 8)
+        if plan[i * 8] == READ { trial(plan, "flip", i * 8) flips += 1 }
+    }
+    put("OK ", decimal(len(plan) / 8), " I/O errors, ", decimal(flips), " changed reads, reservation, USB retirement, restart, consent, identity, blank scan, IDs and one simulated installation\n")
+}
+
+# Separate test of the server. No kernel, real buffer addresses or devices.
+# s[7] names a process which ended. D_REGS counts simulated hardware writes.
+fn client_alive(s, who) { return who != s[7] }
+fn mock_ask(to, a, b, c) {
+    if to == (USB | USB_ABOUT << 8) and a == 42 { return bytes(16) }
+    return nil
+}
+fn mock_reply(m, v) { if kind(v) == 1 and v != 1 { stop("bad reply") } m[47] = kind(v) }
+fn mock_lend(m, sheet_) { if kind(sheet_) == 2 { m[47] = 1 } }
+fn mock_piece(n) { return bytes(n) }
+fn mock_physical(b) { return 8192 }
+fn run(d, how, at, w) {
+    if how == 1 { d[D_REGS] = d[D_REGS] + 1 }
+    if how == 2 {
+        d[D_NEXT] = d[D_NEXT] + 1
+        if d[D_NOTE] == 1 { return 0 }
+    }
+    return 1
+}
+fn server() {
+    s = list(13)
+    s[7] = -1 s[8] = list(PLACES) s[9] = bytes(PLACES * 16) s[10] = 0 s[11] = 0
+    s[S_DISKS] = list(MOST_DISKS)
+    d = list(13)
+    d[D_KIND] = 1 d[D_PORT] = 1 d[D_NAME] = "test" d[D_SECTORS] = SECTORS
+    d[D_MOST] = 2048 d[D_REGS] = 0
+    keep_disk(s, d)
+    return s
+}
+fn request(s, who, op, ok) {
+    m = bytes(48)
+    set8(m, 0, who) set8(m, 8, op)
+    m[40] = 1 m[47] = 255
+    d = s[S_DISKS][0]
+    writes = d[D_REGS]
+    if op == WRITE or op == INSTALL_WRITE {
+        m[41] = 1 m[42] = 1 set8(m, 16, 1 << 16)
+        writes += ok
+    }
+    turn(s, m)
+    if m[47] != ok or d[D_REGS] != writes {
+        stop("disk request ", decimal(op), " from token ", decimal(who), " expected ", decimal(ok))
+    }
+}
+fn reservations() {
+    s = server()
+    request(s, 128, BUFFER, 1)
+    s[S_DISKS][0][D_PORT] = 0
+    request(s, 128, RESERVE_DISK, 0)   # no flush support
+    s[S_DISKS][0][D_PORT] = 1
+    request(s, 128, RESERVE_DISK, 1)
+    request(s, 257, BUFFER, 1)
+    request(s, 257, RESERVE_DISK, 0)
+    request(s, 257, WRITE, 0)
+    request(s, 257, INSTALL_WRITE, 0)
+    request(s, 257, RELEASE_DISK, 0)
+    request(s, 128, INSTALL_WRITE, 1)
+    # Token 256 reuses the slot of token 128, but inherits no reservation.
+    s[7] = 128
+    request(s, 256, BUFFER, 1)
+    request(s, 256, INSTALL_WRITE, 0)
+    request(s, 256, RESERVE_DISK, 1)
+    request(s, 256, INSTALL_WRITE, 1)
+    s = server()                       # same disk number after restart
+    request(s, 256, INSTALL_WRITE, 0)
+    request(s, 256, RESERVE_DISK, 0)
+    request(s, 256, BUFFER, 1)
+    request(s, 256, INSTALL_WRITE, 0)
+    request(s, 256, RESERVE_DISK, 1)
+    request(s, 256, RELEASE_DISK, 1)
+    request(s, 256, INSTALL_WRITE, 0)
+    request(s, 256, WRITE, 1)
+    request(s, 256, RETIRE, 0)        # never retire an internal disk
+    d = s[S_DISKS][0]
+    d[D_KIND] = 4 d[D_PORT] = 42 d[D_NEXT] = 0 d[D_NOTE] = 0
+    request(s, 256, RESERVE_DISK, 1)
+    request(s, 128, RETIRE, 0)
+    request(s, 256, RETIRE, 0)        # the holder cannot eject either
+    if d[D_NEXT] != 0 { stop("retire flushed a reserved disk") }
+    request(s, 256, FLUSH, 1)
+    request(s, 256, INSTALL_WRITE, 1)
+    request(s, 256, RELEASE_DISK, 1)
+    d[D_NOTE] = 1
+    request(s, 128, RETIRE, 0)        # failed flush retains the disk
+    request(s, 256, RESERVE_DISK, 1)
+    request(s, 256, RELEASE_DISK, 1)
+    d[D_NOTE] = 0
+    request(s, 128, RETIRE, 1)
+    if d[D_NEXT] != 3 or kind(disk_of(s, 0)) != 0 { stop("eject not durable in server") }
+    keep_disk(s, d)
+    if d[D_ID] == 0 { stop("USB ID reused") }
+    request(s, 256, RESERVE_DISK, 0)   # retired number cannot select the replug
+    s = server()
+    request(s, 256, BUFFER, 1)
+    s[S_DISKS][0][D_KIND] = 4
+    request(s, 256, RESERVE_DISK, 0)   # USB device left
+}

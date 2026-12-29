@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the default ISO using the keyboard in QEMU. Use --expect-setup on the integrated image.
+"""Install the default ISO using the keyboard in QEMU. Account setup is required by default.
 
 Needs qemu-system-x86_64, OVMF and Pillow. Only temporary copies go into QEMU.
 The serial logs and screenshots stay under OUT. No disk image is accepted as a target.
@@ -108,17 +108,22 @@ def install(source, other, target, prefix):
         v.open("install tail")
         expect(v, "Installer ready")
         shot(v, "choices")
-        for cancel in (True, False):
+        for action in ("wrong disk", "cancel after scan", "commit"):
             start = len(v.log())
             v.key("down")
             v.key("ret")
             expect(v, "Installer review disk 1", start)
             shot(v, "review")
-            if cancel:
+            if action == "wrong disk":
                 v.type("install 0\n")
                 expect(v, "Installer confirmation mismatch", start)
                 v.key("esc")
                 expect(v, "Installer cancelled", start)
+            if action == "cancel after scan":
+                v.type("install 1\n")
+                expect(v, "Installer scan complete", start)
+                v.key("esc")
+                expect(v, "Installer cancelled", start, timeout=15)
             for path in before:
                 require(sha(path) == before[path], f"{path.name} changed before consent")
             require(writes(v) == (0, 0, 0), "Write issued before confirmation")
@@ -212,7 +217,11 @@ def cold_boot(target, prefix, setup):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
-    parser.add_argument("--expect-setup", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--expect-setup", dest="expect_setup", action="store_true", default=True,
+                      help="require account creation, reboot and note recovery (default)")
+    mode.add_argument("--firmware-only", dest="expect_setup", action="store_false",
+                      help="development only, boot a pre-account branch with temporary storage")
     args = parser.parse_args()
     require(args.iso.is_file() and args.iso.stat().st_size <= 257 << 20,
             "Use a regular, model-free ISO file")
