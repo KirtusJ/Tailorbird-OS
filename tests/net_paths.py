@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 
 from cryptography import x509
 from cryptography.x509.oid import NameOID
@@ -66,7 +67,7 @@ def build(tmp, files):
                              'programs', '--allow', 'log', '--memory', '1800000000', '--steps',
                              '1000000000000', '--output', tmp / 'site.iso'], capture_output=True, text=True)
     if result.returncode:
-        sys.exit((result.stdout + result.stderr)[-1000:])
+        sys.exit(f'build returned {result.returncode}\n' + (result.stdout + result.stderr)[-1000:])
 
 
 class Site(Net):
@@ -74,6 +75,8 @@ class Site(Net):
     def __init__(self, ctx, road):
         self.ctx = ctx
         self.road = road
+        self.partial_ack = threading.Event()
+        self.partial_end = None
         self.sites = self.dns_count = 0
         super().__init__()
 
@@ -106,6 +109,9 @@ class Site(Net):
             self.stream = self.ctx.wrap_bio(self.incoming, self.outgoing, server_side=True)
             self.request, self.done = b'', False
             return emit(18)
+        ack = struct.unpack_from('>I', p, 8)[0]
+        if (port, ack) == self.partial_end and (p[13] & 0x17) == 0x10:
+            self.partial_ack.set()
         if not data and not (p[13] & 1):
             return
         if seq != self.ack & 0xffffffff:
@@ -118,6 +124,13 @@ class Site(Net):
             self.stream.do_handshake()
             self.request += self.stream.read()
             if b'\r\n\r\n' in self.request:
+                if self.request.startswith(b'GET /partial HTTP/') and self.road == 'wire':
+                    # The length promises more than we send. Wait for a TCP acknowledgement
+                    # of this record before pulling the cable. Do not send FIN or close_notify.
+                    self.stream.write(b'HTTP/1.1 200 OK\r\nContent-Length: 50000\r\n\r\nold-path')
+                    chunk = self.outgoing.read()
+                    self.partial_end = (port, (self.seq + len(chunk)) & 0xffffffff)
+                    return emit(24, chunk)
                 if not self.request.startswith(b'GET /receipt HTTP/'):
                     raise ValueError('unexpected request')
                 self.sites += 1
@@ -151,9 +164,15 @@ def run():
                                                  ('Ethernet', 'wire-2')]):
                 guest.wait(f'TEST path {i} {path}', 120)
                 guest.wait(f'TEST result 200 text/plain {receipt}', 45)
+            if not a.partial_ack.wait(30):
+                raise AssertionError('wired peer saw no ACK for the partial response: ' + guest.log()[-700:])
+            guest.cable(False)
+            guest.wait('TEST interrupted request failed cleanly', 10)
+            guest.wait('TEST retry 200 text/plain usb-2', 25)
             guest.wait('TEST done')
-            if (a.sites, b.sites, a.dns_count, b.dns_count) != (2, 1, 2, 1) or ' stopped:' in guest.log():
-                raise AssertionError(guest.log()[-1400:])
+            counts = (a.sites, b.sites, a.dns_count, b.dns_count)
+            if counts != (2, 2, 2, 2) or ' stopped:' in guest.log():
+                raise AssertionError(f'wire/USB receipts, then DNS counts: {counts}\n' + guest.log()[-1400:])
             print('good  independent DNS and HTTPS on each path, same IPv4 address')
         finally:
             guest.close()

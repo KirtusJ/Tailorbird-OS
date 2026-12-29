@@ -24,7 +24,7 @@ The shortcuts apply inside the Network panel. Choices last until the network ser
 ## What the status means
 
 - **Connecting** covers address assignment, router discovery and the first connectivity check.
-- **Connected** means the router answered and a DNS check succeeded or there was recent traffic from outside the local subnet. A local DNS server can answer by itself. This cannot guarantee that a particular website or the Shop is reachable.
+- **Connected** means the router answered and a DNS check succeeded or there was recent traffic from outside the local subnet. A local DNS server can answer by itself. This cannot guarantee that a particular website is reachable. The bundled Shop catalog works offline.
 - **No internet** covers cases such as no default route, failed DNS checks or apparent redirection to a sign-in service. The panel gives the reason.
 - **Not connected** includes a missing adapter, a lost link, no address after the initial wait, an unresponsive router or an intentional disconnect.
 
