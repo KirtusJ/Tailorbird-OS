@@ -23,7 +23,7 @@ fn profile_header_ok(h, slot, blocks) {
     if len(h) != 512 or h[0 : 8] != PROFILE_ACTIVE { return 0 }
     if get4(h, 8) != slot or get4(h, 12) != PASSWORD_ROUNDS or get8(h, 16) != blocks { return 0 }
     if h[24] > 24 or not profile_name_ok(profile_name(h)) { return 0 }
-    if h[25 + h[24] : 64] != bytes(39 - h[24]) or h[156 : 480] != bytes(324) { return 0 }
+    if h[25 + h[24] : 64] != bytes(39 - h[24]) or h[188 : 480] != bytes(292) { return 0 }
     if h[64 : 96] == bytes(32) or h[96 : 108] == bytes(12) { return 0 }
     return same_bytes(h[480 : 512], sha256(h[0 : 480]))
 }
@@ -54,7 +54,12 @@ fn profile_directory(raw, blocks) {
         mirror = raw[k + 2048 : k + 2560]
         if primary == profile_empty(i) {
             if mirror == bytes(512) or mirror == profile_pending(i, blocks) { continue }
-        } else { if primary != mirror { return nil } }
+        } else if primary != mirror {
+            # A completed credential change publishes its mirror first. Only
+            # accept disagreement for the exact predecessor and the same name.
+            if not profile_header_ok(primary, i, blocks) or not profile_header_ok(mirror, i, blocks) { return nil }
+            if mirror[156 : 188] != primary[480 : 512] or profile_name(primary) != profile_name(mirror) { return nil }
+        }
         if not profile_header_ok(mirror, i, blocks) { return nil }
         for j in 0 .. i {
             if kind(homes[j]) != 2 { return nil }
@@ -81,7 +86,8 @@ fn profile_names(homes) {
 }
 
 # The only packets accepted are the local screen's packed name and passphrase
-# or a single zero for Add / Cancel. Ignore no suffix and truncate no password.
+# or a single zero for Add / Cancel. The chooser can also send zero and a
+# known username to request a credential change. Never truncate a password.
 fn profile_input(input) {
     if kind(input) != 2 or len(input) < 1 { return 0 }
     n = input[0] + 1
@@ -91,19 +97,21 @@ fn profile_input(input) {
     for i in n .. len(input) { if input[i] < 32 or input[i] > 126 { return 0 } }
     return 1
 }
+fn profile_aad(h) {
+    # A changed wrapper also authenticates the digest of its predecessor.
+    if h[156 : 188] != bytes(32) { return join(h[0 : 108], h[156 : 188]) }
+    return h[0 : 108]
+}
 fn profile_unwrap(h, input) {
     n = 1 + input[0]
     if profile_name(h) != input[1 : n] { return nil }
     k = password_key(input[n : len(input)], h[64 : 96])
     if kind(k) != 2 { return nil }
-    key = opened(k, h[96 : 108], h[0 : 108], h[108 : 156])
+    key = opened(k, h[96 : 108], profile_aad(h), h[108 : 156])
     paste(k, 0, bytes(32))
     return key
 }
 fn profile_wrap(slot, blocks, input, key) {
-    randomness = random(44)
-    if kind(randomness) != 2 or len(randomness) != 44 { return nil }
-    if randomness[0 : 32] == bytes(32) or randomness[32 : 44] == bytes(12) { return nil }
     h = bytes(512)
     paste(h, 0, PROFILE_ACTIVE)
     set4(h, 8, slot)
@@ -111,16 +119,23 @@ fn profile_wrap(slot, blocks, input, key) {
     set8(h, 16, blocks)
     n = 1 + input[0]
     paste(h, 24, input[0 : n])
+    return profile_wrapped(h, input, key)
+}
+fn profile_wrapped(h, input, key) {
+    n = 1 + input[0]
+    randomness = random(44)
+    if kind(randomness) != 2 or len(randomness) != 44 { return nil }
+    if randomness[0 : 32] == bytes(32) or randomness[32 : 44] == bytes(12) { return nil }
     paste(h, 64, randomness)
     k = password_key(input[n : len(input)], h[64 : 96])
     if kind(k) != 2 { return nil }
-    paste(h, 108, sealed(k, h[96 : 108], h[0 : 108], key))
+    paste(h, 108, sealed(k, h[96 : 108], profile_aad(h), key))
     paste(k, 0, bytes(32))
     paste(h, 480, sha256(h[0 : 480]))
     return h
 }
 
-# Selection = slot, unwrapped key, and a new record only for enrollment.
+# Selection = slot, unwrapped key, and a new record for enrollment or password change.
 # No file-system or disk operation is possible through this interface.
 fn profile_choice(homes, blocks, input, create) {
     name = input[1 : 1 + input[0]]
@@ -143,10 +158,51 @@ fn profile_choice(homes, blocks, input, create) {
     if kind(pick[2]) != 2 { return nil }
     return pick
 }
+# Require the current credential before collecting a new passphrase. Only
+# the wrapping key changes. Existing files do not have to be rewritten.
+fn profile_current(h) {
+    input = ask(SCREEN | PROFILE_ASK << 8, profile_name(h), 9, nil)
+    if not profile_input(input) { return nil }
+    if input[0] == 0 { return 1 }
+    key = profile_unwrap(h, input)
+    paste(input, 0, bytes(len(input)))
+    if kind(key) == 2 { return key }
+    sleep(SECOND)
+    return 0
+}
+fn profile_rotate(h) {
+    key = nil
+    loop {
+        key = profile_current(h)
+        if kind(key) != 1 { break }
+        if key == 1 { return 1 }
+    }
+    if kind(key) != 2 { return nil }
+    input = ask(SCREEN | PROFILE_ASK << 8, profile_name(h), 8, nil)
+    if not profile_input(input) { paste(key, 0, bytes(32)) return nil }
+    if input[0] == 0 { paste(key, 0, bytes(32)) return 1 }
+    if input[1 : 1 + input[0]] != profile_name(h) { paste(key, 0, bytes(32)) return nil }
+    next = bytes(512)
+    paste(next, 0, h[0 : 64])
+    paste(next, 156, h[480 : 512])
+    pick = list(3)
+    pick[0] = get4(h, 8)
+    pick[1] = key
+    pick[2] = profile_wrapped(next, input, key)
+    paste(input, 0, bytes(len(input)))
+    if kind(pick[2]) != 2 { paste(key, 0, bytes(32)) return nil }
+    return pick
+}
 fn profile_step(homes, blocks, mode) {
     names = profile_names(homes)
     if mode == 5 { names = profile_name(homes[0]) }
     input = ask(SCREEN | PROFILE_ASK << 8, names, mode, nil)
+    if (mode == 1 or mode == 2) and kind(input) == 2 and len(input) > 1 and input[0] == 0 {
+        for i in 0 .. profile_count(homes) {
+            if input[1 : len(input)] == profile_name(homes[i]) { return profile_rotate(homes[i]) }
+        }
+        return nil
+    }
     if not profile_input(input) { return nil }
     if input[0] == 0 {
         if mode == 4 or mode == 5 { return 1 }
