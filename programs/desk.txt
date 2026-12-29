@@ -536,7 +536,7 @@ fn choose_file(s, m) {
     s[D_SURE] = ""
     n = arg(m, 1)
     t = "Open a file"
-    if s[D_SAVE] == 1 { t = "Save the file as" }
+    if s[D_SAVE] == 1 or s[D_SAVE] == 3 { t = "Save the file as" }
     if kind(n) != 2 { n = "" }
     f = "/notes"
     if len(n) > 0 { if n[0] == '/' { f = folder_of(n) n = last_of(n) } }
@@ -547,7 +547,7 @@ fn choose_file(s, m) {
     if stall_of(m) != 0 { t = "A program in the test area asks for a file. It can read and change only the one you choose." }
     s[D_PICK] = ui(t, 720, 500, 0)
     s[D_PICK][G_AGAIN] = 0
-    if s[D_SAVE] == 1 { s[D_PICK][G_FIELD] = s[D_NAME] }
+    if s[D_SAVE] == 1 or s[D_SAVE] == 3 { s[D_PICK][G_FIELD] = s[D_NAME] }
     paint_pick(s, s[D_PICK])
 }
 fn paint_pick(s, g) {
@@ -571,17 +571,23 @@ fn paint_pick(s, g) {
     if field(g, box(12, h - 46, w - 220, 34), s[D_NAME], "Name of the file") { go = 1 }
     if key(g, K_ESC) or button(g, box(w - 200, h - 46, 90, 34), "Cancel") { return picked(s, nil) }
     t = "Open"
-    if s[D_SAVE] == 1 { t = "Save" }
+    if s[D_SAVE] == 1 or s[D_SAVE] == 3 { t = "Save" }
     if main_button(g, box(w - 102, h - 46, 90, 34), t) { go = 1 }
     show(g)
     n = line_text(s[D_NAME])
     if go and len(n) > 0 {
         p = inside_of(browsed(b), n)
         x = ask(FILES | FACTS << 8, p, nil, nil)
-        if kind(x) == 2 { if x[0] == A_FOLDER { browse(b, p) line_set(s[D_NAME], "") return again(g) } } else if s[D_SAVE] != 1 { return notify(s, join("There is no file called ", n, " in this folder.")) }
+        if kind(x) == 2 { if x[0] == A_FOLDER { browse(b, p) line_set(s[D_NAME], "") return again(g) } } else if s[D_SAVE] != 1 and s[D_SAVE] != 3 { return notify(s, join("There is no file called ", n, " in this folder.")) }
         if len(p) > 62 { return notify(s, "This name is too long. Use a shorter name, or a folder closer to the top.") }
+        # A new-file picker cannot promise replacement. The writer still uses CREATE_ONLY.
+        if s[D_SAVE] == 3 and kind(x) == 2 {
+            log("New name required\n")
+            g[G_FIELD] = s[D_NAME]
+            return notify(s, "A file already has that name. Choose a new name to keep both files.")
+        }
         if s[D_SAVE] == 1 and kind(x) == 2 { if s[D_SURE] != p { s[D_SURE] = p return notify(s, "A file with this name already exists. Click Save again to replace it.") } }
-        if s[D_SAVE] == 1 { if open_elsewhere(s, p) { return notify(s, join(n, " is open in another window. Close that window first, or choose another name.")) } }
+        if s[D_SAVE] == 1 or s[D_SAVE] == 3 { if open_elsewhere(s, p) { return notify(s, join(n, " is open in another window. Close that window first, or choose another name.")) } }
         picked(s, p)
     }
 }

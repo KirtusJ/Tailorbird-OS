@@ -1,0 +1,182 @@
+# Print plain text to a PDF 1.4 file. Preview and print use the same line breaks.
+# Courier at 10 points advances by six points. 80 columns fit Letter and A4.
+const PDF_ROWS = 58
+const PDF_LIMIT = 65536
+const PDF_MAX_PAGES = 64
+data PDF_HEX = "0123456789ABCDEF"
+# Unicode values for WinAnsi 128..159, big endian. Zero marks an unused slot.
+data PDF_EXTRA = 20 ac 00 00 20 1a 01 92 20 1e 20 26 20 20 20 21 02 c6 20 30 01 60 20 39 01 52 00 00 01 7d 00 00 00 00 20 18 20 19 20 1c 20 1d 20 22 20 13 20 14 02 dc 21 22 01 61 20 3a 01 53 00 00 01 7e 01 78
+
+# A complete, shortest UTF-8 sequence representable by a single Courier glyph.
+# Refuse the space and hyphen aliases in WinAnsi that would change the text.
+fn pdf_glyph(d, i) {
+    a = d[i]
+    if a < 194 or a > 226 or i + 1 >= len(d) { return 0 }
+    b = d[i + 1]
+    if b < 128 or b > 191 { return 0 }
+    u = (a & 31) * 64 + b - 128
+    if a >= 224 {
+        if i + 2 >= len(d) { return 0 }
+        c = d[i + 2]
+        if c < 128 or c > 191 { return 0 }
+        u = u * 64 + c - 128
+        if u < 2048 { return 0 }
+    }
+    if u >= 161 and u <= 255 and u != 173 { return u }
+    for k in 0 .. 32 { if get2b(PDF_EXTRA, k * 2) == u { return 128 + k } }
+    return 0
+}
+# Return a reason number or a sequence of rows, each terminated by one LF.
+# 4 bytes per input byte covers tab expansion, plus one LF per wrapped row.
+fn pdf_layout(d, preview) {
+    if kind(d) != 2 { return 1 }
+    if len(d) > PDF_LIMIT { return 2 }
+    i = 0
+    if len(d) >= 3 and d[0 : 3] == "\xef\xbb\xbf" { i = 3 }
+    if i == len(d) { return 1 }
+    t = bytes(4 * len(d) + len(d) / 20 + 1)
+    n = 0
+    col = 0
+    while i < len(d) {
+        a = d[i]
+        i += 1
+        if a == '\r' or a == '\n' {
+            if a == '\r' and i < len(d) and d[i] == '\n' { i += 1 }
+            t[n] = '\n'
+            n += 1
+            col = 0
+            continue
+        }
+        if col == 80 { t[n] = '\n' n += 1 col = 0 }
+        if a == '\t' {
+            for k in 0 .. 4 - col % 4 { t[n] = ' ' n += 1 col += 1 }
+            continue
+        }
+        if a < 32 or a == 127 { return 3 }
+        if a > 127 {
+            p = i - 1
+            a = pdf_glyph(d, p)
+            if a == 0 { return 3 }
+            i += 1 + (d[p] >= 224)
+            if preview {
+                paste(t, n, d[p : i])
+                n += i - p
+                col += 1
+                continue
+            }
+        }
+        t[n] = a
+        n += 1
+        col += 1
+    }
+    if col > 0 { t[n] = '\n' n += 1 }
+    t = t[0 : n]
+    if count(t, '\n') > PDF_MAX_PAGES * PDF_ROWS { return 4 }
+    return t
+}
+fn pdf_check(input) {
+    t = pdf_layout(input, 0)
+    if kind(t) == 2 { return "" }
+    if t == 1 { return "Choose a nonempty text file." }
+    if t == 2 { return "Choose a text file up to 64 KiB." }
+    if t == 3 { return "Use UTF-8 text with Western letters and punctuation." }
+    return "Choose a shorter document. The limit is 64 pages."
+}
+fn pdf_pages(input) {
+    t = pdf_layout(input, 0)
+    if kind(t) != 2 { return 0 }
+    return (count(t, '\n') + PDF_ROWS - 1) / PDF_ROWS
+}
+fn pdf_lines(input) {
+    t = pdf_layout(input, 1)
+    if kind(t) != 2 { return nil }
+    lines = list(count(t, '\n'))
+    p = 0
+    for i in 0 .. len(lines) {
+        q = find(t, '\n', p)
+        lines[i] = t[p : q]
+        p = q + 1
+    }
+    return lines
+}
+
+# PDF output state is [buffer, next byte, offsets by object number].
+fn pdf_emit(s, b) {
+    paste(s[0], s[1], b)
+    s[1] = s[1] + len(b)
+}
+fn pdf_object(s, id) {
+    s[2][id] = s[1]
+    pdf_emit(s, join(decimal(id), " 0 obj\n"))
+}
+# The body of a page is at most 58 lines of 160 hex digits and 9 other
+# characters, plus the text settings. A hex string cannot inject PDF commands.
+fn pdf_page(s, t, i, a4) {
+    b = bytes(PDF_ROWS * 170 + 64)
+    h = "BT /F1 10 Tf 12 TL 66 738 Td\n"
+    if a4 { h = "BT /F1 10 Tf 12 TL 58 763 Td\n" }
+    paste(b, 0, h)
+    n = len(h)
+    for r in 0 .. PDF_ROWS {
+        if i == len(t) { break }
+        b[n] = '<'
+        n += 1
+        while t[i] != '\n' {
+            b[n] = PDF_HEX[t[i] >> 4]
+            b[n + 1] = PDF_HEX[t[i] & 15]
+            n += 2
+            i += 1
+        }
+        i += 1
+        paste(b, n, "> Tj T*\n")
+        n += 8
+    }
+    paste(b, n, "ET\n")
+    n += 3
+    pdf_emit(s, join("<< /Length ", decimal(n), " >>\nstream\n"))
+    pdf_emit(s, b[0 : n])
+    pdf_emit(s, "endstream\nendobj\n")
+    return i
+}
+fn pdf_finish(s) {
+    off = s[1]
+    size = decimal(len(s[2]))
+    pdf_emit(s, join("xref\n0 ", size, "\n0000000000 65535 f \n"))
+    for id in 1 .. len(s[2]) {
+        x = decimal(s[2][id])
+        pdf_emit(s, join("0000000000"[0 : 10 - len(x)], x, " 00000 n \n"))
+    }
+    pdf_emit(s, join("trailer\n<< /Size ", size, " /Root 1 0 R >>\nstartxref\n", decimal(off), "\n%%EOF\n"))
+    return s[0][0 : s[1]]
+}
+fn pdf_make(input, a4) {
+    t = pdf_layout(input, 0)
+    if kind(t) != 2 { return nil }
+    rows = count(t, '\n')
+    pages = (rows + PDF_ROWS - 1) / PDF_ROWS
+    s = list(3)
+    # Fixed objects, page pairs with their cross references, then text.
+    s[0] = bytes(1024 + pages * 400 + 2 * len(t) + 10 * rows)
+    s[1] = 0
+    s[2] = list(4 + pages * 2)
+    pdf_emit(s, "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    pdf_object(s, 1)
+    pdf_emit(s, "<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    pdf_object(s, 2)
+    pdf_emit(s, join("<< /Type /Pages /Count ", decimal(pages), " /Kids ["))
+    for p in 0 .. pages { pdf_emit(s, join(decimal(4 + p * 2), " 0 R ")) }
+    pdf_emit(s, "] /Resources << /Font << /F1 3 0 R >> >> /MediaBox [0 0 ")
+    if a4 { pdf_emit(s, "595 842") } else { pdf_emit(s, "612 792") }
+    pdf_emit(s, "] >>\nendobj\n")
+    pdf_object(s, 3)
+    pdf_emit(s, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n")
+    i = 0
+    for p in 0 .. pages {
+        id = 4 + 2 * p
+        pdf_object(s, id)
+        pdf_emit(s, join("<< /Type /Page /Parent 2 0 R /Contents ", decimal(id + 1), " 0 R >>\nendobj\n"))
+        pdf_object(s, id + 1)
+        i = pdf_page(s, t, i, a4)
+    }
+    return pdf_finish(s)
+}

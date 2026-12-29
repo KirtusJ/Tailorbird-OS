@@ -38,6 +38,7 @@ program guide programs/guide.txt
 program ice programs/ice.txt
 program settings programs/settings.txt
 program monitor programs/monitor.txt
+program printpdf programs/printpdf.txt
 program clock programs/clock.txt
 program calculator programs/calculator.txt
 program lattice programs/lattice.txt
@@ -86,6 +87,7 @@ file macaw/name-light.sprite brand/macaw/system/name-light.sprite
 file mcp.json assets/mcp.json
 file calculator.icon assets/icons/calculator.icon
 file chat.icon assets/icons/chat.icon
+file printpdf.icon assets/icons/printpdf.icon
 file clock.icon assets/icons/clock.icon
 file drawing.icon assets/icons/drawing.icon
 file files_.icon assets/icons/files_.icon
@@ -172,6 +174,7 @@ file lib/token.txt lib/token.txt
 file lib/net.txt lib/net.txt
 file lib/online.txt lib/online.txt
 file lib/mark.txt lib/mark.txt
+file lib/printpdf.txt lib/printpdf.txt
 file lib/os.txt lib/os.txt
 file lib/picture.txt lib/picture.txt
 file lib/pieces.txt lib/pieces.txt
@@ -215,6 +218,7 @@ file programs/keys.txt programs/keys.txt
 file programs/maker.txt programs/maker.txt
 file programs/monitor.txt programs/monitor.txt
 file programs/net.txt programs/net.txt
+file programs/printpdf.txt programs/printpdf.txt
 file programs/pictures.txt programs/pictures.txt
 file programs/screen.txt programs/screen.txt
 file programs/settings.txt programs/settings.txt

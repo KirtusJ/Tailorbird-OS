@@ -1,0 +1,211 @@
+# Print a saved plain-text snapshot. Open and Save both use the desktop's
+# file picker. The second choice replaces the grant for the first one.
+use os, gui, icon, desk, files, words, printpdf
+const P_INPUT = 0
+const P_NAME = 1
+const P_ROWS = 2
+const P_A4 = 3
+const P_PAGE = 4
+const P_SCROLL = 5
+const P_NOTE = 6
+const P_FOCUS = 7
+const P_MARK = 8
+
+fn main() {
+    g = ui("Print to PDF", 792, 574, FIXED)
+    s = list(9)
+    s[P_MARK] = host(5, 12, "printpdf.icon", 0)
+    s[P_A4] = 0
+    s[P_FOCUS] = 0
+    s[P_NOTE] = "Save your note in Mockingbird first. Open the saved file here to preview it."
+    while step(g, EVER) { print_window(g, s) }
+}
+
+fn open_note(s) {
+    p = ask(DESK | CHOOSE << 8, 0, "", nil)
+    if kind(p) != 2 { return "Open cancelled." }
+    s[P_INPUT] = nil
+    s[P_NAME] = nil
+    s[P_ROWS] = nil
+    s[P_FOCUS] = 0
+    f = ask(FILES | FACTS << 8, p, nil, nil)
+    if kind(f) != 2 or len(f) != 17 or f[0] != A_FILE { return "File unavailable. Choose a readable text file." }
+    n = get8(f, 1)
+    if n < 1 or n > PDF_LIMIT { return "Choose a nonempty text file up to 64 KiB." }
+    d = read(p)
+    if kind(d) != 2 or len(d) != n { return "The file changed or could not be read. Open it again." }
+    rows = pdf_lines(d)
+    if kind(rows) != 3 { return pdf_check(d) }
+    s[P_NAME] = p
+    s[P_INPUT] = d
+    s[P_ROWS] = rows
+    s[P_PAGE] = 0
+    s[P_SCROLL] = 0
+    s[P_FOCUS] = 3
+    log("PDF preview ready\n")
+    return "Choose a new .pdf name in /notes. Existing files stay unchanged."
+}
+
+fn proposed_name(p) {
+    n = last_of(p)
+    i = len(n)
+    while i > 0 {
+        i -= 1
+        if n[i] == '.' and i > 0 { n = n[0 : i] break }
+    }
+    if len(n) == 0 or len(n) > 51 or ends(p, ".pdf") { return "Note.pdf" }
+    return join(n, ".pdf")
+}
+fn in_notes(p) {
+    if not starts(p, "/notes/") or len(p) > 62 { return 0 }
+    if len(last_of(p)) <= 4 or where_is(p, ".pdf", len(p) - 4, 1) < 0 { return 0 }
+    if where_is(p, "//", 0, 0) >= 0 or where_is(p, "/./", 0, 0) >= 0 or where_is(p, "/../", 0, 0) >= 0 { return 0 }
+    return 1
+}
+fn space_for_pdf(size) {
+    f = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(f) != 2 or len(f) != 17 { return "Storage status unavailable. Check the disk in Files and try again." }
+    if f[16] == 2 { return "The disk is read-only. Check the disk in Files before saving." }
+    if f[16] == 3 { return "The disk is disconnected. Reconnect it before saving." }
+    if f[16] != 1 { return "This session only keeps files in memory. Use a writable startup disk to save PDFs." }
+    if get8(f, 8) < (size + 4095) / 4096 * 4096 { return "There is not enough room for the PDF. Free some disk space and try again." }
+    return ""
+}
+fn other_name() {
+    log("PDF name in use\n")
+    return "That name is in use. Choose a new name to keep both files."
+}
+fn save_pdf(s) {
+    if kind(s[P_ROWS]) != 3 { return "Open a text file before saving a PDF." }
+    p = ask(DESK | CHOOSE << 8, 3, proposed_name(s[P_NAME]), nil)
+    if kind(p) != 2 { log("PDF save cancelled\n") return "Save cancelled. No PDF was created." }
+    if not in_notes(p) { return "Choose a new name ending in .pdf inside /notes." }
+    if p == s[P_NAME] or kind(ask(FILES | FACTS << 8, p, nil, nil)) == 2 { return other_name() }
+    d = pdf_make(s[P_INPUT], s[P_A4])
+    if kind(d) != 2 { return "Could not prepare the PDF. Reopen the text file and try again." }
+    reason = space_for_pdf(len(d))
+    if len(reason) > 0 { return reason }
+    # The service checks the name again in the same operation as creation.
+    # Do not fall back to ordinary write, even on systems without this service.
+    r = ask(FILES | CREATE_ONLY << 8, p, d, nil)
+    if kind(r) != 1 or r != 1 {
+        if kind(ask(FILES | FACTS << 8, p, nil, nil)) == 2 { return "A file now has that name. Check it in Files before trying another name." }
+        return "The disk did not confirm the save. Check /notes in Files and try a new name."
+    }
+    check = read(p)
+    if kind(check) != 2 or check != d { return "The PDF could not be verified. Check /notes in Files before using it." }
+    log("PDF saved\n")
+    return join("Saved and verified ", p)
+}
+
+# Select a paper size before saving. All controls also have keyboard shortcuts.
+fn print_window(g, s) {
+    clear(g)
+    c = g[G_C]
+    w = g[G_WIDE]
+    h = g[G_HIGH]
+    face(g, SANS | 14 << 8)
+    if w < 468 or h < 284 {
+        flowing(g, box(16, 16, w - 32, h - 32), "Print to PDF needs more room. Reduce the display scale in Settings and reopen the app.", tint(g, T_INK) | 20 << 32)
+        return show(g)
+    }
+    ready = kind(s[P_ROWS]) == 3
+    if key(g, K_TAB) {
+        n = 3 + ready
+        s[P_FOCUS] = (s[P_FOCUS] + 1 + (g[G_KEYS] & SHIFT != 0) * (n - 2)) % n
+    }
+    k = -1
+    if key(g, K_ENTER) or g[G_EVENT] == E_KEY and g[G_CHAR] == ' ' { k = s[P_FOCUS] }
+    if chord(g, 'o') { k = 0 }
+    if chord(g, 'l') { k = 1 }
+    if chord(g, 'a') { k = 2 }
+    if chord(g, 'p') { k = 3 }
+    x = (w - 164) / 2
+    if s[P_FOCUS] == 0 { pill(c, box(13, 11, 130, 40), tint(g, T_SEA), 9) }
+    if s[P_FOCUS] == 1 or s[P_FOCUS] == 2 {
+        pill(c, box(x + (s[P_FOCUS] - 1) * 82 + 10, 49, 62, 3), tint(g, T_SEA), 1)
+    }
+    if button(g, box(16, 14, 124, 34), "Open text") { k = 0 }
+    a = choice(g, box(x, 14, 164, 34), "Letter\0A4\0", s[P_A4])
+    if a >= 0 { k = a + 1 }
+    if ready {
+        if s[P_FOCUS] == 3 { plate(c, box(w - 143, 11, 130, 40), tint(g, T_INK) | tint(g, T_PAPER) << 32, 9) }
+        if main_button(g, box(w - 140, 14, 124, 34), "Save PDF") { k = 3 }
+    } else { centred(c, box(w - 140, 14, 124, 34), "Save PDF", tint(g, T_FAINT)) }
+    face(g, SANS | 12 << 8)
+    centred(c, box(16, 52, 124, 20), "Ctrl+O", tint(g, T_FAINT))
+    centred(c, box(x, 52, 82, 20), "Ctrl+L", tint(g, T_FAINT))
+    centred(c, box(x + 82, 52, 82, 20), "Ctrl+A", tint(g, T_FAINT))
+    centred(c, box(w - 140, 52, 124, 20), "Ctrl+P", tint(g, T_FAINT))
+    b = box(12, 78, w - 24, h - 138)
+    pill(c, b, tint(g, T_SHADE), 10)
+    if ready { preview(g, s, b) } else { welcome(g, s, b) }
+    face(g, SANS | 14 << 8)
+    flowing(g, box(18, h - 49, w - 36, 40), s[P_NOTE], tint(g, T_INK) | 19 << 32)
+    show(g)
+    if k < 0 { return 0 }
+    if k == 0 { s[P_NOTE] = open_note(s) }
+    if k == 1 or k == 2 { s[P_A4] = k - 1 s[P_FOCUS] = k }
+    if k == 3 { s[P_NOTE] = save_pdf(s) }
+    again(g)
+}
+fn welcome(g, s, b) {
+    c = g[G_C]
+    mid = by(b) + bh(b) / 2
+    y = mid - 32
+    if bh(b) >= 216 and kind(s[P_MARK]) == 2 {
+        icon(c, s[P_MARK], box((g[G_WIDE] - 84) / 2, mid - 90, 84, 84))
+        y = mid + 4
+    }
+    face(g, BOLD | 19 << 8)
+    centred(c, box(0, y, g[G_WIDE], 30), "Turn a text file into a PDF", tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    centred(c, box(0, y + 34, g[G_WIDE], 24), "Up to 64 KiB of plain text and 64 pages", tint(g, T_FAINT))
+    centred(c, box(0, y + 56, g[G_WIDE], 24), "The PDF has no password. Share copies with care.", tint(g, T_FAINT))
+}
+fn preview(g, s, b) {
+    c = g[G_C]
+    w = g[G_WIDE]
+    rows = s[P_ROWS]
+    pages = (len(rows) + PDF_ROWS - 1) / PDF_ROWS
+    face(g, SANS | 14 << 8)
+    i = s[P_PAGE]
+    if key(g, K_PAGEUP) or key(g, K_LEFT) { i -= 1 }
+    if key(g, K_PAGEDOWN) or key(g, K_RIGHT) { i += 1 }
+    if i > 0 and button(g, box(w - 258, by(b) + 9, 84, 30), "Previous") { i -= 1 }
+    if i < pages - 1 and button(g, box(w - 100, by(b) + 9, 72, 30), "Next") { i += 1 }
+    i = smaller(pages - 1, larger(0, i))
+    if i != s[P_PAGE] { s[P_PAGE] = i s[P_SCROLL] = 0 again(g) }
+    n = join(decimal(i + 1), " / ", decimal(pages))
+    centred(c, box(w - 174, by(b) + 9, 74, 30), n, tint(g, T_INK))
+    face(g, BOLD | 14 << 8)
+    left(c, box(28, by(b) + 9, w - 300, 30), fitting(c, s[P_NAME], w - 300), tint(g, T_INK))
+    first = i * PDF_ROWS
+    last = smaller(len(rows), first + PDF_ROWS)
+    pad = 26
+    if w < 510 { pad = 16 }
+    r = box(pad, by(b) + 48, w - 2 * pad, bh(b) - 62)
+    plate(c, r, tint(g, T_LINE) | tint(g, T_FIELD) << 32, 6)
+    # Fit 80 columns of the monospaced font, including on a scaled display.
+    size = smaller(14, (bw(r) - 36) / 48)
+    loop {
+        face(g, MONO | size << 8)
+        if size <= 7 or width(c, "MMMMMMMMMM") * 8 <= bw(r) - 34 { break }
+        size -= 1
+    }
+    span = size + 5
+    seen = (bh(r) - 16) / span
+    at = s[P_SCROLL] + wheel(g, r) * 3
+    if key(g, K_UP) { at -= 1 }
+    if key(g, K_DOWN) { at += 1 }
+    if key(g, K_HOME) { at = 0 }
+    if key(g, K_END) { at = last - first }
+    at = scroll(g, inner(r, 3), at, last - first | seen << 32)
+    s[P_SCROLL] = at
+    old = c[C_CLIP]
+    c[C_CLIP] = common(old, box(pad + 8, by(r) + 1, bw(r) - 24, bh(r) - 2))
+    for j in first + at .. smaller(last, first + at + seen) {
+        left(c, box(pad + 12, by(r) + 8 + (j - first - at) * span, bw(r) - 32, span), rows[j], tint(g, T_INK))
+    }
+    c[C_CLIP] = old
+}

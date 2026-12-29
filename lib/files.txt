@@ -19,6 +19,7 @@ const VOLUMES = 14      # the other disks and sticks: a line for each, name|kind
 const EJECT = 15        # stick a, by its name: everything is written, and it is not used any more until it is plugged in again. 1 if it may be taken out
 const A_FILE = 1
 const A_FOLDER = 2
+const CREATE_ONLY = 16  # a new file on the internal shelf only. a path, b contents. Refuse an existing or incoming name.
 fn list_of(name) { l = ask(FILES | LIST << 8, name, nil, nil) if kind(l) != 2 { return "" } return l }
 # Where the next one begins
 fn after(l, at) { return at + 19 + get2(l, at) }

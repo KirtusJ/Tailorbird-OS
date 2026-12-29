@@ -1153,8 +1153,17 @@ fn one_order(s, m) {
     if w == VOLUMES or w == EJECT { if stall_of(m) != 0 { return reply(m, nil) } return reply(m, ask(STICKS | w << 8, arg(m, 0), nil, nil)) }
     if w == STARTED_FROM { if stall_of(m) != 0 { return reply(m, nil) } b = ask(STICKS | STARTED_FROM << 8, nil, nil, nil) if kind(b) == 2 { b = join("/disks/", b) } return reply(m, b) }
     if w == PIECE_OF or w == COMPLETE { if stall_of(m) != 0 { return reply(m, nil) } if w == PIECE_OF { return reply(m, piece_came(s, m, a)) } r = nil if completed(s, m) { r = 1 } return reply(m, r) }
+    # Check the name in the same turn as store, including changes awaiting a flush.
+    # Use the ordinary write path for folder rights, grants, accounting and replies.
+    create = w == CREATE_ONLY
+    if create { w = 2 }
     n = whole(s, m, a, w == 2 or w == REMOVE or w == RENAME or w == FOLDER or w == COMING)
     if kind(n) == 0 { return reply(m, nil) }
+    if create {
+        if len(n) == 0 or ours(n) or stick(n) or s[S_BAD] { return reply(m, nil) }
+        if find_item(s, n) >= 0 { return reply(m, nil) }
+        if kind(s[S_BIG]) == 3 and s[S_BIG][1] == n { return reply(m, nil) }
+    }
     if ours(n) { return reply(m, system(s, m, w, n)) }
     if stall_of(m) != 0 { if w == 2 or w == REMOVE or w == RENAME or w == FOLDER { if not from_stall(s, m, w, n) { return reply(m, nil) } } }
     if stick(n) {
