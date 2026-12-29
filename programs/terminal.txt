@@ -360,7 +360,18 @@ fn put_line(s, w, n) {
     k = 0
     for i in 2 .. n { if k + len(w[i]) + 2 > len(o) { break } if i > 2 { o[k] = ' ' k += 1 } paste(o, k, w[i]) k += len(w[i]) }
     o[k] = '\n'
-    if not is_saved(full(s, w[1]), o[0 : k + 1]) { wrong(s, "this could not be written: ", w[1]) }
+    path = full(s, w[1])
+    if not is_saved(path, o[0 : k + 1]) { line_write_failed(s, path) }
+}
+# SPACE describes the local shelf. Its free count says nothing about a USB drive.
+fn line_write_failed(s, path) {
+    wrong(s, "this could not be written: ", path)
+    if path == "/disks" or starts(path, "/disks/") or starts(path, "/system/") { return 0 }
+    x = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(x) != 2 or len(x) < 17 { return 0 }
+    if x[16] == 3 { return line(s, "The drive was disconnected. Reconnect it before restarting.") }
+    if x[16] == 2 { return line(s, "Files are read-only after a disk error. Copy important work to another drive.") }
+    if get8(x, 8) == 0 { line(s, "Storage is full. Free some space or save to another drive.") }
 }
 fn cat(s, d) {
     for i in 0 .. smaller(len(d), 4000) { if d[i] < 9 or d[i] == 127 { return dump(s, d) } }
