@@ -32,6 +32,10 @@ FILL = """for y in by(b) .. by(b) + bh(b) {
 # before a blank screen is considered, even if both offer the same timeout.
 ASK = r'''fn ask(to, a, b, c) {
     mode_ = read("case")
+    if to == SCREEN | THEME << 8 {
+        if a { put("D") } else { put("L") }
+        return 1
+    }
     if to == SCREEN | 21 << 8 {
         put("I")
         if mode_ == "idle unavailable" { return nil }
@@ -209,6 +213,47 @@ fn main(mode_) {
     s[D_SETS] = bytes(16384)
     s[D_LONG] = 0
     if starts(mode_, "idle") { idle_case(s, mode_) put("ok") return 0 }
+    if mode_ == "menu" {
+        for first in 0 - 4 .. 0 - 1 {
+            for n in 1 .. 46 {
+                i = 0
+                for j in 0 .. n - first {
+                    before_ = i
+                    i = menu_next(i, n, first, 0)
+                    if i < first or i >= n { stop("focus off menu") }
+                    if menu_next(i, n, first, 1) != before_ { stop("reverse focus lost") }
+                    if i == 0 and j + 1 < n - first { stop("menu action skipped") }
+                }
+                if i != 0 { stop("did not return to grid") }
+            }
+        }
+        put("ok") return 0
+    }
+    if mode_ == "queued" {
+        s[D_NIGHT] = 0
+        # Delay display notifications through two, seven, and six shortcut presses.
+        for i in 0 .. 15 {
+            if kind(switch_theme(s)) != 1 { stop("theme write failed") }
+            expected_ = "dark"
+            if i & 1 { expected_ = "light" }
+            if get_(s, "theme") != expected_ { stop("lost a queued toggle") }
+        }
+        put("ok") return 0
+    }
+    if mode_ == "cancel" {
+        s[D_APPS] = "text|Mockingbird|note\nfiles_|Files|browser\n"
+        s[D_KIDS] = bytes(128 * 16)
+        s[D_LEAVES] = 6
+        s[D_UNTIL] = now() + SECOND
+        for i in 1 .. 3 {
+            set8(s[D_KIDS], 8, i)
+            if kind(cancel_exit(s, 0)) != 0 or s[D_LEAVES] != 6 { stop("unrelated program cancelled the exit") }
+        }
+        set8(s[D_KIDS], 8, 0)
+        if cancel_exit(s, 0) != 1 or s[D_LEAVES] or s[D_UNTIL] or s[D_NOTEEND] { stop("pending sign-out still armed") }
+        if cancel_exit(s, 0) != 0 { stop("duplicate cancellation") }
+        put("ok") return 0
+    }
     if set_(s, "theme", "dark") != 1 or set_(s, "saver", "5") != 1 { stop("valid setting refused") }
     before = content(s)
     if set_(s, "", "x") or set_(s, "sa\0ver", "5") or set_(s, "saver", "0\0") { stop("invalid entry accepted") }
@@ -253,6 +298,8 @@ FAULTS = {
         ("", "return x != num(s, N_X) or y != num(s, N_Y)", "return 1", "idle deadline lost"),
     ],
     "desk": [
+        ("queued", 'if kind(last) == 2 and last == "dark"', "if s[D_NIGHT]", "lost a queued toggle"),
+        ("menu", "if i == 0 { return -1 }", "if i == 0 { return 0 }", "reverse focus lost"),
         ("full", "if s[D_LONG] - (n + 1 - at) + len(name) + len(v) + 2 > len(d) { return 0 }", "", "overflow discarded"),
         ("refused", "s[D_SETS] = old", "", "write refusal changed"),
         ("idle absent lock", "if kind(locked) == 1 and locked == 1", "if locked == 1", "one side of this comparison is nil"),
@@ -271,8 +318,8 @@ def exercise(humboldt, folder, program, source, driver, cases, faults=False):
     for case, expected in cases.items():
         (files / "clock").write_text("10000000000")
         (files / "case").write_text(case)
-        if case == "saved":
-            (files / "settings").mkdir()
+        if case in ("saved", "queued"):
+            (files / "settings").mkdir(exist_ok=True)
         destination = folder / "missing_parent" if case == "refused" else files
         destination.mkdir(exist_ok=True)
         args = [humboldt, "run", path] + (["=" + case] if case else [])
@@ -282,6 +329,8 @@ def exercise(humboldt, folder, program, source, driver, cases, faults=False):
         if result.returncode or result.stdout != expected + b"ok":
             raise AssertionError(f"{program} {case} expected {expected + b'ok'!r}, got {result.stdout!r}\n"
                                  f"{result.stderr.decode(errors='replace')}")
+        if case == "saved" and (files / "settings/desk").read_bytes() != b"theme\0dark\0saver\x0015\0":
+            raise SystemExit("Wrong preference bytes on disk")
         print("PASS", program, case or "idle, redraw, wake, 256 key codes, repeat, buttons and wheel")
     if faults:
         for case, old, new, reason in FAULTS[program]:
@@ -301,7 +350,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("humboldt", type=Path, nargs="?",
                         default=os.environ.get("HUMBOLDT", ROOT.parent / "humboldt" / "humboldt"))
-    parser.add_argument("--faults", action="store_true", help="also require detection of ten deliberately broken copies")
+    parser.add_argument("--faults", action="store_true", help="also require detection of deliberately broken copies")
     args = parser.parse_args()
     h = args.humboldt.resolve()
     with tempfile.TemporaryDirectory() as tmp:
@@ -335,12 +384,10 @@ def main():
     if saver_start(s, 0) { stop("preview over a locked session") }""")
         exercise(h, folder, "screen", screen, driver, {"": b""}, args.faults)
         exercise(h, folder, "desk", desk, DESK, {
-            "full": b"", "refused": b"", "saved": b"",
+            "menu": b"", "cancel": b"", "full": b"", "refused": b"", "queued": b"DL" * 7 + b"D", "saved": b"",
             "idle unavailable": b"I", "idle pending": b"I", "idle live": b"ILB",
             "idle absent lock": b"ILB", "idle protected": b"IL",
         }, args.faults)
-        if (files / "settings/desk").read_bytes() != b"theme\0dark\0saver\x0015\0":
-            raise SystemExit("Wrong preference bytes on disk")
 
 
 if __name__ == "__main__":

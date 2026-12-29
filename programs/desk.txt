@@ -13,7 +13,7 @@ const D_SETS = 8        # settings: name, 0, value, 0, ...
 const D_LONG = 9        # how much of it is used
 const D_NOTEEND = 10    # when the message goes
 const D_BIRD = 11       # Taylor in the bar
-const D_CHOICE = 12     # the program chosen by keys
+const D_CHOICE = 12     # program index or a focused menu action (-4 .. -1)
 const D_NIGHT = 13
 const D_PICK = 14       # the window where a file is chosen, or nil
 const D_LOOK = 15       # what is in it: see lib/browse.txt
@@ -223,10 +223,19 @@ fn shortcut(s, k) {
     if k == 17 { return launch(s, "web", nil) }
     if k == 48 { return launch(s, "settings", "desktop") }
     if k == 38 {
-        v = "dark"
-        if s[D_NIGHT] { v = "light" }
-        if kind(save_setting(s, "theme", v)) == 1 { changed(s, "theme") } else { notify(s, "Could not save the theme.") }
+        if kind(switch_theme(s)) != 1 { notify(s, "Could not save the theme.") }
     }
+}
+
+# Two shortcuts can be queued before the display sends E_THEME. Invert the
+# last accepted choice, even when the picture still shows the earlier one.
+fn switch_theme(s) {
+    v = "dark"
+    last = get_(s, "theme")
+    if kind(last) == 2 and last == "dark" { v = "light" }
+    if kind(save_setting(s, "theme", v)) != 1 { return nil }
+    changed(s, "theme")
+    return 1
 }
 
 # ---- The programs in the list
@@ -1074,12 +1083,12 @@ fn below_tiles(s, g, n, about) {
     if (k + 56) / 112 != s[D_ROLL] { s[D_ROLL] = (k + 56) / 112 again(g) }
     fill(c, box(20, 526, 592, 1), tint(g, T_LINE))
     face(g, SANS | 13 << 8)
-    if n == 0 { centred(c, box(20, 80, 592, 60), join("No program fits to \"", line_text(s[D_FIND]), "\"."), tint(g, T_FAINT)) } else { flowing(g, box(24, 536, 360, 40), about, tint(g, T_FAINT) | 18 << 32) }
+    if n == 0 { centred(c, box(20, 80, 592, 60), "No programs found. Try a shorter name or search for a task.", tint(g, T_FAINT)) } else { flowing(g, box(24, 536, 360, 40), about, tint(g, T_FAINT) | 18 << 32) }
     face(g, SANS | 11 << 8)
     centred(c, box(404, 572, 208, 16), join("Tailorbird OS ", OS_VERSION, ", experimental"), tint(g, T_FAINT))
     face(g, SANS | 13 << 8)
-    if link(g, box(404, 538, 96, 34), "Restart") { how = 0 }
-    if link(g, box(508, 538, 104, 34), "Shut down") { how = 2 }
+    if menu_action(g, box(404, 538, 96, 34), "Restart", s[D_CHOICE] == -2) { how = 0 }
+    if menu_action(g, box(508, 538, 104, 34), "Shut down", s[D_CHOICE] == -1) { how = 2 }
     return how
 }
 # Which programs fit to what was typed, the best first: its name begins with it, a word of its name does, a word that says what it is, anything else
@@ -1109,24 +1118,40 @@ fn paint_menu(s) {
     g = s[D_MENU]
     c = g[G_C]
     clear(g)
+    search_ = box(20, 20, 592, 36)
+    i = s[D_CHOICE]
+    if pressed(g, search_) { i = 0 }
     if g[G_EVENT] == E_KEY {
-        n = g[G_KEY]
-        i = s[D_CHOICE]
-        if n == K_DOWN { i += 5 } if n == K_UP { i -= 5 }
-        if n == K_TAB or n == K_RIGHT { i += 1 } if n == K_LEFT { i -= 1 }
-        if g[G_CHAR] >= 32 or n == K_BACK { i = 0 }
-        s[D_CHOICE] = larger(i, 0)
-        if n == K_ESC { return menu_off(s) }
+        k = g[G_KEY]
+        if k == K_ESC { return menu_off(s) }
+        if g[G_CHAR] >= 32 or k == K_BACK { i = 0 }
+        if i >= 0 {
+            if k == K_DOWN { i += 5 } if k == K_UP { i -= 5 }
+            if k == K_RIGHT { i += 1 } if k == K_LEFT { i -= 1 }
+            i = larger(i, 0)
+        }
     }
+    g[G_FIELD] = s[D_FIND]
+    if i < 0 { g[G_FIELD] = 0 }
     face(g, SANS | 15 << 8)
-    go = field(g, box(20, 20, 592, 36), s[D_FIND], "Search programs")
+    go = field(g, search_, s[D_FIND], "Search programs")
     t = line_text(s[D_FIND])
+    order_ = in_order(s, t)
+    if key(g, K_TAB) or i < 0 and (key(g, K_LEFT) or key(g, K_RIGHT)) {
+        back_ = key(g, K_LEFT) or key(g, K_TAB) and g[G_KEYS] & SHIFT
+        i = menu_next(i, len(order_), first_action(), back_)
+        again(g)
+    }
+    if key(g, K_F1 + 5) {
+        if i < 0 { i = 0 } else { i = first_action() }
+        again(g)
+    }
+    s[D_CHOICE] = i
     if g[G_EVENT] == E_WHEEL { s[D_ROLL] = larger(0, s[D_ROLL] + g[G_BUTTON] - 128) }
-    if g[G_EVENT] == E_KEY { s[D_ROLL] = larger(smaller(s[D_ROLL], s[D_CHOICE] / 5), s[D_CHOICE] / 5 - 3) }
+    if g[G_EVENT] == E_KEY and i >= 0 { s[D_ROLL] = larger(smaller(s[D_ROLL], i / 5), i / 5 - 3) }
     n = 0
     about = ""
     start_ = nil
-    order_ = in_order(s, t)
     for j in 0 .. len(order_) {
         i = order_[j]
         l = app(s, i)
@@ -1322,4 +1347,30 @@ fn paint_card(s, g) {
     a = t[T_WITH]
     card_read(s)
     if how == 2 { launch(s, t[T_WHICH], a) }
+}
+
+fn menu_action(g, b, label_, active_) {
+    clicked_ = link(g, b, label_)
+    if active_ {
+        frame(g[G_C], inner(b, 1), tint(g, T_SEA))
+        if g[G_FOCUS] and (key(g, K_ENTER) or key(g, 156)) { return 1 }
+    }
+    return clicked_
+}
+# F6 jumps to the actions. Tab and Shift+Tab traverse the whole menu.
+# Only the signed-in user has Lock and Sign out. Never assign those
+# keystrokes to a power control if the account changes.
+fn first_action() {
+    account_ = ask(SCREEN | 20 << 8, -1, nil, nil)
+    if kind(account_) == 2 and len(account_) > 0 { return -4 }
+    return -2
+}
+fn menu_next(i, n, first, back_) {
+    if back_ {
+        if i == 0 { return -1 }
+        if i <= first { return larger(0, n - 1) }
+        return i - 1
+    }
+    if i >= n - 1 and i >= 0 { return first }
+    return i + 1
 }

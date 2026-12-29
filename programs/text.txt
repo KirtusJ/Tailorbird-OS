@@ -7,19 +7,20 @@ const S_FIND = 3        # what to look for
 const S_SEEKS = 4       # that line is shown
 const S_ASKS = 5        # it was changed: really close?
 const S_CHOICE = 6      # focused action in the unsaved changes prompt
+const S_PICK = 7        # a failed Save as changed which file we may write
+const CLOSE_ROW = 510   # room for all three choices side by side
 
 fn main(name) {
     g = ui("Mockingbird", 760, 540, 0)
     s = list(8)
-    d = ""
     s[S_NAME] = bytes(300)
     s[S_SAYS] = ""
-    if kind(name) == 2 {
-        d = read(name)
-        paste(s[S_NAME], 0, name)
-        if kind(d) == 0 { d = "" s[S_SAYS] = "This is a new file." }
+    s[S_PICK] = 0
+    d = read_note(s, name)
+    while kind(d) == 0 {
+        if not retry_read(g, s, name) { return 0 }
+        d = read_note(s, name)
     }
-    if len(d) > 100000000 { d = "" s[S_SAYS] = "This file is too large." s[S_NAME][0] = 0 }
     s[S_E] = editor(g, d)
     s[S_FIND] = line_of("", 100)
     s[S_SEEKS] = 0
@@ -37,6 +38,40 @@ fn main(name) {
             picture(g, s)
         }
         if s[S_ASKS] == 2 { return 0 }
+    }
+}
+# A failed read can mean a temporarily unavailable file. Only an unnamed
+# launch starts a new document. An existing zero-byte file still has a name.
+fn read_note(s, name) {
+    if kind(name) != 2 or len(name) == 0 { return "" }
+    d = read(name)
+    if kind(d) != 2 { s[S_SAYS] = "Could not read file." return nil }
+    if len(d) > 100000000 { s[S_SAYS] = "File is too large." return nil }
+    paste(s[S_NAME], 0, name)
+    s[S_SAYS] = ""
+    return d
+}
+fn retry_read(g, s, name) {
+    loop {
+        if not step(g, EVER) { return 0 }
+        clear(g)
+        c = g[G_C]
+        face(g, SANS | 14 << 8)
+        w = g[G_WIDE]
+        y = larger(4, (g[G_HIGH] - 118) / 2)
+        centred(c, box(0, y, w, 24), s[S_SAYS], tint(g, T_INK))
+        if g[G_HIGH] >= 118 {
+            centred(c, box(0, y + 27, w, 22), fitting(c, name, w - 16), tint(g, T_FAINT))
+            y += 38
+        }
+        y += 34
+        if main_button(g, box(w / 2 - 74, y, 70, 30), "Retry") or key(g, K_ENTER) or key(g, 156) {
+            g[G_ACTIVE] = 0
+            again(g)
+            return 1
+        }
+        if button(g, box(w / 2 + 4, y, 70, 30), "Close") or key(g, K_ESC) { return 0 }
+        show(g)
     }
 }
 fn path_(s) { n = s[S_NAME] return n[0 : find(n, 0, 0)] }
@@ -59,7 +94,10 @@ fn picture(g, s) {
     c = g[G_C]
     low = 0
     if s[S_SEEKS] or s[S_ASKS] { low = 48 }
-    if s[S_ASKS] and g[G_WIDE] < 640 { low = 76 if g[G_WIDE] < 490 { low = 152 } }
+    if s[S_ASKS] and g[G_WIDE] < CLOSE_ROW + 150 {
+        low = 76
+        if g[G_WIDE] < CLOSE_ROW { low = smaller(152, g[G_HIGH]) }
+    }
     editing(g, e, box(0, 50, g[G_WIDE], g[G_HIGH] - 50 - low))
     face(g, SANS | 14 << 8)
     fill(c, box(0, 0, g[G_WIDE], 44), tint(g, T_SHADE))
@@ -97,18 +135,28 @@ fn lower(g, s, r) {
     go = field(g, box(12, y - 1, 280, 32), s[S_FIND], "Find in this text")
     if button(g, box(300, y, 70, 30), "Next") or go { if not seek(s[S_E], line_text(s[S_FIND])) { s[S_SAYS] = "It is not in this text." } again(g) }
 }
+# Even at the minimum window height leave every action and focus ring visible.
+fn close_button_box(r, i, compact) {
+    y = by(r) + 37
+    if bw(r) < CLOSE_ROW {
+        if compact { y = by(r) + 4 }
+        h = smaller(30, (by(r) + bh(r) - y - 20) / 3)
+        return box(10, y + i * (h + 8), bw(r) - 20, h)
+    }
+    x = 10
+    if bh(r) == 48 { x = 160 y = by(r) + 9 }
+    w = smaller(160, (bw(r) - x - 26) / 3)
+    return box(x + (w + 8) * i, y, w, 30)
+}
 fn confirm_close(g, s, r) {
     if key(g, K_TAB) { s[S_CHOICE] = (s[S_CHOICE] + 1 + (g[G_KEYS] & SHIFT)) % 3 }
     c = g[G_C]
-    y = by(r) + 9
-    x = 160
-    if bh(r) > 48 { x = 10 y += 28 }
-    left(c, box(12, by(r) + 9, 10, 30), "Unsaved changes", tint(g, T_INK))
-    w = smaller(160, (bw(r) - x - 26) / 3)
+    compact = bw(r) < CLOSE_ROW and bh(r) < 120
+    if not compact { left(c, box(12, by(r) + 9, 10, 30), "Unsaved changes", tint(g, T_INK)) }
+    if bw(r) < 180 { face(g, SANS | 12 << 8) }
     action = -1
     for i in 0 .. 3 {
-        b = box(x + (w + 8) * i, y, w, 30)
-        if bh(r) == 152 { b = box(10, y + i * 38, bw(r) - 20, 30) }
+        b = close_button_box(r, i, compact)
         if i == 0 and main_button(g, b, "Save and close (Ctrl+S)") { action = i }
         if i == 1 and button(g, b, "Close without saving") { action = i }
         if i == 2 and button(g, b, "Keep editing (Esc)") { action = i }
@@ -130,14 +178,20 @@ fn confirm_close(g, s, r) {
 }
 fn save(g, s, other_) {
     n = path_(s)
-    if len(n) == 0 or other_ {
+    if len(n) == 0 or other_ or s[S_PICK] {
         n = ask(DESK | CHOOSE << 8, 1, n, nil)
-        if kind(n) == 0 { return 0 }
-        paste(s[S_NAME], 0, bytes(300))
-        paste(s[S_NAME], 0, n)
+        if kind(n) != 2 { return 0 }
+        # The chooser replaces our file grant before we know if the write
+        # will succeed. On failure ask again, keeping the original title.
+        s[S_PICK] = 1
     }
     e = s[S_E]
     if not is_saved(n, all_text(e)) { s[S_SAYS] = "It could not be saved." again(g) return 0 }
+    if s[S_PICK] {
+        paste(s[S_NAME], 0, bytes(300))
+        paste(s[S_NAME], 0, n)
+        s[S_PICK] = 0
+    }
     e[E_CHANGED] = 0
     s[S_SAYS] = "Saved."
     ask(DESK | HOLDS << 8, n, nil, nil)
