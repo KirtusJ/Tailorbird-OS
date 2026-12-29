@@ -226,96 +226,97 @@ fn one_place(g, s, l) {
 }
 fn at_rule(l) { at = 0 for i in 0 .. 3 { at = find(l, '|', at) + 1 } return smaller(at, len(l)) }
 
-# ---- Network. First the answer, then why, then what was looked at and how long ago. A sentence that nobody can check does not stand here
+# ---- Network. Adapter choice applies until the network service restarts.
 fn network(g, s) {
     c = g[G_C]
     a = ask(NET | STATE << 8, nil, nil, nil)
     k = standing_of(a)
     title(g, s, "Network")
-    b = place(s, s[S_W], 76)
+    if kind(a) != 2 or len(a) < 77 { say(g, s, standing_why(a)) return 0 }
+    mode = ask(NET | NET_MODE << 8, nil, nil, nil)
+    w = a[35]
+    b = place(s, s[S_W], 52)
     ground = tint(g, T_SHADE)
     pill(c, b, ground, 10)
     standing_mark(c, k, xy(bx(b) + 24, by(b) + 26), ground)
     face(g, BOLD | 18 << 8)
     left(c, box(bx(b) + 44, by(b) + 12, 10, 28), long_word(k), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
     t = standing_why(a)
     if len(t) == 0 {
-        t = "Websites and other computers on the internet can be reached."
-        if k == CONNECTING { t = "Looking for the internet. This takes a few seconds." }
+        t = "A network check succeeded. Individual sites may still be unavailable."
+        if k == CONNECTING { t = "Checking the address, router and internet connection." }
     }
-    face(g, SANS | 14 << 8)
-    y = flowing(g, box(bx(b) + 44, by(b) + 42, bw(b) - 60, 200), t, tint(g, T_INK) | 20 << 32)
-    s[S_Y] = larger(s[S_Y], y + 14)
-    if kind(a) != 2 { return 0 }
-    if len(a) < 77 { return 0 }
-    w = a[35]
-    if w == BY_SIGN { if main_button(g, place(s, 240, 36), "Open the sign-in page") { sign_in(a) } }
-    label(g, s, "Step by step")
-    say(g, s, "Each of these has to work for the next one. The first that does not is the one to look at.")
-    card_ = w != BY_CARD and w != BY_DRIVER
-    checked(g, s, card_, two("Network adapter", card_fact(a, w)))
-    up = card_ and (a[60] == 1 or a[60] == 2)
-    if card_ { checked(g, s, up, two("Cable", line_fact(a, up))) }
-    has_ = up and get4(a, 6) != 0
-    if up { checked(g, s, has_, two("Address", address_fact(a, has_))) }
-    n = get8(a, 44)
-    if has_ { checked(g, s, n >= 0 and w != BY_ROUTER, two("Router", heard_fact(n, join("The router (", address(a, 10), ")"), get4(a, 10)))) }
-    n = get8(a, 52)
-    if has_ { checked(g, s, k == CONNECTED, two("Internet", heard_fact(n, "A server on the internet", k == CONNECTED or n >= 0))) }
-    gap(s, 10)
-    if has_ {
-        label(g, s, "Details")
-        fact(g, s, "Name server (DNS)", address(a, 14))
-        fact(g, s, "Received", size_text(get8(a, 18)))
-        fact(g, s, "Sent", size_text(get8(a, 26)))
-        if card_ { fact(g, s, "Hardware address", hardware(a)) }
-        gap(s, 6)
+    said(g, s, t, tint(g, T_INK))
+    if kind(mode) == 1 {
+        label(g, s, "Adapter for this session")
+        face(g, SANS | 14 << 8)
+        selected = choice(g, place(s, s[S_W], 36), "Auto\0Ethernet\0USB\0Off\0", mode)
+        if selected >= 0 and selected != mode {
+            r = ask(NET | NET_MODE << 8, selected, nil, nil)
+            s[S_SAYS] = ""
+            if kind(r) != 1 or r != selected { s[S_SAYS] = "Could not switch adapters. Check the selected mode and try again." }
+            again(g)
+        }
+        if len(s[S_SAYS]) > 0 { said(g, s, s[S_SAYS], tint(g, T_CORAL)) }
+        say(g, s, "Auto prefers Ethernet and uses USB when the wired link is down. Switching networks interrupts active transfers.")
     }
-    say(g, s, "To know whether the internet can be reached, this system asks a name server for a name that does not exist, at most once a minute. Nothing about you is sent.")
+    if w == BY_SIGN or len(a) > 77 {
+        # Never open an address supplied by DHCP. A portal API is not its sign-in page.
+        say(g, s, "This network may need a sign-in. Open example.com over HTTP to check for a redirect. Verify the destination before signing in.")
+        if button(g, place(s, 224, 34), "Check for a sign-in page") { ask(DESK | LAUNCH << 8, "web", "http://example.com/", nil) }
+    }
+    gap(s, 4)
+    label(g, s, "Wi-Fi and phone tethering")
+    if get8(a, 65) != 0 { say(g, s, join("No driver for ", strange_card(a), ".")) }
+    say(g, s, network_help())
+    if w == BY_OFF { return 0 }
+    gap(s, 4)
+    label(g, s, "Connection details")
+    fact(g, s, "Adapter", path_name(a))
+    if w == BY_CARD or w == BY_DRIVER or w == BY_WIRED or w == BY_USB { return 0 }
+    fact(g, s, "Link", line_fact(a))
+    fact(g, s, "Hardware address", hardware(a))
+    if a[60] == 0 { return 0 }
+    fact(g, s, "Address", address(a, 6))
+    if get4(a, 6) != 0 {
+        fact(g, s, "Lease remaining", lease_left(get4(a, 73)))
+        fact(g, s, "Router", address(a, 10))
+        if get4(a, 10) != 0 { fact(g, s, "Last router reply", heard_fact(get8(a, 44))) }
+        fact(g, s, "DNS server", address(a, 14))
+        fact(g, s, "Last network check", heard_fact(get8(a, 52)))
+    }
+    fact(g, s, "Received in total", size_text(get8(a, 18)))
+    fact(g, s, "Sent in total", size_text(get8(a, 26)))
+    gap(s, 6)
+    say(g, s, "Tailorbird checks a random name under example.com through your DNS server. It retries more often if a check fails. A local reply can pass this check.")
 }
 fn long_word(k) {
-    if k == CONNECTED { return "Connected to the internet" }
-    if k == NO_INTERNET { return "Connected to the network, but not to the internet" }
+    if k == CONNECTED { return "Connected" }
+    if k == NO_INTERNET { return "No internet" }
     if k == CONNECTING { return "Connecting ..." }
     return "Not connected"
 }
-fn sign_in(a) { u = "http://example.com/" if len(a) > 77 { u = copied(a[77 : len(a)]) } ask(DESK | LAUNCH << 8, "web", u, nil) }
-fn checked(g, s, ok, w) {
-    c = g[G_C]
-    k = NOT_CONNECTED
-    if ok { k = CONNECTED }
-    face(g, SANS | 15 << 8)
-    y = s[S_Y]
-    standing_mark(c, k, xy(X + 8, y + 11), tint(g, T_PAPER))
-    left(c, box(X + 26, y, 10, 22), w[0], tint(g, T_INK))
-    s[S_Y] = flowing(g, box(X + 170, y, s[S_W] - 170, 200), w[1], tint(g, T_FAINT) | 22 << 32) + 6
-}
-fn card_fact(a, w) {
-    if w == BY_CARD { return "This computer has none that could be found." }
-    if w == BY_DRIVER { return join("There is ", strange_card(a), ", but this system cannot use it yet. A USB network adapter or a phone connected by USB can help.") }
-    return "Found, and working"
-}
 fn hardware(a) { o = "" for i in 0 .. 6 { o = join(o, hex_text(a[i], 2), ":") } return o[0 : 17] }
-fn line_fact(a, up) {
-    if not up { return "Nothing is plugged in, or the device at the other end is switched off." }
+fn line_fact(a) {
+    if a[60] == 0 { return "Disconnected" }
+    if a[60] == 3 { return "USB device detected" }
+    if a[60] == 2 { return "Adapter does not report link status" }
     n = get4(a, 61)
-    if n == 0 { return "Plugged in" }
-    return join("Plugged in, ", decimal(n), " Mbit/s")
+    if n == 0 { return "Link up" }
+    return join("Link up at ", decimal(n), " Mbit/s")
 }
-fn address_fact(a, ok) {
-    if not ok { return "The network has not given this computer an address." }
-    n = get4(a, 73) / 60 + 1
-    t = " minutes"
-    if n >= 120 { n = n / 60 t = " hours" }
-    return join(address(a, 6), ", valid for another ", decimal(n), t)
+fn lease_left(n) {
+    if n < 60 { return join(decimal(n), " s") }
+    if n < 3600 { return join(decimal(n / 60), " min") }
+    return join(decimal(n / 3600), " h ", decimal(n / 60 % 60), " min")
 }
-fn heard_fact(n, who, known) {
-    if not known { return "It has not answered yet." }
-    if n < 0 { return join(who, " has not answered.") }
+fn heard_fact(n) {
+    if n < 0 { return "No reply yet" }
     n = n / SECOND
-    if n < 2 { return join(who, " answered just now.") }
-    if n < 120 { return join(who, " answered ", decimal(n), " seconds ago.") }
-    return join(who, " answered ", decimal(n / 60), " minutes ago.")
+    if n < 2 { return "Just now" }
+    if n < 120 { return join(decimal(n), " seconds ago") }
+    return join(decimal(n / 60), " minutes ago")
 }
 fn address(a, i) {
     if get4(a, i) == 0 { return "none yet" }

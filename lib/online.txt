@@ -1,13 +1,13 @@
 # Is there a network? One of three answers, and never something in between. They come from what was heard, and not from what ought to be:
 #
-#    Connected       the line is up, there is an address, the router was heard, and so was somebody outside of this network
+#    Connected       the line is up, there is an address, recent router reply and evidence from DNS or off-network TCP
 #    No internet     the router was heard, and nobody behind it
 #    Not connected   no card, no line, no address, or a router that is silent
 #
 # "Connecting" is said for some seconds after a line came up, and then becomes one of those. `net` decides (standing), everybody else shows it.
 # It stands behind the 34 bytes of ask(NET | STATE << 8): 34 which of them, 35 why, 36 since when (nanoseconds ago), 44 when the router was
-# heard last, 52 when somebody outside was (both ago, or -1), 60 the line: 0 down, 1 up, 2 the card does not say, 61 its speed in millions of
-# bits a second, 65 a card nobody here knows, 73 seconds until the address has to be asked for again, 77 where to sign in, if the network said so
+# heard last, 52 when somebody outside was (both ago, or -1), 60 the line: 0 down, 1 up, 2 unknown carrier, 3 USB present, 61 its speed in millions of
+# bits a second, 65 a card nobody here knows, 73 seconds until the address has to be asked for again, 77 a marker if a portal API was advertised
 use words
 const CONNECTED = 1
 const NO_INTERNET = 2
@@ -25,6 +25,13 @@ const BY_SILENCE = 8    # who should know names is silent
 const BY_NOBODY = 9     # and here he says that he reaches nobody
 const BY_SIGN = 10      # it wants somebody to sign in first
 const BY_WALL = 11      # the firewall lets nobody ask
+const BY_OFF = 12
+const BY_USB = 13
+const BY_WIRED = 14
+const NET_AUTO = 0
+const NET_WIRED = 1
+const NET_USB = 2
+const NET_OFF = 3
 
 # a: what the network said. All of these take nil for "it does not answer"
 fn standing_of(a) { if kind(a) != 2 { return NOT_CONNECTED } if len(a) < 77 { return NOT_CONNECTED } return a[34] }
@@ -38,27 +45,54 @@ fn standing_word(a) {
 # Why, as a sentence. "" if there is nothing to say
 fn standing_why(a) {
     if kind(a) != 2 { return "The part of the system for the network does not answer." }
-    if len(a) < 77 { return "" }
+    if len(a) < 77 { return "Network status is unavailable. Try again in a moment." }
     k = a[35]
-    if k == BY_CARD { return "This computer has no network card." }
+    if k == BY_OFF { return "Networking is off. Choose an adapter to reconnect." }
+    if k == BY_USB { return "Waiting for a USB network adapter or a phone with USB tethering on." }
+    if k == BY_WIRED { return "No supported Ethernet adapter was found. Try USB instead." }
+    if k == BY_CARD { return "No supported network adapter was found." }
     if k == BY_DRIVER { return join3("There is ", strange_card(a), ", and this system has no driver for it.") }
     if k == BY_LINE { return "The cable is out, or the other end is off." }
-    if k == BY_ADDRESS { return "The cable is in, but nobody gives this computer an address." }
+    if k == BY_ADDRESS {
+        if a[60] == 3 { return "The USB device did not supply an address. Check tethering or the adapter cable." }
+        if a[60] == 2 { return "No address received. Check the cable and router." }
+        return "The cable is in, but nobody gives this computer an address."
+    }
     if k == BY_ROUTER { return "The router does not answer." }
     if k == BY_NO_WAY { return "This network has no router, so it leads nowhere else." }
     if k == BY_NO_NAMES { return "The router does not say who knows the names of other computers." }
     if k == BY_SILENCE { return "The router answers. Who should know the names of other computers does not." }
     if k == BY_NOBODY { return "The router answers, but it reaches nobody outside." }
-    if k == BY_SIGN { if len(a) > 77 { return join3("This network wants you to sign in first: ", a[77 : len(a)], "") } return "This network seems to want you to sign in first, on a page of its own." }
+    if k == BY_SIGN { if len(a) > 77 { return "This network advertises a sign-in service. Access may be limited." } return "This network seems to want you to sign in first, on a page of its own." }
     if k == BY_WALL { return "The firewall does not let this system ask whether anybody is outside." }
     return ""
 }
 fn strange_card(a) {
     v = get2(a, 65)
     n = "a network card"
-    if get4(a, 69) == 0x0280 { n = "a Wi-Fi card" }
+    # PCI class 0280 means Other network controller, not necessarily wireless.
+    if get4(a, 69) == 0x0280 { n = "a network controller (possibly Wi-Fi)" }
     m = ""
     if v == 0x8086 { m = " by Intel" } if v == 0x10ec { m = " by Realtek" } if v == 0x14c3 { m = " by MediaTek" } if v == 0x14e4 { m = " by Broadcom" }
     if v == 0x168c or v == 0x17cb { m = " by Qualcomm" } if v == 0x11ab or v == 0x1b4b { m = " by Marvell" } if v == 0x1af4 { m = " of an emulator" }
     return join4(n, m, join3(" (", hex_text(v, 4), ":"), join3(hex_text(get2(a, 67), 4), ")", ""))
+}
+
+# Hardware selection and reachability are different facts. USB may be a phone or an adapter.
+fn path_name(a) {
+    if kind(a) != 2 or len(a) < 77 { return "Unavailable" }
+    if a[35] == BY_OFF { return "Off" }
+    if a[60] == 3 { return "USB network" }
+    if a[60] == 1 or a[60] == 2 or a[35] == BY_LINE { return "Ethernet" }
+    return "None"
+}
+fn mode_name(mode) {
+    if mode == NET_AUTO { return "Auto" }
+    if mode == NET_WIRED { return "Ethernet" }
+    if mode == NET_USB { return "USB" }
+    if mode == NET_OFF { return "Off" }
+    return "Unavailable"
+}
+fn network_help() {
+    return "Direct Wi-Fi is unavailable. Connect a phone with a USB data cable and turn on USB tethering. Some phones use mobile data even on Wi-Fi. Charges may apply."
 }

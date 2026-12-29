@@ -65,7 +65,8 @@ v.do('set_link n0 off'); want('out again', 'Not connected', 1.5); n.gives = Fals
 v.do('set_link n0 off'); want('out again', 'Not connected', 1.5); n.base = '192.168.44.'; v.do('set_link n0 on'); want('another network behind the same cable', OK, 4)
 if not re.search(r'network address 192\.168\.44\.77', v.log()): bad.append('the old address stayed'); print('WRONG the old address stayed')
 v.do('set_link n0 off'); want('out again', 'Not connected', 1.5); n.lies = '192.168.44.1'; v.do('set_link n0 on'); want('every name leads to the network itself', r'No internet\. This network seems to want you to sign in', 6); steady('it stays like that', 'No internet', 5); n.lies = None; want('signed in', OK, 6)
-v.do('set_link n0 off'); want('out again', 'Not connected', 1.5); n.sign = b'https://sign.example/in'; v.do('set_link n0 on'); want('the network says where to sign in', r'No internet\. This network wants you to sign in first: https://sign\.example/in$', 6); n.sign = None
+v.do('set_link n0 off'); want('out again', 'Not connected', 1.5); n.sign = b'https://sign.example/in'; v.do('set_link n0 on'); want('advertising an API does not mean we are captive', OK, 6); n.sign = None
+if 'sign.example' in v.log(): bad.append('device-specific portal URI in log')
 v.do('set_link n0 off'); want('out again', 'Not connected', 1.5); n.way = False; v.do('set_link n0 on'); want('a network without a router', r'No internet\. This network has no router', 6); n.way = True
 v.do('set_link n0 off'); want('out again', 'Not connected', 1.5); n.lease = 60; v.do('set_link n0 on'); want('an address for a minute only', OK, 4); n.gives = False; want('nobody makes it longer', r'Not connected\. The cable is in, but nobody', 78, 50); n.gives = True; n.lease = 3600; want('and then somebody does', OK, 6)
 k = len(n.asked); time.sleep(30); print(f'{len(n.asked) - k} questions for names in 30 quiet seconds'); len(n.asked) - k > 1 and bad.append('too many questions')
