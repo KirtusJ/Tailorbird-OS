@@ -1,0 +1,20 @@
+# The fake UI records whether the picker was shown. It never opens a file.
+fn browser(folder) { return list(16) }
+fn browse(b, f) { return 1 }
+fn get_(s, k) { return "0" }
+fn line_set(n, t) { return 0 }
+fn ui(title, w, h, flags) { return list(32) }
+fn paint_pick(s, g) { put("shown ") }
+fn reply(m, v) { if kind(v) == 0 { put("declined ") } else { put("? ") } }
+fn main() {
+    for caller in 0 .. 2 {
+        for mode in 0 .. 3 {
+            m = bytes(80)
+            set8(m, 64, caller)
+            m[40] = 1
+            set8(m, 16, mode)
+            choose_file(list(64), m)
+        }
+    }
+    put("end")
+}

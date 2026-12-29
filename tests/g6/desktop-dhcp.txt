@@ -1,0 +1,33 @@
+use words
+# A fixed clock and a renewal ACK for the same test address and server on each run.
+# The address is already in use so no router or connection work is required.
+fn now() { return 10 }
+fn forget_router(s) {}
+fn over(s, c) {}
+fn dhcp_out(s, k) {}
+
+fn accepted(index) {
+    s = list(48)
+    s[N_MAC] = "ABCDEF"
+    s[N_DHCPID] = 42
+    s[N_SERVER] = 0xc0000201
+    s[N_IP] = 0xc0000211
+    s[N_DHCP] = 2
+    s[N_END] = 12345
+    d = bytes(256)
+    d[0] = 2
+    d[1] = 1
+    d[2] = 6
+    set4b(d, 4, 42)
+    set4b(d, 16, 0xc0000211)
+    paste(d, 28, "ABCDEF")
+    paste(d, 236, "\x63\x82\x53\x63\x35\x01\x05\x36\x04\xc0\x00\x02\x01\x33\x04\x00\x00\x0e\x10\xff")
+    if index > 0 { d[235 + index] = 0 }
+    dhcp_in(s, d)
+    if index == 0 { return s[N_DHCP] == 2 and s[N_END] == 10 + 3600 * SECOND }
+    return s[N_DHCP] == 2 and s[N_END] == 12345
+}
+fn main() {
+    put("valid ", decimal(accepted(0)), "\n")
+    for i in 1 .. 5 { put("byte", decimal(i), " ", decimal(accepted(i)), "\n") }
+}

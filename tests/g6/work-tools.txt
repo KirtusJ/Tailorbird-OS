@@ -1,0 +1,39 @@
+use words, json
+# Fixed service directory, no external process or I/O.
+fn still(m) { return 1 }
+fn fake_read(f) { if f == "/settings/partners" { return "sample|local" } return nil }
+fn reply(m, t) {
+    if kind(t) == 2 { if t == "that is no name of a tool" { put("name ") return 0 } }
+    put("? ")
+}
+fn question(s) { put("ask ") }
+fn partner(line, what, name, x) { put("call ") return 17 }
+fn now() { return 0 }
+fn journal(token, action, stall, line) { return token }
+fn refused(token, message) { put("full ") }
+fn main() {
+    s = list(7)
+    s[S_ROOMS] = list(ROOMS)
+    r = list(10)
+    r[R_STALL] = 1
+    r[R_KIND] = 1
+    r[R_MODEL] = ""
+    r[R_ALLOWED] = ""
+    s[S_ROOMS][0] = r
+    m = bytes(72)
+    set8(m, 64, 1)
+    may_use(s, m, "sample", "lookup {}")
+    s[S_ASK] = nil
+    may_use(s, m, "sample", "two\nlines {}")
+    s[S_ASK] = nil
+    may_use(s, m, "sample", "two\twords {}")
+    s[S_ASK] = nil
+    s[S_SEEN] = 100
+    s[S_RUNS] = list(8)
+    r[R_ALLOWED] = "use sample lookup\n"
+    for i in 1000 .. 1002 {
+        set8(m, 0, i)
+        may_use(s, m, "sample", "lookup {}")
+    }
+    put("end")
+}
