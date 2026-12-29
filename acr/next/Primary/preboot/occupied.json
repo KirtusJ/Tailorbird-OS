@@ -1,0 +1,93 @@
+{
+  "start": "2026-12-29T23:54:42.582355+00:00",
+  "stock": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "target": "gpt",
+  "success": true,
+  "lab_only": true,
+  "network_device": false,
+  "probe": {
+    "checks": [
+      "QMP confirmed all virtual disks are snapshots",
+      "UEFI handoff",
+      "virtual target detected",
+      "USB source visible",
+      "live desktop",
+      "installer open",
+      "exported stopped snapshot to fresh local file",
+      "exported stopped snapshot to fresh local file"
+    ],
+    "snapshot": true,
+    "network_device": false,
+    "ram_mib": 896,
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+    "source_attached": true,
+    "target_bytes": 201326592,
+    "qemu": {
+      "micro": 0,
+      "minor": 1,
+      "major": 11
+    },
+    "target_id": "0",
+    "writes": {
+      "arrive": {
+        "source": 10,
+        "target": 0
+      },
+      "ready": {
+        "source": 16,
+        "target": 0
+      },
+      "installer": {
+        "source": 18,
+        "target": 0
+      },
+      "refused": {
+        "source": 18,
+        "target": 0
+      }
+    },
+    "probe-desktop.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "1aebb5db3faaec6adf775f874bcd90c12a687e3d294e4c2c16ae4d67eff25130",
+      "bytes": 697879
+    },
+    "probe-choices.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "079d5dd3aeae7d5d908956a1a9741357d22fd4ab82b373238b057b80b08eaedc",
+      "bytes": 591846
+    },
+    "probe-result.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "079d5dd3aeae7d5d908956a1a9741357d22fd4ab82b373238b057b80b08eaedc",
+      "bytes": 591846
+    },
+    "export_sha256": "d4f1b69c14663792dfee6789f203fc067947551dc551e3f1173413a04c331c66",
+    "live_export_sha256": "5b97ad326f51790ab2b0f09de54ad067c3755d6ad6a9b982f3d13d658f982106",
+    "seconds": 148.913,
+    "qemu_exit": 0,
+    "base_images_unchanged": true
+  },
+  "guest_view_target_matches": true,
+  "target_sha256": "d4f1b69c14663792dfee6789f203fc067947551dc551e3f1173413a04c331c66",
+  "boot_file_equal": true,
+  "after_partitions": [
+    [
+      2048,
+      133119
+    ],
+    [
+      133120,
+      522239
+    ]
+  ],
+  "original_data_extent": [
+    133120,
+    198655
+  ],
+  "guest_view_usb_changed": true,
+  "end": "2026-12-29T23:57:14.268158+00:00"
+}

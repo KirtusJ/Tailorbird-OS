@@ -1,0 +1,61 @@
+{
+  "start": "2026-12-29T23:56:42.229162+00:00",
+  "success": true,
+  "prepared_sector": 391167,
+  "fixture_bytes": 201326592,
+  "late": {
+    "checks": [
+      "QMP confirmed all virtual disks are snapshots",
+      "UEFI handoff",
+      "virtual target detected",
+      "USB source visible",
+      "live desktop",
+      "installer open",
+      "test disk selected",
+      "late data refused"
+    ],
+    "snapshot": true,
+    "network_device": false,
+    "ram_mib": 896,
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+    "source_attached": true,
+    "target_bytes": 201326592,
+    "qemu": {
+      "micro": 0,
+      "minor": 1,
+      "major": 11
+    },
+    "writes": {
+      "preparation": {
+        "source": 0,
+        "target": 0
+      },
+      "before start": {
+        "source": 0,
+        "target": 0
+      },
+      "desktop": {
+        "source": 12,
+        "target": 0
+      },
+      "after refusal": {
+        "source": 14,
+        "target": 0
+      }
+    },
+    "host_prepared_bytes": 512,
+    "target_id": "0",
+    "late-refused.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "a3aa88a07acba892995f638d5df116558b12ece204405b2a5247fcdcf52d8994",
+      "bytes": 587291
+    },
+    "seconds": 20.196,
+    "qemu_exit": 0,
+    "base_images_unchanged": true
+  },
+  "candidate_writes_after_boot": 0,
+  "end": "2026-12-29T23:57:03.848518+00:00"
+}

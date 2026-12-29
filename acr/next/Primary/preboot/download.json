@@ -1,0 +1,13 @@
+{
+  "time": "2026-12-29T23:49:38.038860+00:00",
+  "branch": "8af82692479d54d6aa11be3a46fb4cc280439885",
+  "url": "https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso",
+  "expected": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "size": 101732352,
+  "matches_commit_blob": true,
+  "status": 200,
+  "final_host": "raw.githubusercontent.com",
+  "received": 101732352,
+  "sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "exact": true
+}
