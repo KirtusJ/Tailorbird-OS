@@ -26,8 +26,8 @@ Use **S** to cycle through **Off**, **1**, **5**, **10**, **15** and **30 minute
 | Situation | What to expect |
 | --- | --- |
 | Live session | The timer blanks the screen. Move the pointer, click or press a key to wake it. Anyone can do this. |
-| Signed in to an installed account | The timer locks your session. Use your password to return to your open windows. **Ctrl+Alt+L** locks immediately, including when the timer is Off. |
-| **P** or **Preview blank screen** | The preview blanks the screen in either session. It has no password prompt. Release any held keys and buttons before starting it. |
+| Signed in to an installed account | The timer locks your session. Use your password to return to your open windows. **Ctrl+Left Alt+L** locks immediately, including when the timer is Off. |
+| **P** or **Preview blank screen** | The preview blanks the screen in either session. The preview itself needs no password. The idle timer keeps running and can still lock an installed account. Release any held keys and buttons before starting it. |
 
 A blank screen leaves applications running. It does not suspend the computer or indicate that it is safe to close the lid and put a laptop in a bag.
 
@@ -37,7 +37,9 @@ In Settings, **Ctrl+Tab** and **Ctrl+Shift+Tab** change pages. On Desktop, **Tab
 
 Press **Super** to open the program menu. **F6** moves between the program list and the bottom row. Use **Left**, **Right**, **Tab** or **Shift+Tab** to reach an action. **Enter** activates it. **Esc** closes the menu.
 
-**Sign out restarts the computer.** Save your work first. Choose Sign out a second time to confirm. In Mockingbird's unsaved-changes prompt, **Esc** keeps the note open and cancels the pending exit. **Ctrl+S** saves and closes. Choose **Close without saving** only when you intend to discard the edits.
+**Sign out restarts the computer.** Save your work first. Choose Sign out a second time within 15 seconds to confirm. If an app remains open after three seconds, respond to its save prompt. **Choosing Sign out again during the 20-second warning can discard unsaved work.**
+
+In Mockingbird's unsaved-changes prompt, **Esc** keeps the note open and cancels the pending exit. **Ctrl+S** saves and closes. Choose **Close without saving** only when you intend to discard the edits.
 
 If a file cannot be read, Mockingbird offers **Retry** and **Close**. Reconnect the drive or restore the file before retrying. If Save as fails, the note keeps its original title and edits. Choose a writable destination when prompted again.
 
