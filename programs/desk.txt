@@ -792,6 +792,14 @@ fn keep_other(s, p, f) {
 }
 
 # ---- Keep network and storage reports independent.
+# Share a single literal slot across the two readers and their disk warnings.
+# 0..2 are process arguments and label. Pairs 3, 5, 7 and 9 describe states 2, 3, 5 and 6.
+data STATUS_TEXT = "network\0storage\0storage status\0Files cannot be saved\0The disk refused to save. You can still open your files. Copy the important ones to another disk.\0The disk was removed\0Reconnect the drive. For private files, restart to sign in again. Unsaved edits can be lost.\0Storage unknown\0Storage has not confirmed that files can be kept. Save a separate copy before leaving.\0Disk full\0Save elsewhere before closing your work.\0"
+fn status_text(i) {
+    at = 0
+    while i > 0 { at = find(STATUS_TEXT, 0, at) + 1 i -= 1 }
+    return STATUS_TEXT[at : find(STATUS_TEXT, 0, at)]
+}
 fn storage_is(s, b) {
     # Never erase a specific disk warning merely because the next report is late.
     if kind(b) != 1 or b < 0 or b > 6 { b = 5 }
@@ -804,14 +812,14 @@ fn watch_status(s) {
     if s[D_STATUS] == 0 or t - s[D_HEARD] > 5 * SECOND and t - s[D_STARTED] > 5 * SECOND {
         if s[D_STATUS] > 0 { host(5, 8, s[D_STATUS]) }
         s[D_STARTED] = t
-        s[D_STATUS] = begin("status", options("status", SYSTEM | TIMES | 1 << 8 + NET | 1 << 8 + DESK, 1 << 22, one("network")))
+        s[D_STATUS] = begin("status", options("status", SYSTEM | TIMES | 1 << 8 + NET | 1 << 8 + DESK, 1 << 22, one(status_text(0))))
     }
     # Invalidate stale good news, but let a slow file request finish before restarting the reader.
     if t - s[D_REPORT] > 5 * SECOND { storage_is(s, 5) }
     if s[D_STORAGE] == 0 or t - s[D_REPORT] > 30 * SECOND or s[D_STORAGE] < 0 and t - s[D_REPORT] > 5 * SECOND {
         if s[D_STORAGE] > 0 { host(5, 8, s[D_STORAGE]) }
         s[D_REPORT] = t
-        s[D_STORAGE] = begin("status", options("storage status", SYSTEM | TIMES | 1 << 8 + FILES | 1 << 8 + DESK, 1 << 22, one("storage")))
+        s[D_STORAGE] = begin("status", options(status_text(2), SYSTEM | TIMES | 1 << 8 + FILES | 1 << 8 + DESK, 1 << 22, one(status_text(1))))
     }
 }
 # Every change is said aloud, but for the time right after the start and for "Connecting"
@@ -846,10 +854,10 @@ fn paint_lost(s, g, right) {
     c = g[G_C]
     t = "Files will not be kept"
     why = "No disk with room for your files was found. Everything you save is gone when the computer is shut down."
-    if s[D_LASTS] == 2 { t = "Files cannot be saved" why = "The disk refused to save. You can still open your files. Copy the important ones to another disk." }
-    if s[D_LASTS] == 3 { t = "The disk was removed" why = "Reconnect the drive. For private files, restart to sign in again. Unsaved edits can be lost." }
-    if s[D_LASTS] == 5 { t = "Storage unknown" why = "Storage has not confirmed that files can be kept. Save a separate copy before leaving." }
-    if s[D_LASTS] == 6 { t = "Disk full" why = "Save elsewhere before closing your work." }
+    if s[D_LASTS] == 2 { t = status_text(3) why = status_text(4) }
+    if s[D_LASTS] == 3 { t = status_text(5) why = status_text(6) }
+    if s[D_LASTS] == 5 { t = status_text(7) why = status_text(8) }
+    if s[D_LASTS] == 6 { t = status_text(9) why = status_text(10) }
     if s[D_LASTS] == 4 { why = "Two disks hold Tailorbird, and it cannot tell which one it was started from. Shut down, take one out, and start again." }
     w = width(c, t) + 34
     b = box(right - w, 3, w, 26)
