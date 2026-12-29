@@ -80,6 +80,16 @@ class Site(Net):
         self.sites = self.dns_count = 0
         super().__init__()
 
+    def response(self, request):
+        """Body bytes and advertised length. A short body waits for a link change."""
+        if request.startswith(b'GET /partial HTTP/') and self.road == 'wire':
+            return b'old-path', 50000
+        if not request.startswith(b'GET /receipt HTTP/'):
+            raise ValueError('unexpected request')
+        self.sites += 1
+        body = f'{self.road}-{self.sites}'.encode()
+        return body, len(body)
+
     def dns(self, me, who, port, d):
         if not d[12:].startswith(b'\x04link\x04test\0'):
             return super().dns(me, who, port, d)
@@ -124,19 +134,15 @@ class Site(Net):
             self.stream.do_handshake()
             self.request += self.stream.read()
             if b'\r\n\r\n' in self.request:
-                if self.request.startswith(b'GET /partial HTTP/') and self.road == 'wire':
+                reply, length = self.response(self.request)
+                self.stream.write(b'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n'
+                                  b'Content-Length: ' + str(length).encode() + b'\r\n\r\n' + reply)
+                if len(reply) < length:
                     # The length promises more than we send. Wait for a TCP acknowledgement
                     # of this record before pulling the cable. Do not send FIN or close_notify.
-                    self.stream.write(b'HTTP/1.1 200 OK\r\nContent-Length: 50000\r\n\r\nold-path')
                     chunk = self.outgoing.read()
                     self.partial_end = (port, (self.seq + len(chunk)) & 0xffffffff)
                     return emit(24, chunk)
-                if not self.request.startswith(b'GET /receipt HTTP/'):
-                    raise ValueError('unexpected request')
-                self.sites += 1
-                reply = f'{self.road}-{self.sites}'.encode()
-                self.stream.write(b'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n'
-                                  b'Content-Length: ' + str(len(reply)).encode() + b'\r\n\r\n' + reply)
                 self.done = True
                 self.stream.unwrap()
         except ssl.SSLWantReadError:

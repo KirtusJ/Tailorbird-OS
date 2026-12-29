@@ -1,0 +1,14 @@
+1 roots, 126 bytes
+Local HTTPS ['index.json'] → []
+Seeded Tally through Shop and saved count 1
+Stopped VM after acknowledged 512-byte index prefix
+Local HTTPS ['index.json'] → []
+Cable dropped after acknowledged index prefix
+Local HTTPS ['index.json'] → ['index.json']
+List transaction 4096@73482240 4096@68263936 flush
+PASS staged old list, Convert complete, Tally 1 → 2
+PASS data only old list, Convert complete, Tally 1 → 2
+PASS record only old list, Convert complete, Tally 1 → 2
+PASS both before flush new list, Convert complete, Tally 1 → 2
+PASS through flush new list, Convert complete, Tally 1 → 2
+PASS confirmed new list, Convert complete, Tally 1 → 2

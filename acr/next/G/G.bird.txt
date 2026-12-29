@@ -1,0 +1,37 @@
+LATTICE/1
+37bfd5a2406a427fd8163b55f04f2e7f5595ccef17bee191272ba8b40368a742
+5
+review@4
+aligned
+Seed
+"Accept the fixture, hold the repository claim"
+"The guest observer owns the HTTPS check. The service owns the bundled installs. Run repository mode against the joined source to assess actual refresh, cache preservation and pull. Require a separate public-endpoint result and private installed profile checks. The current main still uses its built-in catalogue."
+3
+3
+2
+1
+disk@1
+aligned
+Seed
+"The installed list is the publication point"
+"Full replay matched the observed disk. Six offline restarts in each of two runs. Staged only, data only and name record only retained Tally alone and required offline retry. Both writes, through flush and full trace selected both apps. Convert opened. The previous count of 1 survived and Tally advanced to 2. Persistence selections overlap. These are VM results on the live shelf."
+0
+network@1
+aligned
+Seed
+"A retry needs an independent response"
+"QEMU 10.0.13 q35 TCG 448 MiB. A disposable observer fetched the 3747-byte store/index.json locally. Stopped a VM after acknowledgement of 512 bytes. Rebooted the disk, cut the cable during another short body, observed failure with zero returned bytes and retried successfully over USB. Expected index SHA-256 a548a7f1e11e29a8f26e0587ebab2851c2de4d232d9fdd464c7778fc6cb37ca1. No public service or real device."
+0
+plan@2
+aligned
+Seed
+"Stop at observable boundaries"
+"Require a partial response acknowledged over Ethernet, failed fetch with no usable body, full retry via USB and an exact index match. Boot again without networking. Interrupt a separate real Shop installation at the list publication boundary. Require the prior app, private test count and installed registry on a cold disk, followed by a successful retry. A test observer cannot establish repository integration in shipping Shop."
+1
+4
+basis@1
+aligned
+Seed
+"Single published starting point"
+"Issue 14 assigns Director G interrupted refresh, restart and recovery from c93619dda8752b6dc73356e0621f72eb861a9380 on director-g/next-recovery. Keep the published 2.0.0 image and all prior receipts unchanged. Scope is an engineering test on disposable disks."
+0
