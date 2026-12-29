@@ -63,12 +63,21 @@ given = []                                              # program, rights, who s
 desk = T['desk']; body = desk.F['rights_of']; base = desk.value(re.search(r'r = (.+)', body)[1])
 src = re.search(r'(?ms)^fn rights_of.*?^}', open('programs/desk.txt').read())[0]
 more = {w: desk.value(e) for w, e in re.findall(r'has\(words, "(\w+)"\) \{ r = r \| (.+?) \}', src)}; known = set(re.findall(r'has\([^"\n]*"(\w+)"\)', open('programs/desk.txt').read())) | {'system'}; bad = 0
+# Mirror the one built-in launch adjustment only if the code applying it
+# actually appears between rights_of and options in the launch function.
+launcher = re.search(r'(?ms)^fn launch\(.*?^}', open('programs/desk.txt').read())[0]
+installer_disk = re.search(
+    r'(?m)^    r = rights_of\(piece_of\(l, 3\)\)\n(?:    #.*\n)*'
+    r'    if name == "installer" \{ r = r \| (1 << 8 \+ DISK) x = none\(\) \}\n'
+    r'    o = options\(name, r,', launcher)
 for l in open('assets/apps.txt'):
     if l.startswith('#') or not l.strip(): continue
     n, _, _, w, _ = l.split('|'); r = base
     for x in w.split():
         r |= more.get(x, 0)
         if x not in known: bad += 1; print('WRONG', n, 'has the word', x, 'in assets/apps.txt, which the desk does not know')
+    if n == 'installer' and installer_disk:
+        r |= desk.value(installer_disk[1])
     given.append((n, r, 'desk'))
 for who, t in T.items():
     s = re.sub(r'(?m)(^|\s)#.*$', r'\1', open(FILE[who]).read())
