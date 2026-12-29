@@ -1,0 +1,104 @@
+# Tally. A private count with undo, based on Tailorbird's counter template.
+use os, gui, words, files
+const COUNT_NOW = 0
+const UNDO_TO = 1
+const LAST_READ = 2
+const NOTICE = 3
+const LIMIT = 999999999
+
+fn main() {
+    g = ui("Tally", 356, 314, FIXED)
+    s = list(4)
+    load_count(s)
+    while step(g, EVER) {
+        if g[G_EVENT] == E_FOCUS and g[G_FOCUS] { refresh(s) }
+        draw(g, s)
+    }
+}
+# Empty bytes mean a first start. A read error or malformed file must never
+# silently reset a saved count to zero. Check the directory if the read failed.
+fn current_file() {
+    d = read("count.txt")
+    if kind(d) == 2 {
+        if len(d) < 1 or len(d) > 10 { return nil }
+        n = number(d)
+        if n < 0 - LIMIT or n > LIMIT or decimal(n) != d { return nil }
+        return d
+    }
+    l = ask(FILES | LIST << 8, "", nil, nil)
+    if kind(l) != 2 { return nil }
+    at = 0
+    while at < len(l) {
+        if name_in(l, at) == "count.txt" { return nil }
+        at = after(l, at)
+    }
+    return ""
+}
+fn storage_note() {
+    b = ask(FILES | SPACE << 8, nil, nil, nil)
+    if kind(b) != 2 or len(b) < 17 { return "Storage status unknown." }
+    if b[16] == 0 or b[16] == 4 { return "Temporary count. Lost at restart." }
+    if b[16] != 1 { return "Storage unavailable. Check the drive." }
+    return "Space adds one. Down subtracts one."
+}
+fn load_count(s) {
+    s[LAST_READ] = current_file()
+    s[UNDO_TO] = nil
+    s[COUNT_NOW] = 0
+    if kind(s[LAST_READ]) == 0 { s[NOTICE] = "Cannot read the count. Check the drive." return 0 }
+    if len(s[LAST_READ]) > 0 { s[COUNT_NOW] = number(s[LAST_READ]) }
+    s[NOTICE] = storage_note()
+}
+fn refresh(s) {
+    d = current_file()
+    if kind(d) == 0 or kind(s[LAST_READ]) == 0 or d != s[LAST_READ] {
+        load_count(s)
+        return 0
+    }
+    return 1
+}
+fn change(s, n, undo) {
+    if n < 0 - LIMIT or n > LIMIT { s[NOTICE] = "Nine digits is the limit." return 0 }
+    if not refresh(s) {
+        if kind(s[LAST_READ]) == 2 { s[NOTICE] = "Count changed elsewhere. Try again." }
+        return 0
+    }
+    t = decimal(n)
+    if not is_saved("count.txt", t) { s[NOTICE] = "Count unchanged. Check free space." return 0 }
+    s[LAST_READ] = t
+    s[UNDO_TO] = s[COUNT_NOW]
+    if undo { s[UNDO_TO] = nil }
+    s[COUNT_NOW] = n
+    s[NOTICE] = storage_note()
+    return 1
+}
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    face(g, SANS | 14 << 8)
+    centred(c, box(12, 17, 332, 22), "Current count", tint(g, T_FAINT))
+    if kind(s[LAST_READ]) == 0 {
+        if button(g, box(98, 124, 160, 40), "Try again") { load_count(s) again(g) }
+    } else { controls(g, s) }
+    face(g, SANS | 14 << 8)
+    centred(c, box(8, 270, 340, 26), s[NOTICE], tint(g, T_FAINT))
+    show(g)
+}
+fn controls(g, s) {
+    n = s[COUNT_NOW]
+    t = decimal(n)
+    face(g, SERIF | 76 << 8)
+    if width(g[G_C], t) > 314 { face(g, SERIF | 50 << 8) }
+    centred(g[G_C], box(14, 37, 328, 100), t, tint(g, T_INK))
+    face(g, SANS | 16 << 8)
+    minus = button(g, box(22, 146, 102, 54), "Subtract 1")
+    plus = main_button(g, box(136, 146, 198, 54), "Add 1")
+    if g[G_EVENT] == E_KEY {
+        if g[G_CHAR] == '+' or g[G_CHAR] == ' ' or g[G_KEY] == K_UP { plus = 1 }
+        if g[G_CHAR] == '-' or g[G_KEY] == K_DOWN { minus = 1 }
+    }
+    face(g, SANS | 14 << 8)
+    if n != 0 and link(g, box(22, 212, 150, 36), "Reset to zero") { change(s, 0, 0) again(g) }
+    if kind(s[UNDO_TO]) == 1 and link(g, box(184, 212, 150, 36), "Undo") { change(s, s[UNDO_TO], 1) again(g) }
+    if plus or minus { change(s, n + plus - minus, 0) again(g) }
+}

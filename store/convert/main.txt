@@ -1,0 +1,111 @@
+# Convert. Based on Tailorbird's converter template.
+use os, gui, words
+# Each group has a common denominator. Factors are exact for the international
+# mile, avoirdupois pound, US liquid gallon (231 cubic inches) and imperial gallon.
+# 5,000 parts per metre, 1,600,000 per gram and 125,000,000 per litre.
+data UNITS = "0 metres 5000\n0 kilometres 5000000\n0 centimetres 50\n0 inches 127\n0 feet 1524\n0 yards 4572\n0 miles 8046720\n"
+    "1 grams 1600000\n1 kilograms 1600000000\n1 ounces 45359237\n1 pounds 725747792\n"
+    "2 litres 125000000\n2 millilitres 125000\n2 US_gallons 473176473\n2 imperial_gallons 568261250\n"
+    "3 Celsius 0\n3 Fahrenheit 0\n3 kelvin 0\n"
+fn main() {
+    g = ui("Convert", 456, 412, FIXED)
+    s = list(3)
+    s[0] = 0
+    s[1] = 0
+    s[2] = line_of("1", 18)
+    g[G_FIELD] = s[2]
+    s[2][L_FROM] = 0
+    while step(g, EVER) { draw(g, s) }
+}
+fn unit(i) { at = 0 while i > 0 { at = find(UNITS, '\n', at) + 1 i -= 1 } if at >= len(UNITS) { return nil } return UNITS[at : find(UNITS, '\n', at)] }
+fn first_of(sort) { i = 0 while unit(i)[0] - '0' != sort { i += 1 } return i }
+fn name_(u) { n = copied(u[2 : find(u, ' ', 2)]) for i in 0 .. len(n) { if n[i] == '_' { n[i] = ' ' } } return n }
+fn size_(u) { return number(u[find(u, ' ', 2) + 1 : len(u)]) }
+# Up to one million in either direction, with at most six decimal places.
+fn millionths(t) {
+    v = 0
+    digits = 0
+    behind = -1
+    minus = 0
+    for i in 0 .. len(t) {
+        if i == 0 and t[i] == '-' { minus = 1 continue }
+        if (t[i] == '.' or t[i] == ',') and behind < 0 { behind = 0 continue }
+        if t[i] < '0' or t[i] > '9' or behind == 6 { return nil }
+        digits += 1
+        v = v * 10 + t[i] - '0'
+        if behind >= 0 { behind += 1 }
+        if v > 1000000000000 { return nil }
+    }
+    if digits == 0 { return nil }
+    if behind < 0 { behind = 0 }
+    while behind < 6 { v = v * 10 behind += 1 }
+    if v > 1000000000000 { return nil }
+    if minus { return 0 - v }
+    return v
+}
+fn shown(v) {
+    m = ""
+    if v < 0 { m = "-" v = 0 - v }
+    n = 1000000 + v % 1000000
+    t = decimal(n)
+    e = 7
+    while e > 1 { if t[e - 1] != '0' { break } e -= 1 }
+    if e == 1 { return join(m, decimal(v / 1000000)) }
+    return join(m, decimal(v / 1000000), ".", t[1 : e])
+}
+# Round to the nearest millionth, ties away from zero.
+fn rounded(v, q) {
+    if v < 0 { return (v - q / 2) / q }
+    return (v + q / 2) / q
+}
+fn turned(v, a, b) {
+    if a == b { return v }
+    x = unit(a)
+    y = unit(b)
+    if x[0] == '3' {
+        if name_(x) == "Fahrenheit" { v = rounded((v - 32000000) * 5, 9) }
+        if name_(x) == "kelvin" { v -= 273150000 }
+        if name_(y) == "Fahrenheit" { return rounded(v * 9, 5) + 32000000 }
+        if name_(y) == "kelvin" { return v + 273150000 }
+        return v
+    }
+    # Scale the quotient and remainder separately. Both factors are at most
+    # 1,600,000,000, so the remainder product fits in a signed 64-bit integer.
+    p = size_(x)
+    q = size_(y)
+    return v / q * p + rounded((v % q) * p, q)
+}
+fn draw(g, s) {
+    clear(g)
+    c = g[G_C]
+    face(g, SANS | 14 << 8)
+    k = choice(g, box(16, 16, 424, 34), "Length\0Mass\0Volume\0Temperature\0", s[0])
+    if k >= 0 and k != s[0] { s[0] = k s[1] = first_of(k) again(g) }
+    field(g, box(16, 64, 190, 38), s[2], "Enter a number")
+    left(c, box(220, 64, 218, 38), name_(unit(s[1])), tint(g, T_INK))
+    v = millionths(line_text(s[2]))
+    y = 116
+    i = first_of(s[0])
+    go = -1
+    while kind(unit(i)) == 2 {
+        if unit(i)[0] - '0' != s[0] { break }
+        b = box(16, y, 424, 32)
+        if i == s[1] { pill(c, b, tint(g, T_CHOSEN), 7) } else { if hot(g, b) { pill(c, b, tint(g, T_SHADE), 7) } }
+        face(g, SANS | 14 << 8)
+        left(c, box(30, y, 160, 32), name_(unit(i)), tint(g, T_INK))
+        if kind(v) == 1 {
+            result = shown(turned(v, s[1], i))
+            face(g, BOLD | 15 << 8)
+            left(c, box(426 - width(c, result), y, 10, 32), result, tint(g, T_INK))
+        }
+        if clicked(g, b) { go = i }
+        y += 36
+        i += 1
+    }
+    face(g, SANS | 13 << 8)
+    hint = "Select the unit you are starting from. Results use up to 6 decimals."
+    if kind(v) != 1 { hint = "Enter a number up to 1,000,000 with at most 6 decimal places." }
+    centred(c, box(8, 374, 440, 24), hint, tint(g, T_FAINT))
+    show(g)
+    if go >= 0 { s[1] = go again(g) }
+}

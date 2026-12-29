@@ -1,64 +1,52 @@
-# The window "Shop". On the left everything there is, on the right the chosen one: what it is, what it may do, and the button that installs it.
-# What a program may do stands above that button, in full, so that a click on it is an answer to it. shop.txt does the work, also when this is closed.
-use os, gui, icon, desk, words, files, json, shop
-const S_ALL = 0         # list of packages, each a list
-const S_MANY = 1
-const S_NOW = 2         # which one is shown
-const S_FIND = 3
+# Shop. The service owns installation state. This window has no direct file or network access.
+use os, gui, icon, words, json, shop
+const S_ROWS = 0
+const S_COUNT = 1
+const S_FIND = 2
+const S_NOW = 3          # index in S_ROWS, or -1 when no app matches
 const S_ROLL = 4
-const S_HOW = 5         # what shop.txt says about its work
-const S_WAS = 6         # whether it worked when we looked last
-const S_ASK = 7         # 1: the question about uninstalling is shown
-const S_SAYS = 8
-const S_Y = 9
-const S_LONG = 10
-const S_ROLL2 = 11
-const S_PICS = 12       # their pictures, at the scale they were drawn for
+const S_HEIGHT = 5
+const S_ASK = 6          # 1 install, 2 remove, 3 permanently delete, 4 repair
+const S_NOTE = 7
+const S_BUSY = 8
+const S_STEP = 9
+const S_GENERATION = 10
+const S_WAITING = 11
+const S_STATUS = 12
+const S_QUERY = 13
+const S_LOGO = 14
+const S_SELECTED = 15    # the first visible result in the sidebar
+const S_NEXT = 16
 const P_NAME = 0
 const P_TITLE = 1
 const P_VERSION = 2
-const P_HAVE = 3        # the version that is installed, or ""
-const P_ABOUT = 4       # one line
-const P_MORE = 5        # what else there is to say
-const P_RIGHTS = 6
-const P_SIZE = 7
-const P_BY = 8
+const P_HAVE = 3
+const P_ABOUT = 4
+const P_MORE = 5
+const P_SIZE = 6
+const P_BY = 7
+const P_ICON = 8
 const P_LICENCE = 9
-const P_KIND = 10
-const P_ICON = 11
-const P_BEFORE = 12
-const SIDE = 300
+const BAR = 56
+const SIDE = 272
 
 fn main(name) {
     g = ui("Shop", 880, 600, 0)
-    s = list(13)
-    for i in 0 .. 13 { s[i] = 0 }
+    s = list(17)
+    for i in 0 .. 17 { s[i] = 0 }
+    s[S_NOW] = -1
     s[S_FIND] = line_of("", 60)
-    s[S_SAYS] = ""
-    s[S_PICS] = nil
-    news(s)
-    if kind(name) == 2 { for i in 0 .. s[S_MANY] { if s[S_ALL][i][P_NAME] == name { s[S_NOW] = i } } }
-    # a list from the network is looked for when the window opens. Without a network the one that is there counts
-    if not busy(s) { ask(SHOP | SHOP_DO << 8, "look", nil, nil) }
-    s[S_WAS] = 1
-    while step(g, now() + SECOND / (1 + 3 * s[S_WAS])) { work(s) paint(g, s) }
-}
-fn busy(s) {
-    h = ask(SHOP | SHOP_HOW << 8, nil, nil, nil)
-    if kind(h) != 2 { h = bytes(18) }
-    s[S_HOW] = copied(h)
-    t = h[16 : len(h)]
-    return find(t, '|', 0) > 0 and len(t) > 2
-}
-fn how_part(s, n) { return shop_field(s[S_HOW][16 : len(s[S_HOW])], n) }
-fn work(s) {
-    b = busy(s)
-    if s[S_WAS] and not b {
-        news(s)
-        s[S_SAYS] = copied(how_part(s, 2))
-        if s[S_SAYS] == "+" { s[S_SAYS] = "" }
+    g[G_FIELD] = s[S_FIND]
+    s[S_NOTE] = ""
+    s[S_QUERY] = ""
+    s[S_STEP] = ""
+    s[S_GENERATION] = -1
+    s[S_LOGO] = host(5, 12, "store.icon", 0)
+    catalog(s)
+    if kind(name) == 2 {
+        for i in 0 .. s[S_COUNT] { if s[S_ROWS][i][P_NAME] == name { s[S_NOW] = i } }
     }
-    s[S_WAS] = b
+    while step(g, s[S_NEXT]) { store_frame(g, s) }
 }
 fn text_in(e, n) {
     p = json_at(e, n)
@@ -67,250 +55,413 @@ fn text_in(e, n) {
     if kind(t) != 2 { return "" }
     return copied(t)
 }
-# Everything in the newest list, and what is installed but not in it any more
-fn news(s) {
-    was = ""
-    if kind(s[S_ALL]) == 3 and s[S_MANY] > 0 { was = s[S_ALL][s[S_NOW]][P_NAME] }
-    d = ask(SHOP | SHOP_INDEX << 8, nil, nil, nil)
-    if kind(d) != 2 { d = "{}" }
-    have = shop_installed()
-    l = list(200)
-    n = 0
-    while n < 150 {
-        e = json_at(d, join("packages.", decimal(n)))
-        if kind(e) != 2 { break }
-        l[n] = one_of(e, have)
-        n += 1
-    }
-    at = 0
-    while at < len(have) and n < 199 { e = find(have, '\n', at) if not is_among(l, n, shop_field(have[at : e], 0)) { l[n] = gone_one(have[at : e]) n += 1 } at = e + 1 }
-    s[S_ALL] = l
-    s[S_MANY] = n
-    s[S_NOW] = 0
-    s[S_PICS] = nil
-    for i in 0 .. n { if l[i][P_NAME] == was { s[S_NOW] = i } }
-}
-fn is_among(l, n, name) { for i in 0 .. n { if l[i][P_NAME] == name { return 1 } } return 0 }
-fn one_of(e, have) {
-    p = list(13)
+fn item(e) {
+    p = list(10)
     p[P_NAME] = text_in(e, "name")
     p[P_TITLE] = text_in(e, "title")
     p[P_VERSION] = text_in(e, "version")
+    p[P_HAVE] = ""
     p[P_ABOUT] = text_in(e, "about")
     p[P_MORE] = text_in(e, "more")
-    p[P_RIGHTS] = text_in(e, "rights")
     p[P_SIZE] = json_number(json_at(e, "size"), 0)
     p[P_BY] = text_in(e, "by")
+    p[P_ICON] = host(5, 12, join("store/", p[P_NAME], "/app.icon"), 0)
     p[P_LICENCE] = text_in(e, "licence")
-    p[P_KIND] = text_in(e, "kind")
-    p[P_ICON] = text_in(e, "picture")
-    is_had(p, shop_line(have, p[P_NAME]))
     return p
 }
-fn is_had(p, l) {
-    p[P_HAVE] = ""
-    p[P_BEFORE] = ""
-    if kind(l) != 2 { return 0 }
-    p[P_HAVE] = copied(shop_field(l, 1))
-    b = read(join("/packages/", p[P_NAME], "/before"))
-    if kind(b) == 2 { if kind(read(join(shop_folder(p[P_NAME], shop_field(b, 1)), "/sum"))) == 2 { p[P_BEFORE] = copied(shop_field(b, 1)) } }
+fn catalog(s) {
+    d = ask(SHOP | SHOP_INDEX << 8, nil, nil, nil)
+    s[S_ROWS] = list(150)
+    s[S_COUNT] = 0
+    s[S_NOW] = -1
+    if kind(d) != 2 { return 0 }
+    for i in 0 .. 150 {
+        e = json_at(d, join("packages.", decimal(i)))
+        if kind(e) != 2 { break }
+        if text_in(e, "kind") != "app" or text_in(e, "rights") != "own" { continue }
+        s[S_ROWS][s[S_COUNT]] = item(e)
+        s[S_COUNT] = s[S_COUNT] + 1
+    }
+    s[S_NOW] = next_match(s, -1, 1)
 }
-fn gone_one(l) {
-    p = list(13)
-    p[P_NAME] = copied(shop_field(l, 0))
-    p[P_TITLE] = copied(shop_field(l, 2))
-    p[P_VERSION] = copied(shop_field(l, 1))
-    p[P_KIND] = copied(shop_field(l, 3))
-    p[P_ABOUT] = copied(shop_field(l, 4))
-    p[P_MORE] = "This program is not in the shop any more. The installed one goes on working, but there will be no new versions."
-    p[P_RIGHTS] = copied(shop_field(l, 5))
-    p[P_SIZE] = 0
-    p[P_BY] = ""
-    p[P_LICENCE] = ""
-    p[P_ICON] = ""
-    is_had(p, l)
-    return p
+fn refresh(s) {
+    l = ask(SHOP | SHOP_LISTED << 8, nil, nil, nil)
+    s[S_STATUS] = kind(l) == 2
+    if not s[S_STATUS] { s[S_ASK] = 0 return 0 }
+    for i in 0 .. s[S_COUNT] {
+        p = s[S_ROWS][i]
+        old = p[P_HAVE]
+        row = shop_line(l, p[P_NAME])
+        p[P_HAVE] = ""
+        if kind(row) == 2 { p[P_HAVE] = copied(shop_field(row, 1)) }
+        if old != p[P_HAVE] and i == s[S_NOW] { s[S_ASK] = 0 }
+    }
 }
-
-# ---- The window
-fn paint(g, s) {
+# A terminal operation can begin and finish between two frames. Look at the
+# completion number too. A dialog must never follow a changed installation.
+fn poll(s) {
+    h = ask(SHOP | SHOP_HOW << 8, nil, nil, nil)
+    if kind(h) != 2 or len(h) < 19 {
+        s[S_STATUS] = 0
+        s[S_BUSY] = 0
+        s[S_ASK] = 0
+        s[S_WAITING] = 0
+        return 0
+    }
+    t = h[16 : len(h)]
+    s[S_BUSY] = len(shop_field(t, 0)) > 0
+    s[S_STEP] = copied(shop_field(t, 1))
+    if s[S_BUSY] { s[S_ASK] = 0 }
+    stamp = number(shop_field(t, 3))
+    if stamp != s[S_GENERATION] or not s[S_STATUS] {
+        if s[S_COUNT] == 0 { catalog(s) }
+        if s[S_GENERATION] >= 0 { s[S_ASK] = 0 s[S_NOTE] = "" }
+        refresh(s)
+        s[S_GENERATION] = stamp
+    }
+    if s[S_WAITING] and (stamp >= s[S_WAITING] or not s[S_BUSY]) {
+        s[S_NOTE] = copied(shop_field(t, 2))
+        if stamp != s[S_WAITING] or len(s[S_NOTE]) == 0 { s[S_NOTE] = "Shop could not confirm the result. Refresh before retrying." }
+        s[S_WAITING] = 0
+    }
+}
+fn act(s, w) {
+    p = s[S_ROWS][s[S_NOW]]
+    s[S_ASK] = 0
+    s[S_NOTE] = ""
+    if w == "open" {
+        r = ask(SHOP | SHOP_RUN << 8, p[P_NAME], nil, nil)
+    } else {
+        r = ask(SHOP | SHOP_DO << 8, join(w, " ", p[P_NAME]), nil, nil)
+    }
+    if kind(r) == 2 { s[S_NOTE] = copied(r) return 0 }
+    if kind(r) != 1 or r < 1 { s[S_NOTE] = "Shop could not start that action. Refresh and try again." return 0 }
+    if w == "open" { s[S_NOTE] = join("+Opening ", p[P_TITLE], ".") return 0 }
+    s[S_WAITING] = r
+    s[S_BUSY] = 1
+    s[S_STEP] = "Checking app files..."
+    s[S_NEXT] = 0
+}
+fn store_frame(g, s) {
+    if now() >= s[S_NEXT] or g[G_EVENT] == E_FOCUS {
+        poll(s)
+        s[S_NEXT] = now() + SECOND / (1 + 4 * s[S_BUSY])
+    }
     clear(g)
-    c = g[G_C]
-    if s[S_MANY] > 0 { one_page(g, s, s[S_ALL][s[S_NOW]]) }
-    fill(c, box(0, 0, SIDE, g[G_HIGH]), tint(g, T_SHADE))
-    fill(c, box(SIDE, 0, 1, g[G_HIGH]), tint(g, T_LINE))
-    side(g, s)
-    foot(g, s)
-    if s[S_ASK] { question(g, s, s[S_ALL][s[S_NOW]]) }
+    if g[G_WIDE] < 300 or g[G_HIGH] < 265 {
+        face(g, SANS | 14 << 8)
+        flowing(g, inner(g[G_C][C_SIZE], 12), "Enlarge this window to use Shop.", tint(g, T_INK) | 20 << 32)
+        return show(g)
+    }
+    # No event is ever dispatched to both a confirmation and its background.
+    if s[S_ASK] {
+        kind_ = g[G_EVENT]
+        g[G_EVENT] = 0
+        content(g, s)
+        g[G_EVENT] = kind_
+        confirm(g, s, s[S_ROWS][s[S_NOW]])
+    } else { content(g, s) }
     show(g)
 }
-fn side(g, s) {
-    c = g[G_C]
-    face(g, SANS | 15 << 8)
-    if field(g, box(12, 12, SIDE - 24, 34), s[S_FIND], "Search the shop") { again(g) }
-    w = trim(line_text(s[S_FIND]))
-    r = box(8, 56, SIDE - 16, g[G_HIGH] - 56 - 56)
-    s[S_ROLL] = scroll(g, r, larger(0, s[S_ROLL] + wheel(g, r) * 40), s[S_LONG] | bh(r) << 32)
-    c[C_CLIP] = r
-    y = part_(g, s, w, by(r) - s[S_ROLL] & 0xffffffff)
-    y = part_(g, s, w, y & 0xffffffff | 1 << 32)
-    s[S_LONG] = y + s[S_ROLL] - by(r)
-    c[C_CLIP] = c[C_SIZE]
-    if s[S_LONG] == 0 { face(g, SANS | 14 << 8) flowing(g, box(18, 70, SIDE - 40, 100), join("Nothing in the shop fits to \"", w, "\"."), tint(g, T_FAINT) | 20 << 32) }
+fn matches(s, i) {
+    p = s[S_ROWS][i]
+    if len(s[S_QUERY]) == 0 { return 1 }
+    return where_is(join(p[P_TITLE], " ", p[P_ABOUT], " ", p[P_NAME]), s[S_QUERY], 0, 1) >= 0
 }
-# The installed ones, or with 1 << 32 in y the others. Where the next thing goes
-fn part_(g, s, w, y) {
-    other = y >> 32 & 1
-    y = sar(y << 32, 32)
-    t = "Installed"
-    if other { t = "To install" }
-    first = 1
-    for i in 0 .. s[S_MANY] {
-        p = s[S_ALL][i]
-        if (len(p[P_HAVE]) > 0) == other { continue }
-        if len(w) > 0 { if where_is(join(p[P_TITLE], " ", p[P_ABOUT], " ", p[P_NAME]), w, 0, 1) < 0 { continue } }
-        if first { face(g, BOLD | 13 << 8) left(g[G_C], box(16, y, 10, 28), t, tint(g, T_FAINT)) y += 30 first = 0 }
-        row(g, s, i, box(8, y, SIDE - 28, 58))
-        y += 60
+fn next_match(s, i, step_) {
+    for n in 0 .. s[S_COUNT] {
+        i = (i + step_ + s[S_COUNT]) % s[S_COUNT]
+        if matches(s, i) { return i }
     }
-    return y
+    return -1
+}
+fn select_(s, i) {
+    if s[S_NOW] == i { return 0 }
+    s[S_NOW] = i
+    s[S_ROLL] = 0
+    s[S_NOTE] = ""
+}
+fn available(s) { return s[S_STATUS] and not s[S_BUSY] and s[S_NOW] >= 0 }
+fn primary(s, p) {
+    if len(p[P_HAVE]) > 0 { return act(s, "open") }
+    s[S_ASK] = 1
+}
+fn content(g, s) {
+    compact = g[G_WIDE] < 680 or g[G_HIGH] < 400
+    if compact { top(g, s) } else { sidebar(g, s) }
+    if s[S_NOW] < 0 { empty_(g, s, compact) }
+    else { page(g, s, compact) }
+    foot(g, s)
+}
+fn search_(g, s, b) {
+    face(g, SANS | 15 << 8)
+    if key(g, K_ESC) { line_set(s[S_FIND], "") }
+    if chord(g, 'f') { g[G_FIELD] = s[S_FIND] s[S_FIND][L_FROM] = 0 s[S_FIND][L_AT] = s[S_FIND][L_LONG] }
+    go = field(g, b, s[S_FIND], "Search apps")
+    w = trim(line_text(s[S_FIND]))
+    if w != s[S_QUERY] {
+        s[S_QUERY] = copied(w)
+        s[S_SELECTED] = 0
+        select_(s, next_match(s, -1, 1))
+    }
+    if key(g, K_UP) { select_(s, next_match(s, s[S_NOW], -1)) }
+    if key(g, K_DOWN) { select_(s, next_match(s, s[S_NOW], 1)) }
+    if not available(s) { return 0 }
+    p = s[S_ROWS][s[S_NOW]]
+    if go { primary(s, p) again(g) }
+    if len(p[P_HAVE]) > 0 {
+        if chord(g, 'r') { s[S_ASK] = 4 again(g) }
+        if chord(g, 'd') { s[S_ASK] = 2 again(g) }
+    }
+}
+fn top(g, s) {
+    fill(g[G_C], box(0, 0, g[G_WIDE], BAR), tint(g, T_SHADE))
+    search_(g, s, box(12, 10, g[G_WIDE] - 136, 36))
+    if button(g, box(g[G_WIDE] - 112, 10, 46, 36), "<") { select_(s, next_match(s, s[S_NOW], -1)) }
+    if button(g, box(g[G_WIDE] - 58, 10, 46, 36), ">") { select_(s, next_match(s, s[S_NOW], 1)) }
+}
+fn sidebar(g, s) {
+    c = g[G_C]
+    fill(c, box(0, 0, SIDE, g[G_HIGH] - BAR), tint(g, T_SHADE))
+    fill(c, box(SIDE, 0, 1, g[G_HIGH] - BAR), tint(g, T_LINE))
+    if kind(s[S_LOGO]) == 2 { icon(c, s[S_LOGO], box(14, 14, 50, 50)) }
+    face(g, SERIF | 26 << 8)
+    left(c, box(74, 18, 10, 38), "Shop", tint(g, T_INK))
+    search_(g, s, box(18, 80, SIDE - 36, 36))
+    face(g, BOLD | 13 << 8)
+    left(c, box(20, 130, 10, 24), "Included with Tailorbird OS", tint(g, T_FAINT))
+    n = 0
+    active = 0
+    for i in 0 .. s[S_COUNT] { if matches(s, i) { if i == s[S_NOW] { active = n } n += 1 } }
+    shown = larger(1, (g[G_HIGH] - BAR - 164) / 62)
+    if g[G_EVENT] == E_KEY {
+        s[S_SELECTED] = smaller(s[S_SELECTED], active)
+        s[S_SELECTED] = larger(s[S_SELECTED], active - shown + 1)
+    }
+    b = box(10, 160, SIDE - 18, shown * 62)
+    s[S_SELECTED] = larger(0, smaller(n - shown, s[S_SELECTED] + wheel(g, b)))
+    row_ = 0
+    for i in 0 .. s[S_COUNT] {
+        if not matches(s, i) { continue }
+        j = row_ - s[S_SELECTED]
+        if j >= 0 and j < shown { row(g, s, i, box(10, 160 + j * 62, SIDE - 20, 58)) }
+        row_ += 1
+    }
+    if n == 0 { face(g, SANS | 14 << 8) left(c, box(20, 164, 10, 24), "No matching apps", tint(g, T_FAINT)) }
 }
 fn row(g, s, i, b) {
     c = g[G_C]
-    p = s[S_ALL][i]
-    if i == s[S_NOW] { pill(c, b, tint(g, T_CHOSEN), 8) } else if hot(g, b) { pill(c, b, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 8) }
-    if clicked(g, b) and s[S_ASK] == 0 { s[S_NOW] = i s[S_ROLL2] = 0 again(g) }
-    draw_icon(g, s, i, box(bx(b) + 8, by(b) + 7, 44, 44))
-    row_text(g, p, b)
-}
-fn row_text(g, p, b) {
-    c = g[G_C]
-    face(g, SANS | 15 << 8)
-    left(c, box(bx(b) + 62, by(b) + 7, 10, 22), fitting(c, p[P_TITLE], bw(b) - 72), tint(g, T_INK))
+    p = s[S_ROWS][i]
+    h = hot(g, b)
+    if clicked(g, b) { select_(s, i) again(g) }
+    if i == s[S_NOW] { pill(c, b, tint(g, T_CHOSEN), 9) }
+    else if h { pill(c, b, mix(tint(g, T_SHADE), tint(g, T_INK), 16), 9) }
+    if kind(p[P_ICON]) == 2 { icon(c, p[P_ICON], box(20, by(b) + 7, 44, 44)) }
+    face(g, BOLD | 15 << 8)
+    left(c, box(75, by(b) + 7, 10, 22), fitting(c, p[P_TITLE], SIDE - 100), tint(g, T_INK))
     face(g, SANS | 13 << 8)
-    t = p[P_ABOUT]
-    if len(p[P_HAVE]) > 0 { t = join("Version ", p[P_HAVE]) if p[P_HAVE] != p[P_VERSION] { t = "There is a newer version" } }
-    left(c, box(bx(b) + 62, by(b) + 30, 10, 20), t[0 : letters_that_fit(c, t, bw(b) - 70)], tint(g, T_FAINT))
-}
-# as many whole words as there is room for
-fn letters_that_fit(c, t, n) {
-    k = 0
-    at = 0
-    while at < len(t) { e = find(t, ' ', at) if width(c, t[0 : e]) > n { break } k = e at = e + 1 }
-    return k
-}
-fn draw_icon(g, s, i, b) {
-    d = s[S_ALL][i][P_ICON]
-    if len(d) == 0 { d = host(5, 12, "program.icon", 0) }
-    if kind(d) == 2 { icon(g[G_C], d, b) }
+    t = "Available offline"
+    if len(p[P_HAVE]) > 0 { t = join("Installed   ", p[P_HAVE]) }
+    if not s[S_STATUS] { t = "Status unavailable" }
+    left(c, box(75, by(b) + 29, 10, 20), t, tint(g, T_FAINT))
 }
 
-# ---- One of them
-fn para(g, s, t, k) { s[S_Y] = flowing(g, box(SIDE + 28, s[S_Y], smaller(560, g[G_WIDE] - SIDE - 56), 4000), t, k | 21 << 32) + 8 }
-fn head_(g, s, t) { face(g, BOLD | 15 << 8) left(g[G_C], box(SIDE + 28, s[S_Y], 10, 22), t, tint(g, T_INK)) face(g, SANS | 14 << 8) s[S_Y] = s[S_Y] + 26 }
-fn one_page(g, s, p) {
+fn pane(g, compact) {
+    if compact { return box(0, BAR, g[G_WIDE], g[G_HIGH] - 2 * BAR) }
+    return box(SIDE + 1, 0, g[G_WIDE] - SIDE - 1, g[G_HIGH] - BAR)
+}
+fn empty_(g, s, compact) {
+    r = pane(g, compact)
+    face(g, BOLD | 18 << 8)
+    t = "No apps match this search"
+    if s[S_COUNT] == 0 { t = "No catalog available" }
+    centred(g[G_C], box(bx(r), by(r) + 34, bw(r), 30), t, tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    if s[S_COUNT] > 0 {
+        if button(g, box(bx(r) + (bw(r) - 146) / 2, by(r) + 78, 146, 36), "Clear search") {
+            line_set(s[S_FIND], "")
+            again(g)
+        }
+    }
+}
+fn page(g, s, compact) {
     c = g[G_C]
-    r = box(SIDE + 1, 0, g[G_WIDE] - SIDE - 1, g[G_HIGH] - 56)
-    s[S_ROLL2] = scroll(g, r, larger(0, s[S_ROLL2] + wheel(g, r) * 48), s[S_Y] | bh(r) << 32)
+    r = pane(g, compact)
+    k = wheel(g, r) * 44
+    if key(g, K_PAGEUP) { k = 0 - bh(r) + 40 }
+    if key(g, K_PAGEDOWN) { k = bh(r) - 40 }
+    s[S_ROLL] = scroll(g, r, larger(0, s[S_ROLL] + k), s[S_HEIGHT] | bh(r) << 32)
     c[C_CLIP] = r
-    y = 24 - s[S_ROLL2]
-    draw_icon(g, s, s[S_NOW], box(SIDE + 28, y, 72, 72))
-    face(g, SERIF | 26 << 8)
-    text(c, xy(SIDE + 118, y + 30), fitting(c, p[P_TITLE], g[G_WIDE] - SIDE - 140), tint(g, T_SEA))
-    face(g, SANS | 14 << 8)
-    s[S_Y] = flowing(g, box(SIDE + 118, y + 42, smaller(470, g[G_WIDE] - SIDE - 146), 80), p[P_ABOUT], tint(g, T_INK) | 20 << 32)
-    s[S_Y] = larger(s[S_Y] + 16, y + 92)
-    if len(p[P_MORE]) > 0 { para(g, s, p[P_MORE], tint(g, T_INK)) s[S_Y] = s[S_Y] + 6 }
-    head_(g, s, "What this program can do on your computer")
-    may(g, s, p)
-    s[S_Y] = s[S_Y] + 8
-    buttons(g, s, p)
-    head_(g, s, "Details")
-    line_(g, s, "Newest version", p[P_VERSION])
-    if len(p[P_HAVE]) > 0 { line_(g, s, "Installed version", p[P_HAVE]) }
-    if p[P_SIZE] > 0 { line_(g, s, "Download", size_text(p[P_SIZE])) }
-    if len(p[P_BY]) > 0 { line_(g, s, "Made by", p[P_BY]) }
-    if len(p[P_LICENCE]) > 0 { line_(g, s, "Licence", p[P_LICENCE]) }
-    if p[P_KIND] == "command" { line_(g, s, "How to start it", join("Open the Terminal and type: ", p[P_NAME])) } else { line_(g, s, "How to start it", "From the list of programs (Tailorbird, at the top left)") }
-    s[S_Y] = s[S_Y] + s[S_ROLL2] + 20
+    pad = smaller(28, bw(r) / 17)
+    w = smaller(680, bw(r) - 2 * pad)
+    x = bx(r) + (bw(r) - w) / 2
+    b = box(x, by(r) + pad - s[S_ROLL], w, 2000)
+    p = s[S_ROWS][s[S_NOW]]
+    y = identity(g, p, b)
+    # Button hit tests use the same clip as the details. A click in the
+    # footer or search box can never activate a scrolled-away action.
+    event = g[G_EVENT]
+    if not within(r, g[G_X], g[G_Y]) { g[G_EVENT] = 0 }
+    actions(g, s, p, box(x, y, w, 38))
+    g[G_EVENT] = event
+    y = info(g, p, box(x, y + 56, w, 2000))
+    s[S_HEIGHT] = y - by(r) + s[S_ROLL] + 10
     c[C_CLIP] = c[C_SIZE]
+    if s[S_ROLL] > larger(0, s[S_HEIGHT] - bh(r)) { again(g) }
 }
-fn line_(g, s, a, b) {
-    face(g, SANS | 14 << 8)
-    left(g[G_C], box(SIDE + 28, s[S_Y], 10, 21), a, tint(g, T_FAINT))
-    s[S_Y] = flowing(g, box(SIDE + 170, s[S_Y], smaller(420, g[G_WIDE] - SIDE - 198), 100), b, tint(g, T_INK) | 21 << 32) + 3
-}
-# In the words of somebody who does not know what a right is
-fn may(g, s, p) {
-    r = p[P_RIGHTS]
-    if shop_has(r, "files") { bullet(g, s, "Open, change and delete all your files", 1) } else { bullet(g, s, "Save files in a folder of its own. It cannot see your other files", 0) }
-    if shop_has(r, "net") { bullet(g, s, "Use the internet", shop_has(r, "files")) } else { bullet(g, s, "It cannot use the internet", 0) }
-    if shop_has(r, "models") { bullet(g, s, "Ask the AI models you have set up", 1) }
-}
-fn bullet(g, s, t, careful) {
+fn identity(g, p, b) {
     c = g[G_C]
-    k = tint(g, T_SEA)
-    if careful { k = tint(g, T_CORAL) }
-    disc(c, (SIDE + 34) * 2, (s[S_Y] + 11) * 2, k | 7 << 32)
-    face(g, SANS | 14 << 8)
-    s[S_Y] = flowing(g, box(SIDE + 50, s[S_Y], smaller(538, g[G_WIDE] - SIDE - 78), 100), t, tint(g, T_INK) | 21 << 32) + 4
-}
-fn does(s, w, p) {
-    r = ask(SHOP | SHOP_DO << 8, join(w, " ", p[P_NAME]), nil, nil)
-    s[S_SAYS] = ""
-    if kind(r) == 2 { s[S_SAYS] = copied(r) }
-    if kind(r) == 0 { s[S_SAYS] = "The part of the system that installs programs does not answer. Restart the computer and try again." }
-    s[S_WAS] = 1
-}
-fn buttons(g, s, p) {
+    x = bx(b)
+    y = by(b)
+    w = bw(b)
+    n = smaller(80, w / 4)
+    if kind(p[P_ICON]) == 2 { icon(c, p[P_ICON], box(x - 5, y - 3, n, n)) }
+    face(g, SERIF | 29 << 8)
+    left(c, box(x + n + 12, y + 2, 10, 36), fitting(c, p[P_TITLE], w - n - 16), tint(g, T_INK))
     face(g, SANS | 15 << 8)
-    b = box(SIDE + 28, s[S_Y], 150, 36)
-    s[S_Y] = s[S_Y] + 58
-    if s[S_WAS] and how_part(s, 0) != "look" { face(g, SANS | 14 << 8) left(g[G_C], b, "The shop is at work, see below.", tint(g, T_FAINT)) return 0 }
-    if len(p[P_HAVE]) == 0 { if main_button(g, b, "Install") { does(s, "add", p) again(g) } return 0 }
-    if p[P_HAVE] != p[P_VERSION] { if main_button(g, b, "Update") { does(s, "add", p) again(g) } b = moved(b, 160, 0) }
-    if p[P_KIND] == "app" { if button(g, b, "Open") { ask(DESK | LAUNCH << 8, join("+", p[P_NAME]), nil, nil) } b = moved(b, 160, 0) }
-    if button(g, b, "Uninstall ...") { s[S_ASK] = 1 again(g) }
-    if len(p[P_BEFORE]) > 0 { s[S_Y] = s[S_Y] - 8 if button(g, box(SIDE + 28, s[S_Y], 310, 34), join("Go back to version ", p[P_BEFORE])) { does(s, "back", p) again(g) } s[S_Y] = s[S_Y] + 50 }
+    next = flowing(g, box(x + n + 12, y + 42, w - n - 14, 80), p[P_ABOUT], tint(g, T_FAINT) | 20 << 32)
+    return larger(y + n, next) + 14
 }
-# Below: what is being done, or what became of it
-fn foot(g, s) {
-    c = g[G_C]
-    y = g[G_HIGH] - 56
-    fill(c, box(0, y, g[G_WIDE], 56), tint(g, T_PAPER))
-    fill(c, box(0, y, g[G_WIDE], 1), tint(g, T_LINE))
-    face(g, SANS | 14 << 8)
-    if s[S_WAS] {
-        got = get8(s[S_HOW], 0)
-        all = get8(s[S_HOW], 8)
-        t = how_part(s, 1)
-        if all > 0 { t = join(t, "   ", size_text(got), " of ", size_text(all)) }
-        left(c, box(16, y + 8, 10, 22), fitting(c, t, g[G_WIDE] - 140), tint(g, T_INK))
-        b = box(16, y + 36, g[G_WIDE] - 140, 8)
-        pill(c, b, tint(g, T_SHADE), 4)
-        if all > 0 { pill(c, box(bx(b), by(b), larger(8, bw(b) * smaller(got, all) / all), 8), tint(g, T_SEA), 4) }
-        if button(g, box(g[G_WIDE] - 104, y + 11, 90, 34), "Stop") { ask(SHOP | SHOP_STOP << 8, nil, nil, nil) again(g) }
+fn actions(g, s, p, b) {
+    face(g, SANS | 15 << 8)
+    if not available(s) {
+        t = "Waiting for Shop..."
+        if not s[S_STATUS] { t = "Status unavailable" }
+        left(g[G_C], b, t, tint(g, T_FAINT))
         return 0
     }
-    t = s[S_SAYS]
-    k = tint(g, T_INK)
-    if starts(t, "+") { t = t[1 : len(t)] } else if len(t) > 0 { k = tint(g, T_CORAL) }
-    if len(t) == 0 { t = "Programs here cost nothing. Each one is checked against the shop's list and made ready on your computer." k = tint(g, T_FAINT) }
-    flowing(g, box(16, y + 8, g[G_WIDE] - 150, 44), t, k | 19 << 32)
-    if button(g, box(g[G_WIDE] - 124, y + 11, 110, 34), "Look again") { ask(SHOP | SHOP_DO << 8, "look", nil, nil) s[S_WAS] = 1 s[S_SAYS] = "" again(g) }
+    x = bx(b)
+    y = by(b)
+    if len(p[P_HAVE]) == 0 {
+        if main_button(g, box(x, y, 126, 38), "Install") { s[S_ASK] = 1 again(g) }
+        face(g, SANS | 14 << 8)
+        left(g[G_C], box(x + 142, y, 10, 38), "Available offline", tint(g, T_SEA))
+        return 0
+    }
+    n = smaller(126, (bw(b) - 20) / 3)
+    if main_button(g, box(x, y, n, 38), "Open") { act(s, "open") again(g) }
+    if button(g, box(x + n + 10, y, n, 38), "Repair") { s[S_ASK] = 4 again(g) }
+    if button(g, box(x + 2 * n + 20, y, n, 38), "Remove") { s[S_ASK] = 2 again(g) }
 }
-fn question(g, s, p) {
-    c = g[G_C]
-    veil(c, c[C_SIZE], 0, 90)
-    b = box((g[G_WIDE] - 480) / 2, larger(20, (g[G_HIGH] - 230) / 2), 480, 230)
-    plate(c, b, tint(g, T_LINE) | tint(g, T_PAPER) << 32, 10)
-    x = bx(b) + 24
-    face(g, BOLD | 18 << 8)
-    text(c, xy(x, by(b) + 38), fitting(c, join("Uninstall ", p[P_TITLE], "?"), 430), tint(g, T_INK))
+fn heading(g, b, t) {
+    face(g, BOLD | 16 << 8)
+    left(g[G_C], b, t, tint(g, T_INK))
+    face(g, SANS | 15 << 8)
+}
+fn info(g, p, b) {
+    x = bx(b)
+    w = bw(b)
+    y = by(b)
+    fill(g[G_C], box(x, y, w, 1), tint(g, T_LINE))
+    face(g, SANS | 15 << 8)
+    y = flowing(g, box(x, y + 18, w, 240), p[P_MORE], tint(g, T_INK) | 22 << 32) + 20
+    heading(g, box(x, y, w, 24), "Access")
+    y = flowing(g, box(x, y + 32, w, 120), "Runs in its own stall. It can save its own data, but cannot read your documents or use the network.", tint(g, T_INK) | 21 << 32) + 20
+    fill(g[G_C], box(x, y, w, 1), tint(g, T_LINE))
+    y += 12
+    y = detail(g, box(x, y, w, 80), "Source", "Tailorbird OS image")
+    y = detail(g, box(x, y, w, 80), "Publisher", p[P_BY])
+    v = p[P_VERSION]
+    if len(p[P_HAVE]) > 0 { v = join(p[P_HAVE], "    Installed") }
+    y = detail(g, box(x, y, w, 80), "Version", v)
+    y = detail(g, box(x, y, w, 80), "Package", size_text(p[P_SIZE]))
+    if len(p[P_LICENCE]) > 0 and p[P_LICENCE] != "Not specified" { y = detail(g, box(x, y, w, 80), "Licence", p[P_LICENCE]) }
+    return y
+}
+fn detail(g, b, label, v) {
     face(g, SANS | 14 << 8)
-    flowing(g, box(x, by(b) + 56, 432, 80), "The program is removed from this computer. You can install it again at any time. What you saved with it can be kept or deleted. Deleted files cannot be brought back.", tint(g, T_INK) | 21 << 32)
-    y = by(b) + 134
-    if button(g, box(x, y, 212, 36), "Uninstall, keep my files") { s[S_ASK] = 0 does(s, "remove", p) again(g) }
-    if button(g, box(x + 220, y, 212, 36), "Uninstall and delete them") { s[S_ASK] = 0 does(s, "erase", p) again(g) }
-    if button(g, box(x + 322, y + 46, 110, 34), "Cancel") or key(g, K_ESC) { s[S_ASK] = 0 again(g) }
+    left(g[G_C], box(bx(b), by(b), 10, 22), label, tint(g, T_FAINT))
+    return flowing(g, box(bx(b) + 102, by(b), bw(b) - 102, 88), v, tint(g, T_INK) | 22 << 32) + 5
+}
+fn foot(g, s) {
+    c = g[G_C]
+    y = g[G_HIGH] - BAR
+    fill(c, box(0, y, g[G_WIDE], 1), tint(g, T_LINE))
+    face(g, SANS | 14 << 8)
+    t = s[S_NOTE]
+    k = tint(g, T_INK)
+    if starts(t, "+") { t = t[1 : len(t)] }
+    else if len(t) > 0 { k = tint(g, T_CORAL) }
+    if len(t) == 0 {
+        k = tint(g, T_FAINT)
+        t = "Use Up and Down to choose an app. Enter to install or open."
+        if g[G_WIDE] < 580 { t = "Enter to install or open." }
+        if s[S_NOW] >= 0 {
+            if len(s[S_ROWS][s[S_NOW]][P_HAVE]) > 0 { t = "Enter to open     Ctrl+R to repair     Ctrl+D to remove" }
+        }
+    }
+    if s[S_BUSY] { t = s[S_STEP] k = tint(g, T_SEA) }
+    if not s[S_STATUS] { t = "Shop is unavailable. Try Refresh." k = tint(g, T_CORAL) }
+    flowing(g, box(16, y + 9, g[G_WIDE] - 130, 42), t, k | 19 << 32)
+    if not s[S_BUSY] {
+        if button(g, box(g[G_WIDE] - 106, y + 11, 92, 34), "Refresh") or key(g, K_F5) {
+            if s[S_COUNT] == 0 { catalog(s) }
+            refresh(s)
+            s[S_NEXT] = 0
+            s[S_NOTE] = ""
+            again(g)
+        }
+    }
+}
+
+# First ask about removal while keeping data. Erasure is a separate decision
+# with no default Enter action. Esc always cancels without starting work.
+fn confirm(g, s, p) {
+    c = g[G_C]
+    veil(c, c[C_SIZE], 0, 100)
+    w = smaller(g[G_WIDE] - 16, 464)
+    h = 244
+    x = (g[G_WIDE] - w) / 2
+    y = (g[G_HIGH] - h) / 2
+    plate(c, box(x, y, w, h), tint(g, T_LINE) | tint(g, T_PAPER) << 32, 12)
+    x += 18
+    w -= 36
+    k = s[S_ASK]
+    title = join("Install ", p[P_TITLE], "?")
+    t = "This copy comes with Tailorbird OS. The app can save its own data. It has no access to your documents or the network."
+    if k == 2 {
+        title = join("Remove ", p[P_TITLE], "?")
+        t = "Remove the app and keep its data for the next install. Close the app first."
+    }
+    if k == 3 {
+        title = "Delete app data too?"
+        t = join("Removing ", p[P_TITLE], " this way permanently deletes its saved data. This cannot be undone.")
+    }
+    if k == 4 {
+        title = join("Repair ", p[P_TITLE], "?")
+        t = "Reinstall from this system image. Saved app data will stay in place. Close the app first."
+    }
+    face(g, BOLD | 18 << 8)
+    left(c, box(x, y + 14, w, 30), fitting(c, title, w), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    flowing(g, box(x, y + 52, w, 102), t, tint(g, T_INK) | 20 << 32)
+    if button(g, box(x, y + 188, 86, 36), "Cancel") or key(g, K_ESC) {
+        s[S_ASK] = 0
+        again(g)
+        return 0
+    }
+    if k == 2 {
+        if button(g, box(x, y + 135, w, 34), "Also delete data...   Ctrl+E") or chord(g, 'e') {
+            s[S_ASK] = 3
+            again(g)
+            return 0
+        }
+    }
+    agree(g, s, box(x + w - 150, y + 188, 150, 36), k)
+}
+fn agree(g, s, b, k) {
+    if k == 3 {
+        if button(g, b, "Delete   Ctrl+Del") or key(g, K_DELETE) and g[G_KEYS] & CTRL {
+            act(s, "erase")
+            again(g)
+        }
+        return 0
+    }
+    t = "Install"
+    if k == 2 { t = "Remove, keep data" }
+    if k == 4 { t = "Repair" }
+    if main_button(g, b, t) or key(g, K_ENTER) {
+        if k == 2 { act(s, "remove") } else { act(s, "add") }
+        again(g)
+    }
 }

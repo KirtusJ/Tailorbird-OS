@@ -1,0 +1,89 @@
+# Focus. Countdown adapted from the Tailorbird timer template.
+use os, gui, words, desk
+const DURATION = 0    # nanoseconds
+const REMAINING = 1   # time left when paused, zero once finished
+const DUE = 2         # monotonic time, or zero when paused
+const FINISHED = 3    # completed intervals for this window
+data MINUTES_ = 01 05 0a 19 2d
+
+fn main() {
+    g = ui("Focus", 360, 416, FIXED)
+    s = list(4)
+    s[FINISHED] = 0
+    choose_minutes(s, 3)
+    until = EVER
+    while step(g, until) {
+        t = now()
+        if expired(s, t) { ask(DESK | NOTIFY << 8, "Focus timer finished.", nil, nil) }
+        draw(g, s, t)
+        until = EVER
+        if s[DUE] > 0 { until = smaller(s[DUE], t + SECOND / 4) }
+    }
+}
+fn choose_minutes(s, i) {
+    s[DURATION] = MINUTES_[i] * 60 * SECOND
+    reset_timer(s)
+}
+fn reset_timer(s) { s[REMAINING] = s[DURATION] s[DUE] = 0 }
+fn preset(s) {
+    for i in 0 .. len(MINUTES_) { if MINUTES_[i] * 60 * SECOND == s[DURATION] { return i } }
+    return -1
+}
+fn left_of(s, t) {
+    if s[DUE] > 0 { return larger(0, s[DUE] - t) }
+    return s[REMAINING]
+}
+fn start_or_pause(s, t) {
+    if s[DUE] > 0 { s[REMAINING] = left_of(s, t) s[DUE] = 0 }
+    else {
+        if s[REMAINING] == 0 { reset_timer(s) }
+        s[DUE] = t + s[REMAINING]
+    }
+}
+# A delayed event can finish a round only once.
+fn expired(s, t) {
+    if s[DUE] == 0 or t < s[DUE] { return 0 }
+    s[DUE] = 0
+    s[REMAINING] = 0
+    s[FINISHED] = s[FINISHED] + 1
+    return 1
+}
+fn draw(g, s, t) {
+    clear(g)
+    c = g[G_C]
+    n = left_of(s, t)
+    ring(g, 180, 147, (n * 60 + s[DURATION] - 1) / s[DURATION])
+    seconds = (n + SECOND - 1) / SECOND
+    face(g, SERIF | 46 << 8)
+    centred(c, box(80, 104, 200, 60), join(two_digits(seconds / 60), ":", two_digits(seconds % 60)), tint(g, T_INK))
+    face(g, SANS | 14 << 8)
+    status = "Ready"
+    action = "Start"
+    if s[DUE] > 0 { status = "Running" action = "Pause" }
+    else if n == 0 { status = "Time is up" action = "Start again" }
+    else if n != s[DURATION] { status = "Paused" action = "Resume" }
+    centred(c, box(78, 165, 204, 24), status, tint(g, T_SEA))
+    if s[FINISHED] > 0 { centred(c, box(78, 189, 204, 24), join("Completed ", decimal(s[FINISHED])), tint(g, T_FAINT)) }
+    face(g, SANS | 15 << 8)
+    pressed_space = g[G_EVENT] == E_KEY and g[G_CHAR] == ' '
+    if main_button(g, box(32, 290, 142, 38), action) or pressed_space { start_or_pause(s, t) again(g) }
+    if button(g, box(186, 290, 142, 38), "Reset") { reset_timer(s) again(g) }
+    k = choice(g, box(32, 346, 296, 34), "1\0\x35\x0010\x0025\x0045\x00", preset(s))
+    if k >= 0 and k != preset(s) { choose_minutes(s, k) again(g) }
+    face(g, SANS | 13 << 8)
+    centred(c, box(20, 384, 320, 22), "Minutes    /    Space to start or pause", tint(g, T_FAINT))
+    show(g)
+}
+# Sixty strokes around, as on a clock. The first `n` of them are bright
+data SINES = 00 0d 1b 28 35 40 4b 56 5f 68 6f 75 7a 7d 7f 80
+fn sine(i) { i = i % 60 if i >= 30 { return 0 - half(i - 30) } return half(i) }
+fn half(i) { if i > 15 { i = 30 - i } return SINES[i] }
+fn ring(g, x, y, n) {
+    for i in 0 .. 60 {
+        k = tint(g, T_LINE)
+        if i < n { k = tint(g, T_OCHRE) }
+        a = sine(i)
+        b = sine(i + 15)
+        stroke(g[G_C], at16(x * 16 + a * 14, y * 16 - b * 14), at16(x * 16 + a * 16, y * 16 - b * 16), k | 60 << 32)
+    }
+}

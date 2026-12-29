@@ -1,96 +1,179 @@
-# The part of the system that installs programs: server 0. It keeps the list of what there is and of what is installed, and lets one worker at a time
-# (shopper.txt) do what a person asked for. The window is store.txt; the terminal has `shop`. See lib/shop.txt for the folders.
-# Nothing in a stall can ask it, and nobody who has no right to manage the system.
-use os, words, files, json, shop, desk, stall
+# The Shop owns the catalogue, serializes changes and launches only programs from the boot image.
+# No synchronous calls to the desk. It can be waiting for this service while it updates its launcher.
+use os, words, files, json, shop, screen, stall
 const S_CHILD = 0
-const S_WHAT = 1        # "add git"
-const S_STEP = 2        # what the worker does just now, for people
-const S_GOT = 3
-const S_ALL = 4
-const S_LAST = 5        # what became of the last one: a sentence, with + in front if it went well
-const S_STOPPED = 6
-const S_INDEX = 7
-data ADDRESS = "https://raw.githubusercontent.com/KirtusJ/Tailorbird-OS/main/store/"
+const S_WHAT = 1
+const S_STEP = 2
+const S_LAST = 3
+const S_FINISHED = 4
+const S_INDEX = 5
+const S_ROOMS = 6
 fn main() {
-    s = list(8)
-    for i in 0 .. 8 { s[i] = 0 }
+    s = list(7)
+    s[S_CHILD] = 0
     s[S_WHAT] = ""
     s[S_STEP] = ""
     s[S_LAST] = ""
-    serve(SHOP)
+    # Polling clients may outlive a restart of this process. Do not hand out their old receipt numbers again.
+    s[S_FINISHED] = now()
+    s[S_INDEX] = shop_catalog()
+    s[S_ROOMS] = bytes(64 * 8)
+    if serve(SHOP) != 1 { return 1 }
+    until = now() + SECOND
     loop {
-        m = wait(EVER)
-        w = what(m)
-        if w == -2 { if s[S_CHILD] > 0 { if is_gone(m, s[S_CHILD]) { over(s) } } }
-        if w >= 0 { answer(s, m, w) }
+        turn(s, until)
+        if now() >= until { tidy(s) until = now() + SECOND }
     }
+}
+# Return after each request so that its buffers can be released, also during repeated progress checks.
+fn turn(s, until) {
+    m = wait(until)
+    if kind(m) != 2 { return 0 }
+    w = what(m)
+    if w == -2 and s[S_CHILD] > 0 and is_gone(m, s[S_CHILD]) { over(s) }
+    if w >= 0 { answer(s, m, w) }
 }
 fn answer(s, m, w) {
     if stall_of(m) != 0 { return reply(m, nil) }
     a = arg(m, 0)
     if w == SHOP_STEP {
-        if get8(m, 0) != s[S_CHILD] { return reply(m, nil) }
-        if kind(a) == 2 { s[S_STEP] = copied(a) }
-        s[S_GOT] = int(m, 1)
-        s[S_ALL] = int(m, 2)
+        if get8(m, 0) != s[S_CHILD] or kind(a) != 2 { return reply(m, nil) }
+        s[S_STEP] = copied(a)
         return reply(m, 1)
     }
-    if w == SHOP_INDEX { return reply(m, index_now(s)) }
+    if w == SHOP_INDEX { return reply(m, s[S_INDEX]) }
     if w == SHOP_HOW { return reply(m, how(s)) }
+    if w == SHOP_LISTED {
+        if not host(5, 26, FILES) { return reply(m, nil) }
+        return reply(m, published(s[S_INDEX], shop_raw()))
+    }
     if get8(m, 56) & MANAGES == 0 { return reply(m, nil) }
-    if w == SHOP_STOP { if s[S_CHILD] > 0 { s[S_STOPPED] = 1 host(5, 8, s[S_CHILD]) } return reply(m, 1) }
-    if w == SHOP_DO { if kind(a) != 2 { return reply(m, nil) } return reply(m, begins(s, copied(a))) }
+    if w == SHOP_STOP { return reply(m, "Local changes finish automatically.") }
+    if s[S_CHILD] > 0 { return reply(m, "The Shop is busy. Wait for this change to finish.") }
+    if w == SHOP_DO { return reply(m, begins(s, a)) }
+    if w == SHOP_RUN { return reply(m, run_app(s, a)) }
     reply(m, nil)
 }
 fn how(s) {
-    t = join(s[S_WHAT], "|", s[S_STEP], "|", s[S_LAST])
+    t = join(s[S_WHAT], "|", s[S_STEP], "|", s[S_LAST], "|", decimal(s[S_FINISHED]))
     o = bytes(16 + len(t))
-    set8(o, 0, s[S_GOT])
-    set8(o, 8, s[S_ALL])
     paste(o, 16, t)
     return o
 }
-# The one with the higher number counts. An older one that somebody sends again is no news
-fn index_now(s) {
-    a = read("/packages/index")
-    b = read("/system/store/index.json")
-    if kind(b) != 2 { b = "{}" }
-    if kind(a) != 2 { return b }
-    if json_number(json_at(a, "serial"), 0) >= json_number(json_at(b, "serial"), 0) { return a }
-    return b
+# The user can edit files on the disk. Only the installed version comes from there, never labels or rights.
+fn published(index, l) {
+    if kind(index) != 2 or kind(l) != 2 { return nil }
+    if len(l) > 0 and l[len(l) - 1] != '\n' { return nil }
+    o = ""
+    seen = 0
+    for i in 0 .. 150 {
+        e = json_at(index, join("packages.", decimal(i)))
+        if kind(e) != 2 { break }
+        line = shop_line(l, shop_text(e, "name"))
+        if kind(line) != 2 { continue }
+        row = shop_row(e, shop_field(line, 1))
+        if kind(row) != 2 or row != line { return nil }
+        o = join(o, row, "\n")
+        seen += 1
+    }
+    # An unknown name, duplicate or truncated record must not look like a successful empty listing.
+    if seen != count(l, '\n') { return nil }
+    return o
 }
 fn begins(s, w) {
-    if s[S_CHILD] > 0 { return "The shop is busy with something else. Wait until it is done, or stop it." }
-    d = read("/settings/shop")
-    if kind(d) != 2 { d = ADDRESS }
-    x = list(3)
-    x[0] = w
-    x[1] = trim(d)
-    x[2] = index_now(s)
-    o = options("shopper", SYSTEM | TIMES | RANDOMS | LOGS | READS | WRITES | STARTS | 1 << 8 + SHOP | 1 << 8 + FILES | 1 << 8 + NET, 1 << 30, x)
-    # whatever a package says about itself, its files cannot get anywhere else
+    task = shop_task(w)
+    if kind(task) != 3 { return "Use add, remove or erase with a valid app name." }
+    if task[0] == "back" { return "The system image has only one version of each app." }
+    if running(task[1]) != 0 { return "Close the app before changing it." }
+    o = options("shopper", SYSTEM | READS | WRITES | 1 << 8 + SHOP | 1 << 8 + FILES, 1 << 26, one(w))
     paste(o, 64, "/packages")
     paste(o, 128, "/packages")
     set4(o, 28, 1)
     p = begin("shopper", o)
-    if p < 0 { return "There is not enough free memory. Close a program and try again." }
+    if p < 0 { return "Could not start the installer. Close an app and try again." }
     s[S_CHILD] = p
-    s[S_WHAT] = w
+    s[S_WHAT] = copied(w)
     s[S_STEP] = "Starting"
-    s[S_LAST] = ""
-    s[S_GOT] = 0
-    s[S_ALL] = 0
-    s[S_STOPPED] = 0
-    return 1
+    # Keep the previous result until its replacement is ready. A client may still be waiting for it.
+    return s[S_FINISHED] + 1
 }
 fn over(s) {
     r = host(5, 9, s[S_CHILD])
     s[S_CHILD] = 0
-    t = "The shop stopped working on this because of a fault in it. Nothing was changed."
-    if kind(r) == 2 { if get8(r, 0) == 0 { t = copied(r[32 : len(r)]) } }
-    if s[S_STOPPED] { t = "Stopped. Nothing was installed or changed." }
+    t = "The installer stopped. Check the installed list before retrying."
+    if kind(r) == 2 and len(r) > 32 and get8(r, 0) == 0 { t = copied(r[32 : len(r)]) }
     s[S_WHAT] = ""
-    # + in front: it went well
+    s[S_STEP] = ""
     s[S_LAST] = t
-    if starts(t, "+") and len(t) > 1 { ask(DESK | NOTIFY << 8, copied(t[1 : len(t)]), nil, nil) }
+    s[S_FINISHED] = s[S_FINISHED] + 1
+}
+# One window per app. Two copies of a counter should never write over one another.
+fn running(name) {
+    all = listing()
+    if kind(all) != 2 { return -1 }
+    label = join("shop_", name)
+    for k in 1 .. 128 {
+        r = row_in(all, k)
+        if not is_there(r) or get8(r, L_STATE) == 5 or get8(r, L_STALL) == 0 { continue }
+        if called(r) == label { return get8(r, L_TOKEN) }
+    }
+    return 0
+}
+fn raise_app(p) {
+    windows = ask(SCREEN | WINDOWS << 8, nil, nil, nil)
+    if kind(windows) != 2 { return p }
+    for i in 0 .. len(windows) / 64 {
+        k = i * 64
+        if get4(windows, k + 4) != (p & 127) { continue }
+        if windows[k + 2] != 2 { ask(SCREEN | PLACE << 8, windows[k], nil, RAISE) }
+        break
+    }
+    return p
+}
+fn app_options(name, mb, room) {
+    o = options(join("shop_", name), SYSTEM | TIMES | LOGS | RANDOMS | READS | WRITES | 1 << 8 + FILES | 1 << 8 + SCREEN | 1 << 8 + DESK, mb << 20, none())
+    own = shop_folder(name, "files")
+    paste(o, 64, own)
+    paste(o, 128, own)
+    set8(o, 232, room & 255)
+    return o
+}
+fn run_app(s, name) {
+    e = shop_entry(s[S_INDEX], name)
+    if kind(e) != 2 { return "This app is unavailable in this image." }
+    line = shop_line(shop_raw(), name)
+    if kind(line) != 2 { return "Install this app in the Shop first." }
+    v = shop_text(e, "version")
+    row = shop_row(e, v)
+    b = shop_bundle(e)
+    if kind(row) != 2 or kind(b) != 3 { return "The bundled app could not be verified." }
+    if line != row or not shop_complete(shop_folder(name, v), b) { return "The installed files changed. Reinstall this app in the Shop." }
+    p = running(name)
+    if p < 0 { return "Could not check which apps are running." }
+    if p > 0 { return raise_app(p) }
+    mb = json_number(json_at(e, "memory"), 0)
+    label = join("shop_", name)
+    pages = (mb + 32) * 256
+    room = open_stall(label, 1 | pages << 16, bytes(32))
+    if kind(room) != 1 or room <= 0 { return "No free stall. Close an app and try again." }
+    id = room & 255
+    info = host(5, 36, id)
+    if kind(info) != 2 { host(5, 35, room, 0) return "Cannot check the new stall." }
+    set8(s[S_ROOMS], id * 8, get8(info, 16))
+    p = begin(label, app_options(name, mb, room))
+    if p < 0 { tidy(s) return "Could not start the app. Close another app and try again." }
+    return p
+}
+# A global halt changes a stall's term. Check the owner and use the current term when releasing an empty stall.
+fn tidy(s) {
+    rooms = s[S_ROOMS]
+    for i in 1 .. 64 {
+        owner = get8(rooms, i * 8)
+        if owner == 0 { continue }
+        r = host(5, 36, i)
+        if kind(r) != 2 { continue }
+        if get8(r, 0) == 0 or get8(r, 16) != owner { set8(rooms, i * 8, 0) continue }
+        if get8(r, 24) != 0 or get8(r, 40) != 0 { continue }
+        if host(5, 35, i | get8(r, 8) << 8, 0) == 1 { set8(rooms, i * 8, 0) }
+    }
 }
