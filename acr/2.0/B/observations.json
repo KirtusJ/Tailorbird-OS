@@ -1,0 +1,211 @@
+{
+  "operator": "Director B and helpers",
+  "scope": "Selected local observations. See README for controls, failures, exclusions and interpretation. Log timestamps record last write. Boot durations include host scheduling.",
+  "cases": [
+    {
+      "test": "accounts.py --install",
+      "scope": "CD installer and two cold reopens of the installed disk",
+      "log_updated_utc": "2026-12-29T22:44:15+00:00",
+      "observation": [
+        "Guest image ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0",
+        "QEMU write operations (CD, unrelated, target) (0, 0, 0)",
+        "QEMU write operations (CD, unrelated, target) (0, 0, 0)",
+        "QEMU write operations (CD, unrelated, target) (0, 0, 25)",
+        "source.iso SHA-256 unchanged ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0",
+        "other.img SHA-256 unchanged 82cac3658221e61a9021382f69cf4c2d004dcf109bcc9d15e14d7683962bee38",
+        "Independent reader rejected 14 damaged copies",
+        "Verified the installed EFI and partition layout before first boot",
+        "{'slot': 0, 'blocks': 7622, 'authenticated': 267, 'generation': 1, 'journal': 15, 'files': 8, 'markers': 3}",
+        "Owner enrolled, locked, resumed, signed out. Saved data present. Superseded and deleted items absent.",
+        "{'slot': 0, 'blocks': 7622, 'authenticated': 267, 'generation': 1, 'journal': 15, 'files': 8, 'markers': 3}",
+        "{'slot': 1, 'blocks': 7622, 'authenticated': 266, 'generation': 1, 'journal': 11, 'files': 7, 'markers': 2}",
+        "Failed login and owner check stayed closed. Second profile has a separate disk area.",
+        "{'slot': 0, 'blocks': 7622, 'authenticated': 268, 'generation': 1, 'journal': 19, 'files': 9, 'markers': 3}",
+        "{'slot': 1, 'blocks': 7622, 'authenticated': 267, 'generation': 1, 'journal': 16, 'files': 8, 'markers': 2}",
+        "Both accounts reopened after separate cold boots. Check screenshots for display contents."
+      ],
+      "stdout_sha256": "38113ca4327af751e204ef817d1ec6d2b5dc80e458b3671e3630e08c2d9bd947",
+      "guest_image_sha256": "ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0"
+    },
+    {
+      "test": "profile_trash.py",
+      "scope": "First combined build, simulated handoff, Trash and restore",
+      "log_updated_utc": "2026-12-29T22:51:26+00:00",
+      "observation": [
+        "Guest image ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0",
+        "{'slot': 0, 'blocks': 1820, 'authenticated': 268, 'generation': 1, 'journal': 16, 'files': 9, 'markers': 3}",
+        "PASS offline Trash and copy",
+        "{'slot': 0, 'blocks': 1820, 'authenticated': 267, 'generation': 1, 'journal': 24, 'files': 9, 'markers': 3}",
+        "PASS restored original and copy",
+        "{'slot': 0, 'blocks': 1820, 'authenticated': 268, 'generation': 1, 'journal': 28, 'files': 10, 'markers': 3}",
+        "PASS restored original and copy"
+      ],
+      "stdout_sha256": "bf9af412a4cc94848ec9c497155ff48e13f029acfeabe39e5577be5134b6bcd4",
+      "guest_image_sha256": "ecddec30666f400a5125ec6e5514912f52a14264ccf18c51fba9b76f61c741e0"
+    },
+    {
+      "test": "profile_four.py",
+      "scope": "Standalone account build, simulated handoff",
+      "log_updated_utc": "2026-12-29T22:49:36+00:00",
+      "observation": [
+        "Guest image d41427e7ccfc75d4779c0f6ba511df9523317c5adc0ad2d3ee74379751e41ce2",
+        "{'slot': 0, 'blocks': 1820, 'authenticated': 266, 'generation': 1, 'journal': 9, 'files': 7, 'markers': 1}",
+        "{'slot': 1, 'blocks': 1820, 'authenticated': 266, 'generation': 1, 'journal': 9, 'files': 7, 'markers': 1}",
+        "{'slot': 2, 'blocks': 1820, 'authenticated': 266, 'generation': 1, 'journal': 9, 'files': 7, 'markers': 1}",
+        "{'slot': 3, 'blocks': 1820, 'authenticated': 266, 'generation': 1, 'journal': 9, 'files': 7, 'markers': 1}",
+        "{'slot': 0, 'blocks': 1820, 'authenticated': 266, 'generation': 1, 'journal': 9, 'files': 7, 'markers': 1}",
+        "{'slot': 1, 'blocks': 1820, 'authenticated': 266, 'generation': 1, 'journal': 9, 'files': 7, 'markers': 1}",
+        "{'slot': 2, 'blocks': 1820, 'authenticated': 266, 'generation': 1, 'journal': 9, 'files': 7, 'markers': 1}",
+        "{'slot': 3, 'blocks': 1820, 'authenticated': 267, 'generation': 1, 'journal': 16, 'files': 8, 'markers': 1}",
+        "PASS four distinct files at one path, no fifth slot, password change and retry for user four."
+      ],
+      "stdout_sha256": "9cb23bcbdd8f36392196d4ab6cd40fc609328914225ee85fdc69dfb897149029",
+      "guest_image_sha256": "d41427e7ccfc75d4779c0f6ba511df9523317c5adc0ad2d3ee74379751e41ce2"
+    },
+    {
+      "test": "profile_change.py",
+      "scope": "Early password-change test build, simulated handoff",
+      "log_updated_utc": "2026-12-29T22:45:00+00:00",
+      "observation": [
+        "PASS old credential checked. Refused primary update did not report success.",
+        "PASS committed new credential required after interruption. Live file and mirror recovered.",
+        "PASS second change, lock, cold login and independent decrypted file readback."
+      ],
+      "stdout_sha256": "cfb4ac67e201de304235e961a9e9bbb8dbdb61a50bf29b98aa1b950104c4af7f",
+      "guest_image_sha256": "1435845a45b8ad8347f58eb77e5be3a6f89e5b2d3c38ccfddb33470b0524e5f7"
+    },
+    {
+      "test": "session.py",
+      "scope": "Instrumented prompt fixture, production timeout",
+      "log_updated_utc": "2026-12-29T22:54:02+00:00",
+      "observation": [
+        "pass default screen size for pointer checks",
+        "pass mismatched passwords cannot enroll",
+        "pass navigation keys retain the only user's password",
+        "pass an unused authorization expires without enrollment",
+        "pass sign-in, cancellation, owner and retry stay off the desktop",
+        "pass canceled and expired changes keep the desktop closed",
+        "pass mismatched new passwords cannot replace a credential",
+        "pass the prompt covers the foreground app",
+        "pass an idle lock prompt clears a partially typed password",
+        "pass the previous password leaves the desktop locked",
+        "pass two differently spelled passwords of the same length render as identical masks",
+        "pass the open calculator survives and does not receive lock-screen input",
+        "pass test passwords stay out of the serial log",
+        "pass no process stopped unexpectedly",
+        "pass the first sign-out request waits for confirmation",
+        "pass confirmed sign-out closes this VM configured with -no-reboot"
+      ],
+      "includes": "Selected output lines"
+    },
+    {
+      "test": "profile_power.py",
+      "scope": "Standalone pre-login power build, simulated handoff",
+      "log_updated_utc": "2026-12-29T22:55:38+00:00",
+      "observation": [
+        "PASS confirmed shutdown before first user left the test disk unchanged",
+        "PASS Power hidden on lock, pointer cancel returned to a cleared prompt",
+        "PASS confirmed shutdown at sign-in left the test disk unchanged",
+        "PASS shutdown on unreadable profile directory without modifying it"
+      ],
+      "stdout_sha256": "3a22ddf4265391d78eb74017528a44e232217230e528876683fb56a0fd063816",
+      "guest_image_sha256": "f7099efe7ff1e6143136a79ef541b7ebe9e07e993578dc4765ab022711dac88c"
+    },
+    {
+      "test": "rights.py, password.py, profile_directory.py, privateblocks.py",
+      "scope": "Native host checks on the B worktree, before integration",
+      "log_updated_utc": "2026-12-29T22:56:43+00:00",
+      "observation": [
+        "43 starts of 41 programs, 0 wrong",
+        "check.hb: 616 bytes",
+        "PBKDF2-HMAC-SHA256 at 600000 rounds agreed for lengths 15, 64, 65, 96. Both invalid salt lengths refused.",
+        "Both RFC 7914 section 11 vectors agreed for the first 32 bytes.",
+        "judge.hb: 1204 bytes",
+        "PASS 20 directory cases including four slots and interrupted updates, 13 input cases",
+        "PASS independent HKDF and ChaCha20-Poly1305 bytes, wrong key/address and malformed records",
+        "PASS refused I/O and missing randomness, authenticated initialization, offset and end bounds",
+        "PASS journal and checkpoint replay, planted filename/body scan, erased heads/log/data, no partial read"
+      ],
+      "stdout_sha256": "442626ef5ab4f1f6e93b73a01050a686a70a76be3a226e66843c5a459e4f4d88"
+    },
+    {
+      "test": "profile_space.py",
+      "scope": "Standalone Terminal change, 448 MiB, simulated handoff",
+      "log_updated_utc": "2026-12-29T23:00:05+00:00",
+      "observation": [
+        "Guest SHA-256 691aee544ba76d3fec9b3e92a7cb9c68b7804a3682f1ff10bb278b694c5e1a43",
+        "Verified 1595 records, 24 files, 0 free blocks, generation 1, 27 journal entries",
+        "PASS saved bytes retained, new data refused and empty file present at zero free blocks",
+        "Verified 1469 records, 25 files, 126 free blocks, generation 1, 32 journal entries",
+        "PASS cold boot, delete, replace and save after reclaiming space"
+      ],
+      "stdout_sha256": "1a1e011e8e6a4390b060045ef6017f60ea1de7de391ff698c428abad94a8247a",
+      "guest_image_sha256": "691aee544ba76d3fec9b3e92a7cb9c68b7804a3682f1ff10bb278b694c5e1a43"
+    },
+    {
+      "test": "accounts.py --install",
+      "scope": "Larger ESP, CD installer, 896 MiB installer, 512 MiB sessions",
+      "log_updated_utc": "2026-12-29T23:02:25+00:00",
+      "observation": [
+        "Guest image ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3",
+        "QEMU write operations (CD, unrelated, target) (0, 0, 0)",
+        "QEMU write operations (CD, unrelated, target) (0, 0, 0)",
+        "QEMU write operations (CD, unrelated, target) (0, 0, 0)",
+        "QEMU write operations (CD, unrelated, target) (0, 0, 27)",
+        "source.iso SHA-256 unchanged ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3",
+        "other.img SHA-256 unchanged 82cac3658221e61a9021382f69cf4c2d004dcf109bcc9d15e14d7683962bee38",
+        "Independent reader rejected 14 damaged copies",
+        "Verified the installed EFI and partition layout before first boot",
+        "{'slot': 0, 'blocks': 7167, 'authenticated': 267, 'generation': 1, 'journal': 13, 'files': 8, 'markers': 3}",
+        "Owner enrolled, locked, resumed, signed out. Saved data present. Superseded and deleted items absent.",
+        "{'slot': 0, 'blocks': 7167, 'authenticated': 267, 'generation': 1, 'journal': 13, 'files': 8, 'markers': 3}",
+        "{'slot': 1, 'blocks': 7167, 'authenticated': 266, 'generation': 1, 'journal': 10, 'files': 7, 'markers': 2}",
+        "Failed login and owner check stayed closed. Second profile has a separate disk area.",
+        "{'slot': 0, 'blocks': 7167, 'authenticated': 268, 'generation': 1, 'journal': 18, 'files': 9, 'markers': 3}",
+        "{'slot': 1, 'blocks': 7167, 'authenticated': 266, 'generation': 1, 'journal': 13, 'files': 7, 'markers': 2}",
+        "Both accounts reopened after separate cold boots. Check screenshots for display contents."
+      ],
+      "stdout_sha256": "bb8e0561c0ee002ce80bbf5b552f6bc5e4b0dfc3e2bd649f78acacc7e7573ee8",
+      "guest_image_sha256": "ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3"
+    },
+    {
+      "test": "profile_taylor.py",
+      "scope": "Larger ESP, simulated handoff, 384 MiB. Host driver separated the same test at each cold boot and retried transport loss from identical pre-boot copies.",
+      "log_updated_utc": "2026-12-29T23:03:40+00:00",
+      "observation": [
+        "Synthetic disposable profile, ISO ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3 RAM 384",
+        "Beginning stage 1 from disk SHA-256 b326168b37a3226f20aa2621e112a9889d1ea0d06c0eaec144059f642edf16e7",
+        "Guest exit -9",
+        "Transport interrupted BrokenPipeError at stage 1 attempt 1",
+        "PASS visible proposal Bluejay941 timer declined",
+        "PASS visible proposal Merlin617 counter approved",
+        "Owner shelf {'slot': 0, 'blocks': 1820, 'authenticated': 296, 'generation': 1, 'journal': 48, 'files': 20, 'markers': 2}",
+        "PASS owner install and count. Declined trial files still in private stall: 2",
+        "Beginning stage 2 from disk SHA-256 99b8b65d5789be47eeb928aa7803e3ae34ef44e4a9d778bb950b66a59cc44709",
+        "Other shelf {'slot': 1, 'blocks': 1820, 'authenticated': 267, 'generation': 1, 'journal': 12, 'files': 8, 'markers': 1}",
+        "PASS second profile had empty Taylor memory and Made view, then saved its own note",
+        "Beginning stage 3 from disk SHA-256 26416cfe1c303b899b7f8eb1c4e36666d8340b1088d6d44baa5e282b048ddb04",
+        "Guest exit -9",
+        "Transport interrupted BrokenPipeError at stage 3 attempt 1",
+        "Owner shelf {'slot': 0, 'blocks': 1820, 'authenticated': 298, 'generation': 1, 'journal': 55, 'files': 21, 'markers': 2}",
+        "PASS owner install and count. Declined trial files still in private stall: 2",
+        "PASS owner reopened the approved app at its saved count after changing users",
+        "PASS D16 including both user switches with ISO unchanged."
+      ],
+      "stdout_sha256": "54732cd6c63a80345226914f220852c77004bac2504ad745d37faf6d671d2842",
+      "guest_image_sha256": "ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3"
+    },
+    {
+      "test": "profile_change.py",
+      "scope": "Larger ESP, simulated handoff, 448 MiB and refused write",
+      "log_updated_utc": "2026-12-29T23:04:18+00:00",
+      "observation": [
+        "PASS old credential checked. Refused primary update did not report success.",
+        "PASS committed new credential required after interruption. Live file and mirror recovered.",
+        "PASS second change, lock, cold login and independent decrypted file readback."
+      ],
+      "stdout_sha256": "cfb4ac67e201de304235e961a9e9bbb8dbdb61a50bf29b98aa1b950104c4af7f",
+      "guest_image_sha256": "ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3"
+    }
+  ]
+}
