@@ -10,7 +10,7 @@
 
 One experimental x86-64 UEFI system on `main`. Press **Super** to open the launcher. Use **Surfbird** for web pages, **Mockingbird** for notes, **Macaw** for pictures and **[Lattice](docs/Lattice.md)** for projects. **Shop** installs three included apps offline. The image has no bundled AI model.
 
-![Tailorbird launcher in a QEMU guest, with Shop, Files and Settings](docs/launcher.png)
+[![Tailorbird launcher in a QEMU guest, with Shop, Files and Settings](docs/launcher.png)](https://raw.githubusercontent.com/KirtusJ/Tailorbird-OS/main/docs/launcher.png)
 
 > **Use disposable virtual disks and independent backups.** Hardware testing and an outside review are still missing. The live desktop starts without a password. Its files and ordinary FAT volumes are unencrypted. Only a fresh installation sets up protected account storage. Native Wi-Fi, laptop sleep and battery reporting remain unavailable.
 
