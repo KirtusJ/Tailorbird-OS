@@ -501,6 +501,22 @@ fn replay(s) {
         if get8(r, 8) > s[S_SAFE] { x = came_too(s, r) if x < 0 { return 0 } if x == 0 { break } }
         k += 1
     }
+    # A rejected record may match again after another file reuses its blocks.
+    # Look past gaps too. Repeating an earlier write can rebuild the same chain.
+    # Clear only the range with this generation's sequence numbers, then wait
+    # for the disk before any of those blocks can be allocated again.
+    last = k
+    for j in k .. LOGBLOCKS {
+        r = b[j * BLOCK : (j + 1) * BLOCK]
+        if r[0 : 4] == "HLOG" and get8(r, 8) == s[S_SEQ] + j { last = j + 1 }
+    }
+    if last > k {
+        paste(s[S_BUFFER], 0, bytes((last - k) * BLOCK))
+        if not blocks(s, WRITE, 2 + k | (last - k) << 40, 0) or not safe(s) {
+            s[S_BAD] = 1
+            log("Recovery could not finish. Files can only be read.\n")
+        }
+    }
     i = 0
     while i < k {
         r = b[i * BLOCK : (i + 1) * BLOCK]
@@ -881,6 +897,7 @@ fn fits_(s) {
 }
 # File n has the bytes d from now on.
 fn store(s, n, d) {
+    if s[S_BAD] { return 0 }
     if not parents(s, n) { return 0 }
     old = find_item(s, n)
     if old >= 0 { if get2(s[S_ITEMS], old * ITEM + I_KIND) == A_FOLDER { return 0 } } else if not fits_(s) { return 0 }
@@ -986,7 +1003,7 @@ fn completed(s, m) {
     if kind(b) != 3 { return 0 }
     if b[0] != get8(m, 0) or b[3] != get8(b[2], I_SIZE) { return 0 }
     # all contents are safe before the record that speaks of them is written: nobody could compare so much after a power cut
-    if not make_safe(s) or not safe(s) { return 0 }
+    if not make_safe(s) or not safe(s) { s[S_BAD] = 1 return 0 }
     e = b[2]
     set4(e, I_CRC, b[4] ^ 0xffffffff)
     set8(e, I_TIME, host(0))

@@ -69,7 +69,7 @@ These need QEMU, OVMF and Python with Pillow. `HUMBOLDT` is the command, `KERNEL
 | `links.py` | does every link in the documents lead somewhere? |
 | `rights.py [show]` | what each program can come to ask for, read from its text, against the rights it is started with. The kernel ends a program that asks for more |
 | `allowed.py HUMBOLDT` | which question a yes answers: more than 11,000, against a second reading, and planted faults |
-| `shelf_alone.py HUMBOLDT` | four things that the file system has to refuse or clean up, on a small disk in memory |
+| `shelf_alone.py HUMBOLDT` | Two interrupted writes, stale records beyond a gap, saved prefixes, write and flush refusal, clean startup, names, file ends, folders and size limits on a disk in memory |
 | `kernel/heap.py CANARY` | does an answer of the kernel ever land outside of the memory of whoever asked? |
 | `wall.py [ROUNDS] [SEED]` | the rules of the firewall against a second reading of them |
 | `look.sh HUMBOLDT KERNEL FOLDER light` or `dark` | a tour through the windows, a picture of each. Somebody has to look at them |
