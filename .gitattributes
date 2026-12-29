@@ -7,3 +7,4 @@
 *.efi binary
 *.hb binary
 *.bin binary
+*.pack binary

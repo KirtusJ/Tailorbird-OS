@@ -1,0 +1,66 @@
+# Run Canary and Humboldt offline
+
+Open **Terminal**. Type `canary` for command help. The built-in Guide has the same exercise under **Write a program**.
+
+```text
+canary demo
+cat /system/tools/twice.txt
+canary make /system/tools/twice.txt -o /notes/twice.canary
+canary check /notes/twice.canary
+canary show /notes/twice.canary
+canary call /notes/twice.canary twice 21
+run /system/tools/hello.txt =Tailorbird
+```
+
+Expect a colour value of `8323199`, an accepted x86-64 module, a contract for `twice`, the result `42` and the greeting `Hello, Tailorbird!`. Each command runs independently. Choose a fresh output path or reuse an existing module with `check`, `show` and `call`. Files sent to a removable disk are outside account protection.
+
+## Try your own function
+
+In Text, save the following three lines as `/notes/total.txt`.
+
+```text
+fn total(a, b) -> u64
+    sum = a + b
+    return sum
+```
+
+In Terminal, enter the following commands. The last one should print `42`.
+
+```text
+canary make /notes/total.txt
+canary make /notes/total.txt -o /notes/total.canary
+canary call /notes/total.canary total 17 25
+```
+
+`canary page` displays the pinned Canary language reference. `canary page -o /notes/rows.txt` saves it for reading in Text. The reference describes the language as a whole. The desktop implements the following subset.
+
+| Command | What happens |
+|---|---|
+| `make SOURCE` | Compile one source file to x86-64, construct the proof information, check the module and show its contract. Add `-o NEW` to save the checked CN02 bytes instead. |
+| `check MODULE` | Verify format, checksum and the pinned Canary checker’s verdict. |
+| `show MODULE` | Check and display function contracts, sizes and termination information. |
+| `call MODULE NAME [N ...]` | Check the module, then interpret supported scalar instructions from the module itself. Use zero to three unsigned decimal inputs. |
+| `demo` | Invoke the built-in native Canary colour compositor via the shared hall. |
+| `run FILE` and `make FILE` | Run a Humboldt program or compile it to HB03. A program started from Terminal passes through the Emperor EH02 receiver. |
+
+The guest limits compiler inputs to 4 MiB. The scalar interpreter accepts checked x86-64 modules up to 64 KiB with 1–64 functions, no doors, data, tables or links. The selected function must be a straight-line sequence of at most 256 bytes with u64 values, no extra preconditions, and a supported arithmetic encoding. Numbers wrap modulo 2^64. Memory arguments, branches, calls and unsupported instruction forms are refused. A module can pass `check` and still be outside this interpreter. No user-supplied CN02 bytes are mapped as executable code. General native calls use the pinned host CLI.
+
+## Rebuild and compare
+
+The project uses [Humboldt 32e42db](https://github.com/KirtusJ/Humboldt/tree/32e42db79d6a222f8ee434e8cf417022855d6b6c), including its [Emperor EH02 receiver](https://github.com/KirtusJ/Humboldt/blob/32e42db79d6a222f8ee434e8cf417022855d6b6c/docs/EH02.md), and [Canary 40454ed](https://github.com/KirtusJ/Canary/tree/40454ed08d8c0da3f647e7894f0ff05c27acad36/tools). The OS build creates the Linux Canary command with Humboldt. It uses Canary to build the kernel and shared hall. The bridge takes the portable rows, scout, check and show programs, instruction tables and language reference from that same command. Each tool runs with a fresh cell and no file or network powers. The pack digest ties these parts to this version. The checker addresses contracts, which do not establish the intended result of a program.
+
+Run in the repository root on an x86-64 Linux host with the pinned sources and a bootstrapped Humboldt command.
+
+```sh
+sh tools/make.sh ../humboldt ../canary
+python3 tools/canary_pack.py
+./canary.made make tools/twice.txt -o /tmp/twice.canary
+./canary.made check /tmp/twice.canary
+./canary.made call /tmp/twice.canary twice 21
+python3 tests/toolchain/host.py
+python3 tests/toolchain/guest.py made.iso
+```
+
+The pack comparison checks the committed [portable archive](../tools/canary.pack) against the host build. Regeneration with `python3 tools/canary_pack.py --write` is a maintainer operation. Review any changed source pin, [license](../tools/Canary-LICENSE), size and digest before changing [the bridge](../lib/canary_tools.txt).
+
+The host test compares native and guest arithmetic with Python, checks the demo and tests refusals. The guest test needs QEMU, OVMF, Pillow, dosfstools and mtools. It runs offline on disposable images, exports the module and results to FAT, powers down and compares the bytes from the host. The host and guest use the same compiler and checker sources. Agreement checks integration. It is not an independent proof of compiler correctness or a physical laptop test.

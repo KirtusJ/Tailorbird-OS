@@ -1,0 +1,178 @@
+# Interpret a small subset of checked CN02 on data alone. The caller must
+# first verify the module's SHA-256 and get the original checker's acceptance.
+# No native calls, branches, stack, guest addresses, or reads outside m.
+
+fn scalar_refuse(why) { put("canary call: ", why, "\n") return 1 }
+fn scalar_align(n) { return (n + 63) & -64 }
+
+# CN02 section 2.5. A match must be unique, even if names repeat.
+fn scalar_lookup(names, n, name) {
+    at = 0
+    found = -1
+    for i in 0 .. n {
+        if at >= len(names) { return -2 }
+        end = at + 1 + names[at]
+        if end >= len(names) { return -2 }
+        if names[at + 1 : end] == name {
+            if found >= 0 { return -2 }
+            found = i
+        }
+        at = end + 1
+        for j in 0 .. names[end] {
+            if at >= len(names) { return -2 }
+            at += 1 + names[at]
+        }
+    }
+    if at != len(names) { return -2 }
+    return found
+}
+
+# Humboldt integers are signed. Keep all 64 bits, including when printing
+# a result above 2^63 - 1. The quotient of an unsigned number by 10 fits.
+fn scalar_number(t) {
+    if len(t) < 1 or len(t) > 20 { return nil }
+    v = 0
+    for i in 0 .. len(t) {
+        d = t[i] - '0'
+        if d < 0 or d > 9 { return nil }
+        if v < 0 or v > 1844674407370955161 or v == 1844674407370955161 and d > 5 { return nil }
+        v = add64(mul64(v, 10), d)
+    }
+    return v
+}
+fn scalar_print(v) {
+    if v >= 0 { return join(decimal(v), "\n") }
+    digit = bytes(1)
+    digit[0] = '0' + (v >> 1) % 5 * 2 + (v & 1)
+    return join(decimal((v >> 1) / 5), digit, "\n")
+}
+
+# x86 group 1 operations without carry or flag inputs. Values wrap mod 2^64.
+fn scalar_op(op, a, b) {
+    if op == 0 { return add64(a, b) }
+    if op == 1 { return a | b }
+    if op == 4 { return a & b }
+    if op == 5 { return add64(a, add64(b ^ -1, 1)) }
+    if op == 6 { return a ^ b }
+    return nil
+}
+
+# Recognize just the compiler's LEA sums. No memory is accessed.
+fn scalar_sum(c, r, dst) {
+    if len(c) < 4 or c[2] & 7 != 4 { return 0 }
+    base = c[3] & 7
+    index = c[3] >> 3
+    mode = c[2] >> 6
+    if kind(r[base]) == 0 { return 0 }
+    if mode == 0 and base != 5 and index < 8 and index != 4 and kind(r[index]) == 1 {
+        r[dst] = add64(r[base], r[index])
+        return 4
+    }
+    if index != 4 { return 0 }
+    if mode == 1 and len(c) >= 5 { r[dst] = add64(r[base], signed(c[4], 8)) return 5 }
+    if mode == 2 and len(c) >= 8 { r[dst] = add64(r[base], signed(get4(c, 4), 32)) return 8 }
+    return 0
+}
+
+# Positive instruction length, or zero to refuse. r holds local values
+# only. An unknown register is nil, never an implicit argument or a zero.
+fn scalar_step(c, r) {
+    if len(c) < 2 { return 0 }
+    # mov r32, imm32 and xor r32, itself both clear the upper half.
+    if c[0] >= 0xb8 and c[0] <= 0xbf and len(c) >= 5 {
+        r[c[0] & 7] = get4(c, 1)
+        return 5
+    }
+    if c[0] == 0x31 and c[1] >= 0xc0 and (c[1] >> 3 & 7) == (c[1] & 7) {
+        r[c[1] & 7] = 0
+        return 2
+    }
+    if c[0] != 0x48 or len(c) < 3 { return 0 }
+    op = c[1]
+    if op >= 0xb8 and op <= 0xbf and len(c) >= 10 {
+        r[op & 7] = get8(c, 2)
+        return 10
+    }
+    at = 2
+    if op == 0x0f {
+        if len(c) < 4 or c[2] != 0xaf { return 0 }
+        at = 3
+    }
+    d = c[at] & 7
+    s = c[at] >> 3 & 7
+    if op == 0x8d { return scalar_sum(c, r, s) }
+    if c[at] < 0xc0 { return 0 }   # register operands only
+    if op == 0x89 and kind(r[s]) == 1 { r[d] = r[s] return 3 }
+    if kind(r[d]) == 0 { return 0 }
+    if op == 0x69 and len(c) >= 7 { r[s] = mul64(r[d], signed(get4(c, 3), 32)) return 7 }
+    if op == 0x0f and kind(r[s]) == 1 { r[s] = mul64(r[s], r[d]) return 4 }
+    if op == 0xc1 and len(c) >= 4 and c[3] < 64 {
+        if s == 4 { r[d] = r[d] << c[3] return 4 }
+        if s == 5 { r[d] = r[d] >> c[3] return 4 }
+    }
+    if op == 0x83 and len(c) >= 4 {
+        r[d] = scalar_op(s, r[d], signed(c[3], 8))
+        return 4 * kind(r[d])
+    }
+    if op == 0x81 and len(c) >= 7 {
+        r[d] = scalar_op(s, r[d], signed(get4(c, 3), 32))
+        return 7 * kind(r[d])
+    }
+    if op < 64 and op & 7 == 1 and kind(r[s]) == 1 {
+        r[d] = scalar_op(op >> 3, r[d], r[s])
+        return 3 * kind(r[d])
+    }
+    return 0
+}
+
+fn scalar_call(m, request) {
+    if kind(m) != 2 or len(m) < 96 or len(m) > 65536 or m[0 : 4] != "CN02" or get4(m, 4) != 1 {
+        return scalar_refuse("expected a checked x86-64 module up to 64 KiB")
+    }
+    n = get4(m, 12)
+    if n < 1 or n > 64 or get4(m, 8) or get4(m, 16) or get4(m, 20) or get4(m, 28) {
+        return scalar_refuse("only 1-64 functions without doors, tables, data or links")
+    }
+    code = scalar_align(64 + 16 * n)
+    notes = scalar_align(code + get4(m, 24))
+    names = scalar_align(notes + get4(m, 32))
+    if names + get4(m, 36) + 32 != len(m) { return scalar_refuse("invalid module layout") }
+    if kind(request) != 2 or len(request) < 2 or len(request) > 127 or request[len(request) - 1] != 0 {
+        return scalar_refuse("expected a function and up to three decimal u64 values")
+    }
+    at = find(request, 0, 0)
+    i = scalar_lookup(m[names : len(m) - 32], n, request[0 : at])
+    if i == -1 { return scalar_refuse("no such function, use canary show to list names") }
+    if i < 0 { return scalar_refuse("invalid or ambiguous function name") }
+    row = 64 + i * 16
+    head = notes + get4(m, row + 4)
+    if head >= names { return scalar_refuse("invalid contract") }
+    argc = m[head]
+    if argc > 3 or head + argc + 4 > names { return scalar_refuse("expected at most three u64 inputs") }
+    for j in 1 .. argc + 2 {
+        if m[head + j] != 4 { return scalar_refuse("only u64 inputs and a u64 result") }
+    }
+    if m[head + argc + 2] { return scalar_refuse("functions with needs are unsupported") }
+    if count(request, 0) != argc + 1 { return scalar_refuse("wrong number of arguments") }
+    r = list(8)
+    for j in 0 .. argc {
+        at += 1
+        end = find(request, 0, at)
+        x = scalar_number(request[at : end])
+        if kind(x) == 0 { return scalar_refuse("expected unsigned decimal in 0..18446744073709551615") }
+        r["\x07\x06\x02"[j]] = x   # SysV rdi, rsi, rdx
+        at = end
+    }
+    p = code + get4(m, row)
+    e = code + get4(m, 24)
+    if i + 1 < n { e = code + get4(m, row + 16) }
+    if e > notes or p >= e or e - p > 256 { return scalar_refuse("expected a function up to 256 bytes") }
+    while e > p and m[e - 1] == 0xcc { e -= 1 }
+    while p + 1 < e {
+        size = scalar_step(m[p : e - 1], r)
+        if size == 0 { return scalar_refuse("only straight-line scalar arithmetic is supported") }
+        p += size
+    }
+    if p + 1 != e or m[p] != 0xc3 or kind(r[0]) != 1 { return scalar_refuse("expected a u64 return") }
+    return scalar_print(r[0])
+}

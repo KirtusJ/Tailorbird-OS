@@ -1,0 +1,1 @@
+fn main(name) { put("Hello, ", name, "!\n") }
