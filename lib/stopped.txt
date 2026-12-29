@@ -27,6 +27,7 @@ fn stop_cause(r) {
 fn stop_lost(t, rights) {
     if t[T_WHY] == SCREENLOST { return "Unsaved changes may be lost. Reopen your files and check the last saved version." }
     if t[T_WHY] == 1 { return "Your files were not touched. The rest of the system is running." }
+    if t[T_WHICH] == "installer" { return "Installation may be incomplete. Check the selected disk before starting from it." }
     if t[T_WHICH] == "macaw" { return "Reopen Macaw to check for a recovery copy. Your most recent changes may be missing." }
     if t[T_WHICH][0] == '@' or holds(rights, "own") or holds(rights, "saves") or holds(rights, "files") { return "Unsaved changes may be lost. Reopen the program and check the last saved version." }
     return "Your files were not touched. The rest of the system is still running."

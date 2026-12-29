@@ -17,7 +17,7 @@ calculator|Calculator|Do sums. Calculate with whole numbers and fractions|single
 printpdf|Print to PDF|Text to PDF. Preview a saved note and create a new PDF file|own space single|96
 clock|Clock|Time and dates. A clock, a calendar and a stopwatch|single|32
 ice|Thin Ice|Puzzle game. Cross the ice before it breaks|single|64
-terminal|Terminal|Run commands, manage files and try Canary or Humboldt with Emperor EH02|files net sees start manages programs stalls shop|512
+terminal|Terminal|Commands. Manage files and try Canary or Humboldt with Emperor EH02|files net sees start manages programs stalls shop|512
 monitor|Task Manager|What is running. See how much memory and processor time each program uses, and end one that hangs|sees single|64
 settings|Settings|Change how it works. Screen, keyboard, time, network and security|files net manages mcp single|64
 guide|Guide|Help. How to use this system, step by step|system single|128
