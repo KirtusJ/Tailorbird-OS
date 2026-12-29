@@ -375,7 +375,9 @@ fn gone(u, i) {
     if kind(v) != 3 { return 0 }
     if v[V_PORTS] > 0 { for k in 1 .. v[V_PORTS] + 1 { if v[V_KIDS][k] != 0 { gone(u, v[V_KIDS][k]) } } }
     log("usb: ") log(v[V_NAME]) log(" is gone\n")
-    if kind(v[V_LAST]) == 2 { u[U_KEY] = 0 }
+    # Release modifiers and the keys that woke the screen even when the keyboard
+    # was unplugged before its last report. Otherwise the next keyboard can be muted.
+    if kind(v[V_LAST]) == 2 { keyboard(u, v, bytes(8)) u[U_KEY] = 0 }
     if kind(u[U_NET]) == 3 { if u[U_NET][V_SLOT] == i { u[U_NET] = nil u[U_MAC] = nil u[U_QUEUED] = 0 } }
     no_store(u, i)
     u[U_DEVS][i] = nil

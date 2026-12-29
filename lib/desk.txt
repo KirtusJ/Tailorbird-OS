@@ -15,6 +15,7 @@ const FELL = 15         # the application a in a stall stopped by itself. b: how
 const STANDS = 12       # how the network stands: a, from lib/online.txt. b: 1 if files are kept, 0 if they lie in memory only. Only from programs/status.txt
 const HOLDS = 13        # the window of this program is about file a now. Whoever opens that file again gets this window
 const WORD = 14         # with what this program was started again while it had a window, or nil. Once
+const KEEP_OPEN = 16    # a registered editor kept its document open and cancelled a pending exit
 # SET, LAUNCH, LEAVE and OPENS are only for programs with the right MANAGES.
 fn setting(name, other_) { v = ask(DESK | GET << 8, name, nil, nil) if kind(v) != 2 { return other_ } return v }
 # Milliseconds since 1970, where the person is

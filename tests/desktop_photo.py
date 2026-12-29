@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Choose a bad PNG, recover with a real picture, and check it after a restart.
 
-Run python3 tests/desktop_photo.py IMAGE on a fresh desktop image. Requires
-QEMU, OVMF and Pillow. Only a temporary copy is writable. OUT holds the VM
-log and pictures, including the error message for a person to review.
+Run python3 tests/desktop_photo.py IMAGE on a fresh desktop image. Add
+--missing to replace and reselect the same path, then delete the file,
+restart and recover. Requires QEMU, OVMF and Pillow. Only a temporary copy
+is writable. OUT holds the logs and screenshots for review.
 """
+import argparse
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import shutil
-import sys
 import tempfile
 import time
 
@@ -40,9 +42,9 @@ def shot(vm, name=None):
     return image
 
 
-def changed(a, b):
+def changed(a, b, region=DESKTOP):
     # Count pixels that clearly changed, ignoring small variations at edges.
-    delta = ImageChops.difference(a, b).crop(DESKTOP).convert('L')
+    delta = ImageChops.difference(a, b).crop(region).convert('L')
     return sum(delta.histogram()[8:])
 
 
@@ -61,13 +63,18 @@ def expect_wallpaper(vm, name, want):
     raise AssertionError(f'{name} did not match. Largest mean channel error {error:.2f}')
 
 
-def choose(vm, key, label):
+def settings(vm, label):
     desk = shot(vm)
     vm.key('meta_l-b')
     time.sleep(2)
     panel = shot(vm, label + '-settings')
     if changed(desk, panel) < 5000:
         raise AssertionError('Super+B did not open desktop settings')
+    return panel
+
+
+def choose(vm, key, label):
+    panel = settings(vm, label)
     vm.key('f')
     time.sleep(2)
     picker = shot(vm, label + '-picker')
@@ -88,50 +95,98 @@ def choose(vm, key, label):
     time.sleep(4)
     vm.key('alt-f4')
     time.sleep(1)
+    return panel
 
 
-def run(image, restart):
-    name = 'photo-restart' if restart else 'photo'
+@contextmanager
+def boot(image, name):
     vm = VM(disk(image, keep=True), more='-nic none', name=name)
     try:
         if not vm.until('ready after', 120):
             raise AssertionError('No desktop\n' + vm.log()[-500:])
-        if restart:
-            expect_wallpaper(vm, 'restart', reference())
-        else:
-            time.sleep(6)
-            vm.open('terminal')
-            time.sleep(1.5)
-            for line in ['write /pictures/bad.png broken',
-                         'cp /system/macaw/rodrick.png /pictures/good.png',
-                         'ls /pictures']:
-                vm.type(line + '\n')
-                time.sleep(1.5)
-            shot(vm, 'files')
-            vm.key('alt-f4')
-            with Image.open(ROOT / 'assets/wallpaper/day-1280.jpg') as day:
-                before = expect_wallpaper(vm, 'default', day.convert('RGB'))
-            choose(vm, 'b', 'bad')
-            expect_wallpaper(vm, 'rejected', before)
-            choose(vm, 'g', 'good')
-            expect_wallpaper(vm, 'applied', reference())
-            vm.open('terminal')
-            time.sleep(1)
-            vm.type('off\n')
-            vm.p.wait(timeout=40)
-            if vm.p.returncode:
-                raise AssertionError('The guest did not shut down normally')
+        yield vm
     finally:
         vm.end()
-    stopped = re.findall(r'\w+ stopped: (?!0\b|43\b)\d+[^\r\n]*', vm.log())
+    # The desk cancels a running background reader when another takes over.
+    stopped = [(app, code) for app, code in re.findall(r'(\w+) stopped: (\d+)', vm.log())
+               if code != '0' and (app, code) != ('backdrop', '43')]
     if stopped:
         raise AssertionError(stopped)
 
 
+def terminal(vm, name, *commands, shutdown=False):
+    vm.open('terminal')
+    time.sleep(1.5)
+    if commands:
+        for line in (*commands, 'ls /pictures'):
+            vm.type(line + '\n')
+            time.sleep(1.5)
+        shot(vm, name)
+    if shutdown:
+        vm.type('off\n')
+        vm.p.wait(timeout=40)
+        if vm.p.returncode:
+            raise AssertionError('The guest did not shut down normally')
+    else:
+        vm.key('alt-f4')
+        time.sleep(1)
+
+
+def missing_file(vm, previous, day):
+    time.sleep(6)
+    fallback = shot(vm, 'missing')
+    # Look for a gradient across the screen, away from the pointer and bar.
+    for y in range(150, 800, 70):
+        row = fallback.crop((0, y, 1280, y + 1))
+        if any(hi - lo > 1 for lo, hi in row.getextrema()):
+            raise AssertionError('Expected a horizontal band of the fallback gradient')
+    if fallback.getpixel((80, 150))[1] - fallback.getpixel((80, 750))[1] < 60:
+        raise AssertionError('Expected a visible gradient after removing the picture')
+    current = settings(vm, 'missing')
+    # At 1280x800 the picture status is directly below the swatches. Check
+    # that the heading stayed put and the status changed. Review the actual
+    # wording in photo-missing-settings.png.
+    if changed(previous, current, (420, 135, 740, 206)) > 100:
+        raise AssertionError('Cannot compare status lines after a change in layout')
+    if changed(previous, current, (430, 310, 980, 343)) < 150:
+        raise AssertionError('Settings still shows the same status for a missing picture')
+    vm.key('1')
+    time.sleep(2)
+    vm.key('alt-f4')
+    expect_wallpaper(vm, 'recovered', day)
+
+
+def run(image, missing):
+    with Image.open(ROOT / 'assets/wallpaper/day-1280.jpg') as source:
+        day = source.convert('RGB')
+    with boot(image, 'photo') as vm:
+        time.sleep(6)
+        terminal(vm, 'files', 'write /pictures/bad.png broken',
+                 'cp /system/macaw/rodrick.png /pictures/good.png')
+        before = expect_wallpaper(vm, 'default', day)
+        choose(vm, 'b', 'bad')
+        expect_wallpaper(vm, 'rejected', before)
+        choose(vm, 'g', 'good')
+        expect_wallpaper(vm, 'applied', reference())
+        terminal(vm, None, shutdown=True)
+    with boot(image, 'photo-restart') as vm:
+        expect_wallpaper(vm, 'restart', reference())
+        if not missing:
+            return
+        terminal(vm, 'replace', 'cp /system/wallpaper/night-1280.jpg /pictures/good.png')
+        previous = choose(vm, 'g', 'replacement')
+        with Image.open(ROOT / 'assets/wallpaper/night-1280.jpg') as night:
+            expect_wallpaper(vm, 'replacement', night.convert('RGB'))
+        terminal(vm, 'removed', 'rm /pictures/good.png', shutdown=True)
+    with boot(image, 'photo-missing') as vm:
+        missing_file(vm, previous, day)
+
+
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
-        sys.exit('usage: desktop_photo.py IMAGE')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('image')
+    parser.add_argument('--missing', action='store_true', help='also replace and remove the picture')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        image = shutil.copyfile(sys.argv[1], str(Path(folder) / 'desktop.img'))
-        run(image, False)
-        run(image, True)
+        image = shutil.copyfile(args.image, str(Path(folder) / 'desktop.img'))
+        run(image, args.missing)

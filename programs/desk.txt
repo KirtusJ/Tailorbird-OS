@@ -392,6 +392,11 @@ fn answer(s, m, w) {
     if w == GET {
         if kind(a) != 2 { return reply(m, nil) }
         if stall_of(m) != 0 and a != "theme" and a != "zone" and a != "clock" { return reply(m, nil) }
+        if a == "picture-status" {
+            if s[D_READER] > 0 and s[D_READS] == s[D_WANTS] { return reply(m, "loading") }
+            if s[D_WANTS] != s[D_WHICH] { return reply(m, "fallback") }
+            return reply(m, "ready")
+        }
         if a == "idle-lock" {
             r = ask(SCREEN | 20 << 8, 0, nil, nil)
             if kind(r) == 1 and r == 1 { return reply(m, "yes") }
@@ -410,9 +415,10 @@ fn answer(s, m, w) {
     # Running a file means a terminal, which may do much more than most who could ask
     if w == RUN and get8(m, 56) & MANAGES == 0 and not may_run(s, get8(m, 0)) { return reply(m, nil) }
     if w == RUN { if kind(a) != 2 { return reply(m, nil) } return reply(m, run_file(s, a, int(m, 1))) }
-    if w == HOLDS or w == WORD {
+    if w == HOLDS or w == WORD or w == KEEP_OPEN {
         k = get8(m, 0) & 127
         if get8(s[D_KIDS], k * 16) != get8(m, 0) { return reply(m, nil) }
+        if w == KEEP_OPEN { return reply(m, cancel_exit(s, k)) }
         if w == WORD { a = s[D_WORD][k] s[D_WORD][k] = nil return reply(m, a) }
         s[D_FILE][k] = nil
         if kind(a) == 2 { if len(a) < 256 { s[D_FILE][k] = copied(a) } }
@@ -454,6 +460,18 @@ fn may_run(s, who) {
     k = s[D_KIDS]
     if get8(k, (who & 127) * 16) != who { return 0 }
     return has(piece_of(app(s, get8(k, (who & 127) * 16 + 8)), 3), "runs")
+}
+# The caller was checked against the desk's current process token above. Closing the
+# editor later must not silently finish a sign-out or shutdown it already declined.
+fn cancel_exit(s, k) {
+    if not s[D_LEAVES] { return 0 }
+    a = app(s, get8(s[D_KIDS], k * 16 + 8))
+    if kind(a) != 2 { return nil }
+    if piece_of(a, 0) != "text" { return nil }
+    s[D_LEAVES] = 0
+    s[D_UNTIL] = 0
+    note_off(s)
+    return 1
 }
 # What the program with this number keeps for itself
 fn kept_by(s, who, w, a) {
@@ -636,7 +654,17 @@ fn paint_pick(s, g) {
     r = box(8, 50, w - 16, h - 114)
     old = b[B_CHOSEN]
     if pressed(g, r) { g[G_FIELD] = 0 }
+    # Tab moves between the list and the name field. Never accept a stale name
+    # when the person goes up a folder or enters one with the keyboard.
+    if key(g, K_TAB) {
+        if g[G_FIELD] == 0 { g[G_FIELD] = s[D_NAME] } else { g[G_FIELD] = 0 }
+        g[G_EVENT] = 0
+        again(g)
+    }
+    if g[G_FIELD] == 0 and g[G_FOCUS] { frame(c, inner(r, -2), tint(g, T_SEA)) }
+    old_folder = copied(browsed(b))
     go = browsing(g, b, r)
+    if browsed(b) != old_folder and s[D_SAVE] != 1 { line_set(s[D_NAME], "") }
     if b[B_CHOSEN] != old and b[B_CHOSEN] >= 0 and not chosen_folder(b) { line_set(s[D_NAME], chosen_name(b)) }
     fill(c, box(0, h - 58, w, 1), tint(g, T_LINE))
     if field(g, box(12, h - 46, w - 220, 34), s[D_NAME], "Name of the file") { go = 1 }
