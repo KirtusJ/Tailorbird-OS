@@ -36,6 +36,7 @@ const U_SEQ = 27        # next NCM block number
 const H_CONTROLS = 0    # up to 4 controllers
 const H_STORES = 1      # MOST_STORES times: number + 1 | controller << 16 | slot << 24, or 0
 const H_NEXT = 2        # the next number
+const H_LIFE = 3        # start of this service, shifted above the attachment number
 const MOST_STORES = 16
 
 const V_SLOT = 0
@@ -78,10 +79,12 @@ data KEYS = 00 00 00 00 1e 30 2e 20 12 21 22 23 17 24 25 26 32 31 18 19 10 13 1f
 data SHIFTS = 1d 2a 38 db 9d 36 b8 dc
 
 fn main() {
-    h = list(3)
+    h = list(4)
     h[H_CONTROLS] = list(4)
     h[H_STORES] = bytes(MOST_STORES * 8)
     h[H_NEXT] = 0
+    # Monotonic milliseconds since boot. The supervisor waits 100 ms before a restart.
+    h[H_LIFE] = (now() / 1000000 + 1) << 16
     # each controller of its own: a laptop has one for its sockets and often another one for Thunderbolt
     p = pci_next(0)
     n = 0
@@ -1162,6 +1165,8 @@ fn no_store(u, i) {
 }
 # The controller and the slot of disk a, or -1: it is gone
 fn store_of(h, a) {
+    if a & -65536 != h[H_LIFE] { return -1 }
+    a = a & 0xffff
     t = h[H_STORES]
     for k in 0 .. MOST_STORES { w = get8(t, k * 8) if w & 0xffff == a + 1 { return w >> 16 } }
     return -1
@@ -1174,8 +1179,8 @@ fn answer(h, n, m, w) {
         for i in 0 .. n { if kind(h[H_CONTROLS][i][U_NET]) == 3 { u = h[H_CONTROLS][i] break } }
         return net_answer(u, m, w)
     }
-    if w == USB_COUNT { return reply(m, h[H_NEXT]) }
-    i = store_of(h, int(m, 0) & 0xffff)
+    if w == USB_COUNT { return reply(m, h[H_LIFE] | h[H_NEXT]) }
+    i = store_of(h, int(m, 0))
     if i < 0 { return reply(m, nil) }
     return store_answer(h[H_CONTROLS][i & 255], m, w | i << 8)
 }
@@ -1209,18 +1214,19 @@ fn store_answer(u, m, w) {
         return reply(m, o)
     }
     if w != USB_RUN { return reply(m, nil) }
-    how = a >> 16 & 255
-    n = a >> 24
+    transfer = int(m, 2)
+    how = transfer >> 16 & 0xffff
+    n = transfer & 0xffff
     s = v[V_SHIFT]
     at = int(m, 1)
-    if a < 0 { return reply(m, nil) }
+    if a < 0 or how > 2 { return reply(m, nil) }
     if how == 2 { if made_safe(u, v) { return reply(m, 1) } return reply(m, nil) }
     if n < 1 or n > 1024 or at < 0 or at > v[V_SECTORS] - n or (at | n) & (1 << s) - 1 != 0 { return reply(m, nil) }
     # Larger logical sectors need different partition and volume addressing.
     if how == 1 and (s != 0 or v[V_PROTECTED]) { return reply(m, nil) }
     # A failed first barrier must leave even the first sector untouched.
     if how == 1 and not v[V_FLUSHED] { if not made_safe(u, v) { return reply(m, nil) } }
-    v[V_DATA] = int(m, 2)
+    v[V_DATA] = transfer >> 32
     if moved_(u, v, at >> s | (how == 1) << 40, n) { return reply(m, 1) }
     return reply(m, nil)
 }

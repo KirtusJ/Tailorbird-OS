@@ -238,7 +238,18 @@ fn install_state() {
     s[I_NOTICE] = ""
     return s
 }
+fn media_reason(s, row) {
+    if row[DRIVE_BUS] != 4 { return "" }
+    state = disk_request(MEDIA_STATE, row[DRIVE_ID], nil, nil)
+    if kind(state) != 1 { return "Unavailable" }
+    if state == 1 { return "Write protected" }
+    if state == 2 { return "512 B sectors only" }
+    if state != 0 { return "Unavailable" }
+    return ""
+}
 fn drive_reason(s, row) {
+    reason = media_reason(s, row)
+    if reason != "" { return reason }
     n = disk_count(row)
     id = row[DRIVE_ID]
     b = s[I_BUFFER]
@@ -329,6 +340,8 @@ fn confirm_disk(s, typed) {
         return install_stop(s, "The disk changed, is busy or cannot flush writes. Check the connection.")
     }
     s[I_HOLD] = 1
+    reason = media_reason(s, row)
+    if reason != "" { return install_stop(s, join(reason, ". Refresh the disk list and choose again.")) }
     s[I_PHASE] = CHECK_DISK
     s[I_NOTICE] = ""
     s[I_AT] = 0

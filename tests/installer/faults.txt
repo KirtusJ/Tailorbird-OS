@@ -35,6 +35,13 @@ fn disk_request(pair, a, b, c) {
         if phase == WRITE_DISK and mode == "changed" { info[8] = 'x' }
         return info
     }
+    if op == PLUG and (mode == "protected" or mode == "4k" or mode == "gone" or mode == "late") { return 4 }
+    if op == MEDIA_STATE {
+        if mode == "4k" { return 2 }
+        if mode == "gone" { return nil }
+        if mode == "late" and f[F_HELD] == 0 { return 0 }
+        return 1
+    }
     if op == PLUG { if phase == REVIEW_DISK and mode == "bus" { return 2 } return 1 }
     if op == RESERVE_DISK {
         if phase != REVIEW_DISK or f[F_HELD] != 0 { fault(f, "unexpected reservation") }
@@ -99,7 +106,11 @@ fn trial(plan, mode, fail) {
     s[I_PHASE] = REVIEW_DISK
     if confirm_disk(s, "install 0") or f[F_HELD] or s[I_PHASE] != REVIEW_DISK { fault(f, "wrong consent") }
     ok = confirm_disk(s, "install 1")
-    if mode == "twins" or mode == "rounded" or mode == "small" or mode == "large" {
+    if mode == "late" {
+        if ok or s[I_HOLD] or f[F_HELD] != 2 or s[I_PHASE] != STOPPED_INSTALL or f[F_SCAN] != 0 { fault(f, "media changed at reservation") }
+        return 1
+    }
+    if mode == "twins" or mode == "rounded" or mode == "small" or mode == "large" or mode == "protected" or mode == "4k" or mode == "gone" {
         if s[I_ROWS][0][DRIVE_REASON] == "" { fault(f, "first disk selectable") }
         if ok or f[F_HELD] or s[I_PHASE] != REVIEW_DISK { fault(f, "ineligible disk") }
         return 1
@@ -132,6 +143,7 @@ fn trials(plan) {
     if kind(install_ids(bytes(47))) or kind(install_ids(bytes(48))) or kind(install_ids(bytes(49))) { stop("bad ID material") }
     if kind(install_ids("0123456789abcdef0123456789abcdef0123456789abcdef")) { stop("repeated IDs") }
     trial(plan, "twins", -8) trial(plan, "rounded", -8)
+    trial(plan, "protected", -8) trial(plan, "4k", -8) trial(plan, "gone", -8) trial(plan, "late", -8)
     trial(plan, "small", -8) trial(plan, "large", -8)
     trial(plan, "missing", -8) trial(plan, "bus", -8) trial(plan, "busy", -8)
     trial(plan, "changed", -8) trial(plan, "occupied", -8) trial(plan, "short", -8)
