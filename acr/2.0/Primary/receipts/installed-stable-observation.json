@@ -1,0 +1,132 @@
+{
+  "boot_run": "candidate",
+  "elapsed_seconds": 44.39,
+  "error": "live USB writes changed during installer review or confirmation",
+  "finish_utc": "2026-12-29T23:17:08.937185+00:00",
+  "input": {
+    "base": "527688880029b5d07e3036964cb22f53e8920180",
+    "count": 670,
+    "manifest": "a0ba48f81485129e437cbdec33b526a9b76e6553a788fa6fd51a7a900cf23eb7",
+    "working_tree": false
+  },
+  "install": {
+    "base_images_unchanged": true,
+    "checks": [
+      "QMP confirmed all virtual disks are snapshots",
+      "UEFI handoff",
+      "virtual target detected",
+      "USB source visible",
+      "live desktop",
+      "installer opened",
+      "correct target selected",
+      "wrong confirmation rejected",
+      "cancellation observed",
+      "correct target selected",
+      "installer readback complete"
+    ],
+    "install-choices.png": {
+      "bytes": 589275,
+      "height": 800,
+      "sha256": "c4cd6916de1a05d0e58681843d803aabf35af3073046aee7cf2ded3127ae50e9",
+      "width": 1280
+    },
+    "install-failure.png": {
+      "bytes": 582889,
+      "height": 800,
+      "sha256": "46a461bdc4ec94cb96a1ad732a7af72e81be7737d3f02ba8602fd347f0ea8206",
+      "width": 1280
+    },
+    "install-review.png": {
+      "bytes": 592832,
+      "height": 800,
+      "sha256": "d577c2d781174b153e57a1fbea9899d9a1eb99ec06f4ff004b835a4a408ab867",
+      "width": 1280
+    },
+    "network_device": false,
+    "qemu": {
+      "major": 11,
+      "micro": 0,
+      "minor": 1
+    },
+    "qemu_exit": 1,
+    "ram_mib": 896,
+    "seconds": 39.233,
+    "snapshot": true,
+    "source_attached": true,
+    "target_bytes": 201326592,
+    "target_id": "0",
+    "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
+    "writes": {
+      "background-1": {
+        "source": 8,
+        "target": 0
+      },
+      "background-10": {
+        "source": 12,
+        "target": 0
+      },
+      "background-2": {
+        "source": 10,
+        "target": 0
+      },
+      "background-3": {
+        "source": 10,
+        "target": 0
+      },
+      "background-4": {
+        "source": 12,
+        "target": 0
+      },
+      "background-5": {
+        "source": 12,
+        "target": 0
+      },
+      "background-6": {
+        "source": 12,
+        "target": 0
+      },
+      "background-7": {
+        "source": 12,
+        "target": 0
+      },
+      "background-8": {
+        "source": 12,
+        "target": 0
+      },
+      "background-9": {
+        "source": 12,
+        "target": 0
+      },
+      "cancel": {
+        "source": 14,
+        "target": 0
+      },
+      "installed": {
+        "source": 14,
+        "target": 27
+      },
+      "live": {
+        "source": 6,
+        "target": 0
+      },
+      "opened": {
+        "source": 14,
+        "target": 0
+      },
+      "review": {
+        "source": 14,
+        "target": 0
+      },
+      "settled": {
+        "source": 12,
+        "target": 0
+      }
+    }
+  },
+  "install_only": false,
+  "sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "start_utc": "2026-12-29T23:16:24.037515+00:00",
+  "success": false,
+  "version": "2.0.0"
+}

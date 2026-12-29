@@ -1,0 +1,102 @@
+{
+  "elapsed_seconds": 13.589,
+  "finish_utc": "2026-12-29T23:20:48.991148+00:00",
+  "hall": {
+    "cache": true,
+    "files": [
+      "hall/check.txt",
+      "hall/draw.txt",
+      "hall/password.txt",
+      "hall/scale.txt",
+      "engine/answer.txt",
+      "engine/compare.txt",
+      "engine/course.txt",
+      "macaw/kernels/1_over.txt",
+      "macaw/kernels/2_blend.txt",
+      "macaw/kernels/3_paint.txt",
+      "macaw/kernels/4_filter.txt",
+      "macaw/kernels/5_files.txt",
+      "lamp/loops.txt",
+      "lamp/rows.txt"
+    ],
+    "functions": 272,
+    "key": "ad0336de5e936d0205048c2e5fd885ffb436d060c7209c4fdec355c8be716590",
+    "seconds": 0.284,
+    "sha256": {
+      "hall.canary": "20346c836d819fd93b5aee4ab1794f3917cd911b4b51b5b64d2167cf7afd570a",
+      "hall.humboldt": "9127dc663e74ad7f537c1aff138b17e83e6b0c9bee12a94e5e71602abf032479"
+    }
+  },
+  "input": {
+    "base": "f861c2fc2ab39d6cf5bc96c596846e67032bcbeb",
+    "count": 670,
+    "manifest": "8f913fedb91c7d78a13a01067af4c8952178cceafaf2d273594d830817bf5bf8",
+    "working_tree": false
+  },
+  "kernel": {
+    "cache": true,
+    "files": [
+      "kernel/layout.txt",
+      "kernel/frames.txt",
+      "kernel/own.txt",
+      "kernel/memory.txt",
+      "kernel/process.txt",
+      "kernel/sheets.txt",
+      "kernel/message.txt",
+      "kernel/say.txt",
+      "kernel/sha.txt",
+      "kernel/journal.txt",
+      "kernel/stalls.txt",
+      "kernel/end.txt",
+      "kernel/lend.txt",
+      "kernel/begin.txt",
+      "kernel/random.txt",
+      "kernel/devices.txt",
+      "kernel/rooms.txt",
+      "kernel/power.txt",
+      "kernel/event.txt",
+      "kernel/boot.txt",
+      "kernel/doors.txt"
+    ],
+    "functions": 209,
+    "key": "9fadc123f4422cc9d3acbcf68b0c051effc2430c219c916bb5a336b9f9291052",
+    "seconds": 0.245,
+    "sha256": {
+      "kernel.canary": "cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd"
+    }
+  },
+  "made.iso": {
+    "catalogue": {
+      "counts": {
+        "file": 237,
+        "generated": 1,
+        "hall": 1,
+        "own": 4,
+        "program": 55
+      },
+      "efi_lba": 4132,
+      "files_lba": 133120,
+      "gpt_mirrors_crc": true,
+      "hall_payload_sha256": "19eb2b54306db3ff8167bde09de7c2e8f47d0490eea3349cdc79dd35b5f73b9b",
+      "partitions": [
+        "EFI",
+        "Tailorbird files"
+      ],
+      "parts": 298,
+      "source_files_equal": true
+    },
+    "seconds": 4.218,
+    "sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+    "size": 101732352
+  },
+  "mode": "desktop",
+  "start_utc": "2026-12-29T23:20:35.402235+00:00",
+  "success": true,
+  "tools": {
+    "canary.exe": "81d773005b8f7eb72d7db0a27aa603079e61eef8f84b85c097353261db3aa646",
+    "humboldt/humboldt": "c78645390d945f449e1641b918d857e2d8fd304234eccc57c333fe3386611294",
+    "humboldt/humboldt.exe": "05aeed9d3b72d90c73aeddfd677cf3e65db0643dcdb33613cab6ffabb36ac270"
+  },
+  "tracked_sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
+  "version": "2.0.0"
+}
