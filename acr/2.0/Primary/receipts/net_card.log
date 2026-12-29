@@ -1,0 +1,6 @@
+good 96 mode, adapter, link and inventory permutations
+good USB activation, stable queue, carrier restore and fallback
+good notification reset, old PCI queue drained and completion limit
+good malformed USB reports, mode bounds, wrong caller, stall, unselected TX and RX
+good both directions tied to the attachment even with identical MAC
+good malformed boundaries, busy receiver yields, offline and down skip input
