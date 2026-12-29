@@ -1,0 +1,8 @@
+Seeded Tally through Shop and saved count 1
+List transaction 4096@73478144 4096@68259840 flush
+PASS staged old list, Convert complete, Tally 1 → 2
+PASS data only old list, Convert complete, Tally 1 → 2
+PASS record only old list, Convert complete, Tally 1 → 2
+PASS both before flush new list, Convert complete, Tally 1 → 2
+PASS through flush new list, Convert complete, Tally 1 → 2
+PASS confirmed new list, Convert complete, Tally 1 → 2
