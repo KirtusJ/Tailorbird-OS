@@ -3,47 +3,13 @@
 behind them. After each step the system has to say how it stands, within so many seconds, and to say the right reason.
 
 net_state.py IMAGE [CARD], with a desktop IMAGE or one from console.sh. CARD: virtio-net-pci, e1000 or e1000e"""
-import re, socket, struct, sys, threading, time
+import re, sys, time
 import atexit, tempfile
 from pathlib import Path
 from net_failover import Guest
+from net_peer import Net
 image = sys.argv[1]; card = sys.argv[2] if len(sys.argv) > 2 else 'virtio-net-pci'; bad = []
 
-def total(b):
-    b += b'\0' * (len(b) & 1); v = sum(struct.unpack(f'>{len(b) // 2}H', b))
-    while v >> 16: v = (v & 0xffff) + (v >> 16)
-    return v ^ 0xffff
-class Net:
-    """One wire. gives: who gives addresses; router, names, outside: who answers. lies: an address for every name. sign: option 114"""
-    def __init__(s):
-        s.gives = s.router = s.names = s.outside = True; s.lies = None; s.sign = None; s.way = True; s.lease = 3600; s.base = '10.9.8.'; s.asked = []; s.mac = b'\x02\x00\x00\x00\x00\x01'; s.given = 0
-        # Inherited socket pair, no host-facing network or named sockets.
-        s.s, s.peer = socket.socketpair(type=socket.SOCK_DGRAM)
-        threading.Thread(target=s.run, daemon=True).start()
-    def ip(s, n): return socket.inet_aton(s.base + str(n))
-    def send(s, p):
-        try: s.s.send(p)
-        except OSError: pass
-    def udp(s, to_mac, src, dst, sp, dp, d):
-        u = struct.pack('>4H', sp, dp, 8 + len(d), 0) + d; h = struct.pack('>BBHHHBBH', 0x45, 0, 20 + len(u), 1, 0, 64, 17, 0) + src + dst; h = h[:10] + struct.pack('>H', total(h)) + h[12:]
-        s.send(to_mac + s.mac + b'\x08\x00' + h + u)
-    def run(s):
-        while True:
-            p = s.s.recv(4096); me = p[6:12]
-            if p[12:14] == b'\x08\x06' and s.router and p[21] == 1 and p[38:42] == s.ip(1): s.send(me + s.mac + bytes.fromhex('0806000108000604') + b'\0\x02' + s.mac + s.ip(1) + me + p[28:32])
-            if p[12:14] != b'\x08\x00' or p[23] != 17: continue
-            sp, dp = struct.unpack('>HH', p[34:38]); d = p[42:]
-            if dp == 67 and s.gives: s.dhcp(me, d)
-            if dp == 53 and s.router and s.names: s.dns(me, p[26:30], sp, d)
-    def dhcp(s, me, d):
-        o = d[240:]; k = o[o.index(b'\x35\x01') + 2]; q = o.find(b'\x37'); s.wants = o[q + 2:q + 2 + o[q + 1]] if q >= 0 else b''
-        r = b'\x35\x01' + (b'\x02' if k == 1 else b'\x05') + b'\x36\x04' + s.ip(1) + b'\x33\x04' + struct.pack('>I', s.lease) + b'\x01\x04\xff\xff\xff\x00' + (b'\x03\x04' + s.ip(1) if s.way else b'') + b'\x06\x04' + s.ip(1)
-        if s.sign: r += bytes([114, len(s.sign)]) + s.sign
-        s.given += k != 1; s.udp(b'\xff' * 6, s.ip(1), b'\xff' * 4, 67, 68, b'\x02\x01\x06\0' + d[4:12] + bytes(4) + s.ip(77) + bytes(8) + d[28:44] + bytes(192) + b'\x63\x82\x53\x63' + r + b'\xff')
-    def dns(s, me, who, port, d):
-        s.asked.append(d[12:]); code, an = (3, b'') if s.outside else (2, b'')
-        if s.lies: code = 0; an = b'\xc0\x0c\0\x01\0\x01\0\0\0\x3c\0\x04' + socket.inet_aton(s.lies)
-        s.udp(me, s.ip(1), who, 53, port, d[:2] + bytes([0x81, 0x80 | code]) + d[4:6] + struct.pack('>H', bool(an)) + bytes(4) + d[12:] + an)
 n = Net()
 folder = tempfile.TemporaryDirectory()
 v = Guest(Path(folder.name), image, card, n.peer)

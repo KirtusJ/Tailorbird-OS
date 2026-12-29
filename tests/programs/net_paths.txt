@@ -1,0 +1,31 @@
+# Disposable test desk. Neither the private root nor this client ships in the image.
+use os, net, words, http, online
+fn main() {
+    for i in 0 .. 3 {
+        mode = NET_WIRED
+        if i == 1 { mode = NET_USB }
+        if ask(NET | NET_MODE << 8, mode, nil, nil) != mode { log("mode selection failed\n") return 0 }
+        loop {
+            a = ask(NET | STATE << 8, nil, nil, nil)
+            if standing_of(a) == CONNECTED { break }
+            sleep(50000000)
+        }
+        log(join("TEST path ", decimal(i), " ", path_name(a), "\n"))
+        o = fetch("https://link.test/receipt", "GET", "", nil)
+        log(join("TEST result ", decimal(o[H_STATUS]), " ", o[H_TYPE], " ", o[H_BODY], "\n"))
+    }
+    # Stay on Ethernet until the host drops the link in the middle of an HTTPS response.
+    if ask(NET | NET_MODE << 8, NET_AUTO, nil, nil) != NET_AUTO { return 0 }
+    o = fetch("https://link.test/partial", "GET", "", nil)
+    if o[H_STATUS] != 0 or len(o[H_BODY]) != 0 { log("TEST partial accepted\n") return 0 }
+    log("TEST interrupted request failed cleanly\n")
+    loop {
+        a = ask(NET | STATE << 8, nil, nil, nil)
+        if standing_of(a) == CONNECTED and path_name(a) == "USB network" { break }
+        sleep(50000000)
+    }
+    o = fetch("https://link.test/receipt", "GET", "", nil)
+    log(join("TEST retry ", decimal(o[H_STATUS]), " ", o[H_TYPE], " ", o[H_BODY], "\n"))
+    log("TEST done\n")
+    loop { sleep(SECOND) }
+}
