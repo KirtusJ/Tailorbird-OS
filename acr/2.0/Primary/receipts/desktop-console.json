@@ -58,7 +58,7 @@
     },
     "qemu_exit": 0,
     "ram_mib": 1024,
-    "seconds": 15.104,
+    "seconds": 12.974,
     "snapshot": true,
     "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
     "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968"
@@ -66,11 +66,11 @@
   "console.img": {
     "catalogue": {
       "counts": {
-        "file": 227,
+        "file": 238,
         "generated": 1,
         "hall": 1,
         "own": 4,
-        "program": 52
+        "program": 55
       },
       "efi_lba": 4132,
       "files_lba": 133120,
@@ -80,19 +80,19 @@
         "EFI",
         "Tailorbird files"
       ],
-      "parts": 285,
+      "parts": 299,
       "source_files_equal": true
     },
-    "seconds": 4.54,
-    "sha256": "ac4ab1ccdf302123e3ad2c3de61b8487c2262e79651d55070b501877681ec554",
+    "seconds": 3.989,
+    "sha256": "f1cdf362eb51d0477defc2a9b344a3c13be0f38e598fbd44b6a7df03d5511bb7",
     "size": 101732352
   },
   "desktop": {
     "accel": "tcg",
     "background.png": {
-      "bytes": 86235,
+      "bytes": 86017,
       "height": 800,
-      "sha256": "d89633a9122c1edd371936c7df6c1b89eb5aa64a554437ee4ee1e8636dd9cac8",
+      "sha256": "8b9c77881bb377d73fa809e21971251d081b3f032f08589e46a3071362d55116",
       "width": 1280
     },
     "base_image_unchanged": true,
@@ -109,9 +109,9 @@
     "cores": 2,
     "cpu": "max",
     "desktop.png": {
-      "bytes": 202300,
+      "bytes": 202154,
       "height": 800,
-      "sha256": "7e1e9376063d8581cd07aeb8c1a40ea0ecf700318ef53713d0313b8a5d53b136",
+      "sha256": "da7cf28ad5e97d6b544673ee120d2a10fbe4502a30e3f005a1c6f614089f0d37",
       "width": 1280
     },
     "different_frames": true,
@@ -132,31 +132,31 @@
     },
     "qemu_exit": 0,
     "ram_mib": 1024,
-    "seconds": 25.905,
+    "seconds": 24.186,
     "settings.png": {
-      "bytes": 502760,
+      "bytes": 502584,
       "height": 800,
-      "sha256": "4e3a20496a98b78ac3a5de60b8a7b1a7829b1b309bf3f9efe4596dfdb4f0ea2d",
+      "sha256": "6e9110309b367248fc6a12f1fc72979dc4e7eee6414c290996473ce3367ab596",
       "width": 1280
     },
     "snapshot": true,
     "super.png": {
-      "bytes": 278352,
+      "bytes": 281877,
       "height": 800,
-      "sha256": "e1b557684e15def6ff0ad09c89cc542218bc6a900f53ae0a06fe96156e45d7e3",
+      "sha256": "285a9c6bc9c287474a17a1f26e02c1a7966d5d4a0f277e0cac7fd82a87213964",
       "width": 1280
     },
     "uefi_code": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
     "uefi_vars": "ed96de34e0c58336a1f6b4b737f47e8b04edf3efd545e4e6d0558d0a88997968",
     "wake.png": {
-      "bytes": 85190,
+      "bytes": 84974,
       "height": 800,
-      "sha256": "83564902c662dff2ff2e572434ba6c3b9a381a04abf6ac6e576dd8a25e65d83c",
+      "sha256": "6ee63c2c548e55c33ad17149448bebbc084ca98400491d3e6223a202c835e3c2",
       "width": 1280
     }
   },
-  "elapsed_seconds": 72.06,
-  "finish_utc": "2026-12-29T22:56:57.154899+00:00",
+  "elapsed_seconds": 62.325,
+  "finish_utc": "2026-12-29T23:12:56.794867+00:00",
   "hall": {
     "cache": true,
     "files": [
@@ -177,16 +177,16 @@
     ],
     "functions": 272,
     "key": "ad0336de5e936d0205048c2e5fd885ffb436d060c7209c4fdec355c8be716590",
-    "seconds": 0.562,
+    "seconds": 0.31,
     "sha256": {
       "hall.canary": "20346c836d819fd93b5aee4ab1794f3917cd911b4b51b5b64d2167cf7afd570a",
       "hall.humboldt": "9127dc663e74ad7f537c1aff138b17e83e6b0c9bee12a94e5e71602abf032479"
     }
   },
   "input": {
-    "base": "a4dda9d8bf7a9c2f908696d13fb0a2536ba9b81d",
-    "count": 614,
-    "manifest": "bc90b527a57b60b64ac220ad1ca7afb44a687f5936378c2ef0e470d24678cb41",
+    "base": "527688880029b5d07e3036964cb22f53e8920180",
+    "count": 670,
+    "manifest": "a0ba48f81485129e437cbdec33b526a9b76e6553a788fa6fd51a7a900cf23eb7",
     "working_tree": false
   },
   "kernel": {
@@ -216,7 +216,7 @@
     ],
     "functions": 209,
     "key": "9fadc123f4422cc9d3acbcf68b0c051effc2430c219c916bb5a336b9f9291052",
-    "seconds": 0.513,
+    "seconds": 0.238,
     "sha256": {
       "kernel.canary": "cbe3317f1a165371f5e2e5a55aed8edb7abad4cf4de0f256d80690a2eaf6f2dd"
     }
@@ -224,11 +224,11 @@
   "made.iso": {
     "catalogue": {
       "counts": {
-        "file": 226,
+        "file": 237,
         "generated": 1,
         "hall": 1,
         "own": 4,
-        "program": 52
+        "program": 55
       },
       "efi_lba": 4132,
       "files_lba": 133120,
@@ -238,15 +238,15 @@
         "EFI",
         "Tailorbird files"
       ],
-      "parts": 284,
+      "parts": 298,
       "source_files_equal": true
     },
-    "seconds": 9.338,
-    "sha256": "ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3",
+    "seconds": 8.407,
+    "sha256": "2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8",
     "size": 101732352
   },
   "mode": "both",
-  "start_utc": "2026-12-29T22:55:45.097388+00:00",
+  "start_utc": "2026-12-29T23:11:54.471840+00:00",
   "success": true,
   "tools": {
     "canary.exe": "81d773005b8f7eb72d7db0a27aa603079e61eef8f84b85c097353261db3aa646",

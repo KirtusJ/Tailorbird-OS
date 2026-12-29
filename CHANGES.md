@@ -4,7 +4,7 @@ Newest first. "Tried" means in emulated computers, by ourselves. Nothing here ra
 
 | Version | Commit | `tailorbird.iso`, SHA-256 | Where it can be had |
 |---|---|---|---|
-| **2.0.0, experimental** | [Image inputs](https://github.com/KirtusJ/Tailorbird-OS/commit/a4dda9d8bf7a9c2f908696d13fb0a2536ba9b81d) · [Evidence](docs/integration.md) | `ce9ea7517e87fff0eb310085aea4afef230ce692ecc40153d377753fb5df51a3` | [Current download](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso) |
+| **2.0.0, experimental** | [Image inputs](https://github.com/KirtusJ/Tailorbird-OS/commit/527688880029b5d07e3036964cb22f53e8920180) · [Evidence](docs/integration.md) | `2d6bcd9a27c32465bdbe784df5d83e50ee66361aee47a7dd69b2b25cb67d81a8` | [Current download](https://github.com/KirtusJ/Tailorbird-OS/raw/main/tailorbird.iso) |
 | **1.1.0, experimental** | [Historical build](https://github.com/KirtusJ/Tailorbird-OS/tree/cb269496096fc30b97993efab3ea14d5721df196) | `5b178fb25a585c72bb4ea0cff87d6b9310c54e753808ee01e460a12beb569533` | superseded |
 | **1.0.0, experimental** | tag `v1.0.0` | `dfa096728f6acfa95bd00d0d1b0fb945e3faf787e04d38e3271dd8a859a20461` | archived as a [release](https://github.com/KirtusJ/Tailorbird-OS/releases/tag/v1.0.0), also with Qwen 9B |
 | 0.9.4 | `eec5991` | `0dbb2642c07d6a380ace1daed218ed84c89cf10a6803f76a948ac730ff58e357` | never published. Its repairs are in 1.0.0 |
