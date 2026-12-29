@@ -96,9 +96,12 @@ def inspect(image):
     require(2 <= current <= last < len(table) and table[last] >= 0x0ffffff8 and
             all(table[i] == i + 1 for i in range(current, last)), 'Incomplete EFI chain')
     free = table[2:].count(0)
+    # Terminal's boot_fits also reserves a cluster for a possible directory
+    # extension when BEFORE.EFI does not yet exist on the fresh image.
+    needed = used * 2 + 1
     print(f'ESP {sectors * S // (1 << 20)} MiB, EFI {size} bytes at {loader}, '
-          f'{free} free clusters, need {used * 2} more for backup and staging')
-    require(free >= 2 * used, f'Insufficient space for maintenance by {(2 * used - free) * S} bytes')
+          f'{free} free clusters, need {needed} for backup, staging and directory reserve')
+    require(free >= needed, f'Insufficient space for maintenance by {(needed - free) * S} bytes')
     print('PASS same-size update budget and shared EFI location')
 
 

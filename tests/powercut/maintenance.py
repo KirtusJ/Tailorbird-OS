@@ -70,9 +70,9 @@ def budget(image, old, new):
     _, table, equal = allocation(image)
     available = table.tolist().count(0) + clusters(old)
     require(equal and available == len(table) - 3, "Expected a fresh live image")
-    need = 2 * clusters(old) + clusters(new)
+    need = 2 * clusters(old) + clusters(new) + 1  # Allow for BOOT directory expansion.
     print("EFI clusters needed", need, "available", available,
-          "same-size ceiling in bytes", available // 3 * SECTOR, flush=True)
+          "same-size ceiling in bytes", (available - 1) // 3 * SECTOR, flush=True)
     require(need <= available, "Insufficient space to stage the selected update")
 
 
@@ -126,7 +126,24 @@ def select_previous(guest):
     print("Selected BEFORE.EFI in OVMF", flush=True)
 
 
-def stage(phase, system, usb, old, new):
+def witness(old, new):
+    """Pick an observable file to distinguish different builds of the same version."""
+    if old == new:
+        print("Same-image reinstall. Boot selection is checked through the OVMF menu only.")
+        return None
+    a, b = catalogue(old), catalogue(new)
+    if a["lib/version.txt"][0] != b["lib/version.txt"][0]:
+        return None  # Every boot already checks this file.
+    choices = [k for k in a.keys() & b.keys()
+               if re.fullmatch(r"(?:(?:lib|programs)/)?[A-Za-z0-9_-]+\.txt", k)
+               and not a[k][1] and not b[k][1] and a[k][0] != b[k][0]]
+    require(choices, "Different loaders lack a distinct observable source file")
+    name = min(choices, key=lambda k: (len(a[k][0]) + len(b[k][0]), k))
+    print("Same version, comparing /system/" + name, flush=True)
+    return name
+
+
+def stage(phase, system, usb, old, new, evidence):
     cut = phase == "cut"
     trace = system.parent / "writes"
     picker = select_previous if phase == "fallback" else None
@@ -150,12 +167,16 @@ def stage(phase, system, usb, old, new):
             # replacement is still being written. The trace includes headers.
             end = time.monotonic() + 90
             while trace.stat().st_size - before < len(old) + len(new) // 4:
+                status = guest.proc.poll()
+                require(status is None, f"VM ended before update staging, status {status}")
                 require(time.monotonic() < end, "No update traffic")
                 time.sleep(.005)
             return
         for path, suffix in (("/notes/update.txt", "txt"), ("/settings/voice", "cfg"),
                              ("/system/lib/version.txt", "ver")):
             guest.type(f"cp {path} /disks/NEW/{phase}.{suffix}\n")
+        if evidence:
+            guest.type(f"cp /system/{evidence} /disks/NEW/{phase}.src\n")
         if phase == "retry":
             # Wait for both FAT copies to release the original loader.
             guest.type(UPDATE)
@@ -164,13 +185,18 @@ def stage(phase, system, usb, old, new):
                 _, table, equal = allocation(system)
                 if equal and not table[first - 2]:
                     break
-                require(guest.proc.poll() is None and time.monotonic() < end,
-                        "Original loader was not retired")
+                status = guest.proc.poll()
+                require(status is None, f"VM ended before update completion, status {status}")
+                require(time.monotonic() < end, "Original loader was not retired")
                 time.sleep(.2)
         time.sleep(2)
     require(read(usb, f"::{phase}.txt") == NOTE, phase + " note changed")
     require(read(usb, f"::{phase}.cfg") == PREF, phase + " setting changed")
-    expected = catalogue(new if phase == "normal" else old)["lib/version.txt"][0]
+    booted = catalogue(new if phase == "normal" else old)
+    if evidence:
+        require(read(usb, f"::{phase}.src") == booted[evidence][0],
+                phase + " booted a different build of the same version")
+    expected = booted["lib/version.txt"][0]
     require(read(usb, f"::{phase}.ver") == expected, phase + " booted a different version")
     version = re.search(rb'OS_VERSION = "([^"]+)"', expected)[1].decode()
     print(phase, version, "note, voice preference and version match", flush=True)
@@ -179,17 +205,19 @@ def stage(phase, system, usb, old, new):
 def exercise(folder, base, candidate):
     system, usb = folder / "live.img", folder / "transfer.img"
     command("cp", "--sparse=always", base, system)
+    system.chmod(0o600)  # Read-only source ISOs still need a writable test copy.
     old = read(esp(base), BOOT)
     new = read(esp(candidate), BOOT)
     print("EFI", hashlib.sha256(old).hexdigest(), "to", hashlib.sha256(new).hexdigest(),
           "same bytes" if old == new else "different bytes", flush=True)
     budget(system, old, new)
+    evidence = witness(old, new)
     with usb.open("xb") as f:
         f.truncate(64 << 20)
     command("mkfs.vfat", "-F", "32", "-n", "NEW", usb)
     command("mcopy", "-i", usb, "-", "::current.efi", data=new)
     original = chain(system)
-    stage("cut", system, usb, old, new)
+    stage("cut", system, usb, old, new, evidence)
     trace = folder / "writes"
     print("Stopped guest after", trace.stat().st_size, "trace bytes including headers", flush=True)
     require(trace.stat().st_size < len(old) + len(new), "Missed the requested cut")
@@ -198,7 +226,7 @@ def exercise(folder, base, candidate):
             "Interrupted staging changed the active loader")
     require(read(esp(system), PREVIOUS) == old, "No intact previous loader at the cut")
     verify_cut(system, new)
-    stage("retry", system, usb, old, new)
+    stage("retry", system, usb, old, new, evidence)
     updated = chain(system)
     require(updated != original, "No replacement was observed")
     require(read(esp(system), BOOT) == new and read(esp(system), PREVIOUS) == old,
@@ -207,8 +235,8 @@ def exercise(folder, base, candidate):
     require(equal and len(table) - table.tolist().count(0) == 3 + clusters(old) + clusters(new),
             "Unexpected EFI allocation after retry")
     print("Active chain", original, "to", updated, "previous", chain(system, PREVIOUS), flush=True)
-    stage("normal", system, usb, old, new)
-    stage("fallback", system, usb, old, new)
+    stage("normal", system, usb, old, new, evidence)
+    stage("fallback", system, usb, old, new, evidence)
     require(chain(system) == updated and read(esp(system), BOOT) == new,
             "One-time boot changed the default loader")
 
