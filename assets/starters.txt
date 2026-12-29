@@ -1,6 +1,6 @@
-Build|a shopping list with milk and bread|made from a kit, no model needed
-Keep time|a timer for 25 minutes|made from a kit, no model needed
-Arrange the desk|open files and put it on the left|Taylor does it with her own hands
-Write|write a letter that asks the town for a bench at the bus stop|with a model
-Review|review /notes/plan.txt and say where it is weakest|with a model, which asks before it reads
-Ask|what happens inside this system when I stop the work?|with a model, which can look into the sources
+Check storage|system check|Local help
+Set up a new PC|system install|Local help
+Start a timer|a timer for 25 minutes|Template available
+Make a list|a shopping list with milk and bread|Template available
+Arrange windows|open files and put it on the left|Desktop shortcut
+Explore Tailorbird|system help|Local help

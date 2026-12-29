@@ -40,7 +40,7 @@ class Desk(VM):
     def shot(s, n): time.sleep(.3); s.picture().save(OUT + 'stopped-' + n + '.png')
     def shown(s): p = s.picture().convert('RGB'); return p.getpixel((1262, 60)) == p.getpixel((1262, 70)) == (0xfa, 0xf7, 0xf0) or p.getpixel((1262, 60))
 def start(n): v = Desk(disk(image), name='stopped-' + n); v.until('ready after', 90); v.until('MADE', 60); time.sleep(3); return v
-LOST, SAFE = 'Anything you had not saved in it is lost. The rest of the system is still running.', 'Your files were not touched. The rest of the system is still running.'
+LOST, SAFE = 'Unsaved changes may be lost. Reopen the program and check the last saved version.', 'Your files were not touched. The rest of the system is still running.'
 @case
 def text(v):
     v.key('meta_l-t'); time.sleep(2); v.type('write /notes/a.txt one\nopen text /notes/a.txt\n'); time.sleep(2); say('/notes/a.txt' in v.windows(), f'a text is open: {v.windows(0)}'); v.key('shift-grave_accent'); c = v.card()
