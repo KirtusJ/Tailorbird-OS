@@ -106,9 +106,12 @@ def growth_source(sectors=65536, old_list=32735, cases=14):
 
 
 def main():
-    barrier = "fn same_card(" in (ROOT / "programs/usb.txt").read_text()
+    driver = (ROOT / "programs/usb.txt").read_text()
+    barrier = "fn same_card(" in driver
+    helpers = " ".join(name for name in ("same_card", "write_protected")
+                       if f"fn {name}(" in driver)
     usb = program("usb", "scsi came_whole order said moved_ changed_card made_safe another_card "
-                  "no_store store_of store_as" + (" same_card" if barrier else ""), "storage_usb.txt")
+                  "no_store store_of store_as " + helpers, "storage_usb.txt")
     usb += "\nfn sleep(ns) { return 0 }\n"
     # Complete, short, failed, nonzero write residue, short status.
     # For flushes, observe result, disappearance of the old disk ID, sense reads.

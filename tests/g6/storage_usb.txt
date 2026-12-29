@@ -50,7 +50,7 @@ fn bulk(u, v, k, w) {
 fn main() {
     for j in 0 .. 10 {
         u = list(32)
-        v = list(23)
+        v = list(24)
         h = list(3)
         h[H_STORES] = bytes(8 * MOST_STORES)
         h[H_NEXT] = 1
